@@ -1,0 +1,72 @@
+# Research for the decoder map (never merged), issue #64: why ImageIO on GitHub's Mac reads every picture about 0.29 from
+# every other decoder. The stand-in set decoded through ImageIO in several ways, on an Apple-silicon Mac (a virtual machine
+# with a paravirtual scaler) and an Intel Mac, and on the iPhone simulator; the scores are worked out on Jamie's PC.
+name: Research - ImageIO shift
+on:
+  push:
+    branches: [research/decoder-stand-in-set]
+    paths: ['.github/workflows/research-imageio-shift.yml', 'research/decoder-stand-in-set/mac64/**']
+permissions:
+  contents: read
+env:
+  DOTNET_SDK: '11.0.100'
+  TROVOLVE_CODE: '6eb3e31d84b05241dc337fdadd2b509e8ce98bac'
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - name: The set
+        run: research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+      - name: Build
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          swiftc -O research/decoder-stand-in-set/mac64/probe.swift -o "$RUNNER_TEMP/probe"
+          mkdir -p out
+          { echo "macOS $(sw_vers -productVersion), $(xcodebuild -version | head -1), $(uname -m)"
+            sysctl -n machdep.cpu.brand_string; sysctl -n kern.hv_vmm_present
+            system_profiler SPDisplaysDataType SPHardwareDataType 2>/dev/null | grep -E "Chipset|Model|Metal|Vendor|Virtual|Processor" ; } > out/machine.txt
+          ioreg -l 2>/dev/null | grep -oE '"IOClass" = "[A-Za-z0-9]*(Scaler|JPEG|AVD|Paravirt)[A-Za-z0-9]*"' | sort -u >> out/machine.txt || true
+          cat out/machine.txt
+      - name: Patches and colour spaces
+        run: |
+          "$RUNNER_TEMP/probe" patches | tee out/patches.txt
+          find "$RUNNER_TEMP/set" -type f \( -iname '*.heic' -o -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.png' \) | sort | head -400 | xargs "$RUNNER_TEMP/probe" info > out/info.txt
+          sort -t: -k2 out/info.txt | cut -d: -f2- | sort | uniq -c | sort -rn | tee out/info-summary.txt
+      - name: Measure
+        run: |
+          tool=research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn
+          $tool measure imageio "$RUNNER_TEMP/set" out/imageio.jsonl | tail -1
+          for mode in thumb thumbnone thumbsw full fullsw; do
+            $tool measure "mac-$mode" "$RUNNER_TEMP/set" "out/mac-$mode.jsonl" "'$RUNNER_TEMP/probe' $mode '{in}' '{out}' {uti}" | tail -1
+          done
+      - name: The simulator
+        if: matrix.os == 'macos-26'
+        run: |
+          xcrun -sdk iphonesimulator swiftc -O -target "$(uname -m)-apple-ios17.0-simulator" research/decoder-stand-in-set/mac64/probe.swift -o "$RUNNER_TEMP/probe-sim" 2>&1 | tail -5 || true
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          print(next(d['udid'] for runtime in sorted(devices, reverse=True) if '.iOS-' in runtime for d in devices[runtime] if d['name'].startswith('iPhone')))")
+          xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
+          xcrun simctl spawn "$udid" "$RUNNER_TEMP/probe-sim" patches | tee out/patches-sim.txt
+          tool=research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn
+          for mode in thumb full; do
+            $tool measure "sim-$mode" "$RUNNER_TEMP/set" "out/sim-$mode.jsonl" "xcrun simctl spawn $udid '$RUNNER_TEMP/probe-sim' $mode '{in}' '{out}' {uti}" | tail -1
+          done
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: 'imageio-shift-${{ matrix.os }}', path: out }
