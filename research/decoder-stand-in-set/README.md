@@ -45,10 +45,41 @@ Every HEIC capture paired with its file in `iphone-jpeg/` is a duplicate pair: o
 - **Nothing that names a person:** no owner, artist, serial number or comment but the screenshot's own "Screenshot". The files say the make, model, iOS version, lens and capture time; XMP in 3072 and 3073 holds only the capture time and the focus area.
 - **Every JPEG matches its HEIC:** the same capture time to the millisecond, every one; read with `metadata/` (MetadataExtractor 2.9.3, one line per tag).
 
+## The made copies
+
+`made-copies.zip` on the same pre-release: 36 copies of 12 captures, made from the HEIC by Magick.NET as the ground truth's were (`StandIn make`): recompressed (quality 70, details kept), resized (half, quality 85, details kept) and stripped (turned into sRGB, 1600 px, quality 78, every detail removed, as messaging apps send). Checked for location like the rest; `MADE-SHA256SUMS`.
+
+## Every decoder scored (#61, 2026-12-01)
+
+The 179 pictures (videos and sidecars aside) measured as Trovolve measures them, every picture decoded whole and reduced by Trovolve's own `Pixels`, then judged by the measures of ADR 0002. Trovolve's code at `6eb3e31` on `feature/os-decoders`.
+
+| Decoder | Where | How |
+|---|---|---|
+| Magick.NET, WIC, corrected WIC | Jamie's PC (Windows 11, HEVC Video Extensions) | `StandIn measure` |
+| ImageIO on a Mac | GitHub's macOS 26.7 (arm64) | Trovolve's `ImageIOPictureDecoder`; `ios/decode.swift` built for the Mac gives the very same pixels |
+| ImageIO on the iPhone simulator | the same Mac, iPhone 17 Pro simulator (Xcode 26.6) | `ios/decode.swift` built for the simulator, run by `simctl spawn` |
+| Android's ImageDecoder | GitHub's Android 14 emulator (x86_64) | `android/Decode.java` through `app_process`, whole, software, sRGB |
+
+Every decoder read all 179. The full report is `scores/61-every-decoder.md`; the measures are `measures-61.zip` on the pre-release.
+
+**Against the bar of #57:**
+
+1. **The same verdict as corrected WIC on every pair:** no decoder meets it, and the reason is WIC. Of 15,931 pairs, ImageIO (Mac and simulator), Android and Magick.NET each differ from corrected WIC on the same 15, and agree with one another on all of them. 12 are the stripped copies of three colourful photos: a duplicate through every other decoder (affLuma 0.18–0.26), a similar shot through WIC (0.53–0.82). The other 3 are an edited version just over or under the similar limit (gradNorm 1.96 against 2.0–2.1).
+2. **Every same-capture pair within 0.35:** ImageIO on the Mac 0 of 167 over (max 0.341); the simulator, Android and Magick.NET 1 over each, the same pair (an edited HEIC and the iPhone's JPEG of it, 0.37–0.40); corrected WIC 12 over, the stripped copies above.
+3. **The nclx files no further off than the rest:** not measurable. Every HEIC in the set carries an ICC profile (Display P3); iOS 27.2's edits do too. The set has no nclx 12/1/6 file.
+4. **Sharpness within 10% of Magick.NET:** every decoder, on every picture (Android and the simulator within 0.5%, the Mac 1.1%, WIC 7.8%). The same four pictures fall under the blurry limit through every decoder.
+
+**The same file through two decoders** (affLuma, median / max): Android and Magick.NET 0.013 / 0.18; the simulator and Magick.NET 0.055 / 0.19; WIC and every other decoder about 0.23 (the Mac 0.30) / 0.85–0.89, the worst a colourful photo with a Display P3 profile, while on the same picture with no profile (its stripped copy) WIC reads as Magick.NET and Android do (0.000); ImageIO on the Mac about 0.29 from every other decoder on every picture, profile or none (0.28–0.31), but none on the simulator on the same machine.
+
 ## Files here
 
-- `SHA256SUMS`: each file of the set by its path in the zip.
+- `SHA256SUMS`, `MADE-SHA256SUMS`: each file of the set and of the made copies by its path in the zip.
+- `fetch.sh`: fetches both zips from the pre-release and checks them.
 - `check_set.py`: checks an unpacked set against `SHA256SUMS` and for any location.
 - `metadata/`: prints every metadata tag of every file in a folder (`dotnet run -c Release -- <folder>`).
+- `score/`: `StandIn`, which makes the copies, measures a decoder and scores them (`-p:TrovolveCode=<a checkout of feature/os-decoders>`).
+- `ios/decode.swift`, `android/Decode.java`, `android/measure.sh`: the platforms' own decoders, as Trovolve calls them.
+- `scores/`: what each scoring found.
+- `.github/workflows/research-decoder-stand-in-set.yml`: the Mac, simulator and emulator runs.
 
 When the decoders are built the set moves into `Trovolve.Tests` as the lasting decoder check (#57).

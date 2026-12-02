@@ -74,7 +74,7 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
 {
     IPictureDecoder? decoder = decoderName switch
     {
-        "magick" => new MagickPictureDecoder(),
+        _ when decoderName.StartsWith("magick", StringComparison.Ordinal) => new MagickPictureDecoder(),
 #if WINDOWS
         "wic" or "wicc" => new WicPictureDecoder(),
 #endif
@@ -241,6 +241,19 @@ static void Score(string set, string measuresDir)
     Console.WriteLine("\n## Blurry below 170\n");
     foreach (var (name, d) in decoders.OrderBy(x => x.Key))
         Console.WriteLine($"- {name}: {string.Join(", ", files.Where(f => d.TryGetValue(f, out var r) && r.Error is null && r.Lap < 170).Select(Path.GetFileName))}");
+
+    // How far apart each two decoders read the same file, and the files they read furthest apart.
+    Console.WriteLine("\n## The same file through two decoders (affLuma: median / 90th percentile / max)\n");
+    var names = decoders.Keys.Order().ToList();
+    for (var i = 0; i < names.Count; i++)
+        for (var j = i + 1; j < names.Count; j++)
+        {
+            var (a, b) = (decoders[names[i]], decoders[names[j]]);
+            var d = files.Where(f => a.TryGetValue(f, out var x) && b.TryGetValue(f, out var y) && x.Error is null && y.Error is null)
+                .Select(f => (f, v: Normalised(a[f].Luma, b[f].Luma))).OrderBy(x => x.v).ToList();
+            if (d.Count == 0) continue;
+            Console.WriteLine($"- {names[i]} / {names[j]}: {d[d.Count / 2].v:0.000} / {d[(int)(d.Count * 0.9)].v:0.000} / {d[^1].v:0.000} ({Path.GetFileName(d[^1].f)})");
+        }
 }
 
 static double Median(IEnumerable<double> xs) { var l = xs.Order().ToList(); return l.Count == 0 ? double.NaN : l[l.Count / 2]; }
