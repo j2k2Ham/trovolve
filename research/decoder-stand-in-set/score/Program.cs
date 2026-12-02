@@ -46,6 +46,8 @@ switch (args[0])
     case "steps": await StandInProbe.Steps.RunAsync(args[1..]); break;
     case "phases": await StandInProbe.Phases.RunAsync(args[1..]); break;
     case "fitchroma": await StandInProbe.FitChroma.RunAsync(args[1..]); break;
+    case "emulate": await StandInProbe.Emulate.RunAsync(args[1..]); break;
+    case "tiles": await StandInProbe.Tiles.RunAsync(args[1..]); break;
 #endif
     default: throw new ArgumentException($"Unknown mode {args[0]}");
 }

@@ -88,6 +88,15 @@ the iPhone simulator decode JPEG in software and agree with the rest. Asking for
 (`kCGImageSourceUseHardwareAcceleration`, private API) on the thumbnail call reads as the simulator does, at about 1.6 times
 the time per JPEG. In `scores/64-imageio-shift.md`.
 
+## WIC's HEIC (#67, 2026-12-02)
+
+With colour converted alike, WIC still reads a HEIC 0.21 from the others (a JPEG 0.012). As decoded, WIC rounds each
+channel down where libheif rounds to nearest, and smooths chroma between samples (a 3 × 3 filter, fitted on test HEIC
+with random colour blocks) where libheif and the others repeat each sample; tiles and rotation play no part. No
+correction of WIC's 8-bit output closes the gap: rebuilt pixels match libheif's far more often, but the median affLuma
+does not move. libheif's pixels on Windows would need the YCbCr of Media Foundation's HEVC decoder, converted by
+Trovolve. In `scores/67-wic-heic.md`.
+
 ## Files here
 
 - `SHA256SUMS`, `MADE-SHA256SUMS`: each file of the set and of the made copies by its path in the zip.
@@ -98,6 +107,7 @@ the time per JPEG. In `scores/64-imageio-shift.md`.
 - `groundtruth63/`: the ground truth's measures again with Trovolve's own colour conversion (#63); the ground truth stays on Jamie's PC.
 - `ios/decode.swift`, `android/Decode.java`, `android/measure.sh`: the platforms' own decoders, as Trovolve calls them.
 - `mac64/probe.swift`: ImageIO's decoding paths and known colour patches (#64), run by `.github/workflows/research-imageio-shift.yml`; `research-imageio-headers.yml` looks for the hardware key in the SDKs.
+- `heic67/synth.swift`: test HEIC with random 2 × 2 colour blocks, written on GitHub's Mac (`research-heic-synth.yml`), for fitting WIC's chroma upsampling (#67); `score/` has the comparisons (`heicdiff`, `lumadiff`, `rebuild`, `fitchroma`, `emulate`, `steps`, `tiles`, `phases`; WicProbe's `wicownr`, with `STANDIN_CHROMA`).
 - `scores/`: what each scoring found.
 - `.github/workflows/research-decoder-stand-in-set.yml`: the Mac, simulator and emulator runs.
 
