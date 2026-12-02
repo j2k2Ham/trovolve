@@ -1,0 +1,349 @@
+// The stand-in set measured through each decoder and the decoders scored against corrected WIC (issue #61).
+//
+//   StandIn make <set>                          the made copies, into <set>/made (Magick.NET, as the ground truth's were made)
+//   StandIn measure <decoder> <set> <out.jsonl> [command]
+//       decoder: magick, wic, wicc (Windows), imageio (a Mac: Trovolve's own ImageIOPictureDecoder), or any other name
+//       with a command that decodes one picture: {in} the file, {rel} its path in the set, {uti} its type, {out} where to
+//       write it (width and height as little-endian int32, then RGB, row by row from the top, upright, in sRGB).
+//   StandIn score <set> <measures folder>       every <decoder>.jsonl there, held to wicc.jsonl and magick.jsonl
+//
+// Every picture is decoded whole and reduced by Trovolve's own Pixels to 512, as PictureAnalyzer does; the signature,
+// perceptual hash and sharpness are Trovolve's. Matching is PhotoMatcher's with the measures of ADR 0002: affLuma for the
+// same picture, gradNorm for similar shots, limits 0.5 (both capture times or one), 0.2 (neither) and 2.0.
+using System.Diagnostics;
+using System.Globalization;
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using ImageMagick;
+using MetadataExtractor;
+using MetadataExtractor.Formats.Exif;
+using Trovolve.Domain.Entities;
+using Trovolve.Domain.Matching;
+using Trovolve.Domain.Services;
+using Trovolve.Domain.ValueObjects;
+using Trovolve.Infrastructure.Imaging;
+using Trovolve.Tests;
+#if WINDOWS
+using Trovolve.Desktop.Imaging;
+#endif
+
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+switch (args[0])
+{
+    case "make": Make(args[1]); break;
+    case "measure": await MeasureAsync(args[1], args[2], args[3], args.Length > 4 ? args[4] : null); break;
+    case "score": Score(args[1], args[2]); break;
+    default: throw new ArgumentException($"Unknown mode {args[0]}");
+}
+
+// The pictures of the set, by their path in it: videos and edit sidecars are not pictures.
+static List<string> Pictures(string set) =>
+    [.. new[] { "originals", "iphone-jpeg", "made" }.Where(f => System.IO.Directory.Exists(Path.Combine(set, f)))
+        .SelectMany(f => System.IO.Directory.GetFiles(Path.Combine(set, f)).Select(p => $"{f}/{Path.GetFileName(p)}"))
+        .Where(p => Path.GetExtension(p).ToUpperInvariant() is ".HEIC" or ".JPG" or ".JPEG" or ".PNG")
+        .Order(StringComparer.Ordinal)];
+
+// Copies made the way other programs make them, for the duplicates a person meets that no iPhone made.
+static void Make(string set)
+{
+    string[] sources = ["IMG_3043", "IMG_3044", "IMG_3049", "IMG_3052", "IMG_3056", "IMG_3058", "IMG_3059", "IMG_3091", "IMG_3094", "IMG_3109", "IMG_3137", "IMG_E3047"];
+    var outDir = Path.Combine(set, "made");
+    System.IO.Directory.CreateDirectory(outDir);
+    foreach (var id in sources)
+    {
+        using var original = new MagickImage(Path.Combine(set, "originals", id + ".HEIC"));
+        original.AutoOrient();
+        original.ColorSpace = ColorSpace.sRGB;
+        using (var a = original.Clone()) { a.Quality = 70; a.Format = MagickFormat.Jpeg; a.Write(Path.Combine(outDir, $"{id}.recompressed.jpg")); }
+        using (var b = original.Clone()) { b.Resize(new Percentage(50)); b.Quality = 85; b.Format = MagickFormat.Jpeg; b.Write(Path.Combine(outDir, $"{id}.resized.jpg")); }
+        using (var c = original.Clone())
+        {
+            // A messaging app turns the colour into sRGB before it drops the profile.
+            c.TransformColorSpace(ColorProfiles.SRGB);
+            c.Resize(new MagickGeometry(1600, 1600)); c.Strip(); c.Quality = 78; c.Format = MagickFormat.Jpeg;
+            c.Write(Path.Combine(outDir, $"{id}.stripped.jpg"));
+        }
+        Console.WriteLine(id);
+    }
+}
+
+static async Task MeasureAsync(string decoderName, string set, string outPath, string? command)
+{
+    IPictureDecoder? decoder = decoderName switch
+    {
+        "magick" => new MagickPictureDecoder(),
+#if WINDOWS
+        "wic" or "wicc" => new WicPictureDecoder(),
+#endif
+        "imageio" when OperatingSystem.IsMacOS() => new ImageIOPictureDecoder(),
+        _ => null,
+    };
+    if (decoder is null && command is null) throw new ArgumentException($"{decoderName} needs a command");
+    var files = Pictures(set);
+    var records = new string?[files.Count];
+    var sw = Stopwatch.StartNew();
+    await Parallel.ForEachAsync(Enumerable.Range(0, files.Count), new ParallelOptions { MaxDegreeOfParallelism = decoder is null ? 1 : 4 }, async (i, ct) =>
+    {
+        var rel = files[i];
+        var bytes = await File.ReadAllBytesAsync(Path.Combine(set, rel), ct);
+        var format = PictureSignature.Of(bytes.AsSpan(0, Math.Min(bytes.Length, PictureSignature.Needed)))!.Value;
+        var rec = new Dictionary<string, object?> { ["file"] = rel, ["sha256"] = Convert.ToHexString(SHA256.HashData(bytes)), ["fmt"] = format.ToString() };
+        try
+        {
+            if (format == PictureFormat.Heic) rec["colour"] = Heif.PrimaryColour(bytes);
+            var t = Stopwatch.StartNew();
+            var picture = decoder is not null ? await decoder.DecodeAsync(bytes, format, ct) : External(command!, Path.GetFullPath(Path.Combine(set, rel)), rel, format);
+            if (decoderName == "wicc" && format == PictureFormat.Heic)
+            {
+                var colour = (string)rec["colour"]!;
+                var wide = colour == "nclx 12/1/6";
+                picture = Correct.Picture(picture, colour is "nclx 12/1/6" or "nclx 2/2/6", wide, p3: wide);
+            }
+            rec["ms"] = t.ElapsedMilliseconds;
+            foreach (var (k, v) in Measure(picture)) rec[k] = v;
+        }
+        catch (Exception ex) { rec["error"] = ex.GetType().Name + ": " + ex.Message; }
+        records[i] = JsonSerializer.Serialize(rec);
+        Console.WriteLine($"{decoderName} {rel}{(rec.ContainsKey("error") ? " ERROR " + rec["error"] : "")}");
+    });
+    await File.WriteAllLinesAsync(outPath, records!);
+    Console.WriteLine($"{decoderName}: {files.Count} pictures in {sw.Elapsed.TotalSeconds:0} s, {records.Count(r => r!.Contains("\"error\""))} errors");
+}
+
+// One picture decoded by a program of the platform's own: an iPhone simulator's or an Android emulator's.
+static DecodedPicture External(string command, string path, string rel, PictureFormat format)
+{
+    var outFile = Path.Combine(Path.GetTempPath(), $"standin-{Guid.NewGuid():N}.rgb");
+    try
+    {
+        var uti = format switch { PictureFormat.Jpeg => "public.jpeg", PictureFormat.Png => "public.png", _ => "public.heic" };
+        var line = command.Replace("{in}", path).Replace("{rel}", rel).Replace("{uti}", uti).Replace("{out}", outFile);
+        using var p = Process.Start(new ProcessStartInfo("/bin/bash", ["-c", line]) { RedirectStandardError = true })!;
+        var err = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        if (p.ExitCode != 0) throw new InvalidOperationException($"exit {p.ExitCode}: {err.Trim()}");
+        var bytes = File.ReadAllBytes(outFile);
+        int w = BitConverter.ToInt32(bytes, 0), h = BitConverter.ToInt32(bytes, 4);
+        if (bytes.Length != 8 + w * h * 3) throw new InvalidDataException($"{bytes.Length} bytes for {w} x {h}: {err.Trim()}");
+        return new DecodedPicture(w, h, bytes[8..]);
+    }
+    finally { File.Delete(outFile); }
+}
+
+// What Trovolve keeps of a picture: its size, the 32 x 32 signature, the perceptual hash and the sharpness at 512.
+static Dictionary<string, object> Measure(DecodedPicture whole)
+{
+    var work = Reduce(whole, ImageFingerprint.WorkEdge);
+    var signature = Pixels.Resize(work.Rgb, work.Width, work.Height, ImageFingerprint.SignatureEdge, ImageFingerprint.SignatureEdge);
+    return new()
+    {
+        ["w"] = whole.Width, ["h"] = whole.Height,
+        ["sig"] = Convert.ToHexString(signature), ["hash"] = ImageFingerprint.PerceptualHash(signature).ToString("x16"),
+        ["lap"] = ImageFingerprint.Sharpness(work.Rgb, work.Width, work.Height),
+    };
+}
+
+static DecodedPicture Reduce(DecodedPicture p, int maxEdge)
+{
+    if (Math.Max(p.Width, p.Height) <= maxEdge) return p;
+    var (across, down) = DecodedPicture.Fit(p.Width, p.Height, maxEdge);
+    return new DecodedPicture(across, down, Pixels.Resize(p.Rgb, p.Width, p.Height, across, down));
+}
+
+static void Score(string set, string measuresDir)
+{
+    var decoders = System.IO.Directory.GetFiles(measuresDir, "*.jsonl").ToDictionary(f => Path.GetFileNameWithoutExtension(f), Load);
+    var files = Pictures(set);
+    var taken = files.ToDictionary(f => f, f => Taken(Path.Combine(set, f)));
+    var truth = Truth(files);
+    Console.WriteLine($"# The stand-in set scored\n\n{files.Count} pictures; decoders: {string.Join(", ", decoders.Keys.Order())}.\n");
+    foreach (var (name, recs) in decoders.OrderBy(d => d.Key))
+    {
+        var errors = recs.Values.Where(r => r.Error is not null).ToList();
+        Console.WriteLine($"- {name}: {recs.Count} measured, {errors.Count} could not be decoded{(errors.Count > 0 ? ": " + string.Join("; ", errors.Select(e => $"{e.File} ({e.Error})")) : "")}");
+    }
+
+    (MatchKind? Kind, double Aff, double Grad)? Judge(Dictionary<string, Rec> d, string a, string b)
+    {
+        if (!d.TryGetValue(a, out var pa) || !d.TryGetValue(b, out var pb) || pa.Error is not null || pb.Error is not null) return null;
+        var aff = Normalised(pa.Luma, pb.Luma);
+        var grad = Normalised(pa.Gradient, pb.Gradient);
+        if (BitOperations.PopCount(pa.Hash ^ pb.Hash) > PhotoMatcher.CandidateBits) return (null, aff, grad);
+        double ra = (double)pa.W / pa.H, rb = (double)pb.W / pb.H;
+        if (Math.Abs(ra - rb) / Math.Max(ra, rb) > PhotoMatcher.AspectTolerance) return (null, aff, grad);
+        if (grad > PhotoMatcher.SimilarDifference) return (null, aff, grad);
+        return (IsSame(Path.GetFileName(a), Path.GetFileName(b), taken[a], taken[b], aff) ? MatchKind.SamePicture : MatchKind.Similar, aff, grad);
+    }
+    static string V(MatchKind? k) => k switch { MatchKind.SamePicture => "duplicate", MatchKind.Similar => "similar", _ => "not matched" };
+
+    var reference = decoders["wicc"];
+    var pairs = new List<(string A, string B)>();
+    for (var i = 0; i < files.Count; i++) for (var j = i + 1; j < files.Count; j++) pairs.Add((files[i], files[j]));
+    var refVerdicts = pairs.ToDictionary(p => p, p => Judge(reference, p.A, p.B));
+
+    foreach (var (name, d) in decoders.OrderBy(x => x.Key))
+    {
+        Console.WriteLine($"\n## {name}\n");
+        // 1. The same verdict as corrected WIC on every pair.
+        var differ = new List<string>();
+        int compared = 0;
+        foreach (var p in pairs)
+        {
+            var r = refVerdicts[p]; var v = Judge(d, p.A, p.B);
+            if (r is null || v is null) continue;
+            compared++;
+            if (r.Value.Kind != v.Value.Kind)
+                differ.Add($"{p.A} / {p.B}: corrected WIC {V(r.Value.Kind)} ({r.Value.Aff:0.00}, {r.Value.Grad:0.00}), {name} {V(v.Value.Kind)} ({v.Value.Aff:0.00}, {v.Value.Grad:0.00})");
+        }
+        Console.WriteLine($"1. Verdicts unlike corrected WIC's: {differ.Count} of {compared} pairs.");
+        foreach (var line in differ) Console.WriteLine($"   - {line}");
+
+        // 2. Every same-capture pair within 0.35 by affLuma.
+        var same = truth.Where(t => t.Truth == "same").Select(t => (t, j: Judge(d, t.A, t.B))).Where(x => x.j is not null).ToList();
+        var over = same.Where(x => x.j!.Value.Aff > 0.35).ToList();
+        Console.WriteLine($"2. Same-capture pairs over 0.35: {over.Count} of {same.Count}; affLuma median {Median(same.Select(x => x.j!.Value.Aff)):0.000}, max {same.Select(x => x.j!.Value.Aff).DefaultIfEmpty().Max():0.000}.");
+        foreach (var (t, j) in over) Console.WriteLine($"   - {t.A} / {t.B} ({t.Kind}): {j!.Value.Aff:0.000}");
+
+        // How each kind of known pair is judged.
+        foreach (var g in truth.GroupBy(t => $"{t.Truth} | {t.Kind}").OrderBy(g => g.Key))
+        {
+            var js = g.Select(t => Judge(d, t.A, t.B)).Where(j => j is not null).ToList();
+            Console.WriteLine($"   {g.Key}: {js.Count} -> {js.Count(j => j!.Value.Kind == MatchKind.SamePicture)} duplicate / {js.Count(j => j!.Value.Kind == MatchKind.Similar)} similar / {js.Count(j => j!.Value.Kind is null)} not matched");
+        }
+
+        // 3. The same file against corrected WIC: the nclx HEIC no further off than the other HEIC and the JPEGs.
+        if (name != "wicc")
+        {
+            foreach (var g in files.Where(f => d.ContainsKey(f) && reference.ContainsKey(f) && d[f].Error is null && reference[f].Error is null)
+                         .GroupBy(f => reference[f].Colour is { } c ? $"HEIC {c}" : reference[f].Fmt).OrderBy(g => g.Key))
+            {
+                var aff = g.Select(f => Normalised(d[f].Luma, reference[f].Luma)).ToList();
+                var grad = g.Select(f => Normalised(d[f].Gradient, reference[f].Gradient)).ToList();
+                Console.WriteLine($"3. Same file against corrected WIC, {g.Key} ({aff.Count}): affLuma median {Median(aff):0.000}, max {aff.Max():0.000}; gradNorm median {Median(grad):0.000}, max {grad.Max():0.000}");
+            }
+        }
+
+        // 4. Sharpness within 10% of Magick.NET's on every file.
+        if (decoders.TryGetValue("magick", out var magick) && name != "magick")
+        {
+            var ratios = files.Where(f => d.ContainsKey(f) && magick.ContainsKey(f) && d[f].Error is null && magick[f].Error is null && magick[f].Lap > 0)
+                .Select(f => (f, r: d[f].Lap / magick[f].Lap)).OrderBy(x => x.r).ToList();
+            var outside = ratios.Where(x => x.r < 0.9 || x.r > 1.1).ToList();
+            Console.WriteLine($"4. Sharpness against Magick.NET: {outside.Count} of {ratios.Count} outside 10%; ratio min {ratios[0].r:0.000}, median {ratios[ratios.Count / 2].r:0.000}, max {ratios[^1].r:0.000}.");
+            foreach (var (f, r) in outside) Console.WriteLine($"   - {f}: {r:0.000}");
+        }
+    }
+
+    // The bar: blurry below 170 (ADR 0002), each decoder's count, so a decoder that moves a picture across the line shows.
+    Console.WriteLine("\n## Blurry below 170\n");
+    foreach (var (name, d) in decoders.OrderBy(x => x.Key))
+        Console.WriteLine($"- {name}: {string.Join(", ", files.Where(f => d.TryGetValue(f, out var r) && r.Error is null && r.Lap < 170).Select(Path.GetFileName))}");
+}
+
+static double Median(IEnumerable<double> xs) { var l = xs.Order().ToList(); return l.Count == 0 ? double.NaN : l[l.Count / 2]; }
+
+static Dictionary<string, Rec> Load(string path) =>
+    File.ReadLines(path).Where(l => l.Length > 0).Select(l => JsonDocument.Parse(l).RootElement).Select(e => new Rec(e)).ToDictionary(r => r.File);
+
+// The capture time with its fraction, as Trovolve reads it.
+static DateTime? Taken(string path)
+{
+    try
+    {
+        var sub = MetadataExtractor.ImageMetadataReader.ReadMetadata(path).OfType<ExifSubIfdDirectory>().FirstOrDefault();
+        if (sub is null || !sub.TryGetDateTime(ExifDirectoryBase.TagDateTimeOriginal, out var t)) return null;
+        var fraction = sub.GetDescription(ExifDirectoryBase.TagSubsecondTimeOriginal)?.Trim();
+        if (fraction is { Length: > 0 } && fraction.All(char.IsAsciiDigit))
+            t = t.AddTicks(long.Parse(fraction.Length > 7 ? fraction[..7] : fraction.PadRight(7, '0'), CultureInfo.InvariantCulture));
+        return t;
+    }
+    catch (MetadataExtractor.ImageProcessingException) { return null; }
+}
+
+// PhotoMatcher's rule for the same picture, by the duplicate measure: an edited render is never the same as one not edited;
+// with both capture times they must agree; with one, the same limit; with neither, the tighter one.
+static bool IsSame(string a, string b, DateTime? ta, DateTime? tb, double difference)
+{
+    if (PhotoNaming.IsEditedRender(a) != PhotoNaming.IsEditedRender(b)) return false;
+    if (ta is { } x && tb is { } y)
+    {
+        var tolerance = x.Millisecond != 0 && y.Millisecond != 0 ? TimeSpan.FromMilliseconds(10) : TimeSpan.FromSeconds(1);
+        return (x - y).Duration() <= tolerance && difference <= PhotoMatcher.SameDifference;
+    }
+    if (ta.HasValue != tb.HasValue) return difference <= PhotoMatcher.SameDifference;
+    return difference <= PhotoMatcher.UnconfirmedSameDifference;
+}
+
+// Each picture's values with its own mean and contrast taken out, the difference given back in grey levels at the pair's
+// mean contrast (affLuma on luma, gradNorm on its gradients).
+static double Normalised(double[] x, double[] y)
+{
+    var (mx, sx) = Stats(x); var (my, sy) = Stats(y);
+    if (sx < 1e-6 || sy < 1e-6) return Math.Abs(mx - my);
+    double total = 0;
+    for (var i = 0; i < x.Length; i++) total += Math.Abs((x[i] - mx) / sx - (y[i] - my) / sy);
+    return total / x.Length * (sx + sy) / 2;
+}
+
+static (double Mean, double Sd) Stats(double[] v)
+{
+    var mean = v.Average();
+    return (mean, Math.Sqrt(v.Sum(t => (t - mean) * (t - mean)) / v.Length));
+}
+
+// The pairs the set was shot to hold (research/decoder-stand-in-set/README.md).
+static List<(string A, string B, string Truth, string Kind)> Truth(List<string> files)
+{
+    var have = files.ToHashSet();
+    var list = new List<(string, string, string, string)>();
+    string H(int n) => $"originals/IMG_{n}.HEIC";
+    // One capture, saved more than once: the HEIC (its edit for an edited one), the iPhone's JPEG of it, and the made copies.
+    var groups = new Dictionary<string, List<string>>();
+    foreach (var f in files.Where(f => f.StartsWith("iphone-jpeg/")))
+    {
+        var n = Regex.Match(f, @"IMG_(\d+)").Groups[1].Value;
+        var source = have.Contains($"originals/IMG_E{n}.HEIC") ? $"originals/IMG_E{n}.HEIC" : $"originals/IMG_{n}.HEIC";
+        (groups.TryGetValue(source, out var g) ? g : groups[source] = [source]).Add(f);
+    }
+    foreach (var f in files.Where(f => f.StartsWith("made/")))
+    {
+        var source = $"originals/{Path.GetFileName(f).Split('.')[0]}.HEIC";
+        (groups.TryGetValue(source, out var g) ? g : groups[source] = [source]).Add(f);
+    }
+    foreach (var g in groups.Values)
+        for (var i = 0; i < g.Count; i++) for (var j = i + 1; j < g.Count; j++)
+            list.Add((g[i], g[j], "same", g[j].StartsWith("made/") ? "made copy" : g[i].Contains("IMG_E") ? "edited HEIC and its JPEG" : "HEIC and its JPEG"));
+    foreach (var n in new[] { 3045, 3046, 3047, 3050, 3051, 3053, 3054, 3055, 3057 }) list.Add((H(n), $"originals/IMG_E{n}.HEIC", "similar", "edited version"));
+    foreach (var n in new[] { 3060, 3062, 3064, 3066, 3068, 3070, 3072, 3074 }) list.Add((H(n), H(n + 1), "similar", "a moment apart"));
+    for (var n = 3077; n < 3090; n++) list.Add(($"originals/IMG_{n}.JPG", $"originals/IMG_{n + 1}.JPG", "similar", "burst neighbours"));
+    foreach (var (a, b) in new[] { (3137, 3138), (3139, 3140), (3141, 3142), (3143, 3144), (3145, 3146), (3145, 3147), (3127, 3130), (3126, 3132), (3125, 3134), (3124, 3111) })
+        list.Add((H(a), H(b), "similar", "blurred and sharp"));
+    return [.. list.Where(t => have.Contains(t.Item1) && have.Contains(t.Item2))];
+}
+
+sealed class Rec
+{
+    public string File, Fmt; public string? Colour, Error; public int W, H; public ulong Hash; public double Lap;
+    public double[] Luma = [], Gradient = [];
+
+    public Rec(JsonElement e)
+    {
+        File = e.GetProperty("file").GetString()!;
+        Fmt = e.GetProperty("fmt").GetString()!;
+        Colour = e.TryGetProperty("colour", out var c) ? c.GetString() : null;
+        if (e.TryGetProperty("error", out var err)) { Error = err.GetString(); return; }
+        W = e.GetProperty("w").GetInt32(); H = e.GetProperty("h").GetInt32();
+        Hash = ulong.Parse(e.GetProperty("hash").GetString()!, NumberStyles.HexNumber);
+        Lap = e.GetProperty("lap").GetDouble();
+        var sig = Convert.FromHexString(e.GetProperty("sig").GetString()!);
+        Luma = [.. Enumerable.Range(0, sig.Length / 3).Select(i => 0.299 * sig[i * 3] + 0.587 * sig[i * 3 + 1] + 0.114 * sig[i * 3 + 2])];
+        const int n = ImageFingerprint.SignatureEdge;
+        var g = new List<double>(2 * n * (n - 1));
+        for (var y = 0; y < n; y++) for (var x = 0; x < n - 1; x++) g.Add(Luma[y * n + x + 1] - Luma[y * n + x]);
+        for (var y = 0; y < n - 1; y++) for (var x = 0; x < n; x++) g.Add(Luma[(y + 1) * n + x] - Luma[y * n + x]);
+        Gradient = [.. g];
+    }
+}

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Measures the stand-in set through each decoder, as Trovolve measures a picture, and scores the decoders (issue #61).
+       Built against Trovolve's own code on feature/os-decoders, checked out beside this one: TrovolveCode names its folder. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TrovolveCode Condition="'$(TrovolveCode)' == ''">$(MSBuildThisFileDirectory)../../../../trovolve-code</TrovolveCode>
+    <IsWindows>$([MSBuild]::IsOSPlatform('Windows'))</IsWindows>
+    <TargetFramework Condition="'$(IsWindows)' == 'true'">net11.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(IsWindows)' != 'true'">net11.0</TargetFramework>
+    <DefineConstants Condition="'$(IsWindows)' == 'true'">$(DefineConstants);WINDOWS</DefineConstants>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Magick.NET-Q8-AnyCPU" Version="15.1.0" />
+    <PackageReference Include="MetadataExtractor" Version="2.9.3" />
+    <ProjectReference Include="$(TrovolveCode)/Trovolve.Infrastructure/Trovolve.Infrastructure.csproj" />
+    <ProjectReference Include="$(TrovolveCode)/Trovolve.Desktop/Trovolve.Desktop.csproj" Condition="'$(IsWindows)' == 'true'" />
+    <Compile Include="$(TrovolveCode)/Trovolve.Tests/MagickPictureDecoder.cs" Link="MagickPictureDecoder.cs" />
+  </ItemGroup>
+</Project>
