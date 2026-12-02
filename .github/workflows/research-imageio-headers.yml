@@ -15,6 +15,5 @@ jobs:
           for sdk in macosx iphoneos iphonesimulator; do
             p=$(xcrun --sdk $sdk --show-sdk-path); echo "== $sdk $(xcrun --sdk $sdk --show-sdk-version) $p"
             grep -rn "HardwareAcceleration\|PrioritizeQuality\|kCGImageSourceDecodeRequest\b" "$p/System/Library/Frameworks/ImageIO.framework/Headers" || echo "not in the public headers"
-            nm -gU "$p/System/Library/Frameworks/ImageIO.framework/ImageIO.tbd" 2>/dev/null | head -0
-            grep -o "_kCGImageSource[A-Za-z]*" "$p/System/Library/Frameworks/ImageIO.framework/ImageIO.tbd" | sort -u | grep -i "hardware\|accel\|quality" || echo "not exported by name in the .tbd"
+            { grep -o "_kCGImageSource[A-Za-z]*" "$p/System/Library/Frameworks/ImageIO.framework/ImageIO.tbd" | sort -u | grep -i "hardware|accel|quality"; } || echo "not exported by name in the .tbd"\|accel\|quality" || echo "not exported by name in the .tbd"
           done
