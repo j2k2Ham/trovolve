@@ -9,7 +9,7 @@ import sys
 root = sys.argv[1]
 expected = {}
 for line in open(os.path.join(root, 'SHA256SUMS'), encoding='ascii'):
-    digest, name = line.rstrip('\n').split('  ', 1)
+    digest, name = line.rstrip('\r\n').split('  ', 1)
     expected[name] = digest
 
 found = {}
