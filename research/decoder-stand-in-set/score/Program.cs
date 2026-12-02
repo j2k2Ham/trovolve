@@ -40,6 +40,12 @@ switch (args[0])
     case "pixdiff": await StandInProbe.PixDiff.RunAsync(args[1..]); break;
     case "intents": await StandInProbe.Intents.RunAsync(args[1..]); break;
     case "grid": await StandInProbe.Grid.RunAsync(args[1..]); break;
+    case "heicdiff": await StandInProbe.HeicDiff.RunAsync(args[1..]); break;
+    case "lumadiff": await StandInProbe.LumaDiff.RunAsync(args[1..]); break;
+    case "rebuild": await StandInProbe.Rebuild.RunAsync(args[1..]); break;
+    case "steps": await StandInProbe.Steps.RunAsync(args[1..]); break;
+    case "phases": await StandInProbe.Phases.RunAsync(args[1..]); break;
+    case "fitchroma": await StandInProbe.FitChroma.RunAsync(args[1..]); break;
 #endif
     default: throw new ArgumentException($"Unknown mode {args[0]}");
 }
@@ -82,7 +88,7 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
         _ when decoderName.StartsWith("magick", StringComparison.Ordinal) => new MagickPictureDecoder(),
 #if WINDOWS
         "wic" or "wicc" => new WicPictureDecoder(),
-        "wic16" or "wic8" or "wicraw" or "wicown" or "wicownc" or "wicownp" => new StandInProbe.WicProbe(decoderName),
+        "wic16" or "wic8" or "wicraw" or "wicown" or "wicownc" or "wicownr" => new StandInProbe.WicProbe(decoderName),
 #endif
         "imageio" when OperatingSystem.IsMacOS() => new ImageIOPictureDecoder(),
         _ => null,

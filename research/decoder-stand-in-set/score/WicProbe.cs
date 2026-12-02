@@ -5,6 +5,7 @@
 //   wicraw   no colour transform: the picture's own values, as if they were sRGB
 //   wicown   no WIC transform; Trovolve turns a matrix/TRC ICC profile into sRGB itself (relative colorimetric, clipped)
 //   wicownc  wicown, with WIC's HEIC bias (0.8, 0.25, 1.1) added before the conversion, as issue #54 decided
+//   wicownr  wicown, with a HEIC's pixels first rebuilt as libheif makes them (Rebuild.cs, issue #67)
 // Each picture's profile, and how much of it lies outside sRGB, goes into its record as "profile".
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
@@ -53,12 +54,23 @@ sealed class WicProbe(string mode) : IPictureDecoder
 
             var (carried, standard, icc) = Profile(factory, frame, Keep);
             byte[] rgb;
-            if (mode is "wicown" or "wicownc" && icc is not null && Matrix.From(icc) is { } m)
+            if (mode is "wicown" or "wicownc" or "wicownr" && icc is not null && Matrix.From(icc) is { } m)
             {
-                var deep = Converted((IWICBitmapSource)frame, Rgba64);
                 var raw = new ushort[width * height * 4];
-                var h = GCHandle.Alloc(raw, GCHandleType.Pinned);
-                try { Check(deep.CopyPixels(IntPtr.Zero, width * 8, raw.Length * 2, h.AddrOfPinnedObject())); } finally { h.Free(); }
+                if (mode == "wicownr" && format == PictureFormat.Heic)
+                {
+                    // Issue #67: the HEIC's pixels rebuilt as libheif makes them, before the colour is converted.
+                    var (stored, _, _) = Stored(bytes);
+                    var rebuilt = Rebuild.Picture(stored, width, height, Rebuild.Phase(bytes));
+                    for (var p = 0; p < width * height; p++)
+                        for (var k = 0; k < 3; k++) raw[p * 4 + k] = (ushort)(rebuilt[p * 3 + k] * 257);
+                }
+                else
+                {
+                    var deep = Converted((IWICBitmapSource)frame, Rgba64);
+                    var h = GCHandle.Alloc(raw, GCHandleType.Pinned);
+                    try { Check(deep.CopyPixels(IntPtr.Zero, width * 8, raw.Length * 2, h.AddrOfPinnedObject())); } finally { h.Free(); }
+                }
                 var bias = mode == "wicownc" && format == PictureFormat.Heic;
                 var (pixels, outside) = m.ToSrgb(raw, width, height, bias ? Bias : null);
                 LastNote = $"{m.Describe()}; outside sRGB {outside:P2}";
@@ -89,6 +101,32 @@ sealed class WicProbe(string mode) : IPictureDecoder
             pinned.Free();
             for (var i = made.Count - 1; i >= 0; i--) Marshal.ReleaseComObject(made[i]);
         }
+    }
+
+    // The picture as WIC decodes it, as stored: not turned, no colour transform, eight bits a channel (issue #67).
+    public static (byte[] Rgb, int Width, int Height) Stored(byte[] bytes)
+    {
+        var made = new List<object>();
+        T Keep<T>(T o) where T : class { made.Add(o); return o; }
+        var pinned = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        try
+        {
+            var factory = Keep((IWICImagingFactory)Activator.CreateInstance(Type.GetTypeFromCLSID(FactoryClass, true)!)!);
+            Check(factory.CreateStream(out var stream)); Keep(stream);
+            Check(stream.InitializeFromMemory(pinned.AddrOfPinnedObject(), bytes.Length));
+            Check(factory.CreateDecoderFromStream(stream, IntPtr.Zero, 0, out var decoder)); Keep(decoder);
+            Check(decoder.GetFrame(0, out var frame)); Keep(frame);
+            Check(frame.GetSize(out var width, out var height));
+            Check(factory.CreateFormatConverter(out var c)); Keep(c);
+            var f = Bgr24;
+            Check(c.Initialize((IWICBitmapSource)frame, ref f, 0, IntPtr.Zero, 0, 0));
+            var bgr = new byte[width * height * 3];
+            var h = GCHandle.Alloc(bgr, GCHandleType.Pinned);
+            try { Check(((IWICBitmapSource)c).CopyPixels(IntPtr.Zero, width * 3, bgr.Length, h.AddrOfPinnedObject())); } finally { h.Free(); }
+            for (var i = 0; i < bgr.Length; i += 3) (bgr[i], bgr[i + 2]) = (bgr[i + 2], bgr[i]);
+            return (bgr, width, height);
+        }
+        finally { pinned.Free(); for (var i = made.Count - 1; i >= 0; i--) Marshal.ReleaseComObject(made[i]); }
     }
 
     // The picture's embedded ICC profile, as WIC reads it; null when it has none.

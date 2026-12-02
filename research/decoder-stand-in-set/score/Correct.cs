@@ -76,7 +76,30 @@ static class Correct
 // The primary item's colour boxes, read from the HEIF boxes (meta: pitm, iprp/ipco, ipma).
 static class Heif
 {
+    // The primary item's rotation (irot), in quarter turns anticlockwise, and whether it is mirrored (imir) (issue #67).
+    public static (int Quarters, bool Mirrored) PrimaryTurn(byte[] f)
+    {
+        var props = PrimaryProperties(f);
+        var irot = props.FirstOrDefault(p => p.Type == "irot");
+        return (irot.Type is null ? 0 : f[irot.Body] & 3, props.Any(p => p.Type == "imir"));
+    }
+
     public static string PrimaryColour(byte[] f)
+    {
+        var found = new List<string>();
+        foreach (var p in PrimaryProperties(f))
+        {
+            if (p.Type != "colr") continue;
+            var kind = Encoding.ASCII.GetString(f, p.Body, 4);
+            found.Add(kind == "nclx"
+                ? $"nclx {BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(p.Body + 4))}/{BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(p.Body + 6))}/{BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(p.Body + 8))}"
+                : "icc");
+        }
+        return found.Count == 0 ? "none" : string.Join("+", found.Order());
+    }
+
+    // The properties associated with the primary item (meta: pitm, iprp/ipco, ipma).
+    static List<(string Type, int Body, int End)> PrimaryProperties(byte[] f)
     {
         var meta = Find(f, 0, f.Length, "meta") ?? throw new InvalidDataException("no meta");
         var start = meta.Body + 4; // a full box
@@ -89,7 +112,7 @@ static class Heif
         var ipma = Find(f, iprp.Body, iprp.End, "ipma")!.Value;
         int version = f[ipma.Body], flags = f[ipma.Body + 3], pos = ipma.Body + 4;
         var count = (int)BinaryPrimitives.ReadUInt32BigEndian(f.AsSpan(pos)); pos += 4;
-        var found = new List<string>();
+        var found = new List<(string Type, int Body, int End)>();
         for (var e = 0; e < count; e++)
         {
             int id;
@@ -102,15 +125,10 @@ static class Heif
                 if ((flags & 1) != 0) { index = BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(pos)) & 0x7fff; pos += 2; }
                 else { index = f[pos++] & 0x7f; }
                 if (id != primary || index == 0) continue;
-                var p = props[index - 1];
-                if (p.Type != "colr") continue;
-                var kind = Encoding.ASCII.GetString(f, p.Body, 4);
-                found.Add(kind == "nclx"
-                    ? $"nclx {BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(p.Body + 4))}/{BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(p.Body + 6))}/{BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(p.Body + 8))}"
-                    : "icc");
+                found.Add(props[index - 1]);
             }
         }
-        return found.Count == 0 ? "none" : string.Join("+", found.Order());
+        return found;
     }
 
     static (string Type, int Body, int End) Box(byte[] f, int at)
