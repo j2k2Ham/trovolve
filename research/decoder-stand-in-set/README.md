@@ -114,6 +114,15 @@ replaced by an nclx box, the HEVC data untouched: 12/1/6 (as iOS 17 wrote), 12/1
 control). libheif decodes all 204 to the original's very samples; WIC reads the 12/1/6 twins 8 to 13 levels lighter, as it
 did Apple's nclx files. In `scores/65-nclx.md`.
 
+## nclx twins through every decoder (#70, 2026-12-02)
+
+ImageIO (the Mac and the simulator) reads the colour box, not the HEVC stream's VUI, and gives a 12/1/6 twin the very Display P3
+profile of the original: every 12/1/6 and 12/13/6 twin reads exactly as its original, the 1/13/6 control as sRGB. ADR 0002's
+rendering is ImageIO's. Android's ImageDecoder (API 34) and Magick.NET as the tests have it ignore an nclx box and take the
+values as sRGB, even 12/13/6, so 24 of 59 HEIC/JPEG duplicates become similar shots through them. Media Foundation with the
+rendering added reads every twin as the original. In `scores/70-nclx-decoders.md`; the measures are `measures-70.zip` on the
+pre-release.
+
 ## Files here
 
 - `SHA256SUMS`, `MADE-SHA256SUMS`: each file of the set and of the made copies by its path in the zip.
@@ -126,7 +135,7 @@ did Apple's nclx files. In `scores/65-nclx.md`.
 - `mac64/probe.swift`: ImageIO's decoding paths and known colour patches (#64), run by `.github/workflows/research-imageio-shift.yml`; `research-imageio-headers.yml` looks for the hardware key in the SDKs.
 - `heic67/synth.swift`: test HEIC with random 2 × 2 colour blocks, written on GitHub's Mac (`research-heic-synth.yml`), for fitting WIC's chroma upsampling (#67); `score/` has the comparisons (`heicdiff`, `lumadiff`, `rebuild`, `fitchroma`, `emulate`, `steps`, `tiles`, `phases`; WicProbe's `wicownr`, with `STANDIN_CHROMA`).
 - `score/HeifFile.cs`, `score/MfHevc.cs`: the HEIF reader and Media Foundation's HEVC decoder (#69, Vortice.MediaFoundation in this tool only); `mfdiff`, `gt69` and WicProbe's `mfown` measure them.
-- `nclx/`: `make_nclx.py` makes the nclx twins from the set (`NCLX-SHA256SUMS`), `check.cs` decodes them through libheif against the originals (`dotnet run check.cs -- <originals> <twins>`), `colour_boxes.py` names the colour box of each HEIC's primary picture (#65).
+- `nclx/`: `make_nclx.py` makes the nclx twins from the set (`NCLX-SHA256SUMS`), `check.cs` decodes them through libheif against the originals (`dotnet run check.cs -- <originals> <twins>`), `colour_boxes.py` names the colour box of each HEIC's primary picture (#65); `colour_of.swift` and `ColourOf.java` print the colour space ImageIO and Android give each picture, `measure-android.sh` runs the emulator's part, and `score/NclxScore.cs` (`StandIn nclx`) scores the twins (#70, `.github/workflows/research-nclx.yml`).
 - `scores/`: what each scoring found.
 - `.github/workflows/research-decoder-stand-in-set.yml`: the Mac, simulator and emulator runs.
 
