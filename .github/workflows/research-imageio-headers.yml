@@ -11,9 +11,14 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 15
     steps:
-      - run: |
+      - shell: bash {0}
+        run: |
           for sdk in macosx iphoneos iphonesimulator; do
-            p=$(xcrun --sdk $sdk --show-sdk-path); echo "== $sdk $(xcrun --sdk $sdk --show-sdk-version) $p"
-            grep -rn "HardwareAcceleration\|PrioritizeQuality\|kCGImageSourceDecodeRequest\b" "$p/System/Library/Frameworks/ImageIO.framework/Headers" || echo "not in the public headers"
-            { grep -o "_kCGImageSource[A-Za-z]*" "$p/System/Library/Frameworks/ImageIO.framework/ImageIO.tbd" | sort -u | grep -i "hardware|accel|quality"; } || echo "not exported by name in the .tbd"\|accel\|quality" || echo "not exported by name in the .tbd"
+            p=$(xcrun --sdk $sdk --show-sdk-path)
+            echo "== $sdk $(xcrun --sdk $sdk --show-sdk-version)"
+            h="$p/System/Library/Frameworks/ImageIO.framework/Headers"
+            grep -rn -e HardwareAcceleration -e PrioritizeQuality "$h" || echo "not in the public headers"
+            t="$p/System/Library/Frameworks/ImageIO.framework/ImageIO.tbd"
+            grep -o "_kCGImageSource[A-Za-z]*" "$t" | sort -u | grep -i -e hardware -e accel -e quality || echo "not exported by name in the .tbd"
+            echo "keys exported in the .tbd: $(grep -o "_kCGImageSource[A-Za-z]*" "$t" | sort -u | wc -l)"
           done
