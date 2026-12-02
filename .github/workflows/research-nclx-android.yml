@@ -1,7 +1,7 @@
 # Research for the decoder map (never merged), issue #72: do Android 11, 15 and 16 ignore an nclx HEIC's colour box, as
 # Android 14 does (issue #70)? Each Android decodes the stand-in set and its nclx twins on GitHub's emulator, says the
 # colour space it reports for each HEIC (the header's and the bitmap's), and the twins are scored against Magick.NET's
-# measures of issue #70 (measures-70.zip on the pre-release).
+# measures of issue #70 (measures-70.zip on the pre-release). Started by a push that touches this file.
 name: Research - nclx on Android versions
 on:
   push:
