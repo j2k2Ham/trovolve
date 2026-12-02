@@ -1,0 +1,107 @@
+# Research for the decoder map (never merged), issue #72: do Android 11, 15 and 16 ignore an nclx HEIC's colour box, as
+# Android 14 does (issue #70)? Each Android decodes the stand-in set and its nclx twins on GitHub's emulator, says the
+# colour space it reports for each HEIC (the header's and the bitmap's), and the twins are scored against Magick.NET's
+# measures of issue #70 (measures-70.zip on the pre-release).
+name: Research - nclx on Android versions
+on:
+  push:
+    branches: [research/decoder-stand-in-set]
+    paths: ['.github/workflows/research-nclx-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DOTNET_SDK: '11.0.100'
+  # Trovolve's code the measures are taken with, as for issues #61 and #70.
+  TROVOLVE_CODE: '6eb3e31d84b05241dc337fdadd2b509e8ce98bac'
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # 30 is the oldest Android Trovolve supports; 34 repeats issue #70 as the control.
+        api: [30, 34, 35, 36]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21' }
+      - name: The set and its nclx twins
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          rm -rf "$RUNNER_TEMP/set/made"
+          python3 -I research/decoder-stand-in-set/nclx/make_nclx.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/set/nclx"
+          diff research/decoder-stand-in-set/nclx/NCLX-SHA256SUMS "$RUNNER_TEMP/set/nclx/NCLX-SHA256SUMS"
+      - name: Build the measuring tool and the Android programs
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p "$RUNNER_TEMP/classes"
+          javac --release 8 -cp "$platform/android.jar" -d "$RUNNER_TEMP/classes" research/decoder-stand-in-set/android/Decode.java research/decoder-stand-in-set/nclx/ColourOf.java
+          "$tools/d8" --min-api 28 --lib "$platform/android.jar" --output "$RUNNER_TEMP" "$RUNNER_TEMP"/classes/*.class
+          echo "::notice title=Android SDK::$(basename "$platform"), build-tools $(basename "$tools")"
+      - name: Let the emulator run fast
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MEASURE_NAME: android-api${{ matrix.api }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash research/decoder-stand-in-set/nclx/measure-android.sh
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: 'nclx-android-api${{ matrix.api }}', path: measures }
+  score:
+    needs: android
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - name: The set and its nclx twins
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          rm -rf "$RUNNER_TEMP/set/made"
+          python3 -I research/decoder-stand-in-set/nclx/make_nclx.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/set/nclx"
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'nclx-android-api*', path: measures, merge-multiple: true }
+      - name: Magick.NET's measures from issue 70
+        run: |
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p measures-70.zip -D "$RUNNER_TEMP"
+          unzip -o -j "$RUNNER_TEMP/measures-70.zip" magick.jsonl -d measures
+          ls -l measures
+      - name: Score
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn nclx "$RUNNER_TEMP/set" measures | tee measures/nclx-android-score.md
+          for f in measures/colour-*.txt; do
+            echo "== $f"
+            awk -F' [|] ' '{n = split($1, a, "/"); folder = n > 2 ? a[1] "/" a[2] : a[1]; print folder " | bitmap " $2 " | " $NF}' "$f" | sort | uniq -c
+          done | tee measures/colour-summary.txt
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: nclx-android-score, path: measures }
