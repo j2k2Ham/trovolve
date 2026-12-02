@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Issue #63: the ground truth's measures again, with WIC's colour step swapped for Trovolve's own conversion. Built
+       against Trovolve's code on feature/os-decoders (TrovolveCode); the ground truth itself stays on Jamie's PC. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <TrovolveCode Condition="'$(TrovolveCode)' == ''">$(MSBuildThisFileDirectory)../../../../trovolve-code</TrovolveCode>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(TrovolveCode)/Trovolve.Infrastructure/Trovolve.Infrastructure.csproj" />
+    <Compile Include="../score/WicProbe.cs" Link="WicProbe.cs" />
+    <Compile Include="../score/WicInterop.cs" Link="WicInterop.cs" />
+  </ItemGroup>
+</Project>

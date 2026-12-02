@@ -36,6 +36,11 @@ switch (args[0])
     case "make": Make(args[1]); break;
     case "measure": await MeasureAsync(args[1], args[2], args[3], args.Length > 4 ? args[4] : null); break;
     case "score": Score(args[1], args[2]); break;
+#if WINDOWS
+    case "pixdiff": await StandInProbe.PixDiff.RunAsync(args[1..]); break;
+    case "intents": await StandInProbe.Intents.RunAsync(args[1..]); break;
+    case "grid": await StandInProbe.Grid.RunAsync(args[1..]); break;
+#endif
     default: throw new ArgumentException($"Unknown mode {args[0]}");
 }
 
@@ -77,6 +82,7 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
         _ when decoderName.StartsWith("magick", StringComparison.Ordinal) => new MagickPictureDecoder(),
 #if WINDOWS
         "wic" or "wicc" => new WicPictureDecoder(),
+        "wic16" or "wic8" or "wicraw" or "wicown" or "wicownc" or "wicownp" => new StandInProbe.WicProbe(decoderName),
 #endif
         "imageio" when OperatingSystem.IsMacOS() => new ImageIOPictureDecoder(),
         _ => null,
@@ -103,6 +109,9 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
                 picture = Correct.Picture(picture, colour is "nclx 12/1/6" or "nclx 2/2/6", wide, p3: wide);
             }
             rec["ms"] = t.ElapsedMilliseconds;
+#if WINDOWS
+            if (StandInProbe.WicProbe.LastNote is { } note) rec["profile"] = note;
+#endif
             foreach (var (k, v) in Measure(picture)) rec[k] = v;
         }
         catch (Exception ex) { rec["error"] = ex.GetType().Name + ": " + ex.Message; }
@@ -179,7 +188,9 @@ static void Score(string set, string measuresDir)
     }
     static string V(MatchKind? k) => k switch { MatchKind.SamePicture => "duplicate", MatchKind.Similar => "similar", _ => "not matched" };
 
-    var reference = decoders["wicc"];
+    var refName = Environment.GetEnvironmentVariable("STANDIN_REF") ?? "wicc";
+    var reference = decoders[refName];
+    Console.WriteLine($"Reference: {refName}.");
     var pairs = new List<(string A, string B)>();
     for (var i = 0; i < files.Count; i++) for (var j = i + 1; j < files.Count; j++) pairs.Add((files[i], files[j]));
     var refVerdicts = pairs.ToDictionary(p => p, p => Judge(reference, p.A, p.B));

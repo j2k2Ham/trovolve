@@ -71,13 +71,23 @@ Every decoder read all 179. The full report is `scores/61-every-decoder.md`; the
 
 **The same file through two decoders** (affLuma, median / max): Android and Magick.NET 0.013 / 0.18; the simulator and Magick.NET 0.055 / 0.19; WIC and every other decoder about 0.23 (the Mac 0.30) / 0.85–0.89, the worst a colourful photo with a Display P3 profile, while on the same picture with no profile (its stripped copy) WIC reads as Magick.NET and Android do (0.000); ImageIO on the Mac about 0.29 from every other decoder on every picture, profile or none (0.28–0.31), but none on the simulator on the same machine.
 
+## WIC and Display P3 (#63, 2026-12-02)
+
+WIC's colour transform is Windows' older colour engine (ICM), which pulls strongly saturated colours inward and lightens
+them, inside sRGB as well as just outside it, where every other decoder converts by the profile's matrix and clips; the
+rendering intent, the 16-bit path and the tone curves are not the cause. With Trovolve converting the embedded profile
+itself, WIC gives Magick.NET's verdict on all 15,931 pairs, the same file 0.017 from Magick.NET (median, from 0.224), and on
+the ground truth the same counts as corrected WIC (356 of 361 duplicates, 2 of 993 similar pairs called duplicates). What
+is left is WIC's HEIF decoding: a HEIC 0.21 from every other decoder (median), a JPEG 0.012. In `scores/63-wic-display-p3.md`.
+
 ## Files here
 
 - `SHA256SUMS`, `MADE-SHA256SUMS`: each file of the set and of the made copies by its path in the zip.
 - `fetch.sh`: fetches both zips from the pre-release and checks them.
 - `check_set.py`: checks an unpacked set against `SHA256SUMS` and for any location.
 - `metadata/`: prints every metadata tag of every file in a folder (`dotnet run -c Release -- <folder>`).
-- `score/`: `StandIn`, which makes the copies, measures a decoder and scores them (`-p:TrovolveCode=<a checkout of feature/os-decoders>`).
+- `score/`: `StandIn`, which makes the copies, measures a decoder and scores them (`-p:TrovolveCode=<a checkout of feature/os-decoders>`); on Windows also WIC's colour step swapped (`WicProbe.cs`: `wic16`, `wic8`, `wicraw`, `wicown`, `wicownc`), and `pixdiff`, `intents` and `grid` to compare its pixels (#63). `STANDIN_REF` names the decoder `score` holds the rest to.
+- `groundtruth63/`: the ground truth's measures again with Trovolve's own colour conversion (#63); the ground truth stays on Jamie's PC.
 - `ios/decode.swift`, `android/Decode.java`, `android/measure.sh`: the platforms' own decoders, as Trovolve calls them.
 - `scores/`: what each scoring found.
 - `.github/workflows/research-decoder-stand-in-set.yml`: the Mac, simulator and emulator runs.
