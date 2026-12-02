@@ -30,6 +30,23 @@ sealed class WicProbe(string mode) : IPictureDecoder
 
     DecodedPicture Decode(byte[] bytes, PictureFormat format)
     {
+        // Issue #69: a HEIC through Media Foundation's HEVC decoder, made into RGB as libheif does, then its ICC profile
+        // turned into sRGB by Trovolve; anything else as "wicown".
+        if (mode == "mfown" && format == PictureFormat.Heic)
+        {
+            LastNote = null;
+            var heif = HeifFile.Read(bytes);
+            var (rgb8, w, h) = MfHevc.Rgb(MfHevc.Decode(heif, out _), heif);
+            if (IccOf(bytes) is { } profile && Matrix.From(profile) is { } matrix)
+            {
+                var deep = new ushort[w * h * 4];
+                for (var p = 0; p < w * h; p++) for (var k = 0; k < 3; k++) deep[p * 4 + k] = (ushort)(rgb8[p * 3 + k] * 257);
+                var (converted, outside) = matrix.ToSrgb(deep, w, h, null);
+                LastNote = $"Media Foundation; {matrix.Describe()}; outside sRGB {outside:P2}";
+                rgb8 = converted;
+            }
+            return new DecodedPicture(w, h, rgb8);
+        }
         LastNote = null;
         var made = new List<object>();
         T Keep<T>(T o) where T : class { made.Add(o); return o; }
@@ -54,7 +71,7 @@ sealed class WicProbe(string mode) : IPictureDecoder
 
             var (carried, standard, icc) = Profile(factory, frame, Keep);
             byte[] rgb;
-            if (mode is "wicown" or "wicownc" or "wicownr" && icc is not null && Matrix.From(icc) is { } m)
+            if (mode is "wicown" or "wicownc" or "wicownr" or "mfown" && icc is not null && Matrix.From(icc) is { } m)
             {
                 var raw = new ushort[width * height * 4];
                 if (mode == "wicownr" && format == PictureFormat.Heic)
@@ -101,6 +118,15 @@ sealed class WicProbe(string mode) : IPictureDecoder
             pinned.Free();
             for (var i = made.Count - 1; i >= 0; i--) Marshal.ReleaseComObject(made[i]);
         }
+    }
+
+    // 8-bit RGB in a matrix ICC profile's colours turned into sRGB by Trovolve; null when the profile is not a matrix one.
+    public static byte[]? ToSrgb(byte[] rgb, int w, int h, byte[] icc)
+    {
+        if (Matrix.From(icc) is not { } m) return null;
+        var deep = new ushort[w * h * 4];
+        for (var p = 0; p < w * h; p++) for (var k = 0; k < 3; k++) deep[p * 4 + k] = (ushort)(rgb[p * 3 + k] * 257);
+        return m.ToSrgb(deep, w, h, null).Rgb;
     }
 
     // The picture as WIC decodes it, as stored: not turned, no colour transform, eight bits a channel (issue #67).

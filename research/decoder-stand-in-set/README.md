@@ -97,6 +97,15 @@ correction of WIC's 8-bit output closes the gap: rebuilt pixels match libheif's 
 does not move. libheif's pixels on Windows would need the YCbCr of Media Foundation's HEVC decoder, converted by
 Trovolve. In `scores/67-wic-heic.md`.
 
+## Media Foundation (#69, 2026-12-02)
+
+A HEIC read by a HEIF reader of Trovolve's own, its tiles decoded by Media Foundation's HEVC decoder (from the HEVC Video
+Extensions) and made into RGB as libheif does, gives libheif's pixels (95–100% of values exactly, the rest by one level).
+Through the whole pipeline a HEIC reads 0.026 from Magick.NET (from WIC's 0.214), with Magick.NET's verdict on every
+stand-in pair; on the ground truth 360 of 361 duplicates (Magick.NET 360), iPhone HEIC/JPEG pairs at most 0.24 apart, the
+same false matches. HEVC decoding takes 250–470 ms a picture, against WIC's 365–824 ms whole. In
+`scores/69-media-foundation.md`.
+
 ## Files here
 
 - `SHA256SUMS`, `MADE-SHA256SUMS`: each file of the set and of the made copies by its path in the zip.
@@ -108,6 +117,7 @@ Trovolve. In `scores/67-wic-heic.md`.
 - `ios/decode.swift`, `android/Decode.java`, `android/measure.sh`: the platforms' own decoders, as Trovolve calls them.
 - `mac64/probe.swift`: ImageIO's decoding paths and known colour patches (#64), run by `.github/workflows/research-imageio-shift.yml`; `research-imageio-headers.yml` looks for the hardware key in the SDKs.
 - `heic67/synth.swift`: test HEIC with random 2 × 2 colour blocks, written on GitHub's Mac (`research-heic-synth.yml`), for fitting WIC's chroma upsampling (#67); `score/` has the comparisons (`heicdiff`, `lumadiff`, `rebuild`, `fitchroma`, `emulate`, `steps`, `tiles`, `phases`; WicProbe's `wicownr`, with `STANDIN_CHROMA`).
+- `score/HeifFile.cs`, `score/MfHevc.cs`: the HEIF reader and Media Foundation's HEVC decoder (#69, Vortice.MediaFoundation in this tool only); `mfdiff`, `gt69` and WicProbe's `mfown` measure them.
 - `scores/`: what each scoring found.
 - `.github/workflows/research-decoder-stand-in-set.yml`: the Mac, simulator and emulator runs.
 

@@ -16,6 +16,8 @@
   <ItemGroup>
     <PackageReference Include="Magick.NET-Q8-AnyCPU" Version="15.1.0" />
     <PackageReference Include="MetadataExtractor" Version="2.9.3" />
+    <!-- Media Foundation from C#, for issue #69 only (MIT). -->
+    <PackageReference Include="Vortice.MediaFoundation" Version="3.8.3" Condition="'$(IsWindows)' == 'true'" />
     <ProjectReference Include="$(TrovolveCode)/Trovolve.Infrastructure/Trovolve.Infrastructure.csproj" />
     <ProjectReference Include="$(TrovolveCode)/Trovolve.Desktop/Trovolve.Desktop.csproj" Condition="'$(IsWindows)' == 'true'" />
     <Compile Include="$(TrovolveCode)/Trovolve.Tests/MagickPictureDecoder.cs" Link="MagickPictureDecoder.cs" />

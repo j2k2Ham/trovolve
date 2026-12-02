@@ -48,6 +48,8 @@ switch (args[0])
     case "fitchroma": await StandInProbe.FitChroma.RunAsync(args[1..]); break;
     case "emulate": await StandInProbe.Emulate.RunAsync(args[1..]); break;
     case "tiles": await StandInProbe.Tiles.RunAsync(args[1..]); break;
+    case "mfdiff": await StandInProbe.MfDiff.RunAsync(args[1..]); break;
+    case "gt69": await StandInProbe.GroundTruth69.RunAsync(args[1], args[2], args[3]); break;
 #endif
     default: throw new ArgumentException($"Unknown mode {args[0]}");
 }
@@ -90,7 +92,7 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
         _ when decoderName.StartsWith("magick", StringComparison.Ordinal) => new MagickPictureDecoder(),
 #if WINDOWS
         "wic" or "wicc" => new WicPictureDecoder(),
-        "wic16" or "wic8" or "wicraw" or "wicown" or "wicownc" or "wicownr" => new StandInProbe.WicProbe(decoderName),
+        "wic16" or "wic8" or "wicraw" or "wicown" or "wicownc" or "wicownr" or "mfown" => new StandInProbe.WicProbe(decoderName),
 #endif
         "imageio" when OperatingSystem.IsMacOS() => new ImageIOPictureDecoder(),
         _ => null,
