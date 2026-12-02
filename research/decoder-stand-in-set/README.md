@@ -106,6 +106,14 @@ stand-in pair; on the ground truth 360 of 361 duplicates (Magick.NET 360), iPhon
 same false matches. HEVC decoding takes 250–470 ms a picture, against WIC's 365–824 ms whole. In
 `scores/69-media-foundation.md`.
 
+## nclx twins (#65, 2026-12-02)
+
+The ground truth's 237 nclx 12/1/6 HEIC are all Photos' edits saved on iOS 17.1 to 17.4.1; no camera original is nclx, and
+iOS 27's edits carry an ICC profile. So the set's own 68 HEIC are rewritten with the primary picture's Display P3 profile
+replaced by an nclx box, the HEVC data untouched: 12/1/6 (as iOS 17 wrote), 12/13/6 (P3 with the sRGB curve) and 1/13/6 (a
+control). libheif decodes all 204 to the original's very samples; WIC reads the 12/1/6 twins 8 to 13 levels lighter, as it
+did Apple's nclx files. In `scores/65-nclx.md`.
+
 ## Files here
 
 - `SHA256SUMS`, `MADE-SHA256SUMS`: each file of the set and of the made copies by its path in the zip.
@@ -118,6 +126,7 @@ same false matches. HEVC decoding takes 250–470 ms a picture, against WIC's 36
 - `mac64/probe.swift`: ImageIO's decoding paths and known colour patches (#64), run by `.github/workflows/research-imageio-shift.yml`; `research-imageio-headers.yml` looks for the hardware key in the SDKs.
 - `heic67/synth.swift`: test HEIC with random 2 × 2 colour blocks, written on GitHub's Mac (`research-heic-synth.yml`), for fitting WIC's chroma upsampling (#67); `score/` has the comparisons (`heicdiff`, `lumadiff`, `rebuild`, `fitchroma`, `emulate`, `steps`, `tiles`, `phases`; WicProbe's `wicownr`, with `STANDIN_CHROMA`).
 - `score/HeifFile.cs`, `score/MfHevc.cs`: the HEIF reader and Media Foundation's HEVC decoder (#69, Vortice.MediaFoundation in this tool only); `mfdiff`, `gt69` and WicProbe's `mfown` measure them.
+- `nclx/`: `make_nclx.py` makes the nclx twins from the set (`NCLX-SHA256SUMS`), `check.cs` decodes them through libheif against the originals (`dotnet run check.cs -- <originals> <twins>`), `colour_boxes.py` names the colour box of each HEIC's primary picture (#65).
 - `scores/`: what each scoring found.
 - `.github/workflows/research-decoder-stand-in-set.yml`: the Mac, simulator and emulator runs.
 
