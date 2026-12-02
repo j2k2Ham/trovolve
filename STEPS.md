@@ -1,6 +1,6 @@
 # Trovolve: what is left to do
 
-Last updated 2026-12-01 (the decoder map: the stand-in set shot by Jamie and published on a pre-release, its JPEGs made on the iPhone by a Shortcut. Before that, 2026-11-27: what a first scan may cost, and reading a library again under the new measures; how matching copes with each platform's decoder, ADR 0002; measures that stay steady across decoders decided, the Windows extension route checked on Arm, HDR and new installs, research branches committed freely. Before that, 2026-11-26: the ground-truth set reviewed, what counts as a duplicate, HEIC on a Windows PC through Microsoft's HEVC Video Extensions, duplicate videos next; the glossary and the first ADR. Before that, 2026-11-25: a review of the structure, tokens, logging and errors; logging added; usage metrics built and off; .NET 11 and C# 15, the iPhone app on .NET 10 until GitHub has Xcode 27.2. Earlier that day: Follow device setting on the computer. Before that, 2026-11-24: "No duplicates waiting" a message; the launch on the computer too; plans for testing in a development build; disclaimers into the FAQ, toasts that slide in, Start over and Back to results only with results; Support in the menu, with Errors and the support page; the feature icons on every platform, ten drawn for Trovolve and redrawn by Jamie. Before that, 2026-11-23: Dependabot and the dependency review seen working on GitHub; forgetting a paired device; export compliance declared; Wi-Fi enough on Android; the icons, the launch and the wordmark's size confirmed; feature/branding checked on GitHub. Earlier that day: feature/growth merged into main; the note accepted once per person; the minimatch alert; the note's words confirmed; the Wi-Fi network row left for later. Before that, 2026-11-22: the keep-a-backup note; CodeQL on feature/growth; the test flakes; iPhone background backup. Before that, 2026-11-20: feature/mobile-and-mac merged into main, feature/growth not yet; the computer's Delete permanently to go to the Recycle Bin; Deleting on a phone built. Before that, 2026-11-19: growth step 14: cloud storage and locations with the tablet's T6–T9; the free plan backs up to the computer and one other location; the computer folded into Locations; Box left out until a server; step 15 done; step 13, Family, on hold until a server). Keep this file current: tick a step when it is done, add what comes up, and move a question to the step it settles once Jamie answers. CLAUDE.md loads it into every session.
+Last updated 2026-12-01 (the decoder map: every decoder scored on the stand-in set, WIC alone converting Display P3 photos differently; the stand-in set shot by Jamie and published on a pre-release, its JPEGs made on the iPhone by a Shortcut. Before that, 2026-11-27: what a first scan may cost, and reading a library again under the new measures; how matching copes with each platform's decoder, ADR 0002; measures that stay steady across decoders decided, the Windows extension route checked on Arm, HDR and new installs, research branches committed freely. Before that, 2026-11-26: the ground-truth set reviewed, what counts as a duplicate, HEIC on a Windows PC through Microsoft's HEVC Video Extensions, duplicate videos next; the glossary and the first ADR. Before that, 2026-11-25: a review of the structure, tokens, logging and errors; logging added; usage metrics built and off; .NET 11 and C# 15, the iPhone app on .NET 10 until GitHub has Xcode 27.2. Earlier that day: Follow device setting on the computer. Before that, 2026-11-24: "No duplicates waiting" a message; the launch on the computer too; plans for testing in a development build; disclaimers into the FAQ, toasts that slide in, Start over and Back to results only with results; Support in the menu, with Errors and the support page; the feature icons on every platform, ten drawn for Trovolve and redrawn by Jamie. Before that, 2026-11-23: Dependabot and the dependency review seen working on GitHub; forgetting a paired device; export compliance declared; Wi-Fi enough on Android; the icons, the launch and the wordmark's size confirmed; feature/branding checked on GitHub. Earlier that day: feature/growth merged into main; the note accepted once per person; the minimatch alert; the note's words confirmed; the Wi-Fi network row left for later. Before that, 2026-11-22: the keep-a-backup note; CodeQL on feature/growth; the test flakes; iPhone background backup. Before that, 2026-11-20: feature/mobile-and-mac merged into main, feature/growth not yet; the computer's Delete permanently to go to the Recycle Bin; Deleting on a phone built. Before that, 2026-11-19: growth step 14: cloud storage and locations with the tablet's T6–T9; the free plan backs up to the computer and one other location; the computer folded into Locations; Box left out until a server; step 15 done; step 13, Family, on hold until a server). Keep this file current: tick a step when it is done, add what comes up, and move a question to the step it settles once Jamie answers. CLAUDE.md loads it into every session.
 
 ## What Jamie is asking for, and why
 
@@ -229,7 +229,30 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
         - no owner or serial number;
         - the zip downloaded back from GitHub is byte-for-byte the one built.
       - Not confirmed by Jamie: four of the blurred shots were paired with their sharp shots by eye.
-    - Next: scoring every decoder on the set (issue 61).
+    - **Every decoder scored on the stand-in set** (issue 61, 2026-12-01):
+      - What was measured: the set's 143 pictures and 36 copies made by Magick.NET (recompressed, resized, stripped), 179 in all.
+      - Where each decoder ran:
+        - Magick.NET, WIC and corrected WIC on this PC;
+        - ImageIO on GitHub's Mac and on the iPhone simulator there;
+        - Android's ImageDecoder on GitHub's Android 14 emulator.
+      - Where the work is: the tool and workflow on `research/decoder-stand-in-set`; the measures on the pre-release.
+      - **Verdicts:**
+        - ImageIO, Android and Magick.NET agree with one another on every pair.
+        - They differ from corrected WIC on the same 15 of 15,931 pairs, so WIC is the odd one out.
+        - WIC converts colourful Display P3 photos to sRGB unlike the rest, up to 0.89 off. Stripped copies of three such photos are therefore similar shots through WIC but duplicates everywhere else.
+      - **Same-capture pairs within 0.35:**
+        - the Mac's ImageIO 0 of 167 over (worst 0.341);
+        - the simulator, Android and Magick.NET 1 each, an edited HEIC and its JPEG (0.37–0.40);
+        - corrected WIC 12, the stripped copies.
+      - **Two findings beside the bar:**
+        - The Mac's ImageIO is a steady 0.29 from every other decoder, profile or none; the simulator on the same Mac is not.
+        - The nclx rendering could not be checked: every HEIC in the set carries an ICC profile, iOS 27.2's edits too.
+      - **Sharpness:** every decoder within 10% of Magick.NET on every picture (Android and the simulator 0.5%, the Mac 1.1%, WIC 7.8%).
+    - Next on the map (issues 63–66):
+      - why WIC converts Display P3 differently, and whether Trovolve should convert colour profiles itself;
+      - why the Mac's ImageIO is shifted;
+      - an nclx HEIC that may be public;
+      - then what every decoder must agree with.
   - **A first scan of the 48,000-file disk** (issue 58, 2026-11-27; 47,980 files, 42,189 JPEG, no HEIC, over USB, each build alone on a scratch data folder):
     - `main` (Magick.NET) 50.0 minutes, 65.6 minutes of processor time; this branch (WIC, every picture whole) 63.9 minutes, 282.5 minutes of processor time.
     - The USB disk hides most of the cost: decoding whole pictures takes 4.3 times the processor time. On a fast internal disk it could be several times slower; not measured.
