@@ -1,0 +1,22 @@
+# Research for the decoder map (never merged), issue #67: test HEIC files with random 2 x 2 colour blocks, written by ImageIO,
+# for measuring on Jamie's PC how WIC upsamples chroma.
+name: Research - HEIC test files
+on:
+  push:
+    branches: [research/decoder-stand-in-set]
+    paths: ['.github/workflows/research-heic-synth.yml', 'research/decoder-stand-in-set/heic67/**']
+permissions:
+  contents: read
+jobs:
+  synth:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          mkdir -p out
+          swiftc -O research/decoder-stand-in-set/heic67/synth.swift -o "$RUNNER_TEMP/synth"
+          "$RUNNER_TEMP/synth" out
+          ls -l out
+      - uses: actions/upload-artifact@v5
+        with: { name: heic-synth, path: out }
