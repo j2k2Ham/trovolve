@@ -23,6 +23,10 @@ sealed class WicProbe(string mode) : IPictureDecoder
     static readonly double[] Bias = [0.8, 0.25, 1.1];
     [ThreadStatic] public static string? LastNote;
 
+    // Apple's Display P3 profile, taken from the picture STANDIN_P3 names (issue #70: the nclx twins carry none).
+    static readonly Lazy<byte[]?> DisplayP3 = new(() =>
+        Environment.GetEnvironmentVariable("STANDIN_P3") is { Length: > 0 } path ? IccOf(File.ReadAllBytes(path)) : null);
+
     // XYZ (D50) to linear sRGB, Bradford-adapted, as ICC profiles are D50.
     static readonly double[,] XyzD50ToSrgb = { { 3.1338561, -1.6168667, -0.4906146 }, { -0.9787684, 1.9161415, 0.0334540 }, { 0.0719453, -0.2289914, 1.4052427 } };
 
@@ -37,7 +41,10 @@ sealed class WicProbe(string mode) : IPictureDecoder
             LastNote = null;
             var heif = HeifFile.Read(bytes);
             var (rgb8, w, h) = MfHevc.Rgb(MfHevc.Decode(heif, out _), heif);
-            if (IccOf(bytes) is { } profile && Matrix.From(profile) is { } matrix)
+            // Issue #70: an nclx HEIC with Display P3 primaries rendered as Display P3 with the sRGB curve (ADR 0002), whatever
+            // transfer it names; any other nclx as it is.
+            var icc = IccOf(bytes) ?? (Heif.PrimaryColour(bytes).StartsWith("nclx 12/", StringComparison.Ordinal) ? DisplayP3.Value : null);
+            if (icc is { } profile && Matrix.From(profile) is { } matrix)
             {
                 var deep = new ushort[w * h * 4];
                 for (var p = 0; p < w * h; p++) for (var k = 0; k < 3; k++) deep[p * 4 + k] = (ushort)(rgb8[p * 3 + k] * 257);

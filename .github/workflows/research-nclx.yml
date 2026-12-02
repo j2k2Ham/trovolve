@@ -1,0 +1,115 @@
+# Research for the decoder map (never merged): the stand-in set's nclx twins (issue #65) measured through ImageIO on a Mac,
+# the iPhone simulator's ImageIO and Android's ImageDecoder on the emulator, with the colour space each decoder gives them
+# (issue #70). Magick.NET and Media Foundation are measured on Jamie's PC; the scores are worked out there.
+name: Research - nclx twins
+on:
+  push:
+    branches: [research/decoder-stand-in-set]
+    paths: ['.github/workflows/research-nclx.yml', 'research/decoder-stand-in-set/nclx/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DOTNET_SDK: '11.0.100'
+  # Trovolve's code the measures are taken with, as for issue #61.
+  TROVOLVE_CODE: '6eb3e31d84b05241dc337fdadd2b509e8ce98bac'
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - name: The set and its nclx twins
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          rm -rf "$RUNNER_TEMP/set/made"
+          python3 -I research/decoder-stand-in-set/nclx/make_nclx.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/set/nclx"
+          diff research/decoder-stand-in-set/nclx/NCLX-SHA256SUMS "$RUNNER_TEMP/set/nclx/NCLX-SHA256SUMS"
+      - name: Build the measuring tool and the ImageIO programs
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          swiftc -O research/decoder-stand-in-set/nclx/colour_of.swift -o "$RUNNER_TEMP/colour-mac"
+          sim="$(uname -m)-apple-ios17.0-simulator"
+          xcrun -sdk iphonesimulator swiftc -O -target "$sim" research/decoder-stand-in-set/ios/decode.swift -o "$RUNNER_TEMP/decode-sim"
+          xcrun -sdk iphonesimulator swiftc -O -target "$sim" research/decoder-stand-in-set/nclx/colour_of.swift -o "$RUNNER_TEMP/colour-sim"
+          echo "::notice title=Machine::$(sw_vers -productVersion), $(xcodebuild -version | head -1), $(uname -m)"
+      - name: Start a simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          print(next(d['udid'] for runtime in sorted(devices, reverse=True) if '.iOS-' in runtime for d in devices[runtime] if d['name'].startswith('iPhone')))")
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "::notice title=Simulator::$(xcrun simctl list devices | grep "$udid")"
+      - name: The colour space ImageIO gives each HEIC
+        run: |
+          mkdir -p measures
+          cd "$RUNNER_TEMP/set"
+          files=$(ls originals/IMG_*.HEIC nclx/*/IMG_*.HEIC)
+          "$RUNNER_TEMP/colour-mac" $files > "$GITHUB_WORKSPACE/measures/colour-mac.txt"
+          xcrun simctl spawn "$UDID" "$RUNNER_TEMP/colour-sim" $(for f in $files; do echo "$PWD/$f"; done) | sed "s|$PWD/||" > "$GITHUB_WORKSPACE/measures/colour-simulator.txt"
+          head -4 "$GITHUB_WORKSPACE/measures/colour-mac.txt"
+          head -4 "$GITHUB_WORKSPACE/measures/colour-simulator.txt"
+      - name: Measure
+        run: |
+          tool=research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn
+          $tool measure imageio "$RUNNER_TEMP/set" measures/imageio.jsonl | tail -1
+          $tool measure ios-simulator "$RUNNER_TEMP/set" measures/ios-simulator.jsonl "xcrun simctl spawn $UDID '$RUNNER_TEMP/decode-sim' '{in}' '{out}' {uti}" | tail -1
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: nclx-apple, path: measures }
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21' }
+      - name: The set and its nclx twins
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          rm -rf "$RUNNER_TEMP/set/made"
+          python3 -I research/decoder-stand-in-set/nclx/make_nclx.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/set/nclx"
+          diff research/decoder-stand-in-set/nclx/NCLX-SHA256SUMS "$RUNNER_TEMP/set/nclx/NCLX-SHA256SUMS"
+      - name: Build the measuring tool and the Android programs
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p "$RUNNER_TEMP/classes"
+          javac --release 8 -cp "$platform/android.jar" -d "$RUNNER_TEMP/classes" research/decoder-stand-in-set/android/Decode.java research/decoder-stand-in-set/nclx/ColourOf.java
+          "$tools/d8" --min-api 28 --lib "$platform/android.jar" --output "$RUNNER_TEMP" "$RUNNER_TEMP"/classes/*.class
+          echo "::notice title=Android SDK::$(basename "$platform"), build-tools $(basename "$tools")"
+      - name: Let the emulator run fast
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash research/decoder-stand-in-set/nclx/measure-android.sh
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: nclx-android, path: measures }

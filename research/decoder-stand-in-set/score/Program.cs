@@ -6,6 +6,7 @@
 //       with a command that decodes one picture: {in} the file, {rel} its path in the set, {uti} its type, {out} where to
 //       write it (width and height as little-endian int32, then RGB, row by row from the top, upright, in sRGB).
 //   StandIn score <set> <measures folder>       every <decoder>.jsonl there, held to wicc.jsonl and magick.jsonl
+//   StandIn nclx <set> <measures folder>        the nclx twins (in <set>/nclx, issue #70) against the originals and Magick.NET
 //
 // Every picture is decoded whole and reduced by Trovolve's own Pixels to 512, as PictureAnalyzer does; the signature,
 // perceptual hash and sharpness are Trovolve's. Matching is PhotoMatcher's with the measures of ADR 0002: affLuma for the
@@ -36,6 +37,7 @@ switch (args[0])
     case "make": Make(args[1]); break;
     case "measure": await MeasureAsync(args[1], args[2], args[3], args.Length > 4 ? args[4] : null); break;
     case "score": Score(args[1], args[2]); break;
+    case "nclx": StandInProbe.NclxScore.Run(args[1], args[2]); break;
 #if WINDOWS
     case "pixdiff": await StandInProbe.PixDiff.RunAsync(args[1..]); break;
     case "intents": await StandInProbe.Intents.RunAsync(args[1..]); break;
@@ -56,7 +58,7 @@ switch (args[0])
 
 // The pictures of the set, by their path in it: videos and edit sidecars are not pictures.
 static List<string> Pictures(string set) =>
-    [.. new[] { "originals", "iphone-jpeg", "made" }.Where(f => System.IO.Directory.Exists(Path.Combine(set, f)))
+    [.. new[] { "originals", "iphone-jpeg", "made", "nclx/12-1-6", "nclx/12-13-6", "nclx/1-13-6" }.Where(f => System.IO.Directory.Exists(Path.Combine(set, f)))
         .SelectMany(f => System.IO.Directory.GetFiles(Path.Combine(set, f)).Select(p => $"{f}/{Path.GetFileName(p)}"))
         .Where(p => Path.GetExtension(p).ToUpperInvariant() is ".HEIC" or ".JPG" or ".JPEG" or ".PNG")
         .Order(StringComparer.Ordinal)];
