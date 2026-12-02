@@ -27,7 +27,7 @@ static class NclxScore
 
     public static void Run(string set, string measuresDir)
     {
-        var decoders = System.IO.Directory.GetFiles(measuresDir, "*.jsonl").ToDictionary(Path.GetFileNameWithoutExtension, Load);
+        var decoders = System.IO.Directory.GetFiles(measuresDir, "*.jsonl").ToDictionary(f => Path.GetFileNameWithoutExtension(f), Load);
         var yard = decoders["magick"];
         var taken = new Dictionary<string, DateTime?>();
         DateTime? Taken(string rel) => taken.TryGetValue(rel, out var t) ? t : taken[rel] = ReadTaken(Path.Combine(set, rel));

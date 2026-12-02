@@ -7,6 +7,7 @@
 //   wicownc  wicown, with WIC's HEIC bias (0.8, 0.25, 1.1) added before the conversion, as issue #54 decided
 //   wicownr  wicown, with a HEIC's pixels first rebuilt as libheif makes them (Rebuild.cs, issue #67)
 // Each picture's profile, and how much of it lies outside sRGB, goes into its record as "profile".
+#if WINDOWS
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Trovolve.Domain.Services;
@@ -333,3 +334,4 @@ sealed class WicProbe(string mode) : IPictureDecoder
         }
     }
 }
+#endif
