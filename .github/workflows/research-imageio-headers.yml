@@ -1,0 +1,20 @@
+# Research for the decoder map (never merged), issue #64: whether ImageIO's SDKs declare kCGImageSourceUseHardwareAcceleration.
+name: Research - ImageIO headers
+on:
+  push:
+    branches: [research/decoder-stand-in-set]
+    paths: ['.github/workflows/research-imageio-headers.yml']
+permissions:
+  contents: read
+jobs:
+  headers:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - run: |
+          for sdk in macosx iphoneos iphonesimulator; do
+            p=$(xcrun --sdk $sdk --show-sdk-path); echo "== $sdk $(xcrun --sdk $sdk --show-sdk-version) $p"
+            grep -rn "HardwareAcceleration\|PrioritizeQuality\|kCGImageSourceDecodeRequest\b" "$p/System/Library/Frameworks/ImageIO.framework/Headers" || echo "not in the public headers"
+            nm -gU "$p/System/Library/Frameworks/ImageIO.framework/ImageIO.tbd" 2>/dev/null | head -0
+            grep -o "_kCGImageSource[A-Za-z]*" "$p/System/Library/Frameworks/ImageIO.framework/ImageIO.tbd" | sort -u | grep -i "hardware\|accel\|quality" || echo "not exported by name in the .tbd"
+          done
