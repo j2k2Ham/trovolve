@@ -80,6 +80,14 @@ itself, WIC gives Magick.NET's verdict on all 15,931 pairs, the same file 0.017 
 the ground truth the same counts as corrected WIC (356 of 361 duplicates, 2 of 993 similar pairs called duplicates). What
 is left is WIC's HEIF decoding: a HEIC 0.21 from every other decoder (median), a JPEG 0.012. In `scores/63-wic-display-p3.md`.
 
+## ImageIO's shift on the Mac (#64, 2026-12-02)
+
+The Mac's 0.29 is JPEG only: Apple silicon's hardware JPEG decoder, which ImageIO uses for every JPEG on GitHub's
+Apple-silicon Mac (a virtual machine handing JPEG to the host's decoder). HEIC reads as everywhere else; the Intel Mac and
+the iPhone simulator decode JPEG in software and agree with the rest. Asking for no hardware
+(`kCGImageSourceUseHardwareAcceleration`, private API) on the thumbnail call reads as the simulator does, at about 1.6 times
+the time per JPEG. In `scores/64-imageio-shift.md`.
+
 ## Files here
 
 - `SHA256SUMS`, `MADE-SHA256SUMS`: each file of the set and of the made copies by its path in the zip.
@@ -89,6 +97,7 @@ is left is WIC's HEIF decoding: a HEIC 0.21 from every other decoder (median), a
 - `score/`: `StandIn`, which makes the copies, measures a decoder and scores them (`-p:TrovolveCode=<a checkout of feature/os-decoders>`); on Windows also WIC's colour step swapped (`WicProbe.cs`: `wic16`, `wic8`, `wicraw`, `wicown`, `wicownc`), and `pixdiff`, `intents` and `grid` to compare its pixels (#63). `STANDIN_REF` names the decoder `score` holds the rest to.
 - `groundtruth63/`: the ground truth's measures again with Trovolve's own colour conversion (#63); the ground truth stays on Jamie's PC.
 - `ios/decode.swift`, `android/Decode.java`, `android/measure.sh`: the platforms' own decoders, as Trovolve calls them.
+- `mac64/probe.swift`: ImageIO's decoding paths and known colour patches (#64), run by `.github/workflows/research-imageio-shift.yml`; `research-imageio-headers.yml` looks for the hardware key in the SDKs.
 - `scores/`: what each scoring found.
 - `.github/workflows/research-decoder-stand-in-set.yml`: the Mac, simulator and emulator runs.
 
