@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted; superseded in part by ADR-0003 (WIC's HEIC correction and the figures from corrected WIC)
 ---
 
 # Matching on measures that stay steady across decoders
@@ -16,7 +16,7 @@ Each platform decodes pictures with the system's own decoder (WIC, ImageIO, Andr
   - 0.2 when neither has one.
   - 2.0 for similar shots.
 - **Blurry** is today's Laplacian variance at 512 pixels, below 170 in place of 400.
-- **WIC's HEIC is corrected after decoding:** its fixed bias is added back before the colour transform, with a check at start-up on a HEIC of known values. Every platform renders nclx 12/1/6 as Display P3 with the sRGB curve, converted to sRGB. nclx 2/2/6 is shown as it is.
+- **WIC's HEIC is corrected after decoding** (superseded by ADR 0003: Windows reads HEIC through Trovolve's own HEIF reader and Media Foundation, with no correction and no start-up check; the nclx rendering stands): its fixed bias is added back before the colour transform, with a check at start-up on a HEIC of known values. Every platform renders nclx 12/1/6 as Display P3 with the sRGB curve, converted to sRGB. nclx 2/2/6 is shown as it is.
 - **An iPhone's HEIC and JPEG are paired by metadata** (Apple's `PhotoIdentifier`, or the capture time to the sub-second with a guard against edits) only where a HEIC cannot be decoded, on a PC without the HEVC extension. Everywhere else the pixels decide.
 - **A file saved again with every pixel unchanged** (only its date, place or Live Photo settings changed) is a duplicate, not an edited version.
 
@@ -28,7 +28,7 @@ Each platform decodes pictures with the system's own decoder (WIC, ImageIO, Andr
 
 ## Consequences
 
-- With corrected WIC: 356 of 361 duplicates are found (Magick.NET 348 by the old measure). 469 of 554 edited versions show as similar shots. 2 of 993 similar pairs are called duplicates, both re-saves with unchanged pixels and so duplicates by this decision. 1 of 20,000 random pairs is matched as a duplicate.
+- With corrected WIC (superseded by ADR 0003: through Media Foundation 360 of 361 duplicates, as Magick.NET finds): 356 of 361 duplicates are found (Magick.NET 348 by the old measure). 469 of 554 edited versions show as similar shots. 2 of 993 similar pairs are called duplicates, both re-saves with unchanged pixels and so duplicates by this decision. 1 of 20,000 random pairs is matched as a duplicate.
 - A missed duplicate is shown as a similar shot, where the person chooses. Accuracy comes before catching every copy: the limit with no capture time stays at 0.2 because the closest burst frames are 0.19 apart.
 - Cropped edits are not matched: a crop fails the shape check. Matching them needs a comparison of its own, a later effort.
 - Which copy Clean up keeps is unchanged: a re-save whose details were corrected can lose to its original on file size or folder. Preferring the corrected copy is left for later.
