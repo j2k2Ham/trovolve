@@ -1,0 +1,97 @@
+# Research for the decoder map (never merged), issue #73: why does Android 11 decode an iPhone HEIC unlike every other
+# decoder, from which Android on does it read as Magick.NET does, and what could Trovolve do instead? Each Android
+# (API 30 to 34) compares ImageDecoder's own pixels with MediaCodec's YCbCr of the same tiles (android11/Probe.java),
+# and measures the stand-in set three ways: ImageDecoder as Trovolve decodes, a HEIF reader of Trovolve's own around
+# MediaCodec, and ImageDecoder with a limited-range reading undone; scored against Magick.NET's measures of issue #70
+# (measures-70.zip on the pre-release). Started by a push that touches this file.
+name: Research - Android 11 and HEIC
+on:
+  push:
+    branches: [research/decoder-stand-in-set]
+    paths: ['.github/workflows/research-android11-heic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DOTNET_SDK: '11.0.100'
+  # Trovolve's code the measures are taken with, as for issues #61, #70 and #72.
+  TROVOLVE_CODE: '6eb3e31d84b05241dc337fdadd2b509e8ce98bac'
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # 30 is the oldest Android Trovolve supports; 34 is the control, which reads HEIC as Magick.NET does.
+        api: [30, 31, 32, 33, 34]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21' }
+      - name: The set, and its HEIC originals alone
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          find "$RUNNER_TEMP/set/made" -delete
+          mkdir -p "$RUNNER_TEMP/heic/originals"
+          for f in "$RUNNER_TEMP"/set/originals/*.HEIC; do ln -s "$f" "$RUNNER_TEMP/heic/originals/"; done
+          python3 -I research/decoder-stand-in-set/android11/vui.py "$RUNNER_TEMP"/set/originals/*.HEIC | sed 's/^IMG_[E0-9]*[.]HEIC/a HEIC/' | sort | uniq -c
+      - name: Build the measuring tool and the Android programs
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p "$RUNNER_TEMP/classes"
+          javac --release 8 -cp "$platform/android.jar" -d "$RUNNER_TEMP/classes" research/decoder-stand-in-set/android/Decode.java research/decoder-stand-in-set/android11/Probe.java
+          "$tools/d8" --min-api 28 --lib "$platform/android.jar" --output "$RUNNER_TEMP" "$RUNNER_TEMP"/classes/*.class
+          echo "::notice title=Android SDK::$(basename "$platform"), build-tools $(basename "$tools")"
+      - name: Let the emulator run fast
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MEASURE_NAME: android-api${{ matrix.api }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash research/decoder-stand-in-set/android11/measure.sh
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: 'android11-api${{ matrix.api }}', path: measures }
+  score:
+    needs: android
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'android11-api*', path: measures, merge-multiple: true }
+      - name: Magick.NET's measures from issue 70
+        run: |
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p measures-70.zip -D "$RUNNER_TEMP"
+          unzip -o -j "$RUNNER_TEMP/measures-70.zip" magick.jsonl -d measures
+          ls -l measures
+      - name: Score
+        run: |
+          python3 -I research/decoder-stand-in-set/android11/score73.py measures | tee measures/android11-score.md
+          for f in measures/analyse-*.txt; do echo "== $f"; cat "$f"; done | tee measures/analyse-all.txt
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: android11-score, path: measures }
