@@ -27,8 +27,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 30 is the oldest Android Trovolve supports; 34 is the control, which reads HEIC as Magick.NET does.
-        api: [30, 31, 32, 33, 34]
+        # First run (d2faa77): API 30 to 34, plain, mc and fix. This run: API 30's second colour step (fix2, and the
+        # candidates in analyse), and Trovolve's own reader around MediaCodec on API 36, whose ImageDecoder fails on
+        # HEIC with a gain map (#74).
+        include:
+          - { api: 30, measures: 'fix2' }
+          - { api: 36, measures: 'mc' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -62,6 +66,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           MEASURE_NAME: android-api${{ matrix.api }}
+          MEASURES: ${{ matrix.measures }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis

@@ -60,7 +60,10 @@ public final class Probe {
             writeUpright(p, h, h.p3, true);
         } else if (mode.equals("fix")) {
             Bitmap b = decode(path, false);
-            writeFixed(b);
+            writeFixed(b, false);
+        } else if (mode.equals("fix2")) {
+            Bitmap b = decode(path, false);
+            writeFixed(b, true);
         } else throw new IllegalArgumentException(mode);
         System.exit(0);
     }
@@ -101,6 +104,39 @@ public final class Probe {
             v = v < 0 ? 0 : v > 1 ? 1 : v;
             rgb[k] = ENC[(int) Math.round(v * 65535)] & 255;
         }
+    }
+
+    static final double[][] SRGB_TO_P3 = invert(P3_TO_SRGB);
+
+    static double[][] invert(double[][] m) {
+        double[][] o = new double[3][];
+        for (int k = 0; k < 3; k++) {
+            double[] e = new double[3]; e[k] = 1;
+            double[] col = solve(m, e);
+            o[k] = col;
+        }
+        double[][] t = new double[3][3];
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) t[i][j] = o[j][i];
+        return t;
+    }
+
+    // The P3 to sRGB step undone: what Android 11 seems to apply after its limited-range reading (issue #73).
+    static void srgbToP3(int[] rgb) {
+        double r = LIN[rgb[0]], g = LIN[rgb[1]], b = LIN[rgb[2]];
+        for (int k = 0; k < 3; k++) {
+            double v = SRGB_TO_P3[k][0] * r + SRGB_TO_P3[k][1] * g + SRGB_TO_P3[k][2] * b;
+            v = v < 0 ? 0 : v > 1 ? 1 : v;
+            rgb[k] = ENC[(int) Math.round(v * 65535)] & 255;
+        }
+    }
+
+    // Candidate readings of a pixel's YCbCr, to find which ImageDecoder's pixels are.
+    static final String[] CANDIDATES = { "full", "limited", "full, P3>sRGB", "limited, P3>sRGB", "limited, P3>sRGB twice", "full, P3>sRGB twice" };
+
+    static void candidate(int i, int y, int cb, int cr, int[] o) {
+        if (i == 0 || i == 2 || i == 5) full(y, cb, cr, o); else limited(y, cb, cr, o);
+        if (i >= 2) p3ToSrgb(o);
+        if (i >= 4) p3ToSrgb(o);
     }
 
     // libheif's reading of an iPhone HEIC: BT.601, full range (the stream says so: matrix 6, video_full_range_flag 1).
@@ -150,7 +186,7 @@ public final class Probe {
         out.flush();
     }
 
-    static void writeFixed(Bitmap bitmap) throws Exception {
+    static void writeFixed(Bitmap bitmap, boolean gamut) throws Exception {
         boolean p3 = bitmap.getColorSpace() != null && bitmap.getColorSpace().equals(ColorSpace.get(ColorSpace.Named.DISPLAY_P3));
         int w = bitmap.getWidth(), h = bitmap.getHeight();
         OutputStream out = header(w, h);
@@ -161,6 +197,7 @@ public final class Probe {
             bitmap.getPixels(row, 0, w, 0, y, w, 1);
             for (int x = 0; x < w; x++) {
                 c[0] = (row[x] >> 16) & 255; c[1] = (row[x] >> 8) & 255; c[2] = row[x] & 255;
+                if (gamut) srgbToP3(c);
                 unLimit(c);
                 if (p3) p3ToSrgb(c);
                 rgb[x * 3] = (byte) c[0]; rgb[x * 3 + 1] = (byte) c[1]; rgb[x * 3 + 2] = (byte) c[2];
@@ -390,6 +427,38 @@ public final class Probe {
         }
         s.append(" (full range: 1, 0/1.402; 1, -0.344/-0.714; 1, 1.772/0, d 0. limited: 1.164, .../1.596; -0.392/-0.813; 2.017/0, d -18.6)");
         o.println(s);
+
+        // ImageDecoder's pixels, in its own space and in sRGB, against each candidate reading of the codec's YCbCr.
+        Bitmap toSrgb = decode(path, true);
+        int nc = CANDIDATES.length;
+        long[][] ex = new long[2][nc];
+        double[][] ab = new double[2][nc];
+        int[] row2 = new int[w];
+        int[] cc = new int[3];
+        for (int y = 0; y < hh; y++) {
+            own.getPixels(row, 0, w, 0, y, w, 1);
+            toSrgb.getPixels(row2, 0, w, 0, y, w, 1);
+            for (int x = 0; x < w; x++) {
+                u.coded(x, y, at);
+                int cx = at[0], cy = at[1];
+                int Y = p.y[cy * p.w + cx] & 255, ci = (cy / 2) * p.cw + cx / 2, Cb = p.cb[ci] & 255, Cr = p.cr[ci] & 255;
+                for (int i = 0; i < nc; i++) {
+                    candidate(i, Y, Cb, Cr, cc);
+                    for (int k = 0; k < 3; k++) {
+                        int o1 = (row[x] >> (16 - 8 * k)) & 255, o2 = (row2[x] >> (16 - 8 * k)) & 255;
+                        if (o1 == cc[k]) ex[0][i]++;
+                        if (o2 == cc[k]) ex[1][i]++;
+                        ab[0][i] += Math.abs(o1 - cc[k]); ab[1][i] += Math.abs(o2 - cc[k]);
+                    }
+                }
+            }
+        }
+        for (int t = 0; t < 2; t++) {
+            StringBuilder cs = new StringBuilder(n + (t == 0 ? " | own space" : " | sRGB target") + " against candidates (exact share of channel values, mean |diff|):");
+            for (int i = 0; i < nc; i++) cs.append(String.format(Locale.ROOT, " [%s] %.1f%% %.2f;", CANDIDATES[i], 100.0 * ex[t][i] / (3.0 * total), ab[t][i] / (3.0 * total)));
+            o.println(cs);
+        }
+        toSrgb.recycle();
 
         // BitmapFactory against ImageDecoder, both in their own space.
         t1 = System.nanoTime();
