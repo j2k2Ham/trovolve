@@ -20,14 +20,15 @@ defaults:
     shell: bash
 jobs:
   android:
-    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 120
-    continue-on-error: ${{ matrix.arch == 'arm64-v8a' }}
     strategy:
       fail-fast: false
       matrix:
         include:
           # 34 and 35 are the controls of issue #72; 36 google_apis repeats its failure; the rest are other images.
+          # No ARM image: GitHub's arm64 Linux runner has no /dev/kvm (tried in run 47009039099), and an x86_64 host
+          # cannot run an arm64 image of these versions.
           - { api: '34', target: google_apis, arch: x86_64 }
           - { api: '35', target: google_apis, arch: x86_64 }
           - { api: '36', target: google_apis, arch: x86_64 }
@@ -35,7 +36,6 @@ jobs:
           - { api: '36', target: default, arch: x86_64 }
           - { api: '36.1', target: google_apis, arch: x86_64 }
           - { api: '37.0', target: google_apis, arch: x86_64 }
-          - { api: '36', target: google_apis, arch: arm64-v8a, runner: ubuntu-24.04-arm }
     env:
       NAME: api${{ matrix.api }}-${{ matrix.target }}-${{ matrix.arch }}
     steps:
@@ -51,9 +51,6 @@ jobs:
           ls -l /dev/kvm || echo "no /dev/kvm"
           echo "ANDROID_HOME=${ANDROID_HOME:-none}"
           uname -m
-      - name: Android SDK where the runner has none
-        if: matrix.runner == 'ubuntu-24.04-arm'
-        uses: android-actions/setup-android@v3
       - name: The set, the stripped copies and the HEIC alone
         run: |
           research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"

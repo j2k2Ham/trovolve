@@ -7,8 +7,11 @@ sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
 manager=$(ls -d "$sdk"/cmdline-tools/*/bin | sort -V | tail -1)
 yes | "$manager/sdkmanager" --licenses >/dev/null || true
 "$manager/sdkmanager" --install emulator platform-tools "$image" >/dev/null
-echo no | "$manager/avdmanager" create avd -n probe -k "$image" -d pixel_6 --force >/dev/null
-echo "hw.ramSize=4096" >> "$HOME/.android/avd/probe.avd/config.ini"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | "$manager/avdmanager" create avd -n probe -k "$image" -d pixel_6 -p "$ANDROID_AVD_HOME/probe.avd" --force >/dev/null
+ls "$ANDROID_AVD_HOME"
+echo "hw.ramSize=4096" >> "$ANDROID_AVD_HOME/probe.avd/config.ini"
 "$sdk/emulator/emulator" -avd probe -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot \
   -partition-size 8192 -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
 "$sdk/platform-tools/adb" wait-for-device
