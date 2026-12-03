@@ -34,7 +34,7 @@ for v in notmap nogain bare; do $adb push "$RUNNER_TEMP/v/$v" /data/local/tmp/v/
 run methods > "$out/methods.txt" || true
 heic=$(cd "$RUNNER_TEMP/set" && ls originals/IMG_*.HEIC)
 on() { echo "$heic" | sed "s|^|$1/|" | tr '\n' ' '; }
-for way in id native small ng lowram pp bf region; do run try "$way" $(on /data/local/tmp/set) > "$out/try-originals-$way.txt" 2>&1 || true; done
+for way in id native small ng lowram pp ppnative bf region; do run try "$way" $(on /data/local/tmp/set) > "$out/try-originals-$way.txt" 2>&1 || true; done
 for v in notmap nogain bare; do run try id $(on /data/local/tmp/v/$v) > "$out/try-$v-id.txt" 2>&1 || true; done
 # Android 17 failed some HEIC as Trovolve decodes them early in run 47009438794 and none later: the same again, last.
 run try id $(on /data/local/tmp/set) > "$out/try-originals-id-again.txt" 2>&1 || true
@@ -58,4 +58,4 @@ measure() { # <local set> <device set> <way> <jsonl>
 }
 measure "$RUNNER_TEMP/set" /data/local/tmp/set id orig__id
 for v in notmap nogain bare; do measure "$RUNNER_TEMP/v/$v" "/data/local/tmp/v/$v" id "$v"__id; done
-for way in bf pp lowram; do measure "$RUNNER_TEMP/heic" /data/local/tmp/set "$way" orig__"$way"; done
+for way in native ppnative pp lowram bf; do measure "$RUNNER_TEMP/heic" /data/local/tmp/set "$way" orig__"$way"; done

@@ -12,6 +12,7 @@
 //   ng       ImageDecoder as id, with any setter of ImageDecoder whose name speaks of a gain map called with false
 //   lowram   ImageDecoder as id, with MEMORY_POLICY_LOW_RAM, under which hwui does not extract the gain map
 //   pp       ImageDecoder as id, with a post-processor that changes nothing, under which hwui does not extract it either
+//   ppnative ImageDecoder as native, with the post-processor of pp
 //   bf       BitmapFactory.decodeFile, ARGB_8888, sRGB asked for; turned upright by the Exif orientation, as
 //            BitmapFactory never turns a picture
 //   region   BitmapRegionDecoder, the whole picture as one region, ARGB_8888, sRGB asked for; turned upright as bf
@@ -89,16 +90,17 @@ public final class Probe16 {
             case "small":
             case "lowram":
             case "pp":
+            case "ppnative":
             case "ng": {
                 final String w = way;
                 final String[] note = new String[1];
                 Bitmap b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(new File(path)), (decoder, info, source) -> {
                     decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-                    if (!w.equals("native")) decoder.setTargetColorSpace(srgb);
+                    if (!w.endsWith("native")) decoder.setTargetColorSpace(srgb);
                     if (w.equals("small")) decoder.setTargetSize(info.getSize().getWidth() / 4, info.getSize().getHeight() / 4);
                     if (w.equals("ng")) note[0] = noGainmap(decoder);
                     if (w.equals("lowram")) decoder.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM);
-                    if (w.equals("pp")) decoder.setPostProcessor(canvas -> PixelFormat.UNKNOWN);
+                    if (w.startsWith("pp")) decoder.setPostProcessor(canvas -> PixelFormat.UNKNOWN);
                 });
                 if (note[0] != null) System.err.println(note[0]);
                 return b;
