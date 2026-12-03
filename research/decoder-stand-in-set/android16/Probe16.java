@@ -144,8 +144,15 @@ public final class Probe16 {
     // BitmapFactory and BitmapRegionDecoder leave a picture as stored; Trovolve measures it upright.
     static Bitmap upright(Bitmap b, String path) throws Exception {
         ExifInterface exif = new ExifInterface(path);
-        int degrees = exif.getRotationDegrees();
-        if (exif.isFlipped()) throw new IllegalStateException("mirrored, not turned upright here");
+        int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        int degrees;
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_NORMAL: degrees = 0; break;
+            case ExifInterface.ORIENTATION_ROTATE_90: degrees = 90; break;
+            case ExifInterface.ORIENTATION_ROTATE_180: degrees = 180; break;
+            case ExifInterface.ORIENTATION_ROTATE_270: degrees = 270; break;
+            default: throw new IllegalStateException("orientation " + orientation + " is not turned upright here");
+        }
         if (degrees == 0) return b;
         Matrix m = new Matrix();
         m.postRotate(degrees);
