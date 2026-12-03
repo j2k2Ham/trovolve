@@ -15,6 +15,7 @@ run() { $adb shell "CLASSPATH=/data/local/tmp/p.dex app_process /system/bin Prob
   echo "release $($adb shell getprop ro.build.version.release | tr -d '\r') sdk $($adb shell getprop ro.build.version.sdk | tr -d '\r')"
   echo "fingerprint $($adb shell getprop ro.build.fingerprint | tr -d '\r')"
   echo "abi $($adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+  echo "media.avif.crabbyavif [$($adb shell getprop media.avif.crabbyavif | tr -d '\r')]"
   echo "== media modules"
   $adb shell pm list packages --apex-only --show-versioncode 2>/dev/null | tr -d '\r' | grep -iE 'media|swcodec' || true
   echo "== picture libraries"
@@ -33,8 +34,10 @@ for v in notmap nogain bare; do $adb push "$RUNNER_TEMP/v/$v" /data/local/tmp/v/
 run methods > "$out/methods.txt" || true
 heic=$(cd "$RUNNER_TEMP/set" && ls originals/IMG_*.HEIC)
 on() { echo "$heic" | sed "s|^|$1/|" | tr '\n' ' '; }
-for way in id native small ng bf region mmr; do run try "$way" $(on /data/local/tmp/set) > "$out/try-originals-$way.txt" 2>&1 || true; done
+for way in id native small ng lowram pp bf region; do run try "$way" $(on /data/local/tmp/set) > "$out/try-originals-$way.txt" 2>&1 || true; done
 for v in notmap nogain bare; do run try id $(on /data/local/tmp/v/$v) > "$out/try-$v-id.txt" 2>&1 || true; done
+# Android 17 failed some HEIC as Trovolve decodes them early in run 47009438794 and none later: the same again, last.
+run try id $(on /data/local/tmp/set) > "$out/try-originals-id-again.txt" 2>&1 || true
 for f in "$out"/try-*.txt; do echo "$(basename "$f"): $(grep -c '| ok ' "$f") of $(wc -l < "$f") decoded"; done | tee "$out/try-summary.txt"
 
 # What Android says while it fails: two captures with a gain map and a panorama, as Trovolve decodes them.
@@ -42,6 +45,11 @@ $adb logcat -c
 run try id /data/local/tmp/set/originals/IMG_3043.HEIC /data/local/tmp/set/originals/IMG_E3045.HEIC /data/local/tmp/set/originals/IMG_3058.HEIC > /dev/null || true
 sleep 2
 $adb logcat -d -v brief | tr -d '\r' > "$out/logcat.txt" || true
+# The same capture through BitmapFactory, which decoded every HEIC where ImageDecoder did not (run 47009438794).
+$adb logcat -c
+run try bf /data/local/tmp/set/originals/IMG_3043.HEIC > /dev/null || true
+sleep 2
+$adb logcat -d -v brief | tr -d '\r' > "$out/logcat-bf.txt" || true
 
 tool=research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn
 measure() { # <local set> <device set> <way> <jsonl>
@@ -50,4 +58,4 @@ measure() { # <local set> <device set> <way> <jsonl>
 }
 measure "$RUNNER_TEMP/set" /data/local/tmp/set id orig__id
 for v in notmap nogain bare; do measure "$RUNNER_TEMP/v/$v" "/data/local/tmp/v/$v" id "$v"__id; done
-for way in mmr bf; do measure "$RUNNER_TEMP/heic" /data/local/tmp/set "$way" orig__"$way"; done
+for way in bf pp lowram; do measure "$RUNNER_TEMP/heic" /data/local/tmp/set "$way" orig__"$way"; done

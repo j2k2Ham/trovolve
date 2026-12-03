@@ -10,8 +10,11 @@
 //   native   ImageDecoder, software memory, no colour space asked for
 //   small    ImageDecoder as id, at a quarter of the size
 //   ng       ImageDecoder as id, with any setter of ImageDecoder whose name speaks of a gain map called with false
-//   bf       BitmapFactory.decodeFile, ARGB_8888, sRGB asked for
-//   region   BitmapRegionDecoder, the whole picture as one region, ARGB_8888, sRGB asked for
+//   lowram   ImageDecoder as id, with MEMORY_POLICY_LOW_RAM, under which hwui does not extract the gain map
+//   pp       ImageDecoder as id, with a post-processor that changes nothing, under which hwui does not extract it either
+//   bf       BitmapFactory.decodeFile, ARGB_8888, sRGB asked for; turned upright by the Exif orientation, as
+//            BitmapFactory never turns a picture
+//   region   BitmapRegionDecoder, the whole picture as one region, ARGB_8888, sRGB asked for; turned upright as bf
 //   mmr      MediaMetadataRetriever.getPrimaryImage, ARGB_8888: the media framework's own HEIF decoder
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -19,7 +22,10 @@ import android.graphics.BitmapRegionDecoder;
 import android.graphics.Canvas;
 import android.graphics.ColorSpace;
 import android.graphics.ImageDecoder;
+import android.graphics.Matrix;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.media.ExifInterface;
 import android.media.MediaMetadataRetriever;
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -81,6 +87,8 @@ public final class Probe16 {
             case "id":
             case "native":
             case "small":
+            case "lowram":
+            case "pp":
             case "ng": {
                 final String w = way;
                 final String[] note = new String[1];
@@ -89,6 +97,8 @@ public final class Probe16 {
                     if (!w.equals("native")) decoder.setTargetColorSpace(srgb);
                     if (w.equals("small")) decoder.setTargetSize(info.getSize().getWidth() / 4, info.getSize().getHeight() / 4);
                     if (w.equals("ng")) note[0] = noGainmap(decoder);
+                    if (w.equals("lowram")) decoder.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM);
+                    if (w.equals("pp")) decoder.setPostProcessor(canvas -> PixelFormat.UNKNOWN);
                 });
                 if (note[0] != null) System.err.println(note[0]);
                 return b;
@@ -99,7 +109,7 @@ public final class Probe16 {
                 o.inPreferredColorSpace = srgb;
                 Bitmap b = BitmapFactory.decodeFile(path, o);
                 if (b == null) throw new IllegalStateException("BitmapFactory gave null");
-                return b;
+                return upright(b, path);
             }
             case "region": {
                 BitmapRegionDecoder r = BitmapRegionDecoder.newInstance(path, false);
@@ -110,7 +120,7 @@ public final class Probe16 {
                 Bitmap b = r.decodeRegion(new Rect(0, 0, r.getWidth(), r.getHeight()), o);
                 r.recycle();
                 if (b == null) throw new IllegalStateException("BitmapRegionDecoder gave null");
-                return b;
+                return upright(b, path);
             }
             case "mmr": {
                 MediaMetadataRetriever m = new MediaMetadataRetriever();
@@ -127,6 +137,17 @@ public final class Probe16 {
             }
             default: throw new IllegalArgumentException(way);
         }
+    }
+
+    // BitmapFactory and BitmapRegionDecoder leave a picture as stored; Trovolve measures it upright.
+    static Bitmap upright(Bitmap b, String path) throws Exception {
+        ExifInterface exif = new ExifInterface(path);
+        int degrees = exif.getRotationDegrees();
+        if (exif.isFlipped()) throw new IllegalStateException("mirrored, not turned upright here");
+        if (degrees == 0) return b;
+        Matrix m = new Matrix();
+        m.postRotate(degrees);
+        return Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, false);
     }
 
     // Any setter of ImageDecoder that speaks of a gain map and takes a boolean, called with false: none is public.

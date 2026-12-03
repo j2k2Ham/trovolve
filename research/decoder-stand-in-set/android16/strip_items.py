@@ -9,7 +9,8 @@ writes, for each IMG_*.HEIC, three variants:
   <out>/nogain/originals/<name>  the `tmap` and Apple's gain map image, with its tiles and its XMP, removed;
   <out>/bare/originals/<name>    only the primary picture, its tiles, its thumbnail and its Exif kept, as in a panorama.
 Removing an item drops its `infe`, its `iloc` entry, its `ipma` entry and the references from and to it; an entity group
-naming a removed item is dropped. Its bytes stay in `mdat`, unreferenced, and the primary picture's bytes are untouched:
+naming a removed item is dropped, and once no `tmap` item is left the `tmap` brand in `ftyp` becomes `mif1`
+(issue #74's first run found CrabbyAvif refusing a file with the brand and no item). Its bytes stay in `mdat`, unreferenced, and the primary picture's bytes are untouched:
 every remaining item location that points past the meta box moves back by as much as the meta box shrank. Files with
 nothing to remove (the panoramas) are written as they are.
 """
@@ -172,7 +173,14 @@ class Heif:
         assert len(iloc) == iloc_len
         meta = box('meta', b[self.meta[2]:self.meta[2] + 4] + b''.join(raw if raw is not None else iloc for _, raw in parts))
         assert len(meta) == new_meta_len
-        return b[:self.meta[1]] + meta + b[self.meta[3]:]
+        head = bytearray(b[:self.meta[1]])
+        if not any(t == 'tmap' for i, (t, _) in self.items.items() if i not in removed):
+            # A file whose brands still name 'tmap' promises a tone-map item; CrabbyAvif refuses one that has none.
+            # The brand is overwritten in place with 'mif1', so that nothing moves.
+            ftyp = next(x for x in boxes(head, 0, len(head)) if x[0] == 'ftyp')
+            for p in range(ftyp[2] + 8, ftyp[3], 4):
+                if head[p:p + 4] == b'tmap': head[p:p + 4] = b'mif1'
+        return bytes(head) + meta + b[self.meta[3]:]
 
 
 def variants(h):

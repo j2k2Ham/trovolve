@@ -29,11 +29,10 @@ jobs:
           # 34 and 35 are the controls of issue #72; 36 google_apis repeats its failure; the rest are other images.
           # No ARM image: GitHub's arm64 Linux runner has no /dev/kvm (tried in run 47009039099), and an x86_64 host
           # cannot run an arm64 image of these versions.
-          - { api: '34', target: google_apis, arch: x86_64 }
+          # Run 47009438794 had 34, 35, 36 (google_apis, google_apis_playstore, default), 36.1 and 37.0; the three 36
+          # images behaved alike, so this run keeps one of them, with 35 as the control.
           - { api: '35', target: google_apis, arch: x86_64 }
           - { api: '36', target: google_apis, arch: x86_64 }
-          - { api: '36', target: google_apis_playstore, arch: x86_64 }
-          - { api: '36', target: default, arch: x86_64 }
           - { api: '36.1', target: google_apis, arch: x86_64 }
           - { api: '37.0', target: google_apis, arch: x86_64 }
     env:
