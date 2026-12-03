@@ -1,0 +1,102 @@
+# Research for the decoder map (never merged), issue #76: what colour space does Android 16 and 17's HEIC decoder report
+# for an nclx HEIC, decoded the way issue #74 found reads the stand-in set as Magick.NET does (the decoder's own colour
+# space with a post-processor, then Android's conversion to sRGB)? Each system image decodes the 68 HEIC originals, their
+# 204 nclx twins (nclx/make_nclx.py) and the 59 iPhone JPEGs that way, with ADR 0003's guard after it, and says the colour
+# space in the header and on the bitmap (nclx76/Probe76.java); 36.1 and 37 also decode them as Trovolve does today. The
+# lot is scored against Magick.NET's measures of issue #70 (nclx76/score76.py). Started by a push that touches this file.
+name: Research - nclx on Android 16 and 17
+on:
+  push:
+    branches: [research/decoder-stand-in-set]
+    paths: ['.github/workflows/research-nclx-android16.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DOTNET_SDK: '11.0.100'
+  # Trovolve's code the measures are taken with, as for issues #61, #70, #72 and #74.
+  TROVOLVE_CODE: '6eb3e31d84b05241dc337fdadd2b509e8ce98bac'
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 35 is the control (issue #72 measured its twins the old way); 36 and 36.1 are Android 16 and 16 QPR2; 37.0
+          # Android 17. Only 36.1 and 37.0 also decode as Trovolve does today (36 fails on every gain map that way).
+          - { api: '35', target: google_apis, arch: x86_64, id: 'no' }
+          - { api: '36', target: google_apis, arch: x86_64, id: 'no' }
+          - { api: '36.1', target: google_apis, arch: x86_64, id: 'yes' }
+          - { api: '37.0', target: google_apis, arch: x86_64, id: 'yes' }
+    env:
+      NAME: api${{ matrix.api }}-${{ matrix.target }}-${{ matrix.arch }}
+      IDWAY: ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21' }
+      - name: The set and its nclx twins
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          rm -rf "$RUNNER_TEMP/set/made"
+          python3 -I research/decoder-stand-in-set/nclx/make_nclx.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/set/nclx"
+          diff research/decoder-stand-in-set/nclx/NCLX-SHA256SUMS "$RUNNER_TEMP/set/nclx/NCLX-SHA256SUMS"
+          rm "$RUNNER_TEMP/set/nclx/NCLX-SHA256SUMS"
+      - name: Build the measuring tool and Probe76
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          manager=$(ls -d "$sdk"/cmdline-tools/*/bin | sort -V | tail -1)
+          yes | "$manager/sdkmanager" --licenses >/dev/null || true
+          "$manager/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+          tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+          mkdir -p "$RUNNER_TEMP/classes"
+          javac --release 8 -cp "$sdk/platforms/android-36/android.jar" -d "$RUNNER_TEMP/classes" research/decoder-stand-in-set/nclx76/Probe76.java
+          "$tools/d8" --min-api 30 --lib "$sdk/platforms/android-36/android.jar" --output "$RUNNER_TEMP" "$RUNNER_TEMP"/classes/*.class
+      - name: Let the emulator run fast
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the emulator
+        timeout-minutes: 25
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          bash research/decoder-stand-in-set/android16/emulator.sh '${{ matrix.api }}' '${{ matrix.target }}' '${{ matrix.arch }}'
+      - name: Decode and measure
+        run: bash research/decoder-stand-in-set/nclx76/measure76.sh
+      - name: The emulator's log
+        if: failure()
+        run: tail -80 "$RUNNER_TEMP/emulator.log" || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: 'nclx76-${{ env.NAME }}', path: measures }
+  score:
+    needs: android
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'nclx76-*', path: measures }
+      - name: Magick.NET's measures from issue 70
+        run: |
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p measures-70.zip -D "$RUNNER_TEMP"
+          unzip -o -j "$RUNNER_TEMP/measures-70.zip" magick.jsonl -d measures
+      - name: Score
+        run: python3 -I research/decoder-stand-in-set/nclx76/score76.py measures | tee measures/nclx76-score.md
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: nclx76-score, path: measures }
