@@ -1,0 +1,134 @@
+# Research for the decoder map (never merged), issue #74: why does Android 16's emulator fail on an iPhone HEIC with a gain
+# map (issue #72)? Each system image decodes the stand-in set's HEIC, their copies with the gain map taken out
+# (android16/strip_items.py) and the iPhone JPEGs, each of several ways (android16/Probe16.java), says what it logged,
+# and the whole lot is scored against Magick.NET's measures of issue #70. Started by a push that touches this file.
+name: Research - Android 16 and gain maps
+on:
+  push:
+    branches: [research/decoder-stand-in-set]
+    paths: ['.github/workflows/research-android16-gainmap.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DOTNET_SDK: '11.0.100'
+  # Trovolve's code the measures are taken with, as for issues #61, #70 and #72.
+  TROVOLVE_CODE: '6eb3e31d84b05241dc337fdadd2b509e8ce98bac'
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  android:
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    continue-on-error: ${{ matrix.arch == 'arm64-v8a' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 34 and 35 are the controls of issue #72; 36 google_apis repeats its failure; the rest are other images.
+          - { api: '34', target: google_apis, arch: x86_64 }
+          - { api: '35', target: google_apis, arch: x86_64 }
+          - { api: '36', target: google_apis, arch: x86_64 }
+          - { api: '36', target: google_apis_playstore, arch: x86_64 }
+          - { api: '36', target: default, arch: x86_64 }
+          - { api: '36.1', target: google_apis, arch: x86_64 }
+          - { api: '37.0', target: google_apis, arch: x86_64 }
+          - { api: '36', target: google_apis, arch: arm64-v8a, runner: ubuntu-24.04-arm }
+    env:
+      NAME: api${{ matrix.api }}-${{ matrix.target }}-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21' }
+      - name: Can this runner run an emulator?
+        run: |
+          ls -l /dev/kvm || echo "no /dev/kvm"
+          echo "ANDROID_HOME=${ANDROID_HOME:-none}"
+          uname -m
+      - name: Android SDK where the runner has none
+        if: matrix.runner == 'ubuntu-24.04-arm'
+        uses: android-actions/setup-android@v3
+      - name: The set, the stripped copies and the HEIC alone
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          rm -rf "$RUNNER_TEMP/set/made"
+          python3 -I research/decoder-stand-in-set/android16/strip_items.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/v" | awk '{print $1, $3}' | sort | uniq -c
+          python3 -I research/decoder-stand-in-set/android16/check_items.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/v"
+          mkdir -p "$RUNNER_TEMP/heic/originals"
+          cp "$RUNNER_TEMP"/set/originals/IMG_*.HEIC "$RUNNER_TEMP/heic/originals/"
+      - name: Build the measuring tool and Probe16
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          manager=$(ls -d "$sdk"/cmdline-tools/*/bin | sort -V | tail -1)
+          yes | "$manager/sdkmanager" --licenses >/dev/null || true
+          "$manager/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+          tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+          mkdir -p "$RUNNER_TEMP/classes"
+          javac --release 8 -cp "$sdk/platforms/android-36/android.jar" -d "$RUNNER_TEMP/classes" research/decoder-stand-in-set/android16/Probe16.java
+          "$tools/d8" --min-api 30 --lib "$sdk/platforms/android-36/android.jar" --output "$RUNNER_TEMP" "$RUNNER_TEMP"/classes/*.class
+      - name: Let the emulator run fast
+        if: matrix.arch == 'x86_64'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the emulator
+        timeout-minutes: 25
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          bash research/decoder-stand-in-set/android16/emulator.sh '${{ matrix.api }}' '${{ matrix.target }}' '${{ matrix.arch }}'
+      - name: Decode and measure
+        run: bash research/decoder-stand-in-set/android16/measure.sh
+      - name: The emulator's log
+        if: failure()
+        run: tail -80 "$RUNNER_TEMP/emulator.log" || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: 'android16-${{ env.NAME }}', path: measures }
+  magick:
+    # Magick.NET (libheif) on the stripped copies: they must read as the originals do.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - name: Measure
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          python3 -I research/decoder-stand-in-set/android16/strip_items.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/v" > /dev/null
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          mkdir -p measures/magick
+          for v in notmap nogain bare; do
+            research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn measure magick "$RUNNER_TEMP/v/$v" "measures/magick/$v.jsonl" | tail -1
+          done
+      - uses: actions/upload-artifact@v5
+        with: { name: android16-magick, path: measures }
+  score:
+    needs: [android, magick]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'android16-*', path: measures }
+      - name: Magick.NET's measures from issue 70
+        run: |
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p measures-70.zip -D "$RUNNER_TEMP"
+          unzip -o -j "$RUNNER_TEMP/measures-70.zip" magick.jsonl -d measures
+      - name: Score
+        run: python3 -I research/decoder-stand-in-set/android16/score16.py measures | tee measures/android16-score.md
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: android16-score, path: measures }
