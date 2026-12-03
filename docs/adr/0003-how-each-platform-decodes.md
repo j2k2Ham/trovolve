@@ -10,6 +10,13 @@ Each platform decodes pictures with what its system offers, chosen so that a pic
 
 So on Windows, Trovolve takes over those two steps itself and leaves the HEVC decoding to Microsoft. Jamie decided this on 2026-12-02 (issues 63, 64, 67, 69 and 66), and the same day how an nclx HEIC is rendered where a decoder ignores its colour box (issues 70 and 71).
 
+Android's own HEIC decoding then turned out to change from one release to the next (issues 72, 73, 74 and 76):
+- Android 11 to 13 read an iPhone HEIC's full range as limited range;
+- Android 16 fails on iOS 18's HDR gain map;
+- Android 17 labels Display P3 as sRGB when sRGB is asked for.
+
+On 2026-12-03 Jamie decided that Android reads HEIC the way Windows does, through Trovolve's own reader and conversion, with the system decoding only the HEVC (issue 75).
+
 ## The decision
 
 - **Windows, HEIC:** Trovolve reads the HEIF file itself (the primary item, its grid of tiles, rotation and mirror). It feeds each tile to Media Foundation's HEVC decoder from Microsoft's HEVC Video Extensions (ADR 0001), and makes the YCbCr into RGB itself.
@@ -18,10 +25,20 @@ So on Windows, Trovolve takes over those two steps itself and leaves the HEVC de
   - A HEIC the reader cannot read falls back to WIC, its colour converted by Trovolve, and its record names WIC. Examples are a crop, 10-bit samples, transparency or a single image.
 - **Windows, other pictures:** WIC decodes JPEG, PNG and the rest. Trovolve converts a matrix colour profile to sRGB itself (relative colorimetric, clipped), never through WIC's transform. A profile that is not a matrix profile falls back to WIC's transform.
 - **Mac and iPhone:** ImageIO, with the system's own colour conversion. On Apple silicon every JPEG goes through the hardware decoder, about 0.29 from the software decoders. That is accepted as it is, as switching it off needs private API, and each record names the chip family ("ImageIO, Apple silicon").
-- **Android:** the system's decoder, with the system's own colour conversion, but for an nclx HEIC whose box the decoder ignores. Android 14 takes an nclx file's values as sRGB, whatever its box says (issue 70).
-  - Trovolve converts only when the decoder reports the source as sRGB (`ImageInfo.getColorSpace()`) and the box names P3 primaries. It treats the values as Display P3 and converts them to sRGB in shared code, with the same matrix conversion Windows uses.
-  - Where a later Android, or a maker's decoder, reports Display P3, its own conversion stands, so nothing is converted twice.
-- **The colour box is read in one place:** the HEIF reader of Trovolve's own is in Domain, as pure rules over bytes. Windows reads HEIC through it; Android and the tests read the colour box through it.
+- **Android, HEIC** (issue 75), on every Android Trovolve supports (11 and later): Trovolve's HEIF reader feeds each tile to MediaCodec, and Trovolve makes the YCbCr into RGB and converts the colour, with the same shared code as Windows.
+  - It asks for Android's own software HEVC decoder (`c2.android.hevc.decoder`) by name, so the pixels are the same on every phone. A maker's hardware decoder is used only where a phone has no software one.
+  - The reader decodes the primary picture only, so a gain map never comes into it.
+  - On the emulator this reads as Magick.NET does on Android 11 to 16 (0.027, Magick.NET's verdict on 59 of 59 pairs; issue 73).
+- **Android, other pictures, and a HEIC the reader cannot read:** ImageDecoder, asked for no colour space, then Android's own conversion to sRGB (issue 74).
+  - On Android 15 to 17 this reads every iPhone HEIC as Magick.NET does (0.047, 59 of 59). Asking for sRGB, as Trovolve did, fails on the gain map on Android 16 and leaves Display P3 unconverted on Android 17.
+  - For a HEIC, Trovolve converts an nclx file whose box the decoder ignores. That happens only when the decoder reports the source as sRGB (`ImageInfo.getColorSpace()`) and the box names P3 primaries. It treats the values as Display P3 and converts them to sRGB in shared code. Every Android measured, 11 to 17, reports sRGB for such a file (issues 70, 72 and 76).
+  - Where a maker's decoder reports Display P3, its own conversion stands, so nothing is converted twice.
+  - A HEIC read this way has a record that names ImageDecoder, as WIC's fallback does on Windows.
+- **Android, failures:**
+  - When Android's decoder fails, Trovolve tries once more a few seconds later, and only a second failure counts as unreadable. Android 17 failed 29 to 42 of 68 good HEIC straight after boot, then none.
+  - A HEIC no route can read waits, as on a PC without the HEVC extension (ADR 0001). It is paired by checksum and the iPhone's metadata, and the rest have a placeholder. Clean up says how many, with nothing to install.
+- **Android reduces as the computers do:** every picture is decoded whole and reduced by Trovolve's own `Pixels`, no longer inside the decoder.
+- **The colour box is read in one place:** the HEIF reader of Trovolve's own is in Domain, as pure rules over bytes. Windows and Android read HEIC through it, and Android's ImageDecoder route and the tests read the colour box through it. The YCbCr and colour conversions are shared code too, made fast with SIMD, and a phone's first scan takes at most 1.5 times what it took before.
 - **The yardstick:** for an nclx HEIC naming P3 primaries, the tests read the box through Trovolve's HEIF reader and give Magick.NET the Display P3 profile the stand-in originals carry (the one ImageIO gives such a file) before its transform, as libheif hands back no profile. The yardstick so stays independent of Trovolve's own conversion. Every decoder must meet three bars on the stand-in set, its 204 nclx twins among them:
   - Magick.NET's verdict on every pair;
   - every same-capture pair within 0.40;
@@ -33,7 +50,7 @@ So on Windows, Trovolve takes over those two steps itself and leaves the HEVC de
   - GitHub's Windows 11 Arm64 machine (Media Foundation and WIC), where a missing HEVC extension fails the check;
   - macOS (ImageIO);
   - the iPhone simulator;
-  - the Android emulator, at the oldest Android Trovolve supports (Android 11) and the newest.
+  - the Android emulator, at API 30 (Android 11, the oldest Trovolve supports), 34 (the last on the media server's HEIF decoder), 36 (where Skia's CrabbyAvif took HEIC over) and 37 (the newest). Each waits until a known HEIC decodes before measuring, and one test decodes a 48-megapixel picture.
 
 ## Considered options
 
@@ -43,16 +60,21 @@ So on Windows, Trovolve takes over those two steps itself and leaves the HEVC de
 - **Holding every decoder to corrected WIC:** WIC was the one decoder the others all disagreed with.
 - **For an nclx HEIC on Android, converting natively** (marking the bitmap Display P3 and copying it into sRGB through `ColorSpace.connect`): a second conversion beside Windows', tested only on the emulator.
 - **For the yardstick, Trovolve's own conversion:** simpler, but the tests would then check Trovolve against itself.
+- **Android, ImageDecoder asked for no colour space from Android 14, with Trovolve's reader only on 11 to 13:** two routes to keep, and the newer one still at the mercy of each release.
+- **Android, raising the oldest supported version to 14:** leaves out about a third of active Android devices (Google's figures, October 2026).
+- **Android, accepting fewer duplicates on 11 to 13:** there Magick.NET's verdict held on only 25 of 59 iPhone HEIC/JPEG pairs, and no correction after decoding can recover the range.
 
 ## Consequences
 
 - Through Media Foundation the ground truth finds 360 of 361 duplicates, as Magick.NET does; corrected WIC found 356. iPhone HEIC/JPEG pairs are at most 0.24 apart, with the same false matches. ADR 0002's figures from corrected WIC are superseded; its measures and limits stand.
 - An nclx HEIC that Trovolve's reader cannot read falls back to WIC, which converts nclx its own way, 7 to 14 levels lighter (issue 43). That is accepted for these few files, under their WIC record: iOS 17's nclx edits are full renders the reader takes.
 - There is no start-up check of a WIC bias. A PC no longer stops decoding HEIC when Windows updates its codecs.
-- Trovolve carries a HEIF reader (about 200 lines) and a YCbCr conversion of its own on Windows. Whether Nokia's HEIF patents reach a reader of one's own is a question for the lawyer, beside ADR 0001's.
+- Trovolve carries a HEIF reader (about 200 lines) and a YCbCr conversion of its own, on Windows and Android. The prototype's conversion on Android, in unoptimised Java, took 0.4 to 2.5 s a picture on the emulator; the shared C# must be made fast.
+- On Android a 48-megapixel picture is about 195 MB of pixels while it is decoded whole. Whether Nokia's HEIF patents reach a reader of one's own is a question for the lawyer, beside ADR 0001's.
 - Not yet measured:
   - colour profiles other than Display P3;
   - HEIF features beyond what an iPhone writes;
-  - an nclx HEIC on Android 15 or 16, or on a real Android phone, whose HEIF decoder may be the maker's own;
+  - any of this on a real Android phone: whether each has Android's software HEVC decoder, how fast and how much memory, and how a maker's ImageDecoder reports colour;
+  - ImageDecoder asked for no colour space on JPEG on Android 11 to 14;
   - an nclx HEIC with primaries other than 1, 2 and 12, or transfers other than 1 and 13;
   - JPEG on a real Apple-silicon Mac and a real iPhone (issue 68).
