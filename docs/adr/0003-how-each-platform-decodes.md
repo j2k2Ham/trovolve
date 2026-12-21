@@ -17,6 +17,8 @@ Android's own HEIC decoding then turned out to change from one release to the ne
 
 On 2026-12-03 Jamie decided that Android reads HEIC the way Windows does, through Trovolve's own reader and conversion, with the system decoding only the HEVC (issue 75).
 
+On a real Apple-silicon Mac (an M2, macOS 27.3) ImageIO turned out to read HEIC through hardware too, shifted from Magick.NET as JPEG is, with no switch, public or private, to turn it off; and one stand-in verdict differed, on a pair at the similar limit (issue 68). On 2026-12-21 Jamie decided that the hardware reading of both stands, that the verdict bar has a margin at the limits, that a real Mac is checked by hand, and that every platform notices when an update changes how its decoder reads (issue 79).
+
 ## The decision
 
 - **Windows, HEIC:** Trovolve reads the HEIF file itself (the primary item, its grid of tiles, rotation and mirror). It feeds each tile to Media Foundation's HEVC decoder from Microsoft's HEVC Video Extensions (ADR 0001), and makes the YCbCr into RGB itself.
@@ -24,7 +26,7 @@ On 2026-12-03 Jamie decided that Android reads HEIC the way Windows does, throug
   - An nclx HEIC is rendered by its colour primaries, as ImageIO renders it (issue 70). Primaries 12 (P3) are Display P3 with the sRGB curve, converted to sRGB, whatever the transfer. Primaries 1 or 2 (BT.709 or unspecified) are shown as their values. So are any other primaries, unmeasured.
   - A HEIC the reader cannot read falls back to WIC, its colour converted by Trovolve, and its record names WIC. Examples are a crop, 10-bit samples, transparency or a single image.
 - **Windows, other pictures:** WIC decodes JPEG, PNG and the rest. Trovolve converts a matrix colour profile to sRGB itself (relative colorimetric, clipped), never through WIC's transform. A profile that is not a matrix profile falls back to WIC's transform.
-- **Mac and iPhone:** ImageIO, with the system's own colour conversion. On Apple silicon every JPEG goes through the hardware decoder, about 0.29 from the software decoders. That is accepted as it is, as switching it off needs private API, and each record names the chip family ("ImageIO, Apple silicon").
+- **Mac and iPhone:** ImageIO, with the system's own colour conversion, through public API only. On a real Apple-silicon Mac every HEIC and JPEG goes through hardware, about 0.24 from Magick.NET on an M2, both shifted alike (issue 68); GitHub's Apple-silicon VM shifts JPEG only, about 0.29, and reads HEIC in software. That is accepted as it is: the switch that turns hardware off for JPEG is private API, and nothing turns it off for HEIC. Each record names the chip family ("ImageIO, Apple silicon").
 - **Android, HEIC** (issue 75), on every Android Trovolve supports (11 and later): Trovolve's HEIF reader feeds each tile to MediaCodec, and Trovolve makes the YCbCr into RGB and converts the colour, with the same shared code as Windows.
   - It asks for Android's own software HEVC decoder (`c2.android.hevc.decoder`) by name, so the pixels are the same on every phone. A maker's hardware decoder is used only where a phone has no software one.
   - The reader decodes the primary picture only, so a gain map never comes into it.
@@ -40,7 +42,7 @@ On 2026-12-03 Jamie decided that Android reads HEIC the way Windows does, throug
 - **Android reduces as the computers do:** every picture is decoded whole and reduced by Trovolve's own `Pixels`, no longer inside the decoder.
 - **The colour box is read in one place:** the HEIF reader of Trovolve's own is in Domain, as pure rules over bytes. Windows and Android read HEIC through it, and Android's ImageDecoder route and the tests read the colour box through it. The YCbCr and colour conversions are shared code too, made fast with SIMD, and a phone's first scan takes at most 1.5 times what it took before.
 - **The yardstick:** for an nclx HEIC naming P3 primaries, the tests read the box through Trovolve's HEIF reader and give Magick.NET the Display P3 profile the stand-in originals carry (the one ImageIO gives such a file) before its transform, as libheif hands back no profile. The yardstick so stays independent of Trovolve's own conversion. Every decoder must meet three bars on the stand-in set, its 204 nclx twins among them:
-  - Magick.NET's verdict on every pair;
+  - Magick.NET's verdict on every pair, but for a pair whose Magick.NET measure lies within 2% of a limit (±0.01 at 0.5, ±0.004 at 0.2, ±0.04 at 2.0), whose verdict may differ: each such pair is reported, and at most 1 pair in 1,000 may differ so. The margin is the same for every decoder;
   - every same-capture pair within 0.40;
   - sharpness within 10% of Magick.NET.
 
@@ -52,11 +54,18 @@ On 2026-12-03 Jamie decided that Android reads HEIC the way Windows does, throug
   - the iPhone simulator;
   - the Android emulator, at API 30 (Android 11, the oldest Trovolve supports), 34 (the last on the media server's HEIF decoder), 36 (where Skia's CrabbyAvif took HEIC over) and 37 (the newest). Each waits until a known HEIC decodes before measuring, and one test decodes a 48-megapixel picture.
 
+  GitHub's macOS VM reads HEIC in software, so it cannot see a real Mac's hardware reading. The stand-in score is therefore run by hand on a real Apple-silicon Mac before each release and after each new major macOS, its result kept on a research branch; a real iPhone the same way, once there is one (issue 78).
+- **Noticing a decoder that changed:** an update to the system (macOS, iOS, Windows' Media Foundation, Android) can change how a decoder reads, while the record's decoder name stays the same, and old records and new readings could then sit up to 0.24 apart. So each platform keeps a small public picture, a HEIC and a JPEG cropped from a stand-in photo, decodes it at start-up and stores its measures with the records. When this check picture's reading moves by more than 0.05 from the one stored, the records count as made by another decoder (ADR 0002) and the next scan reads them again, with its toast beforehand. Nothing stops decoding meanwhile. A real photo is needed, as flat colours read alike on every path; whether a small crop shows the change, and whether 0.05 is the right line, are measured when it is built.
+
 ## Considered options
 
 - **Correcting WIC's HEIC after decoding** (ADR 0002 as first written): its bias could be added back. But WIC hands back only 8-bit RGB, after rounding down and smoothing chroma, and no correction of that output brings a HEIC within 0.21 of the other decoders.
 - **WIC's own colour transform:** it pulls strongly saturated colours inward, inside sRGB too. Stripped copies of colourful Display P3 photos then read as similar shots through WIC, but as duplicates everywhere else.
 - **ImageIO's software JPEG decoder on Apple silicon:** it reads as the other decoders do, at about 1.6 times the time. But `kCGImageSourceUseHardwareAcceleration` is in no public header, and App Review may refuse private API.
+- **ImageIO's software JPEG decoder on a real Mac to meet a strict verdict bar** (issue 79): it removes the one differing verdict, but it is private API and leaves HEIC shifted.
+- **A strict verdict bar, or this one pair named as an exception:** a pair at 1.99 against a limit of 2.0 can flip either way with the next system or chip, so a strict bar or a named exception breaks at the next such pair.
+- **This Mac as a self-hosted runner for the lasting check:** while the repository is public, a pull request from a fork could run its code on it.
+- **The system's major version in the record's decoder name:** every yearly update would read the whole library again (about an hour for 48,000 files), whether or not the reading changed.
 - **Holding every decoder to corrected WIC:** WIC was the one decoder the others all disagreed with.
 - **For an nclx HEIC on Android, converting natively** (marking the bitmap Display P3 and copying it into sRGB through `ColorSpace.connect`): a second conversion beside Windows', tested only on the emulator.
 - **For the yardstick, Trovolve's own conversion:** simpler, but the tests would then check Trovolve against itself.
@@ -77,4 +86,4 @@ On 2026-12-03 Jamie decided that Android reads HEIC the way Windows does, throug
   - any of this on a real Android phone: whether each has Android's software HEVC decoder, how fast and how much memory, and how a maker's ImageDecoder reports colour;
   - ImageDecoder asked for no colour space on JPEG on Android 11 to 14;
   - an nclx HEIC with primaries other than 1, 2 and 12, or transfers other than 1 and 13;
-  - JPEG on a real Apple-silicon Mac and a real iPhone (issue 68).
+  - ImageIO on a real iPhone (issue 78), on Apple chips other than the M2, and on macOS other than 27.3.
