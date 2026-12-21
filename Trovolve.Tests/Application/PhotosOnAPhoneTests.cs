@@ -89,6 +89,29 @@ public sealed class PhotosOnAPhoneTests : IDisposable
     }
 
     [Test]
+    public async Task Listing_The_Library_Opens_No_File_As_Photos_Keeps_When_And_Where_Each_Was_Taken(CancellationToken ct)
+    {
+        _library.Add("AAAAAAAA-1", (LibraryFileKind.Photo, "IMG_0001.JPG", MediaSamples.Picture("LIVE-1")), (LibraryFileKind.PairedVideo, "IMG_0001.MOV", MediaSamples.Movie("LIVE-1")));
+        _library.Add("BBBBBBBB-2", (LibraryFileKind.Video, "IMG_0002.MOV", MediaSamples.Movie()));
+        // Opening a file on an iPhone copies it whole out of Photos first, a video of hundreds of megabytes too.
+        var opened = 0;
+        _library.Fetching = _ =>
+        {
+            Interlocked.Increment(ref opened);
+            return Task.CompletedTask;
+        };
+
+        var files = (await JsonAsync("GET", $"organize/files?root={Uri.EscapeDataString(_root)}", ct)).GetProperty("files").EnumerateArray()
+            .ToDictionary(f => f.GetProperty("name").GetString()!);
+
+        await Assert.That(opened).IsEqualTo(0);
+        await Assert.That(files["IMG_0001.JPG"].GetProperty("date").GetString()).StartsWith("2024-04-07T17:35:59");
+        // The video is known as the Live Photo's, so the page shows it with its picture.
+        await Assert.That((files["IMG_0001.MOV"].GetProperty("livePhoto").GetBoolean(), files["IMG_0001.JPG"].GetProperty("livePhoto").GetBoolean())).IsEqualTo((true, false));
+        await Assert.That((files["IMG_0002.MOV"].GetProperty("durationSeconds").GetDouble(), files["IMG_0002.MOV"].GetProperty("width").GetInt32())).IsEqualTo((84d, 1920));
+    }
+
+    [Test]
     public async Task Delete_Permanently_Sends_The_Removed_Pictures_To_Recently_Deleted_After_One_Question_And_Says_So_When_Refused(CancellationToken ct)
     {
         var picture = MediaSamples.Picture("TWICE-1");

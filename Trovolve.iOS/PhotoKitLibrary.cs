@@ -35,8 +35,12 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
             foreach (var resource in PHAssetResource.GetAssetResources(asset))
                 if (KindOf(resource.ResourceType) is { } kind) files.Add(new LibraryFile(kind, resource.OriginalFilename, SizeOf(resource)));
             var created = asset.CreationDate is { } taken ? (DateTime)taken : DateTime.UnixEpoch;
+            // What Photos keeps of each item, so that listing the library never opens a file: opening one copies it whole.
+            var place = asset.Location?.Coordinate;
             items.Add(new LibraryItem(asset.LocalIdentifier, created, asset.ModificationDate is { } changed ? (DateTime)changed : created, files, asset.Favorite,
-                asset.MediaSubtypes.HasFlag(PHAssetMediaSubtype.Screenshot), string.IsNullOrEmpty(asset.BurstIdentifier) ? null : asset.BurstIdentifier));
+                asset.MediaSubtypes.HasFlag(PHAssetMediaSubtype.Screenshot), string.IsNullOrEmpty(asset.BurstIdentifier) ? null : asset.BurstIdentifier,
+                (int)asset.PixelWidth, (int)asset.PixelHeight, asset.MediaType == PHAssetMediaType.Video ? asset.Duration : null,
+                place?.Latitude, place?.Longitude, asset.CreationDate is { } when ? (DateTime)when : null));
         }
         return items;
     }
