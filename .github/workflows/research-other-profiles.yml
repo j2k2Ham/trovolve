@@ -1,0 +1,192 @@
+# Research for the decoder map (never merged), issue #82: the stand-in set's copies in other colour profiles (Adobe RGB,
+# ProPhoto RGB, ICC v4 sRGB, a table-based sRGB, Adobe RGB marked by EXIF alone) and in the other formats the scan takes
+# in (GIF, BMP, TIFF at 8 and 16 bits, WebP lossy and lossless), made by other82/Program.cs and kept on the pre-release
+# as other-copies.zip, measured through every route ADR 0003 decides, with the rest of the set, and scored against
+# Magick.NET. Started by a push that touches this file, or by hand.
+name: Research - other profiles and formats
+on:
+  push:
+    branches: [research/decoder-stand-in-set]
+    paths: ['.github/workflows/research-other-profiles.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DOTNET_SDK: '11.0.100'
+  # Trovolve's code the measures are taken with, as for issues #61, #70, #72, #74 and #76.
+  TROVOLVE_CODE: '6eb3e31d84b05241dc337fdadd2b509e8ce98bac'
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  windows:
+    # GitHub's Windows has no HEVC Video Extensions, so WIC reads no HEIC there: the copies are paired with the iPhone's
+    # JPEG of each capture and with the burst's JPEG original instead.
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - name: The set and the copies
+        run: |
+          set="$RUNNER_TEMP/set"; mkdir -p "$set"; cd "$set"
+          for z in decoder-stand-in-set made-copies other-copies; do
+            gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p "$z.zip"
+            7z x -y "$z.zip" > /dev/null; rm "$z.zip"
+          done
+          python -I "$GITHUB_WORKSPACE/research/decoder-stand-in-set/check_set.py" .
+          python -I "$GITHUB_WORKSPACE/research/decoder-stand-in-set/other82/check_other.py" .
+      - name: Build the measuring tool
+        run: dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+      - name: What Windows has
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          "::notice title=Windows::$($os.Caption) $($os.Version)"
+          Get-AppxPackage -AllUsers | Where-Object Name -match 'WebP|HEIF|HEVC|RawImage' | Select-Object Name, Version | Format-Table | Out-String | Write-Output
+          Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows Imaging Component\Codecs' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty PSChildName | Write-Output
+      - name: Measure
+        run: |
+          tool=research/decoder-stand-in-set/score/bin/Release/net11.0-windows/StandIn.exe
+          mkdir -p measures
+          for d in magick wic wicown; do $tool measure $d "$RUNNER_TEMP/set" measures/$d.jsonl | tail -1; done
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: other82-windows, path: measures }
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - name: The set and the copies
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          cd "$RUNNER_TEMP/set" && unzip -q -o other-copies.zip && rm -f *.zip
+          python3 -I "$GITHUB_WORKSPACE/research/decoder-stand-in-set/other82/check_other.py" .
+      - name: Build the measuring tool and the ImageIO decoders
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          swiftc -O research/decoder-stand-in-set/ios/decode.swift -o "$RUNNER_TEMP/decode-mac"
+          xcrun -sdk iphonesimulator swiftc -O -target "$(uname -m)-apple-ios17.0-simulator" research/decoder-stand-in-set/ios/decode.swift -o "$RUNNER_TEMP/decode-sim"
+          echo "::notice title=Machine::$(sw_vers -productVersion), $(xcodebuild -version | head -1), $(uname -m)"
+      - name: Start a simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          print(next(d['udid'] for runtime in sorted(devices, reverse=True) if '.iOS-' in runtime for d in devices[runtime] if d['name'].startswith('iPhone')))")
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "::notice title=Simulator::$(xcrun simctl list devices | grep "$udid")"
+      - name: Measure
+        run: |
+          tool=research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn
+          mkdir -p measures
+          $tool measure imageio "$RUNNER_TEMP/set" measures/imageio.jsonl | tail -1
+          $tool measure imageio-swift "$RUNNER_TEMP/set" measures/imageio-swift.jsonl "'$RUNNER_TEMP/decode-mac' '{in}' '{out}' {uti}" | tail -1
+          $tool measure ios-simulator "$RUNNER_TEMP/set" measures/ios-simulator.jsonl "xcrun simctl spawn $UDID '$RUNNER_TEMP/decode-sim' '{in}' '{out}' {uti}" | tail -1
+          $tool measure magick-mac "$RUNNER_TEMP/set" measures/magick-mac.jsonl | tail -1
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: other82-apple, path: measures }
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ADR 0003's lasting check: Android 11, 14, 16 and 17.
+          - { api: '30', target: google_apis, arch: x86_64 }
+          - { api: '34', target: google_apis, arch: x86_64 }
+          - { api: '36', target: google_apis, arch: x86_64 }
+          - { api: '37.0', target: google_apis, arch: x86_64 }
+    env:
+      NAME: android-${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21' }
+      - name: The set and the copies
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          cd "$RUNNER_TEMP/set" && unzip -q -o other-copies.zip && rm -f *.zip
+          python3 -I "$GITHUB_WORKSPACE/research/decoder-stand-in-set/other82/check_other.py" .
+      - name: Build the measuring tool and Probe76
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          manager=$(ls -d "$sdk"/cmdline-tools/*/bin | sort -V | tail -1)
+          yes | "$manager/sdkmanager" --licenses >/dev/null || true
+          "$manager/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+          tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+          mkdir -p "$RUNNER_TEMP/classes"
+          javac --release 8 -cp "$sdk/platforms/android-36/android.jar" -d "$RUNNER_TEMP/classes" research/decoder-stand-in-set/nclx76/Probe76.java
+          "$tools/d8" --min-api 30 --lib "$sdk/platforms/android-36/android.jar" --output "$RUNNER_TEMP" "$RUNNER_TEMP"/classes/*.class
+      - name: Let the emulator run fast
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet/sdk/*preview* /usr/local/lib/node_modules /opt/ghc /usr/local/.ghcup || true
+      - name: Start the emulator
+        timeout-minutes: 25
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          bash research/decoder-stand-in-set/android16/emulator.sh '${{ matrix.api }}' '${{ matrix.target }}' '${{ matrix.arch }}'
+      - name: Decode and measure
+        run: bash research/decoder-stand-in-set/other82/measure-android.sh
+      - name: The emulator's log
+        if: failure()
+        run: tail -80 "$RUNNER_TEMP/emulator.log" || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: 'other82-${{ env.NAME }}', path: measures }
+  score:
+    needs: [windows, apple, android]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'other82-*', path: artifacts }
+      - name: The set and the copies
+        run: |
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          cd "$RUNNER_TEMP/set" && unzip -q -o other-copies.zip && rm -f *.zip
+      - name: Score
+        run: |
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          mkdir -p measures
+          cp artifacts/other82-windows/*.jsonl artifacts/other82-apple/*.jsonl measures/ || true
+          for d in artifacts/other82-android-*/android-*; do
+            for w in conv id; do [ -f "$d/$w.jsonl" ] && cp "$d/$w.jsonl" "measures/$(basename "$d")-$w.jsonl"; done
+          done
+          ls measures
+          tool=research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn
+          STANDIN_REF=magick STANDIN_SAME=0.40 $tool score "$RUNNER_TEMP/set" measures > measures/score.md
+          STANDIN_SAME=0.40 $tool other "$RUNNER_TEMP/set" measures > measures/other.md
+          tail -40 measures/score.md
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: other82-score, path: measures }
