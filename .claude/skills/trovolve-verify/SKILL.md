@@ -7,7 +7,7 @@ description: Use when checking a Trovolve change end to end the way Jamie runs i
 
 ## Jamie's app
 
-- **Starting it:** Jamie runs `./dev-start.ps1` from the repo root (`pwsh ./dev-start.ps1` on a Mac). It builds and starts the service from `bin/Debug` on port 7071, and the page with `next dev` on port 3000. `-Stop` stops it.
+- **Starting it:** Jamie runs `./dev-start.ps1` from the repo root (`pwsh ./dev-start.ps1` on a Mac, or `./run-site-mac.sh` where there is no PowerShell, which also opens the browser). It builds and starts the service from `bin/Debug` on port 7071, and the page with `next dev` on port 3000. `-Stop` stops it.
 - **Restarts:** the page reloads changes by itself; the service needs a restart.
 - **Data:** `%LOCALAPPDATA%\Trovolve` (`trovolve.db` and thumbnails), never under `bin`.
 - **Before building, cleaning or deleting under `bin`, `obj` or `.next`:** run `Get-NetTCPConnection -LocalPort 7071,3000 -State Listen`. While it runs:

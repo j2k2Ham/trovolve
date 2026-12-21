@@ -512,6 +512,17 @@ The PowerShell helper script builds the service and starts it with the React (Ne
 
 To stop Trovolve, press Ctrl+C in the terminal it was started in, or run `./dev-start.ps1 -Stop` from any terminal. To restart it, run `./dev-start.ps1` again: it first stops a copy that is still running, since two cannot share the ports and a running service keeps its program files locked against the build. Only Trovolve's own processes are stopped; if some other program has the UI's port, the UI takes the next free one and the service is told to accept it there.
 
+On a Mac without PowerShell, `./run-site-mac.sh` does the same from Terminal, and opens the page in the browser once it answers:
+
+```sh
+./run-site-mac.sh             # build + start the service + React UI, then open http://localhost:3000
+./run-site-mac.sh --no-build  # skip build for faster restart
+./run-site-mac.sh --no-open   # do not open the browser
+./run-site-mac.sh --stop      # stop a copy that is running
+```
+
+Ctrl+C stops it, and running it again restarts it. It finds the .NET SDK and Node in `~/.dotnet` and `~/.local/node` even when the terminal has not read `~/.zprofile`.
+
 `dotnet run --project Trovolve.Server` starts the service on its own, at `http://localhost:7071`.
 
 ## One program for a computer (Windows or Mac)
