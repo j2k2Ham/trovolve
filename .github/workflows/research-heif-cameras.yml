@@ -1,0 +1,119 @@
+# Research for the decoder map (never merged), issue #84: HEIF files shaped as other phones and cameras write them (made
+# by research/heif-other-cameras/score84/make84.py from the stand-in originals, on the pre-release decoder-stand-in-set
+# as cameras84.zip) and the public samples #81 found (fetched from their sources by fetch84.sh), measured through
+# ImageIO on GitHub's Mac and through ADR 0003's Android routes on the emulator at API 30, 34, 36 and 37. Windows is
+# measured on Jamie's PC, which has the HEVC Video Extensions. The measuring tool is decoder-stand-in-set's StandIn at
+# STANDIN_TOOL with score84/standin.patch applied. Started by a push that touches this file, or by hand.
+name: Research - other phones' and cameras' HEIF
+on:
+  push:
+    branches: [research/heif-other-cameras]
+    paths: ['.github/workflows/research-heif-cameras.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DOTNET_SDK: '11.0.100'
+  TROVOLVE_CODE: '6eb3e31d84b05241dc337fdadd2b509e8ce98bac'
+  STANDIN_TOOL: 'b415ec0'
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/checkout@v7
+        with: { ref: research/decoder-stand-in-set, path: standin, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - name: The set
+        run: |
+          set="$RUNNER_TEMP/set"; mkdir -p "$set"; cd "$set"
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p cameras84.zip
+          unzip -q cameras84.zip && rm cameras84.zip
+          bash "$GITHUB_WORKSPACE/research/heif-other-cameras/score84/fetch84.sh" "$set"
+      - name: Build the measuring tool
+        run: |
+          cd standin && git checkout -q "$STANDIN_TOOL" && git apply ../research/heif-other-cameras/score84/standin.patch && cd ..
+          dotnet build standin/research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          echo "::notice title=Machine::$(sw_vers -productVersion), $(uname -m)"
+      - name: Measure
+        run: |
+          tool=standin/research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn
+          mkdir -p measures
+          $tool measure imageio "$RUNNER_TEMP/set" measures/imageio.jsonl | tail -1
+          $tool measure magick-mac "$RUNNER_TEMP/set" measures/magick-mac.jsonl | tail -1
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: cameras84-apple, path: measures }
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ADR 0003's lasting check: Android 11, 14, 16 and 17.
+          - { api: '30', target: google_apis, arch: x86_64 }
+          - { api: '34', target: google_apis, arch: x86_64 }
+          - { api: '36', target: google_apis, arch: x86_64 }
+          - { api: '37.0', target: google_apis, arch: x86_64 }
+    env:
+      NAME: android-${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/checkout@v7
+        with: { ref: research/decoder-stand-in-set, path: standin, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21' }
+      - name: The set
+        run: |
+          set="$RUNNER_TEMP/set"; mkdir -p "$set"; cd "$set"
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p cameras84.zip
+          unzip -q cameras84.zip && rm cameras84.zip
+          bash "$GITHUB_WORKSPACE/research/heif-other-cameras/score84/fetch84.sh" "$set"
+      - name: Build the measuring tool and the probes
+        run: |
+          cd standin && git checkout -q "$STANDIN_TOOL" && git apply ../research/heif-other-cameras/score84/standin.patch && cd ..
+          dotnet build standin/research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          manager=$(ls -d "$sdk"/cmdline-tools/*/bin | sort -V | tail -1)
+          yes | "$manager/sdkmanager" --licenses >/dev/null || true
+          "$manager/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+          tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+          mkdir -p "$RUNNER_TEMP/classes"
+          javac --release 8 -cp "$sdk/platforms/android-36/android.jar" -d "$RUNNER_TEMP/classes" \
+            standin/research/decoder-stand-in-set/android11/Probe.java standin/research/decoder-stand-in-set/nclx76/Probe76.java \
+            research/heif-other-cameras/score84/Probe84.java
+          "$tools/d8" --min-api 30 --lib "$sdk/platforms/android-36/android.jar" --output "$RUNNER_TEMP" $(find "$RUNNER_TEMP/classes" -name '*.class')
+      - name: Let the emulator run fast
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet/sdk/*preview* /usr/local/lib/node_modules /opt/ghc /usr/local/.ghcup || true
+      - name: Start the emulator
+        timeout-minutes: 25
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          bash standin/research/decoder-stand-in-set/android16/emulator.sh '${{ matrix.api }}' '${{ matrix.target }}' '${{ matrix.arch }}'
+      - name: Decode and measure
+        run: bash research/heif-other-cameras/score84/measure84-android.sh
+      - name: The emulator's log
+        if: failure()
+        run: tail -80 "$RUNNER_TEMP/emulator.log" || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: 'cameras84-${{ env.NAME }}', path: measures }

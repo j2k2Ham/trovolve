@@ -1,0 +1,603 @@
+diff --git a/research/decoder-stand-in-set/score/MfCap.cs b/research/decoder-stand-in-set/score/MfCap.cs
+new file mode 100644
+index 0000000..ea8f22d
+--- /dev/null
++++ b/research/decoder-stand-in-set/score/MfCap.cs
+@@ -0,0 +1,231 @@
++// Issue #84: what Media Foundation's HEVC decoder (from the HEVC Video Extensions) does with tiles an iPhone never writes:
++// 10-bit, 4:2:2, 4:4:4, tiles wider than 4096. Each tile is offered to it as it is; every output type it then offers is
++// noted, the one that keeps the tile's depth and chroma is chosen, and the YCbCr is made into RGB by the matrix and range
++// the colour box names (BT.601 full when none), each chroma sample repeated, at 16 bits, turned by irot and imir.
++// Transfer is left as it is: a PQ or HLG file comes out as its code values, as libheif gives them.
++#if WINDOWS
++using System.Runtime.InteropServices;
++using Vortice.MediaFoundation;
++
++namespace StandInProbe;
++
++static class MfCap
++{
++    static readonly Guid Hevc = new("43564548-0000-0010-8000-00AA00389B71");
++    static readonly Guid Video = new("73646976-0000-0010-8000-00AA00389B71");
++    static readonly Guid MajorType = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
++    static readonly Guid Subtype = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
++    static readonly Guid FrameSize = new("1652c33d-d6b2-4012-b834-72030849a37d");
++    static readonly object Started = new();
++    static bool started;
++
++    static string FourCC(Guid g) { var d = BitConverter.GetBytes(BitConverter.ToUInt32(g.ToByteArray(), 0)); return d.All(b => b is >= 32 and < 127) ? System.Text.Encoding.ASCII.GetString(d) : $"0x{BitConverter.ToUInt32(d):X}"; }
++
++    static IMFTransform Create()
++    {
++        lock (Started) { if (!started) { MediaFactory.MFStartup(); started = true; } }
++        MediaFactory.MFTEnumEx(TransformCategoryGuids.VideoDecoder, 0x1 | 0x10 | 0x40,
++            new RegisterTypeInfo { GuidMajorType = Video, GuidSubtype = Hevc }, null, out var found, out var count);
++        if (count == 0) throw new InvalidOperationException("no HEVC decoder: HEVC Video Extensions are not installed");
++        var activate = new IMFActivate(Marshal.ReadIntPtr(found));
++        for (var i = 1; i < count; i++) Marshal.Release(Marshal.ReadIntPtr(found, i * IntPtr.Size));
++        Marshal.FreeCoTaskMem(found);
++        activate.ActivateObject<IMFTransform>(typeof(IMFTransform).GUID, out var made);
++        activate.Dispose();
++        return made ?? throw new InvalidOperationException("the HEVC decoder did not start");
++    }
++
++    static List<(Guid Sub, string Name)> Offered(IMFTransform t)
++    {
++        var list = new List<(Guid, string)>();
++        for (var i = 0; i < 64; i++)
++        {
++            try { using var type = t.GetOutputAvailableType(0, i); var g = type.GetGUID(Subtype); list.Add((g, FourCC(g))); }
++            catch (SharpGen.Runtime.SharpGenException) { break; }
++        }
++        return list;
++    }
++
++    // The output that keeps the tile's depth and chroma, in order of preference.
++    static string[] Wanted(int chroma, int bits) => (chroma, bits) switch
++    {
++        (1, 8) => ["NV12"],
++        (1, _) => ["P010", "P016"],
++        (2, 8) => ["YUY2"],
++        (2, _) => ["Y210", "Y216"],
++        (3, 8) => ["AYUV"],
++        _ => ["Y410", "Y416"],
++    };
++
++    static Guid Choose(IMFTransform t, int chroma, int bits, out string offered)
++    {
++        var list = Offered(t);
++        offered = string.Join(",", list.Select(x => x.Name).Distinct());
++        foreach (var want in Wanted(chroma, bits))
++            if (list.FirstOrDefault(x => x.Name == want) is { Name: not null } hit)
++            {
++                for (var i = 0; ; i++)
++                {
++                    using var type = t.GetOutputAvailableType(0, i);
++                    if (type.GetGUID(Subtype) == hit.Sub) { t.SetOutputType(0, type, 0); return hit.Sub; }
++                }
++            }
++        throw new NotSupportedException($"Media Foundation offers {offered} for {(chroma switch { 1 => "4:2:0", 2 => "4:2:2", _ => "4:4:4" })} {bits}-bit, none of {string.Join("/", Wanted(chroma, bits))}");
++    }
++
++    static (byte[] Data, int W, int H, int Length, int Stride) One(IMFTransform t, byte[] annexB, int index, Guid sub, int chroma, int bits)
++    {
++        using var sample = MediaFactory.MFCreateSample();
++        using var buffer = MediaFactory.MFCreateMemoryBuffer(annexB.Length);
++        buffer.Lock(out var p, out _, out _);
++        Marshal.Copy(annexB, 0, p, annexB.Length);
++        buffer.Unlock();
++        buffer.CurrentLength = annexB.Length;
++        sample.AddBuffer(buffer);
++        sample.SampleTime = index * 10_000_000L; sample.SampleDuration = 10_000_000;
++        t.ProcessMessage(TMessageType.MessageNotifyStartOfStream, 0);
++        t.ProcessInput(0, sample, 0);
++        t.ProcessMessage(TMessageType.MessageCommandDrain, 0);
++        (byte[], int, int, int, int)? frame = null;
++        for (var tries = 0; tries < 16; tries++)
++        {
++            var info = t.GetOutputStreamInfo(0);
++            using var outSample = MediaFactory.MFCreateSample();
++            using var outBuffer = MediaFactory.MFCreateMemoryBuffer(Math.Max(info.Size, 1));
++            outSample.AddBuffer(outBuffer);
++            var data = new OutputDataBuffer { StreamID = 0, Sample = outSample };
++            var r = t.ProcessOutput(ProcessOutputFlags.None, 1, ref data, out _);
++            if (r.Code == unchecked((int)0xC00D6D72)) break; // MF_E_TRANSFORM_NEED_MORE_INPUT
++            if (r.Code == unchecked((int)0xC00D6D61)) { Choose(t, chroma, bits, out _); continue; } // MF_E_TRANSFORM_STREAM_CHANGE
++            r.CheckError();
++            using var type = t.GetOutputCurrentType(0);
++            if (type.GetGUID(Subtype) != sub) throw new NotSupportedException($"Media Foundation changed its output to {FourCC(type.GetGUID(Subtype))}");
++            var size = type.GetUInt64(FrameSize);
++            int declared;
++            try { declared = Math.Abs((int)type.GetUInt32(new Guid("644b4e48-1e02-4516-b0eb-c01ca9d49ac6"))); } // MF_MT_DEFAULT_STRIDE
++            catch (SharpGen.Runtime.SharpGenException) { declared = 0; }
++            int w = (int)(size >> 32), h = (int)(size & 0xffffffff);
++            using var contiguous = outSample.ConvertToContiguousBuffer();
++            contiguous.Lock(out var q, out _, out var length);
++            var bytes = new byte[length];
++            Marshal.Copy(q, bytes, 0, length);
++            contiguous.Unlock();
++            data.Events?.Dispose();
++            frame ??= (bytes, w, h, length, declared);
++        }
++        t.ProcessMessage(TMessageType.MessageCommandFlush, 0);
++        return frame ?? throw new InvalidOperationException($"the decoder gave no picture for tile {index}");
++    }
++
++    // The picture as 16-bit RGBA, and what was done.
++    public static (ushort[] Rgba, int Width, int Height, string Note) Decode(byte[] bytes)
++    {
++        var heif = HeifFile.Read(bytes);
++        var shape = Shape.Of(bytes);
++        int chroma = shape.Chroma, bits = shape.Bits;
++        using var t = Create();
++        var first = heif.Tiles[0];
++        using (var input = MediaFactory.MFCreateMediaType())
++        {
++            input.Set(MajorType, Video); input.Set(Subtype, Hevc); input.Set(FrameSize, ((ulong)first.Width << 32) | (uint)first.Height);
++            try { t.SetInputType(0, input, 0); }
++            catch (SharpGen.Runtime.SharpGenException e) { throw new NotSupportedException($"Media Foundation refuses the input type ({first.Width}x{first.Height}, profile {shape.Profile}): 0x{e.HResult:X8}"); }
++        }
++        var sub = Choose(t, chroma, bits, out var offered);
++        var name = FourCC(sub);
++        t.ProcessMessage(TMessageType.MessageNotifyBeginStreaming, 0);
++
++        int W = heif.Width, H = heif.Height, tw = first.Width, th = first.Height;
++        var (kr, kb) = shape.Nclx?.M switch { 1 => (0.2126, 0.0722), 9 or 10 => (0.2627, 0.0593), _ => (0.299, 0.114) };
++        // STANDIN_RANGE=limited: a file naming no colour read as limited range, as its SPS may say (checking libheif's way).
++        var full = shape.Nclx?.Full ?? Environment.GetEnvironmentVariable("STANDIN_RANGE") != "limited";
++        var max = (1 << bits) - 1; var scale = 1 << (bits - 8);
++        var rgba = new ushort[W * H * 4];
++        for (var i = 0; i < heif.Tiles.Count; i++)
++        {
++            var (d, w, h, length, declared) = One(t, HeifFile.AnnexB(heif.Tiles[i]), i, sub, chroma, bits);
++            int ox = (i % heif.Columns) * tw, oy = (i / heif.Columns) * th;
++            if (i == 0 && Environment.GetEnvironmentVariable("STANDIN_DUMP") is { Length: > 0 } dump)
++                File.WriteAllBytes(dump, [.. BitConverter.GetBytes(w), .. BitConverter.GetBytes(h), .. BitConverter.GetBytes(length), .. BitConverter.GetBytes(declared), .. d]);
++            var wide = name is not ("NV12" or "YUY2" or "AYUV");
++            int S(int at) => wide ? BinaryPrimitives16(d, at) : d[at];
++            // Stride from the buffer: planar 4:2:0 holds 1.5 rows of luma per row, packed formats one row.
++            var planar = name is "NV12" or "P010" or "P016";
++            // MF_MT_DEFAULT_STRIDE is in pixels for Y210 and Y410 here, so it is trusted only where it fits the buffer.
++            var bytesPerSample = wide ? 2 : 1;
++            var stride = !planar ? length / h : declared >= w * bytesPerSample && declared * h * 3 / 2 <= length ? declared : length * 2 / (3 * h);
++            var rows = planar ? length / stride * 2 / 3 : h; // the luma plane's rows, padding included
++            for (var r = 0; r < Math.Min(th, h) && oy + r < H; r++)
++                for (var c = 0; c < Math.Min(tw, w) && ox + c < W; c++)
++                {
++                    int y, cb, cr;
++                    switch (name)
++                    {
++                        case "NV12" or "P010" or "P016":
++                            {
++                                var bpp = wide ? 2 : 1;
++                                y = S(r * stride + c * bpp);
++                                var uv = stride * rows + (r / 2) * stride + (c / 2) * 2 * bpp;
++                                cb = S(uv); cr = S(uv + bpp);
++                                break;
++                            }
++                        case "YUY2" or "Y210" or "Y216":
++                            {
++                                var bpp = wide ? 2 : 1;
++                                var at = r * stride + (c / 2) * 4 * bpp;
++                                y = S(at + (c % 2 == 0 ? 0 : 2) * bpp); cb = S(at + bpp); cr = S(at + 3 * bpp);
++                                break;
++                            }
++                        case "AYUV":
++                            { var at = r * stride + c * 4; cr = d[at]; cb = d[at + 1]; y = d[at + 2]; break; }
++                        case "Y410":
++                            {
++                                var v = BitConverter.ToUInt32(d, r * stride + c * 4);
++                                cb = (int)(v & 1023); y = (int)((v >> 10) & 1023); cr = (int)((v >> 20) & 1023);
++                                break;
++                            }
++                        default: // Y416: U, Y, V, A, 16 bits each
++                            { var at = r * stride + c * 8; cb = BinaryPrimitives16(d, at); y = BinaryPrimitives16(d, at + 2); cr = BinaryPrimitives16(d, at + 4); break; }
++                    }
++                    // 16-bit containers hold the sample in their top bits.
++                    if (wide && name is not "Y410") { y >>= 16 - bits; cb >>= 16 - bits; cr >>= 16 - bits; }
++                    double Y, Cb, Cr;
++                    if (full) { Y = (double)y / max; Cb = (cb - (max + 1) / 2.0) / max; Cr = (cr - (max + 1) / 2.0) / max; }
++                    else { Y = (y - 16.0 * scale) / (219.0 * scale); Cb = (cb - 128.0 * scale) / (224.0 * scale); Cr = (cr - 128.0 * scale) / (224.0 * scale); }
++                    var R = Y + 2 * (1 - kr) * Cr; var B = Y + 2 * (1 - kb) * Cb; var G = (Y - kr * R - kb * B) / (1 - kr - kb);
++                    var o = ((oy + r) * W + ox + c) * 4;
++                    rgba[o] = (ushort)Math.Clamp(Math.Round(R * 65535), 0, 65535);
++                    rgba[o + 1] = (ushort)Math.Clamp(Math.Round(G * 65535), 0, 65535);
++                    rgba[o + 2] = (ushort)Math.Clamp(Math.Round(B * 65535), 0, 65535);
++                    rgba[o + 3] = 65535;
++                }
++        }
++        t.ProcessMessage(TMessageType.MessageNotifyEndOfStream, 0);
++        var (outp, ow, oh) = (rgba, W, H);
++        for (var q = 0; q < heif.Quarters; q++) (outp, ow, oh) = Turn(outp, ow, oh);
++        if (heif.Mirror is { } axis) outp = Mirror(outp, ow, oh, axis);
++        var m = shape.Nclx?.M;
++        return (outp, ow, oh, $"Media Foundation {name} (offers {offered}); matrix {(m is null ? "none: BT.601" : m.ToString())}, {(full ? "full" : "limited")}");
++    }
++
++    static int BinaryPrimitives16(byte[] d, int at) => d[at] | (d[at + 1] << 8);
++
++    static (ushort[], int, int) Turn(ushort[] s, int w, int h)
++    {
++        var o = new ushort[s.Length];
++        for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) Array.Copy(s, (y * w + x) * 4, o, ((w - 1 - x) * h + y) * 4, 4);
++        return (o, h, w);
++    }
++
++    static ushort[] Mirror(ushort[] s, int w, int h, int axis)
++    {
++        var o = new ushort[s.Length];
++        for (var y = 0; y < h; y++) for (var x = 0; x < w; x++)
++            {
++                var (sx, sy) = axis == 0 ? (w - 1 - x, y) : (x, h - 1 - y);
++                Array.Copy(s, (sy * w + sx) * 4, o, (y * w + x) * 4, 4);
++            }
++        return o;
++    }
++}
++#endif
+diff --git a/research/decoder-stand-in-set/score/Program.cs b/research/decoder-stand-in-set/score/Program.cs
+index af873ae..ecaeada 100644
+--- a/research/decoder-stand-in-set/score/Program.cs
++++ b/research/decoder-stand-in-set/score/Program.cs
+@@ -42,6 +42,7 @@ switch (args[0])
+     case "score": Score(args[1], args[2]); break;
+     case "nclx": StandInProbe.NclxScore.Run(args[1], args[2]); break;
+     case "other": Other(args[1], args[2]); break;
++    case "cameras": Cameras(args[1], args[2]); break;
+ #if WINDOWS
+     case "pixdiff": await StandInProbe.PixDiff.RunAsync(args[1..]); break;
+     case "intents": await StandInProbe.Intents.RunAsync(args[1..]); break;
+@@ -62,9 +63,9 @@ switch (args[0])
+ 
+ // The pictures of the set, by their path in it: videos and edit sidecars are not pictures.
+ static List<string> Pictures(string set) =>
+-    [.. new[] { "originals", "iphone-jpeg", "made", "nclx/12-1-6", "nclx/12-13-6", "nclx/1-13-6", "other/profiles", "other/formats" }.Where(f => System.IO.Directory.Exists(Path.Combine(set, f)))
++    [.. new[] { "originals", "iphone-jpeg", "made", "nclx/12-1-6", "nclx/12-13-6", "nclx/1-13-6", "other/profiles", "other/formats", "other/cameras", "other/samples" }.Where(f => System.IO.Directory.Exists(Path.Combine(set, f)))
+         .SelectMany(f => System.IO.Directory.GetFiles(Path.Combine(set, f)).Select(p => $"{f}/{Path.GetFileName(p)}"))
+-        .Where(p => Path.GetExtension(p).ToUpperInvariant() is ".HEIC" or ".JPG" or ".JPEG" or ".PNG" or ".TIF" or ".TIFF" or ".GIF" or ".BMP" or ".WEBP")
++        .Where(p => Path.GetExtension(p).ToUpperInvariant() is ".HEIC" or ".HIF" or ".JPG" or ".JPEG" or ".PNG" or ".TIF" or ".TIFF" or ".GIF" or ".BMP" or ".WEBP")
+         .Order(StringComparer.Ordinal)];
+ 
+ // Copies made the way other programs make them, for the duplicates a person meets that no iPhone made.
+@@ -98,7 +99,7 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
+         _ when decoderName.StartsWith("magick", StringComparison.Ordinal) => new MagickPictureDecoder(),
+ #if WINDOWS
+         "wic" or "wicc" => new WicPictureDecoder(),
+-        "wic16" or "wic8" or "wicraw" or "wicown" or "wicownc" or "wicownr" or "mfown" => new StandInProbe.WicProbe(decoderName),
++        "wic16" or "wic8" or "wicraw" or "wicown" or "wicownc" or "wicownr" or "mfown" or "mfcap" => new StandInProbe.WicProbe(decoderName),
+ #endif
+         "imageio" when OperatingSystem.IsMacOS() => new ImageIOPictureDecoder(),
+         _ => null,
+@@ -115,7 +116,11 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
+         var rec = new Dictionary<string, object?> { ["file"] = rel, ["sha256"] = Convert.ToHexString(SHA256.HashData(bytes)), ["fmt"] = format.ToString() };
+         try
+         {
+-            if (format == PictureFormat.Heic) rec["colour"] = Heif.PrimaryColour(bytes);
++            if (format == PictureFormat.Heic)
++            {
++                try { rec["shape"] = StandInProbe.Shape.Of(bytes).Describe(); } catch (Exception e) { rec["shape"] = "unreadable: " + e.Message; }
++                rec["colour"] = Heif.PrimaryColour(bytes);
++            }
+             var t = Stopwatch.StartNew();
+             var picture = decoder is not null ? await decoder.DecodeAsync(bytes, format, ct) : External(command!, Path.GetFullPath(Path.Combine(set, rel)), rel, format);
+             if (decoderName == "wicc" && format == PictureFormat.Heic)
+@@ -481,6 +486,89 @@ static List<(string A, string B, string Truth, string Kind)> Truth(List<string>
+     return [.. list.Where(t => have.Contains(t.Item1) && have.Contains(t.Item2))];
+ }
+ 
++// Issue #84: HEIF files shaped as cameras and other phones write them (<set>/other/cameras, made by make84.py from the
++// originals) and public samples (<set>/other/samples), through every route. For each file: its shape and whether ADR
++// 0003's reader takes it; per route whether it decodes, the error if not, affLuma against Magick.NET's and ImageIO's
++// reading of the same file, and against the file's original (and the iPhone's JPEG) with the verdict, Magick.NET's beside.
++// ADR routes are put together per file: windows-adr is mfown where the reader takes the file and wicown otherwise;
++// android-NN-adr is android-NN-mc where it takes it and android-NN-conv otherwise.
++static void Cameras(string set, string measuresDir)
++{
++    var decoders = System.IO.Directory.GetFiles(measuresDir, "*.jsonl").ToDictionary(f => Path.GetFileNameWithoutExtension(f), Load);
++    var files = Pictures(set);
++    var taken = files.ToDictionary(f => f, f => Taken(Path.Combine(set, f)));
++    var mine = files.Where(f => f.StartsWith("other/cameras/", StringComparison.Ordinal) || f.StartsWith("other/samples/", StringComparison.Ordinal)).ToList();
++    var shapes = files.Where(f => f.EndsWith(".heic", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".hif", StringComparison.OrdinalIgnoreCase))
++        .ToDictionary(f => f, f => { try { return StandInProbe.Shape.Of(File.ReadAllBytes(Path.Combine(set, f))); } catch (Exception) { return null; } });
++    bool Takes(string f) => shapes.TryGetValue(f, out var s) && s is not null && s.NotTaken is null;
++    void Compose(string name, string reader, string fallback)
++    {
++        if (!decoders.TryGetValue(reader, out var r) || !decoders.TryGetValue(fallback, out var b)) return;
++        decoders[name] = files.Select(f => Takes(f) ? r.GetValueOrDefault(f) : b.GetValueOrDefault(f)).OfType<Rec>().ToDictionary(x => x.File);
++    }
++    Compose("windows-adr", "mfown", "wicown");
++    foreach (var api in decoders.Keys.Where(k => k.StartsWith("android-", StringComparison.Ordinal) && k.EndsWith("-mc", StringComparison.Ordinal)).ToList())
++        Compose(api[..^3] + "-adr", api, api[..^3] + "-conv");
++    decoders.TryGetValue("magick", out var magick);
++    decoders.TryGetValue("imageio", out var imageio);
++    static string Id(string f) => Path.GetFileName(f).Split('.')[0];
++    static string Kind(string f) { var n = Path.GetFileNameWithoutExtension(f); return n.Contains('.') ? n[(n.IndexOf('.') + 1)..] : n; }
++    string? Original(string f) => files.Contains($"originals/{Id(f)}.HEIC") ? $"originals/{Id(f)}.HEIC" : null;
++    string? Jpeg(string f) => files.Contains($"iphone-jpeg/{Id(f)}.JPEG") ? $"iphone-jpeg/{Id(f)}.JPEG" : null;
++    static string Cell(string? t) => (t ?? "").Replace("|", "/").Replace("\n", " ");
++
++    Console.WriteLine($"# Issue #84: other phones' and cameras' HEIF\n\n{mine.Count} files; routes: {string.Join(", ", decoders.Keys.Order())}.\n");
++    Console.WriteLine("## Shapes\n\n| File | Shape | ADR 0003's reader |\n|---|---|---|");
++    foreach (var f in mine)
++    {
++        var sh = shapes.GetValueOrDefault(f);
++        Console.WriteLine($"| {f[6..]} | {Cell(sh?.Describe() ?? "unreadable")} | {(sh is null ? "no" : sh.NotTaken is null ? "takes it" : "no: " + sh.NotTaken)} |");
++    }
++
++    string Same(Dictionary<string, Rec>? other, Rec r, string f) =>
++        other is not null && other.TryGetValue(f, out var o) && o.Error is null ? $"{Normalised(r.Luma, o.Luma):0.000}" : "";
++    string Pair(Dictionary<string, Rec> d, string f, string? other)
++    {
++        if (other is null) return "";
++        var v = JudgePair(taken, d, f, other);
++        var w = magick is null ? null : JudgePair(taken, magick, f, other);
++        if (v is null) return "(not decoded)";
++        var flag = w is not null && w.Value.Kind != v.Value.Kind ? " **differs**" : "";
++        return $"{v.Value.Aff:0.000}, {V(v.Value.Kind)}{(w is null ? "" : $" ({V(w.Value.Kind)}, {w.Value.Aff:0.000})")}{flag}";
++    }
++
++    Console.WriteLine("\n## Decoded, by route\n\nEach cell: the size, or **no**. Columns of the summary are routes; rows the kinds of file.\n");
++    var routes = decoders.Keys.Order().ToList();
++    var kinds = mine.GroupBy(f => f.StartsWith("other/samples/", StringComparison.Ordinal) ? Id(f) : Kind(f)).ToList();
++    Console.WriteLine("| Kind | " + string.Join(" | ", routes) + " |\n|---|" + string.Concat(routes.Select(_ => "---|")));
++    foreach (var g in kinds)
++        Console.WriteLine($"| {g.Key} | " + string.Join(" | ", routes.Select(r =>
++        {
++            var d = decoders[r];
++            var measured = g.Where(d.ContainsKey).ToList();
++            if (measured.Count == 0) return "";
++            var ok = measured.Count(f => d[f].Error is null);
++            var vs = magick is null ? [] : measured.Where(f => d[f].Error is null && magick.TryGetValue(f, out var m) && m.Error is null).Select(f => Normalised(d[f].Luma, magick[f].Luma)).ToList();
++            return $"{ok}/{measured.Count}{(vs.Count > 0 && r != "magick" ? $" ({Median(vs):0.00})" : "")}";
++        })) + " |");
++    Console.WriteLine("\nIn brackets: the median affLuma against Magick.NET's reading of the same files.\n");
++
++    foreach (var (name, d) in decoders.OrderBy(x => x.Key))
++    {
++        Console.WriteLine($"\n## {name}\n");
++        Console.WriteLine("| File | Decoded | Note | Same file vs Magick.NET | vs ImageIO | Sharpness / Magick.NET | vs original: affLuma, verdict (Magick.NET's) | vs iPhone JPEG |");
++        Console.WriteLine("|---|---|---|---|---|---|---|---|");
++        foreach (var f in mine)
++        {
++            if (!d.TryGetValue(f, out var r)) { Console.WriteLine($"| {f[6..]} | not measured | | | | | | |"); continue; }
++            if (r.Error is not null) { Console.WriteLine($"| {f[6..]} | **no**: {Cell(r.Error)} | | | | | | |"); continue; }
++            var m = magick is not null && magick.TryGetValue(f, out var mr) && mr.Error is null ? mr : null;
++            Console.WriteLine($"| {f[6..]} | {r.W}x{r.H} | {Cell(r.Note)} | {Same(magick, r, f)} | {Same(imageio, r, f)} | " +
++                              $"{(m is null || m.Lap <= 0 ? "" : $"{r.Lap / m.Lap:0.000}")} | {Pair(d, f, Original(f))} | {Pair(d, f, Jpeg(f))} |");
++        }
++    }
++}
++
+ sealed class Rec
+ {
+     public string File, Fmt; public string? Colour, Error, Note; public int W, H; public ulong Hash; public double Lap;
+diff --git a/research/decoder-stand-in-set/score/Shape.cs b/research/decoder-stand-in-set/score/Shape.cs
+new file mode 100644
+index 0000000..3b76200
+--- /dev/null
++++ b/research/decoder-stand-in-set/score/Shape.cs
+@@ -0,0 +1,186 @@
++// Issue #84: what a HEIF file holds, read box by box, and whether ADR 0003's reader of Trovolve's own takes it. The reader
++// takes what an iPhone writes: a grid of HEVC tiles, 8-bit 4:2:0, with rotation and mirror; ADR 0003 sends "a crop,
++// 10-bit samples, transparency or a single image" to WIC on Windows and ImageDecoder on Android.
++using System.Buffers.Binary;
++using System.Text;
++
++namespace StandInProbe;
++
++sealed record Shape(
++    string Primary, int Width, int Height, int Columns, int Rows, int TileWidth, int TileHeight, int Profile, int Chroma,
++    int Bits, string ColourOnPrimary, string ColourOnTiles, byte[]? Icc, (int P, int T, int M, bool Full)? Nclx,
++    bool Clap, bool Imir, int Quarters, int Alpha, int OtherAux, int Items, string Brands)
++{
++    public string ChromaName => Chroma switch { 0 => "4:0:0", 1 => "4:2:0", 2 => "4:2:2", 3 => "4:4:4", _ => "?" };
++
++    // Why ADR 0003's reader does not take the file, or null when it does.
++    public string? NotTaken =>
++        Primary != "grid" ? (Primary == "hvc1" ? "single image" : $"primary is {Primary}")
++        : Bits != 8 ? $"{Bits}-bit"
++        : Chroma != 1 ? ChromaName
++        : Clap ? "crop"
++        : Alpha > 0 ? "transparency"
++        : null;
++
++    public string Describe() =>
++        $"{Brands}; {Primary} {Width}x{Height}" + (Primary == "grid" ? $" of {Columns}x{Rows} tiles {TileWidth}x{TileHeight}" : "") +
++        $"; profile {Profile} {ChromaName} {Bits}-bit; colour on primary {ColourOnPrimary}, on tiles {ColourOnTiles}" +
++        (Clap ? "; clap" : "") + (Imir ? "; imir" : "") + (Quarters != 0 ? $"; irot {Quarters * 90}" : "") +
++        (Alpha > 0 ? $"; alpha {Alpha}" : "") + (OtherAux > 0 ? $"; other aux {OtherAux}" : "") + $"; {Items} items";
++
++    record struct Box(string Type, int Body, int End);
++
++    static IEnumerable<Box> Children(byte[] f, int start, int end)
++    {
++        for (var p = start; p + 8 <= end;)
++        {
++            long size = BinaryPrimitives.ReadUInt32BigEndian(f.AsSpan(p));
++            var type = Encoding.ASCII.GetString(f, p + 4, 4);
++            var body = p + 8;
++            if (size == 1) { size = (long)BinaryPrimitives.ReadUInt64BigEndian(f.AsSpan(p + 8)); body += 8; }
++            else if (size == 0) size = end - p;
++            yield return new Box(type, body, (int)(p + size));
++            p += (int)size;
++        }
++    }
++
++    static long Read(byte[] f, ref int p, int n) { long v = 0; for (var i = 0; i < n; i++) v = (v << 8) | f[p++]; return v; }
++
++    public static Shape Of(byte[] f)
++    {
++        var top = Children(f, 0, f.Length).ToList();
++        var ftyp = top.First(b => b.Type == "ftyp");
++        var brands = string.Join(",", Enumerable.Range(0, (ftyp.End - ftyp.Body - 8) / 4 + 1)
++            .Select(i => Encoding.ASCII.GetString(f, i == 0 ? ftyp.Body : ftyp.Body + 4 + i * 4, 4)).Distinct());
++        var meta = top.First(b => b.Type == "meta");
++        var inside = Children(f, meta.Body + 4, meta.End).ToList();
++        var pitm = inside.First(b => b.Type == "pitm");
++        var primary = f[pitm.Body] == 0 ? BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(pitm.Body + 4)) : (int)BinaryPrimitives.ReadUInt32BigEndian(f.AsSpan(pitm.Body + 4));
++
++        var types = new Dictionary<int, string>();
++        var iinf = inside.First(b => b.Type == "iinf");
++        foreach (var infe in Children(f, iinf.Body + 4 + (f[iinf.Body] == 0 ? 2 : 4), iinf.End).Where(b => b.Type == "infe"))
++        {
++            var p = infe.Body + 4;
++            var id = f[infe.Body] >= 3 ? (int)Read(f, ref p, 4) : (int)Read(f, ref p, 2);
++            p += 2;
++            types[id] = Encoding.ASCII.GetString(f, p, 4);
++        }
++
++        var props = new List<Box>();
++        var assoc = new Dictionary<int, List<Box>>();
++        var iprp = inside.First(b => b.Type == "iprp");
++        foreach (var b in Children(f, iprp.Body, iprp.End))
++        {
++            if (b.Type == "ipco") props.AddRange(Children(f, b.Body, b.End));
++            if (b.Type != "ipma") continue;
++            int v = f[b.Body], flags = f[b.Body + 3], p = b.Body + 4;
++            var count = (int)Read(f, ref p, 4);
++            for (var e = 0; e < count; e++)
++            {
++                var id = v < 1 ? (int)Read(f, ref p, 2) : (int)Read(f, ref p, 4);
++                int n = f[p++];
++                var list = assoc.TryGetValue(id, out var l) ? l : assoc[id] = [];
++                for (var k = 0; k < n; k++)
++                {
++                    var index = (flags & 1) != 0 ? (int)(Read(f, ref p, 2) & 0x7fff) : f[p++] & 0x7f;
++                    if (index > 0) list.Add(props[index - 1]);
++                }
++            }
++        }
++        List<Box> Of(int id) => assoc.TryGetValue(id, out var l) ? l : [];
++
++        var refs = new List<(string Type, int From, List<int> To)>();
++        if (inside.FirstOrDefault(b => b.Type == "iref") is { Type: not null } iref)
++        {
++            var wide = f[iref.Body] != 0;
++            foreach (var r in Children(f, iref.Body + 4, iref.End))
++            {
++                var p = r.Body;
++                var from = (int)Read(f, ref p, wide ? 4 : 2);
++                var n = (int)Read(f, ref p, 2);
++                refs.Add((r.Type, from, [.. Enumerable.Range(0, n).Select(_ => (int)Read(f, ref p, wide ? 4 : 2))]));
++            }
++        }
++
++        var tiles = types[primary] == "grid" ? refs.Where(r => r.Type == "dimg" && r.From == primary).SelectMany(r => r.To).ToList() : [primary];
++        var first = tiles.Count > 0 ? tiles[0] : primary;
++        int Ispe(int id, int at) => Of(id).FirstOrDefault(b => b.Type == "ispe") is { Type: not null } s ? (int)BinaryPrimitives.ReadUInt32BigEndian(f.AsSpan(s.Body + 4 + at)) : 0;
++        int profile = -1, chroma = -1, bits = -1;
++        if (Of(first).FirstOrDefault(b => b.Type == "hvcC") is { Type: not null } h)
++        {
++            profile = f[h.Body + 1] & 31; chroma = f[h.Body + 16] & 3; bits = (f[h.Body + 17] & 7) + 8;
++        }
++        else if (Of(first).FirstOrDefault(b => b.Type == "pixi") is { Type: not null } x) bits = f[x.Body + 5];
++
++        string Colours(IEnumerable<Box> list)
++        {
++            var found = list.Where(b => b.Type == "colr").Select(b => Encoding.ASCII.GetString(f, b.Body, 4) switch
++            {
++                "nclx" => $"nclx {BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(b.Body + 4))}/{BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(b.Body + 6))}/{BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(b.Body + 8))} {((f[b.Body + 10] & 0x80) != 0 ? "full" : "limited")}",
++                var k => k,
++            }).Distinct().ToList();
++            return found.Count == 0 ? "none" : string.Join("+", found);
++        }
++        var colourBoxes = Of(primary).Concat(Of(first)).Where(b => b.Type == "colr").ToList();
++        byte[]? icc = null;
++        (int, int, int, bool)? nclx = null;
++        foreach (var b in colourBoxes)
++        {
++            var kind = Encoding.ASCII.GetString(f, b.Body, 4);
++            if (kind is "prof" or "rICC" && icc is null) icc = f[(b.Body + 4)..b.End];
++            if (kind == "nclx" && nclx is null)
++                nclx = (BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(b.Body + 4)), BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(b.Body + 6)),
++                        BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(b.Body + 8)), (f[b.Body + 10] & 0x80) != 0);
++        }
++
++        // Auxiliary images of the primary: alpha by its URN, the rest (gain maps, depth) counted.
++        int alpha = 0, other = 0;
++        foreach (var r in refs.Where(r => r.Type == "auxl" && r.To.Contains(primary)))
++        {
++            var auxC = Of(r.From).FirstOrDefault(b => b.Type == "auxC");
++            var urn = auxC.Type is null ? "" : Encoding.ASCII.GetString(f, auxC.Body + 4, Math.Max(0, auxC.End - auxC.Body - 4)).Split('\0')[0];
++            if (urn.Contains("alpha", StringComparison.OrdinalIgnoreCase)) alpha++; else other++;
++        }
++        var mine = Of(primary);
++        var irot = mine.FirstOrDefault(b => b.Type == "irot");
++        var columns = 1; var rows = 1; int width = Ispe(primary, 0), height = Ispe(primary, 4);
++        if (types[primary] == "grid" && inside.Any(b => b.Type == "iloc"))
++        {
++            // The grid descriptor is small: rows and columns are its third and fourth bytes, wherever iloc puts it.
++            var g = GridDescriptor(f, inside, primary);
++            if (g is not null) { rows = g[2] + 1; columns = g[3] + 1; }
++        }
++        return new Shape(types[primary], width, height, columns, rows, Ispe(first, 0), Ispe(first, 4), profile, chroma, bits,
++            Colours(mine), types[primary] == "grid" ? Colours(Of(first)) : "(single)", icc, nclx,
++            mine.Any(b => b.Type == "clap"), mine.Any(b => b.Type == "imir"), irot.Type is null ? 0 : f[irot.Body] & 3,
++            alpha, other, types.Count, brands);
++    }
++
++    static byte[]? GridDescriptor(byte[] f, List<Box> inside, int item)
++    {
++        var iloc = inside.First(b => b.Type == "iloc");
++        var idat = inside.FirstOrDefault(b => b.Type == "idat");
++        var v = f[iloc.Body]; var p = iloc.Body + 4;
++        int offsetSize = f[p] >> 4, lengthSize = f[p] & 15, baseSize = f[p + 1] >> 4, indexSize = v >= 1 ? f[p + 1] & 15 : 0;
++        p += 2;
++        var count = v < 2 ? (int)Read(f, ref p, 2) : (int)Read(f, ref p, 4);
++        for (var i = 0; i < count; i++)
++        {
++            var id = v < 2 ? (int)Read(f, ref p, 2) : (int)Read(f, ref p, 4);
++            var method = v >= 1 ? (int)(Read(f, ref p, 2) & 15) : 0;
++            p += 2;
++            var baseOffset = Read(f, ref p, baseSize);
++            var extents = (int)Read(f, ref p, 2);
++            byte[]? found = null;
++            for (var e = 0; e < extents; e++)
++            {
++                if (indexSize > 0) Read(f, ref p, indexSize);
++                var offset = Read(f, ref p, offsetSize); var length = Read(f, ref p, lengthSize);
++                if (id == item && e == 0) { var from = (int)((method == 1 ? idat.Body : 0) + baseOffset + offset); found = f[from..(from + (int)Math.Max(length, 8))]; }
++            }
++            if (found is not null) return found;
++        }
++        return null;
++    }
++}
+diff --git a/research/decoder-stand-in-set/score/WicProbe.cs b/research/decoder-stand-in-set/score/WicProbe.cs
+index 5ed80a1..f95c5c1 100644
+--- a/research/decoder-stand-in-set/score/WicProbe.cs
++++ b/research/decoder-stand-in-set/score/WicProbe.cs
+@@ -38,6 +38,24 @@ sealed class WicProbe(string mode) : IPictureDecoder
+     {
+         // Issue #69: a HEIC through Media Foundation's HEVC decoder, made into RGB as libheif does, then its ICC profile
+         // turned into sRGB by Trovolve; anything else as "wicown".
++        // Issue #84: any HEIC's tiles through Media Foundation, whatever their depth and chroma; its ICC profile (on the
++        // primary or the tiles) by Trovolve's matrix conversion, an nclx 12 as Display P3, anything else as its values.
++        if (mode == "mfcap" && format == PictureFormat.Heic)
++        {
++            var (deep, w, h, note) = MfCap.Decode(bytes);
++            var shape = Shape.Of(bytes);
++            var icc = shape.Icc ?? (shape.Nclx?.P == 12 ? DisplayP3.Value : null);
++            if (icc is { } profile && Matrix.From(profile) is { } matrix)
++            {
++                var (converted, outside) = matrix.ToSrgb(deep, w, h, null);
++                LastNote = $"{note}; {matrix.Describe()}; outside sRGB {outside:P2}";
++                return new DecodedPicture(w, h, converted);
++            }
++            LastNote = $"{note}; {(icc is null ? "values as they are" : "profile not a matrix one: values as they are")}";
++            var rgb = new byte[w * h * 3];
++            for (var p = 0; p < w * h; p++) for (var k = 0; k < 3; k++) rgb[p * 3 + k] = (byte)((deep[p * 4 + k] + 128) / 257);
++            return new DecodedPicture(w, h, rgb);
++        }
+         if (mode == "mfown" && format == PictureFormat.Heic)
+         {
+             LastNote = null;
+@@ -80,7 +98,7 @@ sealed class WicProbe(string mode) : IPictureDecoder
+ 
+             var (carried, standard, icc) = Profile(factory, frame, Keep);
+             byte[] rgb;
+-            if (mode is "wicown" or "wicownc" or "wicownr" or "mfown" && icc is not null && Matrix.From(icc) is { } m)
++            if (mode is "wicown" or "wicownc" or "wicownr" or "mfown" or "mfcap" && icc is not null && Matrix.From(icc) is { } m)
+             {
+                 var raw = new ushort[width * height * 4];
+                 if (mode == "wicownr" && format == PictureFormat.Heic)
