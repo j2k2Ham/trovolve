@@ -158,8 +158,9 @@ jobs:
           # The app rewrites its report after every step, and marks it finished at the end.
           for i in $(seq 1 600); do
             grep -q '"finished":true' "$report" 2>/dev/null && break
-            # A crash leaves a report on this Mac; there is then nothing to wait for.
-            ls ~/Library/Logs/DiagnosticReports/Trovolve* >/dev/null 2>&1 && break
+            # A crash of the app leaves a report on this Mac; there is then nothing to wait for. The widgets' own
+            # crashes (TrovolveWidgets-*) do not stop the app, and are looked for after.
+            ls ~/Library/Logs/DiagnosticReports/Trovolve.iOS-* >/dev/null 2>&1 && break
             sleep 1
           done
           echo "::notice title=Waited::$i seconds"
@@ -190,6 +191,15 @@ jobs:
           group=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" groups 2>&1 | awk '/group.com.j2k2ham.trovolve/ {print $2}')
           if [ -z "$group" ] || [ ! -s "$group/widgets.json" ]; then echo "::error title=Widgets::the app wrote nothing into its App Group (${group:-none})"; exit 1; fi
           echo "::notice title=Widgets show::$(head -c 600 "$group/widgets.json")"
+          # iOS starts the extension to draw them while the self-check runs; registered is not enough, as an extension
+          # linked without _NSExtensionMain was registered and then stopped at every start (2026-12-20).
+          started=$(xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'process == "TrovolveWidgets"' 2>/dev/null | grep -oE 'TrovolveWidgets\[[0-9]+' | sort -u | wc -l | tr -d ' ')
+          echo "::notice title=Widgets::the extension started $started times"
+          for crash in ~/Library/Logs/DiagnosticReports/TrovolveWidgets-*; do
+            [ -f "$crash" ] || continue
+            echo "::error title=Widgets::the extension crashed: $(grep -oE '"indicator" *: *"[^"]*"' "$crash" | head -1)"
+            exit 1
+          done
 
       - name: What the app said
         if: failure()

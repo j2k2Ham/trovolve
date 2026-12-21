@@ -17,6 +17,7 @@
 - **Compressing** (`PhotoKitLibrary.CompressAsync`): `AVAssetExportSession` on the asset from `PHImageManager.RequestAVAsset` (iCloud allowed), then a new asset by `PHAssetCreationRequest` with the original's date, place and favorite mark. iOS's presets choose the bitrate; there is no HEVC preset below 1080p, so Small is H.264 1280×720.
 - **Notifications** (`IosNotifier.Shared`, the `UNUserNotificationCenter` delegate set in `FinishedLaunching`): a tap notes what it opens and tells the page (`trovolve-notice`). The low-storage check runs at launch, on `sceneDidBecomeActive:` (a scene app's delegate, not the app's, hears it) and in `BGAppRefreshTask` `com.j2k2ham.trovolve.storage-check`, which `Info.plist` must list, with the `fetch` background mode, or registering it fails.
 - **Automatic backup with the app closed:** the `BGProcessingTask` `com.j2k2ham.trovolve.backup` (`processing` background mode), asked for by `AppDelegate.AskForBackupAsync` while automatic backup is on, runs `PhoneApp.BackUpInBackgroundAsync`, as Android's `BackupWorker` does, over Wi-Fi only. Nothing on the simulator starts it by itself; the debugger can (`e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.j2k2ham.trovolve.backup"]`). Never call that from the app: it is a private API.
+- **The widgets** (`Native/Widgets`) are built by the project with `swiftc`, not Xcode, so they take what Xcode would give an app extension by hand: the entry point `_NSExtensionMain` (`-Xlinker -e -Xlinker _NSExtensionMain`). Linked at Swift's `main`, iOS registers the extension and then it stops at every start (`ExtensionMain`'s type never set; found on iOS 27.3, 2026-12-20).
 - **`BonjourAdvertiser`** calls `DNSServiceRegister` from `libSystem` with no callback, and keeps the screen on while the phone offers photos.
 - **`Info.plist`:**
   - `NSPhotoLibraryUsageDescription`
@@ -30,4 +31,5 @@
   - Makes a HEIC, an exact copy of it and a JPEG with `sips`, and adds them to the simulator's library.
   - Grants photo access, then rewrites the TCC row to 2/2/2, because simctl's grant reads as never asked on Xcode 26.
   - Launches the app with `TROVOLVE_SELF_CHECK=1` and waits for `self-check.json` to say `"finished":true`.
+  - Fails when the widget extension crashed (`TrovolveWidgets-*.ips`), and says how many times it started: being registered with iOS is not enough.
   - Its TestFlight job is skipped until the Apple account's secrets are set.
