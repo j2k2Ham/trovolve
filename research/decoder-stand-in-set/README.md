@@ -136,6 +136,9 @@ pre-release.
 - `heic67/synth.swift`: test HEIC with random 2 × 2 colour blocks, written on GitHub's Mac (`research-heic-synth.yml`), for fitting WIC's chroma upsampling (#67); `score/` has the comparisons (`heicdiff`, `lumadiff`, `rebuild`, `fitchroma`, `emulate`, `steps`, `tiles`, `phases`; WicProbe's `wicownr`, with `STANDIN_CHROMA`).
 - `score/HeifFile.cs`, `score/MfHevc.cs`: the HEIF reader and Media Foundation's HEVC decoder (#69, Vortice.MediaFoundation in this tool only); `mfdiff`, `gt69` and WicProbe's `mfown` measure them.
 - `nclx/`: `make_nclx.py` makes the nclx twins from the set (`NCLX-SHA256SUMS`), `check.cs` decodes them through libheif against the originals (`dotnet run check.cs -- <originals> <twins>`), `colour_boxes.py` names the colour box of each HEIC's primary picture (#65); `colour_of.swift` and `ColourOf.java` print the colour space ImageIO and Android give each picture, `measure-android.sh` runs the emulator's part, and `score/NclxScore.cs` (`StandIn nclx`) scores the twins (#70, `.github/workflows/research-nclx.yml`).
+- `other82/`: issue #82's copies in other colour profiles and formats: `Program.cs` makes them (Magick.NET Q16),
+  `OTHER-SHA256SUMS` and `check_other.py` check them, `measure-android.sh` measures them on the emulator; `StandIn other`
+  scores them (`.github/workflows/research-other-profiles.yml`). `StandIn` reads TIFF, GIF, BMP and WebP too.
 - `scores/`: what each scoring found.
 - `.github/workflows/research-decoder-stand-in-set.yml`: the Mac, simulator and emulator runs.
 
@@ -155,3 +158,16 @@ HEIC and JPEG alike about 0.24 from Magick.NET, as the M2 does, but from the oth
 read the same file about 0.25 apart; asking for no hardware fixes JPEG, not HEIC. Against ADR 0003's bar Trovolve's way
 differs from Magick.NET on 0 of 15,931 pairs, keeps every same-capture pair within 0.40 (max 0.266) and sharpness within
 1.3%. Flat colours read a level darker through the iPhone's hardware. In `scores/78-imageio-real-iphone.md`.
+
+## Other colour profiles and formats (#82, 2026-12-21)
+
+58 copies of five originals (`other-copies.zip` on the pre-release, made by `other82/`): JPEG in Adobe RGB, ProPhoto RGB,
+ICC v4 sRGB, the ICC's table-based v4 sRGB (relative and perceptual) and Adobe RGB marked by EXIF alone; TIFF in Adobe RGB
+(8-bit) and ProPhoto RGB (16-bit); GIF, BMP, TIFF at 8 and 16 bits and WebP lossy and lossless. Scored with the rest of the
+set through every route of ADR 0003 against Magick.NET. The matrix profiles, in JPEG and TIFF, and GIF, BMP and WebP meet
+the bar on every route that decodes them, Trovolve's own conversion on Windows reading them within 0.073 of Magick.NET.
+Two things do not: WIC's transform, Windows' fallback for a profile that is not a matrix one, reads the table-based profile
+0.8–1.4 from Magick.NET and splits 52 pairs; and Apple's hardware JPEG splits a BMP from the stripped JPEG of the same
+capture at the 0.2 limit for two files with no capture time (GitHub's Mac, the M2, once the simulator). No Android decodes
+TIFF; GitHub's Windows has no WebP codec. No decoder, Magick.NET included, reads R03, so an EXIF-only Adobe RGB copy is a
+similar shot everywhere. In `scores/82-other-profiles.md`; the measures are `measures-82.zip` on the pre-release.

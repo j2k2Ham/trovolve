@@ -359,6 +359,20 @@ static void Other(string set, string measuresDir)
 
         // Every pair that holds a copy, against Magick.NET's verdict.
         if (name == "magick") continue;
+
+        // Same-capture pairs holding a copy that this decoder puts over the limit where Magick.NET does not, and the
+        // reverse: Magick.NET itself puts some copies over it (a table-based profile, Adobe RGB marked by EXIF, a GIF).
+        var sameCopies = Truth(files).Where(t => t.Truth == "same" && (t.A.StartsWith("other/", StringComparison.Ordinal) || t.B.StartsWith("other/", StringComparison.Ordinal)))
+            .Select(t => (t, v: JudgePair(taken, d, t.A, t.B), w: JudgePair(taken, magick, t.A, t.B))).Where(x => x.v is not null && x.w is not null).ToList();
+        var worse = sameCopies.Where(x => x.v!.Value.Aff > sameLimit && x.w!.Value.Aff <= sameLimit).ToList();
+        var better = sameCopies.Where(x => x.v!.Value.Aff <= sameLimit && x.w!.Value.Aff > sameLimit).ToList();
+        Console.WriteLine($"\nSame-capture pairs holding a copy: {sameCopies.Count}; over {sameLimit:0.00} here but not through Magick.NET {worse.Count}, the reverse {better.Count}; " +
+                          $"over through both {sameCopies.Count(x => x.v!.Value.Aff > sameLimit && x.w!.Value.Aff > sameLimit)}.");
+        foreach (var (t, v, w) in worse) Console.WriteLine($"- over here: {t.A} / {t.B}: {v!.Value.Aff:0.000} (Magick.NET {w!.Value.Aff:0.000})");
+        foreach (var (t, v, w) in better) Console.WriteLine($"- within here: {t.A} / {t.B}: {v!.Value.Aff:0.000} (Magick.NET {w!.Value.Aff:0.000})");
+        var lapOut = copies.Where(f => d.TryGetValue(f, out var r) && r.Error is null && magick.TryGetValue(f, out var m) && m.Error is null && m.Lap > 0)
+            .Select(f => (f, r: d[f].Lap / magick[f].Lap)).Where(x => x.r < 0.9 || x.r > 1.1).ToList();
+        Console.WriteLine($"Copies whose sharpness is not within 10% of Magick.NET's: {lapOut.Count}{string.Concat(lapOut.Select(x => $"; {x.f} {x.r:0.000}"))}.");
         int compared = 0; var differ = new List<string>(); var atLimit = 0;
         foreach (var c in copies)
             foreach (var o in files)
