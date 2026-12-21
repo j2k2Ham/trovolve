@@ -177,9 +177,9 @@ similar shot everywhere. In `scores/82-other-profiles.md`; the measures are `mea
 
 On Jamie's PC, with the HEVC, HEIF and WebP extensions, ADR 0003's Windows route reads the WebP copies 0.014 from
 Magick.NET at the median (0.023 at most) and differs from Magick.NET on 64 of 27,966 pairs, every one holding a
-table-based copy (#82's finding); HEIC 0.026, JPEG 0.013. Phone Pictures (5,578 pictures, counted by `count87/count.py`,
-counts only) holds HEIC, JPEG, 58 PNG and 2 GIF, no BMP, TIFF or WebP; Display P3 profiles mostly, 143 sRGB, 237 nclx
-12/1/6 and 2 nclx 2/2/6, no Adobe RGB or ProPhoto, none by EXIF's R03; 9 JPEGs carry Apple's table-based Wide Color
-Sharing Profile, which WIC's transform reads 0.435 from Magick.NET at the median (0.942 at most), and 3 its grey profile,
-read alike everywhere. The external disk is not counted yet. In `scores/87-windows-webp-and-library.md`; the measures are
+table-based copy (#82's finding); HEIC 0.026, JPEG 0.013. Phone Pictures and the external disk (48,862 pictures,
+counted by `count87/count.py`, counts only) hold HEIC, JPEG, 593 PNG and 8 GIF, no TIFF, BMP or WebP; Display P3
+and sRGB profiles mostly, 23 Adobe RGB (read 0.018 from Magick.NET by Trovolve's conversion), 239 nclx, none by EXIF's
+R03; 43 JPEGs (0.09%) carry a table-based profile, every one Apple's Wide Color Sharing Profile, which WIC's transform
+reads 0.44 (Phone Pictures) and 0.82 (the disk) from Magick.NET at the median, 1.23 at most. In `scores/87-windows-webp-and-library.md`; the measures are
 `measures-87.zip` on the pre-release.

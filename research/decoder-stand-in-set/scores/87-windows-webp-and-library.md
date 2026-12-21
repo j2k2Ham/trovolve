@@ -32,10 +32,10 @@ fallback; `wic` is WIC alone.
 
 ## How common each kind is
 
-`count87/count.py` over Jamie's Phone Pictures, read only, every picture the scan takes in (`_Trovolve_Removed`
-skipped), the format by the file's first bytes. The external disk was not connected; its count is still to do.
+`count87/count.py` over Jamie's Phone Pictures and the external disk's backup folder, read only, every picture the scan
+takes in (`_Trovolve_Removed` skipped), the format by the file's first bytes.
 
-**5,578 pictures:**
+### Phone Pictures, 5,578 pictures
 
 | Format | Colour description | Pictures |
 |---|---|---|
@@ -58,16 +58,52 @@ skipped), the format by the file's first bytes. The external disk was not connec
 None of: BMP, TIFF, WebP or AVIF; an Adobe RGB, ProPhoto RGB or other matrix profile; Adobe RGB by EXIF (R03); a file
 whose contents are not what its extension says.
 
-## The library's own table-based and grey profiles through Windows
+### The external disk, 43,284 pictures
 
-The 9 JPEGs with Apple's Wide Color Sharing Profile and the 3 with its grey profile, copied to a scratch folder and
-measured as above (counts and figures only here):
+| Format | Colour description | Pictures |
+|---|---|---|
+| JPEG (42,671) | no ICC, EXIF sRGB | 36,335 |
+| | no ICC, nothing said | 2,623 |
+| | ICC matrix, sRGB | 1,898 |
+| | ICC matrix, Display P3 | 1,711 |
+| | no ICC, EXIF uncalibrated (none R03) | 47 |
+| | ICC built on tables: Apple's Wide Color Sharing Profile, every one | 34 |
+| | ICC matrix, Adobe RGB | 22 |
+| | ICC grey | 1 |
+| PNG (535) | no ICC, nothing said | 373 |
+| | no ICC, sRGB chunk | 135 |
+| | ICC matrix, Display P3 | 26 |
+| | ICC matrix, Adobe RGB | 1 |
+| GIF (6) | no ICC | 6 |
+| not a picture (72, all named `.jpg`) | 7 Mac AppleDouble sidecars (`00 05 16 07`), 3 empty, 62 whose first bytes are no picture format | 72 |
 
-- **Table-based (9):** WIC's transform, which ADR 0003's route leaves such a profile to, reads them 0.435 from
-  Magick.NET at the median and 0.942 at most (gradNorm 0.400 / 0.830); sharpness within 7.4%. So a real profile in a real
-  library is read as far off as #82's made copies were, and a duplicate of one of them read through another route
-  (its HEIC, or an sRGB copy) could split into a similar shot.
-- **Grey (3):** every route reads them exactly as Magick.NET does (0.000).
+None of: HEIC, BMP, TIFF, WebP or AVIF; a ProPhoto RGB or other matrix profile; Adobe RGB by EXIF (R03); nclx. 2 files
+named `.png` hold JPEG. The 72 that are not pictures are refused by `PictureSignature` as unreadable, on every route.
+
+### Together, 48,862 pictures
+
+- **No TIFF, BMP or WebP at all**; 593 PNG and 8 GIF. HEIC only in Phone Pictures.
+- **Matrix profiles** cover Display P3 (5,729), sRGB (2,041) and Adobe RGB (23); no ProPhoto RGB or other.
+- **Table-based profiles: 43 pictures, 0.09%, every one Apple's Wide Color Sharing Profile**, the one kind #88 is about.
+- **Grey profiles: 4.** **nclx: 239**, all in Phone Pictures. **Adobe RGB by EXIF alone: none.**
+
+## The library's own table-based, grey and Adobe RGB profiles through Windows
+
+Copied to a scratch folder (renamed by number) and measured as above; counts and figures only here:
+
+| Pictures | Route | Same file vs Magick.NET, affLuma median / max | gradNorm median / max | Sharpness / Magick.NET |
+|---|---|---|---|---|
+| Apple's Wide Color Sharing Profile, Phone Pictures (9) | WIC's transform (ADR 0003's fallback) | 0.435 / 0.942 | 0.400 / 0.830 | 1.022–1.074 |
+| Apple's Wide Color Sharing Profile, the disk (34) | WIC's transform | 0.822 / 1.234 | 0.546 / 0.938 | 1.013–1.094 |
+| Adobe RGB, the disk (22 JPEG, 1 PNG) | Trovolve's matrix conversion | 0.018 / 0.084 | 0.029 / 0.087 | 0.999–1.000 |
+| Adobe RGB, the disk | WIC alone | 0.277 / 1.049 | | 0.991–1.018 |
+| Grey, Phone Pictures (3) | every route | 0.000 / 0.000 | | 1.000 |
+
+- **Apple's own table-based profile is read as far off by WIC as #82's made copies were** (0.77–1.41): over the 0.5 limit
+  for most of the 43, so a duplicate of one of them read another way (its HEIC, an sRGB copy sent by a messaging app)
+  could split into a similar shot. No pair among the 43 themselves changes verdict (0 of 561 and 0 of 36), as each is a
+  different capture.
+- **Adobe RGB meets the bar** through Trovolve's conversion, as #82's copies did.
 
 ## The tool
 
