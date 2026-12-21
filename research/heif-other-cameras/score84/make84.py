@@ -17,7 +17,7 @@
 #   g422pq-t    grid, 10-bit 4:2:2, BT.2100 PQ (nclx 9/16/9 full), tiles only: Canon's HDR PQ
 #   g422hlg-t   grid, 10-bit 4:2:2, BT.2100 HLG (nclx 9/18/9 full), tiles only: Sony's or Nikon's HLG
 #   g420hlg-t   grid, 10-bit 4:2:0 (Main10), HLG, tiles only: Panasonic's
-#   i420s8      one coded image, 3072 x 2304 (within Media Foundation's documented 4096 x 2304), 8-bit 4:2:0, sRGB
+#   i420s8      one coded image, 3072 x 2304 or 2304 x 3072 (within Media Foundation's documented 4096 x 2304), 8-bit 4:2:0, sRGB
 #   i420s       one image, 3072 x 2304, 10-bit 4:2:0 Main10, sRGB
 #   i422s       one image, 3072 x 2304, 10-bit 4:2:2, sRGB
 #   i444s       one image, 3072 x 2304, 10-bit 4:4:4, sRGB
@@ -297,7 +297,7 @@ def make(set_dir, out_dir):
         for name, (layout, bits, chroma, colour, where) in VARIANTS.items():
             if layout in ("single-big", "wide") and source not in BIG:
                 continue
-            picture = original.resize((3072, 2304), Image.Resampling.LANCZOS) if layout == "single" else original
+            picture = original.resize((3072, 2304) if original.width >= original.height else (2304, 3072), Image.Resampling.LANCZOS) if layout == "single" else original
             values = encode_colour(np.asarray(picture), colour)
             h, w, _ = values.shape
             nclx = NCLX[colour]

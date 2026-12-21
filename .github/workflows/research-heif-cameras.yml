@@ -10,7 +10,6 @@ on:
     branches: [research/heif-other-cameras]
     paths: ['.github/workflows/research-heif-cameras.yml']
   workflow_dispatch:
-# The second run (Android only, by hand): the reader's decoder chosen as ADR 0003 has it, and ImageDecoder's reasons.
 permissions:
   contents: read
 env:
@@ -23,7 +22,6 @@ defaults:
     shell: bash
 jobs:
   apple:
-    if: github.event_name == 'push'
     runs-on: macos-26
     timeout-minutes: 90
     steps:
