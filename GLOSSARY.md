@@ -22,3 +22,7 @@ _Avoid_: Edit copy, render
 
 **Burst**:
 A run of **Captures** taken in quick succession; its frames are **Similar shots**.
+
+**Waiting picture**:
+A picture this device cannot read yet: known only by its bytes and its details, never by what it shows, so its **Duplicates** are found but it is never one of **Similar shots**.
+_Avoid_: Unreadable picture (a damaged file), unsupported file
