@@ -1,0 +1,53 @@
+# Research for the decoder map (never merged), issue #92: how ImageIO on GitHub's Mac renders HDR HEIF (PQ and HLG copies
+# of the stand-in photos, made by research/hdr-tone-mapping/make92.py from each photo and its Apple gain map, on the
+# pre-release decoder-stand-in-set as hdr92.zip), measured as Trovolve measures a picture, beside the originals and the
+# iPhone JPEGs. Windows and the candidate curves are measured on Jamie's PC. The measuring tool is decoder-stand-in-set's
+# StandIn at STANDIN_TOOL with research/hdr-tone-mapping/standin.patch applied. Started by a push that touches this file,
+# or by hand.
+name: Research - HDR tone mapping
+on:
+  push:
+    branches: [research/hdr-tone-mapping]
+    paths: ['.github/workflows/research-hdr-tone-mapping.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  DOTNET_SDK: '11.0.100'
+  TROVOLVE_CODE: 'c7bc09b8db43085f7207da8eede1753364a9a565'
+  STANDIN_TOOL: 'bd069e96486307cc5314a0a6822eacd76c78f3bc'
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/checkout@v7
+        with: { ref: research/decoder-stand-in-set, path: standin, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - name: The set
+        run: |
+          set="$RUNNER_TEMP/set"; mkdir -p "$set"; cd "$set"
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p decoder-stand-in-set.zip -p hdr92.zip
+          unzip -q decoder-stand-in-set.zip && unzip -q hdr92.zip && rm ./*.zip
+          ls "$set" "$set/other"
+      - name: Build the measuring tool
+        run: |
+          cd standin && git checkout -q "$STANDIN_TOOL" && git apply ../research/hdr-tone-mapping/standin.patch && cd ..
+          dotnet build standin/research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+          echo "::notice title=Machine::$(sw_vers -productVersion), $(uname -m)"
+      - name: Measure
+        run: |
+          tool=standin/research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn
+          mkdir -p measures
+          $tool measure imageio "$RUNNER_TEMP/set" measures/imageio.jsonl | tail -1
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: hdr92-apple, path: measures }
