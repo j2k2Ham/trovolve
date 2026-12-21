@@ -35,6 +35,14 @@ public final class Probe84 {
         return list;
     }
 
+    // ADR 0003's decoder for the reader: the platform's software HEVC decoder (c2.android.hevc.decoder, or on Android 11's
+    // emulator OMX.google.hevc.decoder), not the first one listed, which on Android 17's emulator is goldfish's and fails.
+    static MediaCodec softwareHevc() throws Exception {
+        for (MediaCodecInfo info : hevcDecoders())
+            if (Build.VERSION.SDK_INT >= 29 && info.isSoftwareOnly() && !info.isAlias()) return MediaCodec.createByCodecName(info.getName());
+        return MediaCodec.createDecoderByType("video/hevc");
+    }
+
     static void codecs() {
         for (MediaCodecInfo info : hevcDecoders()) {
             MediaCodecInfo.CodecCapabilities caps = info.getCapabilitiesForType("video/hevc");
