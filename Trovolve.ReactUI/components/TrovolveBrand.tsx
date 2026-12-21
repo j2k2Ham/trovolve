@@ -55,13 +55,15 @@ export function TrovolveWordmark({ height = 24, className }: { readonly height?:
   );
 }
 
-// The launch animation: each layer flies in from a loose pile and settles, then the name fades up.
+// The launch animation: each layer flies in from a loose pile and settles, then the name fades up. In the iPhone app
+// the launch screen has drawn the mark already, in the same place, so there it stands still and only the name rises.
 const SPREAD = ['translate(-10px,-8px) rotate(-7deg)','translate(9px,-4px) rotate(5deg)','translate(-7px,0px) rotate(-3deg)','translate(8px,4px) rotate(6deg)','translate(-6px,9px) rotate(-10deg)'];
 const SPLASH_CSS = `
 .tv-layer{transform-box:fill-box;transform-origin:center;animation:tv-settle .9s cubic-bezier(.2,.8,.2,1) both}
 @keyframes tv-settle{from{opacity:0;transform:var(--tv-from)}to{opacity:1;transform:none}}
 .tv-name{animation:tv-rise .6s cubic-bezier(.2,.8,.2,1) .55s both}
 @keyframes tv-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html[data-app=ios] .tv-layer{animation:none}
 @media (prefers-reduced-motion:reduce){.tv-layer,.tv-name{animation:none}}`;
 
 /** The splash: the stacked lockup on teal black, played once. onDone is called when the name has faded up. */

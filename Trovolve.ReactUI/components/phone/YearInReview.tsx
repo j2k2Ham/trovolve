@@ -10,6 +10,9 @@ import { CloseIcon, ShareIcon, YearIcon } from './Icons';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
+/** How far a finger moves across before letting go goes to the next card (to the left) or back (to the right). */
+export const SWIPE_AT = 50;
+
 /** 41: the card in Library that opens Year in review, in December and January. */
 export function YearCard({ review, onWatch, inRow }: { readonly review: YearReviewDto; onWatch(): void; /** In a tablet's row of cards, Watch under the words. */ readonly inRow?: boolean }) {
   return (
@@ -60,7 +63,8 @@ function Slide({ slide }: { readonly slide: YearSlide }) {
 
 /**
  * 42–44: Year in review, five cards one after another, over everything. A tap on the right 70% goes on, on the left
- * 30% goes back; the arrow keys too, and Escape or the cross closes. Each card's Share hands it, drawn as a story, to
+ * 30% goes back; a swipe to the left goes on and to the right back, as stories do; the arrow keys too, and Escape or
+ * the cross closes. Each card's Share hands it, drawn as a story, to
  * the phone's share sheet. No photo is on any card.
  */
 export function YearStories({ review, notify, onClose }: { readonly review: YearReviewDto; notify: Notify; onClose(): void }) {
@@ -72,6 +76,20 @@ export function YearStories({ review, notify, onClose }: { readonly review: Year
   useEffect(() => { close.current = onClose; });
   useBackLayer(true, () => close.current());
   const go = (by: number) => setAt(i => Math.min(slides.length - 1, Math.max(0, i + by)));
+  // Where a finger came down, and whether letting go was a swipe: a mouse dragged across ends in a click on a tap
+  // area too, which is then not taken as a tap.
+  const from = useRef<number | undefined>(undefined);
+  const swiped = useRef(false);
+  const tap = (by: number) => { if (!swiped.current) go(by); swiped.current = false; };
+  const down = (e: React.PointerEvent) => { from.current = e.clientX; swiped.current = false; };
+  const up = (e: React.PointerEvent) => {
+    if (from.current === undefined) return;
+    const across = e.clientX - from.current;
+    from.current = undefined;
+    if (Math.abs(across) < SWIPE_AT) return;
+    swiped.current = true;
+    go(across < 0 ? 1 : -1);
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close.current();
@@ -106,11 +124,12 @@ export function YearStories({ review, notify, onClose }: { readonly review: Year
           <span className="flex-1 text-[14px] font-bold">Trovolve</span>
           <button type="button" aria-label="Close" onClick={() => close.current()} className="grid h-9 w-9 place-items-center rounded-full"><CloseIcon size={20} /></button>
         </div>
-        <div className="relative flex min-h-0 flex-1 flex-col justify-center">
+        {/* The page does not pan under a finger here, so a swipe across reaches the cards whole. */}
+        <div className="relative flex min-h-0 flex-1 touch-none flex-col justify-center" onPointerDown={down} onPointerUp={up} onPointerCancel={() => { from.current = undefined; }}>
           <Slide slide={slide} />
           {/* Taps beside the card's text: back on the left 30%, on on the rest. */}
-          <button type="button" aria-label="Previous card" disabled={at === 0} onClick={() => go(-1)} className="absolute inset-y-0 left-0 w-[30%] opacity-0" />
-          <button type="button" aria-label="Next card" disabled={at === slides.length - 1} onClick={() => go(1)} className="absolute inset-y-0 right-0 w-[70%] opacity-0" />
+          <button type="button" aria-label="Previous card" disabled={at === 0} onClick={() => tap(-1)} className="absolute inset-y-0 left-0 w-[30%] opacity-0" />
+          <button type="button" aria-label="Next card" disabled={at === slides.length - 1} onClick={() => tap(1)} className="absolute inset-y-0 right-0 w-[70%] opacity-0" />
         </div>
         <div className="flex flex-col items-center gap-2">
           <button type="button" disabled={busy} onClick={() => void share()} className="flex h-11 items-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-black disabled:opacity-60">

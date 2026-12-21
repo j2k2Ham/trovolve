@@ -831,7 +831,7 @@ export const GUIDE: GuideTopic[] = [
         text: [
           'In December, and through January, a card at the top of Library offers **Year in review**: your year in photos, made on the device. **Watch** opens it.',
           'Five cards, one after another: how many photos and videos you took; your trips, with the one you took the most photos on; your busiest month, with a bar for each month; what you cleaned up, how much space it freed, your longest swipe streak and how many days you swiped; and the year in a line.',
-          'Tap the right of the screen to go on and the left to go back. The cross, or Back, closes it.',
+          'Tap the right of the screen, or swipe left, to go on; tap the left, or swipe right, to go back. The cross, or Back, closes it.',
           '**Share** hands the card showing, as a picture, to your phone’s share sheet. No photos are on these cards.',
           'Space freed and items removed count from the update that brought Year in review; before it, items removed come from the free plan’s daily counts.',
         ],
@@ -872,7 +872,7 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Swipe to clean',
         steps: [
           'Each day brings a set of up to 50 photos and videos, picked at random from those you have never swiped. The set stays the same all day, and a photo you kept or deleted never comes back in another.',
-          'Tap **Start**, or **Continue** where you left off. One photo shows at a time, with when and where it was taken, what it is and its size, and **On** your computer when it is backed up there.',
+          'Tap the **Swipe to clean** card, or its **Start**, or **Continue** where you left off. One photo shows at a time, with when and where it was taken, what it is and its size, and **On** your computer when it is backed up there.',
           'Swipe left, or tap **Delete**, to mark it to delete; swipe right, or tap **Keep**, to keep it. **Undo**, at the top right, takes back the last one. Nothing is deleted while you swipe.',
           'At the foot, what you have marked so far, and how much space it would free.',
           'When the set is through, or you close it with something marked, the summary shows what is marked and how much it frees, your streak, and how many you reviewed, kept and marked. Tap any photo marked to keep it after all.',

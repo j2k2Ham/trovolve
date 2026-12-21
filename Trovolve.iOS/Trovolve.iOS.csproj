@@ -53,6 +53,10 @@
     <ImageAsset Include="..\branding\png\feature-icons\ios\shortcut-backup.png" Link="Assets.xcassets\ShortcutBackup.imageset\shortcut-backup.png" />
     <ImageAsset Include="..\branding\png\feature-icons\ios\shortcut-backup@2x.png" Link="Assets.xcassets\ShortcutBackup.imageset\shortcut-backup@2x.png" />
     <ImageAsset Include="..\branding\png\feature-icons\ios\shortcut-backup@3x.png" Link="Assets.xcassets\ShortcutBackup.imageset\shortcut-backup@3x.png" />
+    <!-- The mark on the launch screen and under the page until it draws, where the page's launch draws it. -->
+    <ImageAsset Include="..\branding\png\mark\ios\launch-mark.png" Link="Assets.xcassets\LaunchMark.imageset\launch-mark.png" />
+    <ImageAsset Include="..\branding\png\mark\ios\launch-mark@2x.png" Link="Assets.xcassets\LaunchMark.imageset\launch-mark@2x.png" />
+    <ImageAsset Include="..\branding\png\mark\ios\launch-mark@3x.png" Link="Assets.xcassets\LaunchMark.imageset\launch-mark@3x.png" />
   </ItemGroup>
   <ItemGroup>
     <!-- Shown under About: what this app ships that others made (node tools/notices.mjs writes it). -->

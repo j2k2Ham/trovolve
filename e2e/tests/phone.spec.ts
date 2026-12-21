@@ -265,7 +265,12 @@ test.describe('on a phone', () => {
     await stories.getByRole('button', { name: 'Next card' }).click();
     await expect(stories.getByRole('heading', { level: 2 })).toHaveText('3 trips');
     await expect(stories).toContainText('Most photos: Glacier National Park, with 512.');
-    await stories.getByRole('button', { name: 'Next card' }).click();
+    // Swiped to the left, as stories are, it goes on one card, and the click that ends a drag does not move it again.
+    const box = (await stories.getByRole('button', { name: 'Next card' }).boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2, { steps: 6 });
+    await page.mouse.up();
     await expect(stories.getByRole('heading', { level: 2 })).toHaveText('July');
     await expect(stories).toContainText('1,402 photos. 512 of them are from West Glacier.');
     await stories.getByRole('button', { name: 'Share' }).click();
@@ -572,7 +577,8 @@ test.describe('on a phone', () => {
     await page.goto('/');
     const panel = page.getByRole('region', { name: 'Swipe to clean' });
     await expect(panel).toContainText('Today\u2019s set of 2 photos is ready');
-    await panel.getByRole('button', { name: 'Start' }).click();
+    // A touch anywhere on the card starts it, its pictures as much as its Start.
+    await panel.click({ position: { x: 40, y: 40 } });
 
     // Dragged far enough to the left, the photo is marked to delete; nothing is deleted yet.
     const swiping = page.getByRole('dialog', { name: 'Swipe to clean' });
@@ -706,6 +712,32 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
     await settings.getByRole('button', { name: /^About Trovolve/ }).click();
     await expect(page.getByRole('dialog', { name: 'About Trovolve' }).getByRole('article')).toContainText(/Version [\d.]+ for iPhone and iPad/);
+  });
+
+  test('Show more in an Organize preview keeps its header whole under an iPhone\'s status bar, its title clear of the words under it @phone', async ({ page, photos, isMobile }) => {
+    // A tablet shows the preview beside the list, not pushed over it, under a header of its own.
+    test.skip(!isMobile, 'the pushed preview is a phone\'s');
+    for (let i = 1; i <= 12; i++) photos.picture(`IMG_${String(i).padStart(4, '0')}.JPG`, { seed: i, at: PLACES.butte, taken: new Date(2023, 6, 4, 10, i) });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await page.goto('/');
+    // The room an iPhone keeps for its status bar: what the header gave way with, once the screen grew too tall.
+    await page.evaluate(() => document.documentElement.style.setProperty('--app-inset-top', '62px'));
+    await phoneTab(page, 'Organize');
+    const list = page.getByRole('list', { name: 'Suggestions' });
+    await expect(list.getByRole('button', { name: /^Butte/ })).toContainText('12 files', { timeout: 60_000 });
+    await list.getByRole('button', { name: /^Butte/ }).click();
+    const preview = page.getByRole('region', { name: 'Preview' });
+    const header = preview.locator('header');
+    const words = preview.getByText('12 of 12 files will move.', { exact: false });
+    await expect(words).toBeVisible();
+    await preview.getByRole('button', { name: 'Show more' }).click();
+    await expect(preview.getByRole('button', { name: 'Show fewer' })).toBeVisible();
+    // Whole: as tall as what it holds, with nothing of it spilling over the screen below.
+    expect(await header.evaluate(h => h.scrollHeight - h.clientHeight)).toBe(0);
+    const title = (await preview.getByRole('heading', { name: 'Butte', level: 1 }).boundingBox())!;
+    expect(title.y + title.height).toBeLessThanOrEqual((await words.boundingBox())!.y);
   });
 
   test('On the free plan, Organize shows its suggestions with their real counts, and Move opens the Pro sheet, moving nothing @phone', async ({ page, photos }) => {
