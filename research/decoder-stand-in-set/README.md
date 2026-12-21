@@ -140,3 +140,10 @@ pre-release.
 - `.github/workflows/research-decoder-stand-in-set.yml`: the Mac, simulator and emulator runs.
 
 When the decoders are built the set moves into `Trovolve.Tests` as the lasting decoder check (#57).
+
+## ImageIO on a real Mac (#68, 2026-12-20)
+
+On a real MacBook Air (M2, macOS 27.3) ImageIO reads HEIC and JPEG alike about 0.24 from Magick.NET (red and blue darker,
+green lighter), where GitHub's VM shifted JPEG only; asking for no hardware fixes JPEG and not HEIC. Against ADR 0003's bar,
+Trovolve's decoder differs from Magick.NET on 1 of 15,931 pairs (two burst frames at gradNorm 1.99 and 2.00), keeps every
+same-capture pair within 0.40 (max 0.293) and sharpness within 0.6%. In `scores/68-imageio-real-mac.md`.
