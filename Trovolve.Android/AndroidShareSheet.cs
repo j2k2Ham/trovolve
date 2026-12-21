@@ -8,7 +8,7 @@ namespace Trovolve.AndroidApp;
 public sealed class AndroidShareSheet(Context context) : IShareSheet
 {
     /// <summary>The file provider's name, as the manifest gives it.</summary>
-    public const string Authority = "com.j2k2ham.trovolve.files";
+    public const string Authority = "com.lostcreekforge.trovolve.files";
 
     /// <inheritdoc />
     public async Task ShareImageAsync(byte[] png, string name, CancellationToken ct)

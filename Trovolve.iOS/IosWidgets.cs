@@ -11,7 +11,7 @@ namespace Trovolve.iOS;
 internal sealed class IosWidgets : IWidgets
 {
     /// <summary>The App Group the app and its widgets share.</summary>
-    public const string Group = "group.com.j2k2ham.trovolve";
+    public const string Group = "group.com.lostcreekforge.trovolve";
 
     /// <inheritdoc />
     /// <remarks>Without the App Group, as in a build signed without it, there is nowhere to write, and nothing is shown.</remarks>

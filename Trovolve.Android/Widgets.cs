@@ -46,7 +46,7 @@ internal sealed class AndroidWidgets(Context context) : IWidgets
 }
 
 /// <summary>35: the Storage widget: how full the phone is, what can be freed, and backing up, with Back up now.</summary>
-[BroadcastReceiver(Name = "com.j2k2ham.trovolve.StorageWidget", Label = "@string/widget_storage", Exported = true)]
+[BroadcastReceiver(Name = "com.lostcreekforge.trovolve.StorageWidget", Label = "@string/widget_storage", Exported = true)]
 [IntentFilter([AppWidgetManager.ActionAppwidgetUpdate])]
 [MetaData(AppWidgetManager.MetaDataAppwidgetProvider, Resource = "@xml/widget_storage_info")]
 public sealed class StorageWidget : AppWidgetProvider
@@ -74,7 +74,7 @@ public sealed class StorageWidget : AppWidgetProvider
 }
 
 /// <summary>35: the Swipe to clean widget: how many of today's set are left, the week, and the streak.</summary>
-[BroadcastReceiver(Name = "com.j2k2ham.trovolve.SwipeWidget", Label = "@string/widget_swipe", Exported = true)]
+[BroadcastReceiver(Name = "com.lostcreekforge.trovolve.SwipeWidget", Label = "@string/widget_swipe", Exported = true)]
 [IntentFilter([AppWidgetManager.ActionAppwidgetUpdate])]
 [MetaData(AppWidgetManager.MetaDataAppwidgetProvider, Resource = "@xml/widget_swipe_info")]
 public sealed class SwipeWidget : AppWidgetProvider

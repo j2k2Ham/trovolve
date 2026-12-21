@@ -99,7 +99,7 @@ public sealed class AndroidNotifier(Context context) : INotifier
 }
 
 /// <summary>Shows a notification that was to come later, such as the trial's reminder, when WorkManager runs it.</summary>
-[Register("com.j2k2ham.trovolve.NoticeWorker")]
+[Register("com.lostcreekforge.trovolve.NoticeWorker")]
 public sealed class NoticeWorker(Context context, WorkerParameters parameters) : Worker(context, parameters)
 {
     /// <inheritdoc />
@@ -112,7 +112,7 @@ public sealed class NoticeWorker(Context context, WorkerParameters parameters) :
 }
 
 /// <summary>Not now, on the low-storage alert: puts the notification away.</summary>
-[BroadcastReceiver(Name = "com.j2k2ham.trovolve.NoticeReceiver", Exported = false)]
+[BroadcastReceiver(Name = "com.lostcreekforge.trovolve.NoticeReceiver", Exported = false)]
 public sealed class NoticeReceiver : BroadcastReceiver
 {
     /// <summary>The intent's extra holding the notification's number.</summary>

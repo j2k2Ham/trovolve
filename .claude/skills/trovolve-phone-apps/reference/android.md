@@ -1,9 +1,9 @@
 # The Android app
 
 - **The project:**
-  - Android 11 (API 30) or later. Application id `com.j2k2ham.trovolve`.
+  - Android 11 (API 30) or later. Application id `com.lostcreekforge.trovolve`.
   - Namespace `Trovolve.AndroidApp`: a namespace ending in `Android` would capture every `Android.…` name inside it.
-  - The activity is named `com.j2k2ham.trovolve.MainActivity` so that adb can start it.
+  - The activity is named `com.lostcreekforge.trovolve.MainActivity` so that adb can start it.
 - **The web view:**
   - It shows the page at `https://appassets.androidplatform.net/`, which no web site can have. `PageClient.ShouldInterceptRequest` answers on a worker thread.
   - Android's web view drops request bodies. The page hands each one to `BodyBridge.keep` (`[JavascriptInterface]`, `[Export]`), and the request carries the number in `x-trovolve-body`.
@@ -53,5 +53,5 @@
 - Builds for `android-x64` with three PNG samples built in (`-p:TrovolveSamples`).
 - Installs the app with `adb install -g`, which grants its permissions, and starts it with `--ez selfcheck true`.
 - The app adds the samples to `DCIM/Camera` as its own, then runs the check.
-- Waits for `/sdcard/Android/data/com.j2k2ham.trovolve/files/self-check.json` to say `"finished":true`.
+- Waits for `/sdcard/Android/data/com.lostcreekforge.trovolve/files/self-check.json` to say `"finished":true`.
 - The emulator step runs one line at a time, so what it does is written out as `self-check.sh` first.

@@ -11,10 +11,10 @@ namespace Trovolve.iOS;
 public class AppDelegate : UIApplicationDelegate
 {
     /// <summary>The background refresh in which iOS, when it chooses, lets Trovolve check for low storage.</summary>
-    public const string StorageCheck = "com.j2k2ham.trovolve.storage-check";
+    public const string StorageCheck = "com.lostcreekforge.trovolve.storage-check";
 
     /// <summary>The background processing task in which iOS, when it chooses, lets Trovolve back up with the app closed.</summary>
-    public const string Backup = "com.j2k2ham.trovolve.backup";
+    public const string Backup = "com.lostcreekforge.trovolve.backup";
 
     public override bool FinishedLaunching(UIApplication application, NSDictionary? launchOptions)
     {

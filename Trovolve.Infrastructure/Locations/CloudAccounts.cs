@@ -22,7 +22,7 @@ public sealed class CloudAppOptions
     public string DropboxClientId { get; init; } = "";
 
     /// <summary>The scheme the services other than Google send the person back to the app by.</summary>
-    public string Scheme { get; init; } = "com.j2k2ham.trovolve.auth";
+    public string Scheme { get; init; } = "com.lostcreekforge.trovolve.auth";
 }
 
 /// <summary>

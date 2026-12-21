@@ -55,7 +55,7 @@ public sealed class LocationsTests : IDisposable
             .AddSingleton<ICloudAccounts>(_accounts)
             .BuildServiceProvider();
         _router = _phone.GetRequiredService<TrovolveRoutes>().Router;
-        _signIn.Back = start => new Uri($"com.j2k2ham.trovolve.auth:/{start.Segments[^1]}?code=c&state=state");
+        _signIn.Back = start => new Uri($"com.lostcreekforge.trovolve.auth:/{start.Segments[^1]}?code=c&state=state");
     }
 
     public void Dispose()
@@ -235,7 +235,7 @@ public sealed class LocationsTests : IDisposable
     {
         _signIn.Back = _ => null;
         await SaysAsync("POST", "locations/dropbox/on", HttpStatusCode.Conflict, "Signing in was closed. Nothing changed.", ct);
-        _signIn.Back = start => new Uri("com.j2k2ham.trovolve.auth:/dropbox?error=access_denied");
+        _signIn.Back = start => new Uri("com.lostcreekforge.trovolve.auth:/dropbox?error=access_denied");
         _accounts.Finish = (_, _) => throw new IOException("Dropbox was not connected: access was not allowed.");
         await SaysAsync("POST", "locations/dropbox/on", HttpStatusCode.BadGateway, "access was not allowed", ct);
         _accounts.Registered.Remove(LocationKind.OneDrive);

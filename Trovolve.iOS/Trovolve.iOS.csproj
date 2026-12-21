@@ -11,7 +11,7 @@
     <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
     <RootNamespace>Trovolve.iOS</RootNamespace>
     <ApplicationTitle>Trovolve</ApplicationTitle>
-    <ApplicationId>com.j2k2ham.trovolve</ApplicationId>
+    <ApplicationId>com.lostcreekforge.trovolve</ApplicationId>
     <!-- Its version, and the build number Apple asks to rise with every upload, come from version.json
          (Directory.Build.targets). -->
     <TrovolvePart>iphone</TrovolvePart>

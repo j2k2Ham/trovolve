@@ -12,7 +12,7 @@ namespace Trovolve.iOS;
 /// </summary>
 internal sealed class KeychainLocationSecrets : ILocationSecrets
 {
-    private const string Service = "com.j2k2ham.trovolve.locations";
+    private const string Service = "com.lostcreekforge.trovolve.locations";
 
     /// <inheritdoc />
     public Task<IReadOnlyDictionary<string, string>> ReadAsync(string id, CancellationToken ct)
