@@ -139,6 +139,7 @@ pre-release.
 - `other82/`: issue #82's copies in other colour profiles and formats: `Program.cs` makes them (Magick.NET Q16),
   `OTHER-SHA256SUMS` and `check_other.py` check them, `measure-android.sh` measures them on the emulator; `StandIn other`
   scores them (`.github/workflows/research-other-profiles.yml`). `StandIn` reads TIFF, GIF, BMP and WebP too.
+- `count87/count.py`: how many pictures of each format and colour description a library holds, counts only (#87).
 - `scores/`: what each scoring found.
 - `.github/workflows/research-decoder-stand-in-set.yml`: the Mac, simulator and emulator runs.
 
@@ -171,3 +172,14 @@ Two things do not: WIC's transform, Windows' fallback for a profile that is not 
 capture at the 0.2 limit for two files with no capture time (GitHub's Mac, the M2, once the simulator). No Android decodes
 TIFF; GitHub's Windows has no WebP codec. No decoder, Magick.NET included, reads R03, so an EXIF-only Adobe RGB copy is a
 similar shot everywhere. In `scores/82-other-profiles.md`; the measures are `measures-82.zip` on the pre-release.
+
+## WebP on Windows 11, and the library's formats and profiles (#87, 2026-12-21)
+
+On Jamie's PC, with the HEVC, HEIF and WebP extensions, ADR 0003's Windows route reads the WebP copies 0.014 from
+Magick.NET at the median (0.023 at most) and differs from Magick.NET on 64 of 27,966 pairs, every one holding a
+table-based copy (#82's finding); HEIC 0.026, JPEG 0.013. Phone Pictures (5,578 pictures, counted by `count87/count.py`,
+counts only) holds HEIC, JPEG, 58 PNG and 2 GIF, no BMP, TIFF or WebP; Display P3 profiles mostly, 143 sRGB, 237 nclx
+12/1/6 and 2 nclx 2/2/6, no Adobe RGB or ProPhoto, none by EXIF's R03; 9 JPEGs carry Apple's table-based Wide Color
+Sharing Profile, which WIC's transform reads 0.435 from Magick.NET at the median (0.942 at most), and 3 its grey profile,
+read alike everywhere. The external disk is not counted yet. In `scores/87-windows-webp-and-library.md`; the measures are
+`measures-87.zip` on the pre-release.
