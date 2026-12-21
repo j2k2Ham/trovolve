@@ -7,6 +7,9 @@
 //       write it (width and height as little-endian int32, then RGB, row by row from the top, upright, in sRGB).
 //   StandIn score <set> <measures folder>       every <decoder>.jsonl there, held to wicc.jsonl and magick.jsonl
 //   StandIn nclx <set> <measures folder>        the nclx twins (in <set>/nclx, issue #70) against the originals and Magick.NET
+//   StandIn other <set> <measures folder>       issue #82's copies in other profiles and formats (<set>/other), each against
+//       its original, the iPhone's JPEG of it and Magick.NET's reading of the same file
+//   STANDIN_SAME sets the limit same-capture pairs are held to (0.35 by #57; 0.40 by ADR 0003).
 //
 // Every picture is decoded whole and reduced by Trovolve's own Pixels to 512, as PictureAnalyzer does; the signature,
 // perceptual hash and sharpness are Trovolve's. Matching is PhotoMatcher's with the measures of ADR 0002: affLuma for the
@@ -38,6 +41,7 @@ switch (args[0])
     case "measure": await MeasureAsync(args[1], args[2], args[3], args.Length > 4 ? args[4] : null); break;
     case "score": Score(args[1], args[2]); break;
     case "nclx": StandInProbe.NclxScore.Run(args[1], args[2]); break;
+    case "other": Other(args[1], args[2]); break;
 #if WINDOWS
     case "pixdiff": await StandInProbe.PixDiff.RunAsync(args[1..]); break;
     case "intents": await StandInProbe.Intents.RunAsync(args[1..]); break;
@@ -58,9 +62,9 @@ switch (args[0])
 
 // The pictures of the set, by their path in it: videos and edit sidecars are not pictures.
 static List<string> Pictures(string set) =>
-    [.. new[] { "originals", "iphone-jpeg", "made", "nclx/12-1-6", "nclx/12-13-6", "nclx/1-13-6" }.Where(f => System.IO.Directory.Exists(Path.Combine(set, f)))
+    [.. new[] { "originals", "iphone-jpeg", "made", "nclx/12-1-6", "nclx/12-13-6", "nclx/1-13-6", "other/profiles", "other/formats" }.Where(f => System.IO.Directory.Exists(Path.Combine(set, f)))
         .SelectMany(f => System.IO.Directory.GetFiles(Path.Combine(set, f)).Select(p => $"{f}/{Path.GetFileName(p)}"))
-        .Where(p => Path.GetExtension(p).ToUpperInvariant() is ".HEIC" or ".JPG" or ".JPEG" or ".PNG")
+        .Where(p => Path.GetExtension(p).ToUpperInvariant() is ".HEIC" or ".JPG" or ".JPEG" or ".PNG" or ".TIF" or ".TIFF" or ".GIF" or ".BMP" or ".WEBP")
         .Order(StringComparer.Ordinal)];
 
 // Copies made the way other programs make them, for the duplicates a person meets that no iPhone made.
@@ -140,7 +144,12 @@ static DecodedPicture External(string command, string path, string rel, PictureF
     var outFile = Path.Combine(Path.GetTempPath(), $"standin-{Guid.NewGuid():N}.rgb");
     try
     {
-        var uti = format switch { PictureFormat.Jpeg => "public.jpeg", PictureFormat.Png => "public.png", _ => "public.heic" };
+        var uti = format switch
+        {
+            PictureFormat.Jpeg => "public.jpeg", PictureFormat.Png => "public.png", PictureFormat.Gif => "com.compuserve.gif",
+            PictureFormat.Bmp => "com.microsoft.bmp", PictureFormat.Tiff => "public.tiff", PictureFormat.WebP => "org.webmproject.webp",
+            _ => "public.heic",
+        };
         var line = command.Replace("{in}", path).Replace("{rel}", rel).Replace("{uti}", uti).Replace("{out}", outFile);
         using var p = Process.Start(new ProcessStartInfo("/bin/bash", ["-c", line]) { RedirectStandardError = true })!;
         var err = p.StandardError.ReadToEnd();
@@ -187,20 +196,11 @@ static void Score(string set, string measuresDir)
         Console.WriteLine($"- {name}: {recs.Count} measured, {errors.Count} could not be decoded{(errors.Count > 0 ? ": " + string.Join("; ", errors.Select(e => $"{e.File} ({e.Error})")) : "")}");
     }
 
-    (MatchKind? Kind, double Aff, double Grad)? Judge(Dictionary<string, Rec> d, string a, string b)
-    {
-        if (!d.TryGetValue(a, out var pa) || !d.TryGetValue(b, out var pb) || pa.Error is not null || pb.Error is not null) return null;
-        var aff = Normalised(pa.Luma, pb.Luma);
-        var grad = Normalised(pa.Gradient, pb.Gradient);
-        if (BitOperations.PopCount(pa.Hash ^ pb.Hash) > PhotoMatcher.CandidateBits) return (null, aff, grad);
-        double ra = (double)pa.W / pa.H, rb = (double)pb.W / pb.H;
-        if (Math.Abs(ra - rb) / Math.Max(ra, rb) > PhotoMatcher.AspectTolerance) return (null, aff, grad);
-        if (grad > PhotoMatcher.SimilarDifference) return (null, aff, grad);
-        return (IsSame(Path.GetFileName(a), Path.GetFileName(b), taken[a], taken[b], aff) ? MatchKind.SamePicture : MatchKind.Similar, aff, grad);
-    }
-    static string V(MatchKind? k) => k switch { MatchKind.SamePicture => "duplicate", MatchKind.Similar => "similar", _ => "not matched" };
+    (MatchKind? Kind, double Aff, double Grad)? Judge(Dictionary<string, Rec> d, string a, string b) => JudgePair(taken, d, a, b);
 
     var refName = Environment.GetEnvironmentVariable("STANDIN_REF") ?? "wicc";
+    var refLabel = refName == "wicc" ? "corrected WIC" : refName;
+    var sameLimit = double.Parse(Environment.GetEnvironmentVariable("STANDIN_SAME") ?? "0.35", CultureInfo.InvariantCulture);
     var reference = decoders[refName];
     Console.WriteLine($"Reference: {refName}.");
     var pairs = new List<(string A, string B)>();
@@ -219,15 +219,15 @@ static void Score(string set, string measuresDir)
             if (r is null || v is null) continue;
             compared++;
             if (r.Value.Kind != v.Value.Kind)
-                differ.Add($"{p.A} / {p.B}: corrected WIC {V(r.Value.Kind)} ({r.Value.Aff:0.00}, {r.Value.Grad:0.00}), {name} {V(v.Value.Kind)} ({v.Value.Aff:0.00}, {v.Value.Grad:0.00})");
+                differ.Add($"{p.A} / {p.B}: {refLabel} {V(r.Value.Kind)} ({r.Value.Aff:0.00}, {r.Value.Grad:0.00}), {name} {V(v.Value.Kind)} ({v.Value.Aff:0.00}, {v.Value.Grad:0.00})");
         }
-        Console.WriteLine($"1. Verdicts unlike corrected WIC's: {differ.Count} of {compared} pairs.");
+        Console.WriteLine($"1. Verdicts unlike {refLabel}'s: {differ.Count} of {compared} pairs.");
         foreach (var line in differ) Console.WriteLine($"   - {line}");
 
-        // 2. Every same-capture pair within 0.35 by affLuma.
+        // 2. Every same-capture pair within the limit by affLuma.
         var same = truth.Where(t => t.Truth == "same").Select(t => (t, j: Judge(d, t.A, t.B))).Where(x => x.j is not null).ToList();
-        var over = same.Where(x => x.j!.Value.Aff > 0.35).ToList();
-        Console.WriteLine($"2. Same-capture pairs over 0.35: {over.Count} of {same.Count}; affLuma median {Median(same.Select(x => x.j!.Value.Aff)):0.000}, max {same.Select(x => x.j!.Value.Aff).DefaultIfEmpty().Max():0.000}.");
+        var over = same.Where(x => x.j!.Value.Aff > sameLimit).ToList();
+        Console.WriteLine($"2. Same-capture pairs over {sameLimit:0.00}: {over.Count} of {same.Count}; affLuma median {Median(same.Select(x => x.j!.Value.Aff)):0.000}, max {same.Select(x => x.j!.Value.Aff).DefaultIfEmpty().Max():0.000}.");
         foreach (var (t, j) in over) Console.WriteLine($"   - {t.A} / {t.B} ({t.Kind}): {j!.Value.Aff:0.000}");
 
         // How each kind of known pair is judged.
@@ -237,15 +237,15 @@ static void Score(string set, string measuresDir)
             Console.WriteLine($"   {g.Key}: {js.Count} -> {js.Count(j => j!.Value.Kind == MatchKind.SamePicture)} duplicate / {js.Count(j => j!.Value.Kind == MatchKind.Similar)} similar / {js.Count(j => j!.Value.Kind is null)} not matched");
         }
 
-        // 3. The same file against corrected WIC: the nclx HEIC no further off than the other HEIC and the JPEGs.
-        if (name != "wicc")
+        // 3. The same file against the reference: the nclx HEIC no further off than the other HEIC and the JPEGs.
+        if (name != refName)
         {
             foreach (var g in files.Where(f => d.ContainsKey(f) && reference.ContainsKey(f) && d[f].Error is null && reference[f].Error is null)
                          .GroupBy(f => reference[f].Colour is { } c ? $"HEIC {c}" : reference[f].Fmt).OrderBy(g => g.Key))
             {
                 var aff = g.Select(f => Normalised(d[f].Luma, reference[f].Luma)).ToList();
                 var grad = g.Select(f => Normalised(d[f].Gradient, reference[f].Gradient)).ToList();
-                Console.WriteLine($"3. Same file against corrected WIC, {g.Key} ({aff.Count}): affLuma median {Median(aff):0.000}, max {aff.Max():0.000}; gradNorm median {Median(grad):0.000}, max {grad.Max():0.000}");
+                Console.WriteLine($"3. Same file against {refLabel}, {g.Key} ({aff.Count}): affLuma median {Median(aff):0.000}, max {aff.Max():0.000}; gradNorm median {Median(grad):0.000}, max {grad.Max():0.000}");
             }
         }
 
@@ -277,6 +277,104 @@ static void Score(string set, string measuresDir)
             if (d.Count == 0) continue;
             Console.WriteLine($"- {names[i]} / {names[j]}: {d[d.Count / 2].v:0.000} / {d[(int)(d.Count * 0.9)].v:0.000} / {d[^1].v:0.000} ({Path.GetFileName(d[^1].f)})");
         }
+}
+
+// PhotoMatcher's verdict on a pair through one decoder's measures: nominated by the hash, the same shape, then the measures.
+static (MatchKind? Kind, double Aff, double Grad)? JudgePair(Dictionary<string, DateTime?> taken, Dictionary<string, Rec> d, string a, string b)
+{
+    if (!d.TryGetValue(a, out var pa) || !d.TryGetValue(b, out var pb) || pa.Error is not null || pb.Error is not null) return null;
+    var aff = Normalised(pa.Luma, pb.Luma);
+    var grad = Normalised(pa.Gradient, pb.Gradient);
+    if (BitOperations.PopCount(pa.Hash ^ pb.Hash) > PhotoMatcher.CandidateBits) return (null, aff, grad);
+    double ra = (double)pa.W / pa.H, rb = (double)pb.W / pb.H;
+    if (Math.Abs(ra - rb) / Math.Max(ra, rb) > PhotoMatcher.AspectTolerance) return (null, aff, grad);
+    if (grad > PhotoMatcher.SimilarDifference) return (null, aff, grad);
+    return (IsSame(Path.GetFileName(a), Path.GetFileName(b), taken[a], taken[b], aff) ? MatchKind.SamePicture : MatchKind.Similar, aff, grad);
+}
+
+static string V(MatchKind? k) => k switch { MatchKind.SamePicture => "duplicate", MatchKind.Similar => "similar", _ => "not matched" };
+
+// Whether a verdict that differs lies within 2% of a limit through either reading (ADR 0003, as amended by #79): the
+// duplicate limit that applies to the pair, or the similar one.
+static bool AtLimit(Dictionary<string, DateTime?> taken, string a, string b, (MatchKind? Kind, double Aff, double Grad) x, (MatchKind? Kind, double Aff, double Grad) y)
+{
+    var same = taken[a] is null && taken[b] is null ? PhotoMatcher.UnconfirmedSameDifference : PhotoMatcher.SameDifference;
+    bool Near(double v, double limit) => Math.Abs(v - limit) <= 0.02 * limit;
+    return Near(x.Aff, same) || Near(y.Aff, same) || Near(x.Grad, PhotoMatcher.SimilarDifference) || Near(y.Grad, PhotoMatcher.SimilarDifference);
+}
+
+// Issue #82: each copy in another profile or format, through each decoder, against its original (the HEIC, or the
+// burst's JPEG), the iPhone's JPEG of the same capture, and the same file through Magick.NET; then every pair holding a
+// copy held to Magick.NET's verdict, the bar of ADR 0003.
+static void Other(string set, string measuresDir)
+{
+    var decoders = System.IO.Directory.GetFiles(measuresDir, "*.jsonl").ToDictionary(f => Path.GetFileNameWithoutExtension(f), Load);
+    var magick = decoders["magick"];
+    var files = Pictures(set);
+    var taken = files.ToDictionary(f => f, f => Taken(Path.Combine(set, f)));
+    var copies = files.Where(f => f.StartsWith("other/", StringComparison.Ordinal)).ToList();
+    static string Id(string f) => Path.GetFileName(f).Split('.')[0];
+    static string Kind(string f) { var n = Path.GetFileName(f); return n[(n.IndexOf('.') + 1)..]; }
+    string Original(string f) => files.Contains($"originals/{Id(f)}.HEIC") ? $"originals/{Id(f)}.HEIC" : $"originals/{Id(f)}.JPG";
+    string? Jpeg(string f) => files.Contains($"iphone-jpeg/{Id(f)}.JPEG") ? $"iphone-jpeg/{Id(f)}.JPEG" : null;
+    var sameLimit = double.Parse(Environment.GetEnvironmentVariable("STANDIN_SAME") ?? "0.40", CultureInfo.InvariantCulture);
+    Console.WriteLine($"# Issue #82: other profiles and formats\n\n{copies.Count} copies; decoders: {string.Join(", ", decoders.Keys.Order())}. " +
+                      $"Same-capture pairs held to {sameLimit:0.00}; verdicts to Magick.NET's.\n");
+
+    foreach (var (name, d) in decoders.OrderBy(x => x.Key))
+    {
+        Console.WriteLine($"\n## {name}\n");
+        Console.WriteLine("| Copy | Decoded | Note | Same file vs Magick.NET (affLuma) | Sharpness / Magick.NET | vs original: affLuma, verdict (Magick.NET's) | vs iPhone JPEG: affLuma, verdict (Magick.NET's) |");
+        Console.WriteLine("|---|---|---|---|---|---|---|");
+        foreach (var f in copies)
+        {
+            if (!d.TryGetValue(f, out var r)) { Console.WriteLine($"| {f[6..]} | not measured | | | | | |"); continue; }
+            if (r.Error is not null) { Console.WriteLine($"| {f[6..]} | **no**: {r.Error.Replace("|", "/")} | | | | | |"); continue; }
+            var m = magick.TryGetValue(f, out var mr) && mr.Error is null ? mr : null;
+            string Pair(string? other)
+            {
+                if (other is null) return "";
+                var v = JudgePair(taken, d, f, other); var w = JudgePair(taken, magick, f, other);
+                if (v is null) return $"({other} not decoded)";
+                var flag = w is not null && w.Value.Kind != v.Value.Kind ? " **differs**" : "";
+                return $"{v.Value.Aff:0.000}, {V(v.Value.Kind)}{(w is null ? "" : $" ({V(w.Value.Kind)}, {w.Value.Aff:0.000})")}{flag}";
+            }
+            Console.WriteLine($"| {f[6..]} | {r.W}x{r.H} | {r.Note?.Replace("|", "/")} | {(m is null ? "" : $"{Normalised(r.Luma, m.Luma):0.000}")} | " +
+                              $"{(m is null || m.Lap <= 0 ? "" : $"{r.Lap / m.Lap:0.000}")} | {Pair(Original(f))} | {Pair(Jpeg(f))} |");
+        }
+
+        // By kind of copy: the same file against Magick.NET, sharpness, and the same-capture pairs a copy is in.
+        Console.WriteLine("\n| Kind | Decoded | Same file vs Magick.NET, median / max | Sharpness ratio, min–max | Same-capture pairs over the limit | affLuma to the original, max |");
+        Console.WriteLine("|---|---|---|---|---|---|");
+        foreach (var g in copies.GroupBy(Kind).OrderBy(g => g.Key))
+        {
+            var ok = g.Where(f => d.TryGetValue(f, out var r) && r.Error is null).ToList();
+            var vsM = ok.Where(f => magick.TryGetValue(f, out var m) && m.Error is null).Select(f => Normalised(d[f].Luma, magick[f].Luma)).Order().ToList();
+            var lap = ok.Where(f => magick.TryGetValue(f, out var m) && m.Error is null && m.Lap > 0).Select(f => d[f].Lap / magick[f].Lap).Order().ToList();
+            var pairs = ok.SelectMany(f => new[] { Original(f), Jpeg(f) }.OfType<string>().Select(o => JudgePair(taken, d, f, o))).OfType<(MatchKind? Kind, double Aff, double Grad)>().ToList();
+            var toOriginal = ok.Select(f => JudgePair(taken, d, f, Original(f))).OfType<(MatchKind? Kind, double Aff, double Grad)>().Select(x => x.Aff).ToList();
+            Console.WriteLine($"| {g.Key} | {ok.Count} of {g.Count()} | {(vsM.Count == 0 ? "" : $"{vsM[vsM.Count / 2]:0.000} / {vsM[^1]:0.000}")} | " +
+                              $"{(lap.Count == 0 ? "" : $"{lap[0]:0.000}–{lap[^1]:0.000}")} | {pairs.Count(p => p.Aff > sameLimit)} of {pairs.Count} | {(toOriginal.Count == 0 ? "" : $"{toOriginal.Max():0.000}")} |");
+        }
+
+        // Every pair that holds a copy, against Magick.NET's verdict.
+        if (name == "magick") continue;
+        int compared = 0; var differ = new List<string>(); var atLimit = 0;
+        foreach (var c in copies)
+            foreach (var o in files)
+            {
+                if (o == c || (o.StartsWith("other/", StringComparison.Ordinal) && string.CompareOrdinal(o, c) < 0)) continue;
+                var v = JudgePair(taken, d, c, o); var w = JudgePair(taken, magick, c, o);
+                if (v is null || w is null) continue;
+                compared++;
+                if (v.Value.Kind == w.Value.Kind) continue;
+                var near = AtLimit(taken, c, o, v.Value, w.Value);
+                if (near) atLimit++;
+                differ.Add($"{c} / {o}: Magick.NET {V(w.Value.Kind)} ({w.Value.Aff:0.000}, {w.Value.Grad:0.000}), {name} {V(v.Value.Kind)} ({v.Value.Aff:0.000}, {v.Value.Grad:0.000}){(near ? ", within 2% of a limit" : "")}");
+            }
+        Console.WriteLine($"\nPairs holding a copy, verdict unlike Magick.NET's: {differ.Count} of {compared} ({atLimit} within 2% of a limit).");
+        foreach (var line in differ) Console.WriteLine($"- {line}");
+    }
 }
 
 static double Median(IEnumerable<double> xs) { var l = xs.Order().ToList(); return l.Count == 0 ? double.NaN : l[l.Count / 2]; }
@@ -349,12 +447,21 @@ static List<(string A, string B, string Truth, string Kind)> Truth(List<string> 
         var source = $"originals/{Path.GetFileName(f).Split('.')[0]}.HEIC";
         (groups.TryGetValue(source, out var g) ? g : groups[source] = [source]).Add(f);
     }
+    // Issue #82: each copy in another profile or format with its original (the HEIC, or the burst's JPEG 3080).
+    foreach (var f in files.Where(f => f.StartsWith("other/")))
+    {
+        var id = Path.GetFileName(f).Split('.')[0];
+        var source = have.Contains($"originals/{id}.HEIC") ? $"originals/{id}.HEIC" : $"originals/{id}.JPG";
+        (groups.TryGetValue(source, out var g) ? g : groups[source] = [source]).Add(f);
+    }
     foreach (var g in groups.Values)
         for (var i = 0; i < g.Count; i++) for (var j = i + 1; j < g.Count; j++)
-            list.Add((g[i], g[j], "same", g[j].StartsWith("made/") ? "made copy" : g[i].Contains("IMG_E") ? "edited HEIC and its JPEG" : "HEIC and its JPEG"));
+            list.Add((g[i], g[j], "same", g[i].StartsWith("other/") || g[j].StartsWith("other/") ? "other profile or format" : g[j].StartsWith("made/") ? "made copy" : g[i].Contains("IMG_E") ? "edited HEIC and its JPEG" : "HEIC and its JPEG"));
     foreach (var n in new[] { 3045, 3046, 3047, 3050, 3051, 3053, 3054, 3055, 3057 }) list.Add((H(n), $"originals/IMG_E{n}.HEIC", "similar", "edited version"));
     foreach (var n in new[] { 3060, 3062, 3064, 3066, 3068, 3070, 3072, 3074 }) list.Add((H(n), H(n + 1), "similar", "a moment apart"));
     for (var n = 3077; n < 3090; n++) list.Add(($"originals/IMG_{n}.JPG", $"originals/IMG_{n + 1}.JPG", "similar", "burst neighbours"));
+    foreach (var f in files.Where(f => f.StartsWith("other/") && Path.GetFileName(f).StartsWith("IMG_3080.")))
+        foreach (var n in new[] { 3079, 3081 }) list.Add((f, $"originals/IMG_{n}.JPG", "similar", "a copy and its burst neighbour"));
     foreach (var (a, b) in new[] { (3137, 3138), (3139, 3140), (3141, 3142), (3143, 3144), (3145, 3146), (3145, 3147), (3127, 3130), (3126, 3132), (3125, 3134), (3124, 3111) })
         list.Add((H(a), H(b), "similar", "blurred and sharp"));
     return [.. list.Where(t => have.Contains(t.Item1) && have.Contains(t.Item2))];
@@ -362,7 +469,7 @@ static List<(string A, string B, string Truth, string Kind)> Truth(List<string> 
 
 sealed class Rec
 {
-    public string File, Fmt; public string? Colour, Error; public int W, H; public ulong Hash; public double Lap;
+    public string File, Fmt; public string? Colour, Error, Note; public int W, H; public ulong Hash; public double Lap;
     public double[] Luma = [], Gradient = [];
 
     public Rec(JsonElement e)
@@ -370,6 +477,7 @@ sealed class Rec
         File = e.GetProperty("file").GetString()!;
         Fmt = e.GetProperty("fmt").GetString()!;
         Colour = e.TryGetProperty("colour", out var c) ? c.GetString() : null;
+        Note = e.TryGetProperty("profile", out var note) ? note.GetString() : null;
         if (e.TryGetProperty("error", out var err)) { Error = err.GetString(); return; }
         W = e.GetProperty("w").GetInt32(); H = e.GetProperty("h").GetInt32();
         Hash = ulong.Parse(e.GetProperty("hash").GetString()!, NumberStyles.HexNumber);

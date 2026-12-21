@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Issue #82: the stand-in set in other colour profiles and the other formats the scan takes in, made by Magick.NET at
+       sixteen bits a channel so that a conversion and a 16-bit TIFF keep their precision. Run once; the copies are on the
+       pre-release as other-copies.zip, checked by OTHER-SHA256SUMS. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="15.1.0" />
+  </ItemGroup>
+</Project>

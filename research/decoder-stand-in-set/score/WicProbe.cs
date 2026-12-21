@@ -3,7 +3,8 @@
 //   wic16    as the branch does it: WIC's colour transform at sixteen bits a channel (should equal "wic")
 //   wic8     WIC's colour transform at eight bits a channel
 //   wicraw   no colour transform: the picture's own values, as if they were sRGB
-//   wicown   no WIC transform; Trovolve turns a matrix/TRC ICC profile into sRGB itself (relative colorimetric, clipped)
+//   wicown   no WIC transform; Trovolve turns a matrix/TRC ICC profile into sRGB itself (relative colorimetric, clipped);
+//            any other profile, or an EXIF colour space, through WIC's transform (ADR 0003's route on Windows, issue #82)
 //   wicownc  wicown, with WIC's HEIC bias (0.8, 0.25, 1.1) added before the conversion, as issue #54 decided
 //   wicownr  wicown, with a HEIC's pixels first rebuilt as libheif makes them (Rebuild.cs, issue #67)
 // Each picture's profile, and how much of it lies outside sRGB, goes into its record as "profile".
@@ -106,6 +107,8 @@ sealed class WicProbe(string mode) : IPictureDecoder
                 var source = (IWICBitmapSource)frame;
                 if (mode != "wicraw" && carried is not null)
                 {
+                    // Issue #82: where Trovolve's own conversion does not apply, WIC's transform is the fallback.
+                    LastNote = icc is null ? "WIC's transform, from the EXIF colour space" : "WIC's transform, the profile not a matrix one";
                     var deep = mode != "wic8";
                     var f = deep ? Rgba64 : Bgr24;
                     source = Converted(source, f);
