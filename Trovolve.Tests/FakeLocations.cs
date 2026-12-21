@@ -244,7 +244,7 @@ internal sealed class FakeCloudAccounts : ICloudAccounts
     public bool Available(LocationKind kind) => Registered.Contains(kind);
 
     /// <inheritdoc />
-    public CloudSignInStart Begin(LocationKind kind) => new(new Uri($"https://sign-in.example/{LocationKinds.IdOf(kind)}"), "com.j2k2ham.trovolve.auth", "state", "verifier");
+    public CloudSignInStart Begin(LocationKind kind) => new(new Uri($"https://sign-in.example/{LocationKinds.IdOf(kind)}"), "com.lostcreekforge.trovolve.auth", "state", "verifier");
 
     /// <inheritdoc />
     public Task<CloudAccount> FinishAsync(LocationKind kind, CloudSignInStart begun, Uri callback, CancellationToken ct) => Task.FromResult(Finish(kind, callback));

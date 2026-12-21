@@ -10,7 +10,7 @@ namespace Trovolve.iOS;
 /// </summary>
 internal sealed class KeychainVaultKeys : IVaultKeyStore
 {
-    private const string Service = "com.j2k2ham.trovolve.vault";
+    private const string Service = "com.lostcreekforge.trovolve.vault";
     private const string Account = "recovery-key";
 
     /// <inheritdoc />

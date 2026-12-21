@@ -18,7 +18,7 @@ namespace Trovolve.AndroidApp;
 /// <summary>The one screen: the page, the whole of it, under the phone's own bars, which the page keeps clear of.</summary>
 // The app icon's menu (36): Search photos, Start swipe, Back up now.
 [MetaData("android.app.shortcuts", Resource = "@xml/shortcuts")]
-[Activity(Name = "com.j2k2ham.trovolve.MainActivity", Label = "Trovolve", MainLauncher = true, Exported = true, Theme = "@style/Trovolve.Launch",
+[Activity(Name = "com.lostcreekforge.trovolve.MainActivity", Label = "Trovolve", MainLauncher = true, Exported = true, Theme = "@style/Trovolve.Launch",
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.UiMode)]
 public sealed class MainActivity : Activity
 {

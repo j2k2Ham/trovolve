@@ -50,7 +50,7 @@ public class CloudAccountsTests
         await Assert.That(asked["code_challenge"]).IsEqualTo(challenge);
 
         var microsoft = QueryOf(accounts.Begin(LocationKind.OneDrive).Start);
-        await Assert.That((microsoft["scope"], microsoft["redirect_uri"])).IsEqualTo(("Files.ReadWrite.AppFolder offline_access User.Read", "com.j2k2ham.trovolve.auth:/onedrive"));
+        await Assert.That((microsoft["scope"], microsoft["redirect_uri"])).IsEqualTo(("Files.ReadWrite.AppFolder offline_access User.Read", "com.lostcreekforge.trovolve.auth:/onedrive"));
         var dropbox = QueryOf(accounts.Begin(LocationKind.Dropbox).Start);
         await Assert.That((dropbox.ContainsKey("scope"), dropbox["token_access_type"])).IsEqualTo((false, "offline"));
         await Assert.That(() => accounts.Begin(LocationKind.Sftp)).Throws<ArgumentException>();
