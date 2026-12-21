@@ -147,3 +147,11 @@ On a real MacBook Air (M2, macOS 27.3) ImageIO reads HEIC and JPEG alike about 0
 green lighter), where GitHub's VM shifted JPEG only; asking for no hardware fixes JPEG and not HEIC. Against ADR 0003's bar,
 Trovolve's decoder differs from Magick.NET on 1 of 15,931 pairs (two burst frames at gradNorm 1.99 and 2.00), keeps every
 same-capture pair within 0.40 (max 0.293) and sharpness within 0.6%. In `scores/68-imageio-real-mac.md`.
+
+## ImageIO on a real iPhone (#78, 2026-12-21)
+
+On a real iPhone 18 Pro Max (iOS 27.2.1), through `mac64/probe.swift`'s decoding in a small app (`ios78/`), ImageIO reads
+HEIC and JPEG alike about 0.24 from Magick.NET, as the M2 does, but from the other side in green, so the iPhone and the M2
+read the same file about 0.25 apart; asking for no hardware fixes JPEG, not HEIC. Against ADR 0003's bar Trovolve's way
+differs from Magick.NET on 0 of 15,931 pairs, keeps every same-capture pair within 0.40 (max 0.266) and sharpness within
+1.3%. Flat colours read a level darker through the iPhone's hardware. In `scores/78-imageio-real-iphone.md`.
