@@ -1,0 +1,1 @@
+OMX.google.hevc.decoder software | profiles Main MainStill | colour formats 2135033992 19 | widths [2, 2048] heights [2, 2048]

@@ -1,0 +1,72 @@
+conv | /data/local/tmp/set/originals/IMG_3043.HEIC | header ? | box icc | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/originals/IMG_3044.HEIC | header ? | box icc | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/originals/IMG_3049.HEIC | header Display P3 | box icc | ok 4284x5712 ARGB_8888 Display P3 gainmap false | guard no | 2197 ms
+conv | /data/local/tmp/set/originals/IMG_3137.HEIC | header Display P3 | box icc | ok 4284x5712 ARGB_8888 Display P3 gainmap false | guard no | 2477 ms
+conv | /data/local/tmp/set/other/cameras/IMG_3043.g420hlg-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.g420s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.g420s8.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.g422hlg-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.g422pq-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.g422s-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.g422s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.g444s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.i420s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.i420s8-big.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.i420s8.heic | header sRGB IEC61966-2.1 | box nclx 1/13/5 full | ok 3072x2304 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 928 ms
+conv | /data/local/tmp/set/other/cameras/IMG_3043.i422s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.i444s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.w420s8.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3043.w422s-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.g420hlg-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.g420s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.g420s8.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.g422hlg-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.g422pq-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.g422s-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.g422s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.g444s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.i420s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.i420s8-big.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.i420s8.heic | header sRGB IEC61966-2.1 | box nclx 1/13/5 full | ok 2304x3072 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 1231 ms
+conv | /data/local/tmp/set/other/cameras/IMG_3044.i422s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.i444s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.w420s8.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3044.w422s-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.g420hlg-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.g420s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.g420s8.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.g422hlg-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.g422pq-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.g422s-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.g422s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.g444s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.i420s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.i420s8.heic | header sRGB IEC61966-2.1 | box nclx 1/13/5 full | ok 2304x3072 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 879 ms
+conv | /data/local/tmp/set/other/cameras/IMG_3049.i422s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3049.i444s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.g420hlg-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.g420s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.g420s8.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.g422hlg-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.g422pq-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.g422s-t.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.g422s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.g444s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.i420s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.i420s8.heic | header sRGB IEC61966-2.1 | box nclx 1/13/5 full | ok 2304x3072 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 1239 ms
+conv | /data/local/tmp/set/other/cameras/IMG_3137.i422s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/cameras/IMG_3137.i444s.heic | header ? | box nclx 1/13/5 full | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/samples/cts-heifimage_10bit.heic | header ? | box none | IOException: getPixels failed with error invalid input
+conv | /data/local/tmp/set/other/samples/cts-heifwriter_input.heic | header sRGB IEC61966-2.1 | box none | ok 1920x1080 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 181 ms
+conv | /data/local/tmp/set/other/samples/mpeg-C002.heic | header sRGB IEC61966-2.1 | box none | ok 1280x720 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 274 ms
+conv | /data/local/tmp/set/other/samples/mpeg-C005.heic | header ? | box none | DecodeException: Failed to create image decoder with message 'invalid input'Input contained an error.
+conv | /data/local/tmp/set/other/samples/mpeg-C006.heic | header sRGB IEC61966-2.1 | box none | ok 1280x720 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 278 ms
+conv | /data/local/tmp/set/other/samples/mpeg-C007.heic | header sRGB IEC61966-2.1 | box none | ok 2560x1440 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 283 ms
+conv | /data/local/tmp/set/other/samples/mpeg-C008.heic | header ? | box none | DecodeException: Failed to create image decoder with message 'invalid input'Input contained an error.
+conv | /data/local/tmp/set/other/samples/mpeg-C013.heic | header sRGB IEC61966-2.1 | box none | ok 300x300 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 136 ms
+conv | /data/local/tmp/set/other/samples/mpeg-C014.heic | header ? | box none | DecodeException: Failed to create image decoder with message 'invalid input'Input contained an error.
+conv | /data/local/tmp/set/other/samples/mpeg-C016.heic | header sRGB IEC61966-2.1 | box none | ok 1280x720 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 131 ms
+conv | /data/local/tmp/set/other/samples/mpeg-C022.heic | header sRGB IEC61966-2.1 | box none | ok 1440x960 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 321 ms
+conv | /data/local/tmp/set/other/samples/mpeg-C023.heic | header sRGB IEC61966-2.1 | box none | ok 1280x720 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 141 ms
+conv | /data/local/tmp/set/other/samples/mpeg-C024.heic | header sRGB IEC61966-2.1 | box none | ok 1280x720 ARGB_8888 sRGB IEC61966-2.1 gainmap false | guard no | 156 ms
+conv | /data/local/tmp/set/other/samples/samsung_hdr.heic | header Display P3 | box icc | ok 3000x4000 ARGB_8888 Display P3 gainmap false | guard no | 1197 ms

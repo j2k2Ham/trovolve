@@ -1,0 +1,3 @@
+c2.goldfish.hevc.decoder hardware | profiles Main MainStill | colour formats 2130708361 2135033992 19 21 20 39 | widths [96, 4096] heights [96, 4096]
+c2.android.hevc.decoder software | profiles Main MainStill | colour formats 2135033992 19 21 20 39 2130708361 | widths [2, 4096] heights [2, 4096]
+OMX.google.hevc.decoder software alias | profiles Main MainStill | colour formats 2135033992 19 21 20 39 2130708361 | widths [2, 4096] heights [2, 4096]

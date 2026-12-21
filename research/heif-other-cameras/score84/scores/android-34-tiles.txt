@@ -1,0 +1,212 @@
+IMG_3043.HEIC | 640x896 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3043.HEIC | 640x896 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3043.HEIC | 640x896 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3044.HEIC | 640x896 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3044.HEIC | 640x896 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3044.HEIC | 640x896 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3049.HEIC | 640x896 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3049.HEIC | 640x896 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3049.HEIC | 640x896 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3137.HEIC | 640x896 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3137.HEIC | 640x896 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3137.HEIC | 640x896 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 640x896, luma pixel stride 1, chroma pixel stride 1, standard 10, range 1, transfer 3
+IMG_3043.g420hlg-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g420hlg-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g420hlg-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g420s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g420s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g420s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g420s8.heic | 512x512 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3043.g420s8.heic | 512x512 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3043.g420s8.heic | 512x512 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3043.g422hlg-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g422hlg-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3043.g422hlg-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3043.g422pq-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g422pq-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g422pq-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g422s-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g422s-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g422s-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g422s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Pending dequeue output buffer request cancelled 
+IMG_3043.g422s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3043.g422s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g444s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g444s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.g444s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: Pending dequeue output buffer request cancelled 
+IMG_3043.i420s.heic | 3072x2304 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3043.i420s.heic | 3072x2304 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.i420s.heic | 3072x2304 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.i420s8-big.heic | 5712x4284 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3043.i420s8-big.heic | 5712x4284 | c2.android.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3043.i420s8-big.heic | 5712x4284 | OMX.google.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3043.i420s8.heic | 3072x2304 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 3072x2304, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3043.i420s8.heic | 3072x2304 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 3072x2304, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3043.i420s8.heic | 3072x2304 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 3072x2304, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3043.i422s.heic | 3072x2304 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3043.i422s.heic | 3072x2304 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.i422s.heic | 3072x2304 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.i444s.heic | 3072x2304 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3043.i444s.heic | 3072x2304 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.i444s.heic | 3072x2304 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3043.w420s8.heic | 5712x2142 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3043.w420s8.heic | 5712x2142 | c2.android.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3043.w420s8.heic | 5712x2142 | OMX.google.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3043.w422s-t.heic | 5712x2142 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3043.w422s-t.heic | 5712x2142 | c2.android.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3043.w422s-t.heic | 5712x2142 | OMX.google.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3044.g420hlg-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g420hlg-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g420hlg-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g420s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Pending dequeue output buffer request cancelled 
+IMG_3044.g420s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g420s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3044.g420s8.heic | 512x512 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3044.g420s8.heic | 512x512 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3044.g420s8.heic | 512x512 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3044.g422hlg-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3044.g422hlg-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g422hlg-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3044.g422pq-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3044.g422pq-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g422pq-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g422s-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3044.g422s-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g422s-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g422s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3044.g422s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g422s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g444s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3044.g444s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.g444s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.i420s.heic | 2304x3072 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3044.i420s.heic | 2304x3072 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.i420s.heic | 2304x3072 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.i420s8-big.heic | 4284x5712 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3044.i420s8-big.heic | 4284x5712 | c2.android.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3044.i420s8-big.heic | 4284x5712 | OMX.google.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3044.i420s8.heic | 2304x3072 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 2304x3072, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3044.i420s8.heic | 2304x3072 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 2304x3072, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3044.i420s8.heic | 2304x3072 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 2304x3072, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3044.i422s.heic | 2304x3072 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: queueInputBuffer() is valid only at Executing states; currently at Released state 
+IMG_3044.i422s.heic | 2304x3072 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.i422s.heic | 2304x3072 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: Pending dequeue output buffer request cancelled 
+IMG_3044.i444s.heic | 2304x3072 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3044.i444s.heic | 2304x3072 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3044.i444s.heic | 2304x3072 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3044.w420s8.heic | 4284x2856 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3044.w420s8.heic | 4284x2856 | c2.android.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3044.w420s8.heic | 4284x2856 | OMX.google.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3044.w422s-t.heic | 4284x2856 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3044.w422s-t.heic | 4284x2856 | c2.android.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3044.w422s-t.heic | 4284x2856 | OMX.google.hevc.decoder | ERROR java.lang.IllegalArgumentException: 
+IMG_3049.g420hlg-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Pending dequeue output buffer request cancelled 
+IMG_3049.g420hlg-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g420hlg-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g420s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g420s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g420s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3049.g420s8.heic | 512x512 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3049.g420s8.heic | 512x512 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3049.g420s8.heic | 512x512 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3049.g422hlg-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g422hlg-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g422hlg-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g422pq-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g422pq-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g422pq-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g422s-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3049.g422s-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g422s-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g422s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g422s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g422s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g444s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g444s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.g444s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.i420s.heic | 2304x3072 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3049.i420s.heic | 2304x3072 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.i420s.heic | 2304x3072 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3049.i420s8.heic | 2304x3072 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 2304x3072, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3049.i420s8.heic | 2304x3072 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 2304x3072, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3049.i420s8.heic | 2304x3072 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 2304x3072, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3049.i422s.heic | 2304x3072 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3049.i422s.heic | 2304x3072 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: queueInputBuffer() is valid only at Executing states; currently at Released state 
+IMG_3049.i422s.heic | 2304x3072 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.i444s.heic | 2304x3072 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3049.i444s.heic | 2304x3072 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3049.i444s.heic | 2304x3072 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g420hlg-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g420hlg-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g420hlg-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g420s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g420s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g420s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g420s8.heic | 512x512 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3137.g420s8.heic | 512x512 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3137.g420s8.heic | 512x512 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3137.g422hlg-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g422hlg-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g422hlg-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g422pq-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Pending dequeue output buffer request cancelled 
+IMG_3137.g422pq-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: Pending dequeue output buffer request cancelled 
+IMG_3137.g422pq-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g422s-t.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g422s-t.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g422s-t.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g422s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g422s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g422s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g444s.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g444s.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.g444s.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.i420s.heic | 2304x3072 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.i420s.heic | 2304x3072 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.i420s.heic | 2304x3072 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: queueInputBuffer() is valid only at Executing states; currently at Released state 
+IMG_3137.i420s8.heic | 2304x3072 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 2304x3072, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3137.i420s8.heic | 2304x3072 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 2304x3072, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3137.i420s8.heic | 2304x3072 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 2304x3072, luma pixel stride 1, chroma pixel stride 1, standard 86, range 1, transfer 2
+IMG_3137.i422s.heic | 2304x3072 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3137.i422s.heic | 2304x3072 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.i422s.heic | 2304x3072 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+IMG_3137.i444s.heic | 2304x3072 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in Executing states 
+IMG_3137.i444s.heic | 2304x3072 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+IMG_3137.i444s.heic | 2304x3072 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+cts-heifimage_10bit.heic | 512x512 | c2.goldfish.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+cts-heifimage_10bit.heic | 512x512 | c2.android.hevc.decoder | ERROR java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state 
+cts-heifimage_10bit.heic | 512x512 | OMX.google.hevc.decoder | ERROR java.lang.IllegalStateException: 
+cts-heifwriter_input.heic | 512x512 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 2, range 2, transfer 3
+cts-heifwriter_input.heic | 512x512 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 2, range 2, transfer 3
+cts-heifwriter_input.heic | 512x512 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 2, range 2, transfer 3
+mpeg-C002.heic | 1280x720 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C002.heic | 1280x720 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C002.heic | 1280x720 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C005.heic | 128x72 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 128x72, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C005.heic | 128x72 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 128x72, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C005.heic | 128x72 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 128x72, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C006.heic | 1280x720 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C006.heic | 1280x720 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C006.heic | 1280x720 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C007.heic | 1280x720 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C007.heic | 1280x720 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C007.heic | 1280x720 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C008.heic | reader | ERROR java.lang.NullPointerException: Attempt to read from field 'int Probe$Heif$Box.body' on a null object reference in method 'Probe$Heif$Item Probe$Heif.item(byte[], int, java.util.List, byte[])'
+mpeg-C013.heic | 1280x720 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C013.heic | 1280x720 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C013.heic | 1280x720 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C014.heic | reader | ERROR java.lang.NullPointerException: Attempt to read from field 'int Probe$Heif$Box.body' on a null object reference in method 'Probe$Heif$Item Probe$Heif.item(byte[], int, java.util.List, byte[])'
+mpeg-C016.heic | 1280x720 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C016.heic | 1280x720 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C016.heic | 1280x720 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C022.heic | 1280x720 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C022.heic | 1280x720 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C022.heic | 1280x720 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C023.heic | 1280x720 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C023.heic | 1280x720 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C023.heic | 1280x720 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C024.heic | 1280x720 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C024.heic | 1280x720 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+mpeg-C024.heic | 1280x720 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 1280x720, luma pixel stride 1, chroma pixel stride 1, standard 0, range 2, transfer 0
+samsung_hdr.heic | 512x512 | c2.goldfish.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 2, range 1, transfer 3
+samsung_hdr.heic | 512x512 | c2.android.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 2, range 1, transfer 3
+samsung_hdr.heic | 512x512 | OMX.google.hevc.decoder | decoded: colour format 2135033992, image format 35, 512x512, luma pixel stride 1, chroma pixel stride 1, standard 2, range 1, transfer 3

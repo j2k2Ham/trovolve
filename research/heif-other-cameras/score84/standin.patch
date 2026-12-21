@@ -236,7 +236,7 @@ index 0000000..ea8f22d
 +}
 +#endif
 diff --git a/research/decoder-stand-in-set/score/Program.cs b/research/decoder-stand-in-set/score/Program.cs
-index af873ae..ecaeada 100644
+index af873ae..65b597f 100644
 --- a/research/decoder-stand-in-set/score/Program.cs
 +++ b/research/decoder-stand-in-set/score/Program.cs
 @@ -42,6 +42,7 @@ switch (args[0])
@@ -247,7 +247,15 @@ index af873ae..ecaeada 100644
  #if WINDOWS
      case "pixdiff": await StandInProbe.PixDiff.RunAsync(args[1..]); break;
      case "intents": await StandInProbe.Intents.RunAsync(args[1..]); break;
-@@ -62,9 +63,9 @@ switch (args[0])
+@@ -54,6 +55,7 @@ switch (args[0])
+     case "fitchroma": await StandInProbe.FitChroma.RunAsync(args[1..]); break;
+     case "emulate": await StandInProbe.Emulate.RunAsync(args[1..]); break;
+     case "tiles": await StandInProbe.Tiles.RunAsync(args[1..]); break;
++    case "shift": await StandInProbe.Shift.RunAsync(args[1..]); break;
+     case "mfdiff": await StandInProbe.MfDiff.RunAsync(args[1..]); break;
+     case "gt69": await StandInProbe.GroundTruth69.RunAsync(args[1], args[2], args[3]); break;
+ #endif
+@@ -62,9 +64,9 @@ switch (args[0])
  
  // The pictures of the set, by their path in it: videos and edit sidecars are not pictures.
  static List<string> Pictures(string set) =>
@@ -259,7 +267,7 @@ index af873ae..ecaeada 100644
          .Order(StringComparer.Ordinal)];
  
  // Copies made the way other programs make them, for the duplicates a person meets that no iPhone made.
-@@ -98,7 +99,7 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
+@@ -98,7 +100,7 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
          _ when decoderName.StartsWith("magick", StringComparison.Ordinal) => new MagickPictureDecoder(),
  #if WINDOWS
          "wic" or "wicc" => new WicPictureDecoder(),
@@ -268,7 +276,7 @@ index af873ae..ecaeada 100644
  #endif
          "imageio" when OperatingSystem.IsMacOS() => new ImageIOPictureDecoder(),
          _ => null,
-@@ -115,7 +116,11 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
+@@ -115,7 +117,11 @@ static async Task MeasureAsync(string decoderName, string set, string outPath, s
          var rec = new Dictionary<string, object?> { ["file"] = rel, ["sha256"] = Convert.ToHexString(SHA256.HashData(bytes)), ["fmt"] = format.ToString() };
          try
          {
@@ -281,7 +289,7 @@ index af873ae..ecaeada 100644
              var t = Stopwatch.StartNew();
              var picture = decoder is not null ? await decoder.DecodeAsync(bytes, format, ct) : External(command!, Path.GetFullPath(Path.Combine(set, rel)), rel, format);
              if (decoderName == "wicc" && format == PictureFormat.Heic)
-@@ -481,6 +486,89 @@ static List<(string A, string B, string Truth, string Kind)> Truth(List<string>
+@@ -481,6 +487,89 @@ static List<(string A, string B, string Truth, string Kind)> Truth(List<string>
      return [.. list.Where(t => have.Contains(t.Item1) && have.Contains(t.Item2))];
  }
  
@@ -563,6 +571,49 @@ index 0000000..3b76200
 +        return null;
 +    }
 +}
+diff --git a/research/decoder-stand-in-set/score/Shift.cs b/research/decoder-stand-in-set/score/Shift.cs
+new file mode 100644
+index 0000000..9817a16
+--- /dev/null
++++ b/research/decoder-stand-in-set/score/Shift.cs
+@@ -0,0 +1,37 @@
++// Issue #84: whether WIC's reading of a HEIF is displaced against Magick.NET's: the whole-pixel offset, within 6, that
++// best lines up their luma on the middle of the picture, and the mean difference there and with no offset.
++#if WINDOWS
++using Trovolve.Domain.Services;
++using Trovolve.Domain.ValueObjects;
++using Trovolve.Tests;
++
++namespace StandInProbe;
++
++static class Shift
++{
++    public static async Task RunAsync(string[] files)
++    {
++        foreach (var path in files)
++        {
++            var bytes = await File.ReadAllBytesAsync(path);
++            var a = await new MagickPictureDecoder().DecodeAsync(bytes, PictureFormat.Heic, default);
++            var b = await new WicProbe("wic").DecodeAsync(bytes, PictureFormat.Heic, default);
++            if (a.Width != b.Width || a.Height != b.Height) { Console.WriteLine($"{Path.GetFileName(path)}: sizes differ"); continue; }
++            double L(DecodedPicture p, int x, int y) { var i = (y * p.Width + x) * 3; return 0.299 * p.Rgb[i] + 0.587 * p.Rgb[i + 1] + 0.114 * p.Rgb[i + 2]; }
++            double Diff(int dx, int dy)
++            {
++                double t = 0; var n = 0;
++                for (var y = a.Height / 4; y < a.Height * 3 / 4; y += 2)
++                    for (var x = a.Width / 4; x < a.Width * 3 / 4; x += 2) { t += Math.Abs(L(a, x, y) - L(b, x + dx, y + dy)); n++; }
++                return t / n;
++            }
++            var best = (dx: 0, dy: 0, d: Diff(0, 0));
++            for (var dy = -6; dy <= 6; dy++) for (var dx = -6; dx <= 6; dx++) { var d = Diff(dx, dy); if (d < best.d) best = (dx, dy, d); }
++            double Band(int x0, int x1, int y0, int y1) { double t = 0; var n = 0; for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) { t += Math.Abs(L(a, x, y) - L(b, x, y)); n++; } return t / n; }
++            int W = a.Width, H = a.Height;
++            Console.WriteLine($"{Path.GetFileName(path)}: edges, mean luma difference: top 8 rows {Band(0, W, 0, 8):0.0}, bottom {Band(0, W, H - 8, H):0.0}, left 8 columns {Band(0, 8, 0, H):0.0}, right {Band(W - 8, W, 0, H):0.0}; rows 8-64 from the top {Band(0, W, 8, 64):0.0}, from the bottom {Band(0, W, H - 64, H - 8):0.0}");
++            Console.WriteLine($"{Path.GetFileName(path)}: mean luma difference {Diff(0, 0):0.00} with no offset; best offset ({best.dx}, {best.dy}): {best.d:0.00}");
++        }
++    }
++}
++#endif
 diff --git a/research/decoder-stand-in-set/score/WicProbe.cs b/research/decoder-stand-in-set/score/WicProbe.cs
 index 5ed80a1..f95c5c1 100644
 --- a/research/decoder-stand-in-set/score/WicProbe.cs
