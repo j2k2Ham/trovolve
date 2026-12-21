@@ -34,6 +34,29 @@ public sealed class PhotoLibraryFileSystemTests
     }
 
     [Test]
+    public async Task What_Photos_Keeps_Of_Each_File_Is_Read_Without_Opening_It_And_A_Live_Photos_Two_Files_Are_One(CancellationToken ct)
+    {
+        var sevenBehind = TimeZoneInfo.CreateCustomTimeZone("Seven behind", TimeSpan.FromHours(-7), "Seven behind", "Seven behind");
+        var photos = new PhotoLibraryFileSystem(_library, Root, sevenBehind);
+        _library.Add("A1", File(LibraryFileKind.Photo, "IMG_0001.HEIC"), File(LibraryFileKind.PairedVideo, "IMG_0001.MOV"));
+        _library.Add("B2", File(LibraryFileKind.Video, "IMG_0002.MOV"));
+        _library.Add("C3", File(LibraryFileKind.Photo, "IMG_0003.JPG"));
+        _library.Kept("A1", new DateTime(2024, 7, 4, 18, 30, 0, DateTimeKind.Utc), 45.9, -112.5, 4032, 3024);
+        _library.Kept("B2", new DateTime(2024, 7, 5, 3, 0, 0, DateTimeKind.Utc), width: 1920, height: 1080, seconds: 12.5);
+        // Opening a file on an iPhone copies it whole out of Photos first.
+        _library.Fetching = _ => throw new InvalidOperationException("A file was opened.");
+
+        await Assert.That(photos.FilesIn(Root).Count).IsEqualTo(4);
+        // A time is the clock as the phone reads it; the library says nothing of a Live Photo's video but what its picture has.
+        await Assert.That(photos.DetailsOf(In("IMG_0001.HEIC"))).IsEqualTo(new MediaDetails(new DateTime(2024, 7, 4, 11, 30, 0), 4032, 3024, null, 45.9, -112.5, "A1"));
+        await Assert.That(photos.DetailsOf(In("IMG_0001.MOV"))).IsEqualTo(new MediaDetails(new DateTime(2024, 7, 4, 11, 30, 0), 0, 0, null, 45.9, -112.5, "A1"));
+        await Assert.That(photos.DetailsOf(In("IMG_0002.MOV"))).IsEqualTo(new MediaDetails(new DateTime(2024, 7, 4, 20, 0, 0), 1920, 1080, 12.5, null, null));
+        // Photos may have no date or place for one: it has none here either, rather than one made up.
+        await Assert.That(photos.DetailsOf(In("IMG_0003.JPG"))).IsEqualTo(new MediaDetails(null, 0, 0, null, null, null));
+        await Assert.That(photos.DetailsOf(In("IMG_0009.JPG"))).IsNull();
+    }
+
+    [Test]
     public async Task Pictures_Taken_Under_One_Name_Are_Told_Apart_By_Their_Own_Ids_And_Keep_Their_Names_When_Others_Come_And_Go(CancellationToken ct)
     {
         _library.Add("1A2B3C4D-0000-4000-8000-000000000001/L0/001", File(LibraryFileKind.Photo, "IMG_0001.HEIC"), File(LibraryFileKind.PairedVideo, "IMG_0001.MOV"));

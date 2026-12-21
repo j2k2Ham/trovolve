@@ -86,6 +86,8 @@ html[data-app].light { background: #fff; }
 /* Until the phone's skin is known the page is hidden, on the launch screens' teal black, which the launch plays on. */
 html[data-app]:not([data-skin]) { background: var(--launch); }
 html[data-app]:not([data-skin]) body { visibility: hidden; animation: shown 0s 3s forwards; }
+/* The launch is the one thing shown meanwhile: it is the same teal black, and its seconds run from the page's start. */
+html[data-app]:not([data-skin]) [data-launch] { visibility: visible; }
 @keyframes shown { to { visibility: visible; } }
 
 /* Phones scroll without a scrollbar drawn, as their own apps do. */
