@@ -18,7 +18,7 @@ namespace Trovolve.Api.Endpoints;
 /// </summary>
 internal sealed class OrganizeEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     // A page asks for dozens of previews at once. Made all together they keep the disk and the processor from
     // everything else the page asks for, so they are made a few at a time.
     private static readonly SemaphoreSlim PreviewsBeingMade = new(3);

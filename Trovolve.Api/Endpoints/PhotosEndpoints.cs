@@ -13,7 +13,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>The photos a scan found: their previews, pictures and videos, opening them, keeping them, and removing them.</summary>
 internal sealed class PhotosEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
 
     // Largest edge of the picture sent to the review window when the original cannot be shown by a browser.
     private const int ReviewImageEdge = 2560;
@@ -216,7 +216,7 @@ internal sealed class PhotosEndpoints
         _log.Log("audit","Info",$"Removed photo {gid} physical={physical}");
         // The photo has gone; what was done is recorded whatever happens.
         await _audit.AddAsync(new AuditEntry { Action = "Delete", PhotoId = gid.ToString(), Details = !physical ? "logical" : result.HeldAt is null ? "its file gone, or sent to the phone's bin" : $"moved to {result.HeldAt} with {result.Companions.Count} linked files" }, CancellationToken.None);
-        await resp.WriteAsJsonAsync(new { heldAt = result.HeldAt, companions = result.Companions.Count, batchId = result.BatchId?.ToString() }, ct);
+        await resp.WriteAsJsonAsync(new RemovedAnswer(result.HeldAt, result.Companions.Count, result.BatchId?.ToString()), ct);
         return resp;
     }
 

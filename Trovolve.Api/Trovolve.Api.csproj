@@ -3,6 +3,8 @@
        hands its requests here, and so can an app on a phone. Nothing here may need a particular host or system. -->
   <PropertyGroup>
     <TargetFrameworks>$(TrovolveSharedTargets)</TargetFrameworks>
+    <!-- A phone's app is trimmed: what would break there is a warning here, so an error in every build. -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>

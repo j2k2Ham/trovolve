@@ -966,7 +966,9 @@ describe('the plan', () => {
     answering(plan);
     await expect(api.restorePurchases()).resolves.toEqual(plan);
     expect(lastRequest()).toEqual({ url: `${API}/plan/restore`, init: { method: 'POST', headers: json } });
-    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/plan`, plan, { revalidate: false });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/plan`, plan, { revalidate: false });
+    // Today's set to swipe holds as many as the plan allows, so it is asked again.
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/swipe`);
 
     answering(undefined, 204);
     await api.manageSubscription();
@@ -979,7 +981,8 @@ describe('the plan', () => {
     answering(testing);
     await expect(api.chooseTestPlan('monthly')).resolves.toEqual(testing);
     expect(lastRequest()).toEqual({ url: `${API}/plan/test`, init: { method: 'POST', body: JSON.stringify({ plan: 'monthly' }), headers: json } });
-    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/plan`, testing, { revalidate: false });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/plan`, testing, { revalidate: false });
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/swipe`);
   });
 });
 

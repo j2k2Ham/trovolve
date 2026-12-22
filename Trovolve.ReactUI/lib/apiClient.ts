@@ -321,10 +321,15 @@ export function usePlan() {
   return useSWR<PlanDto>(planUrl, json);
 }
 
+// The plan the service now says, and what follows it: today's set to swipe holds as many as the plan allows, so it is asked again.
+async function planIs(plan: PlanDto) {
+  await Promise.all([mutate(planUrl, plan, { revalidate: false }), mutate(swipeUrl)]);
+}
+
 /** Puts the store's own sheet for buying a plan in front of the person, and answers how it ended, with the plan then. */
 export async function buyPlan(kind: PlanKind): Promise<PlanBuyResultDto> {
   const result = await json<PlanBuyResultDto>(`${planUrl}/buy`, { method: 'POST', body: JSON.stringify({ kind }) });
-  await mutate(planUrl, result.plan, { revalidate: false });
+  await planIs(result.plan);
   // The trial's terms promise a reminder before it ends, and a paid plan's before it renews: buying turns it on, which asks the phone first.
   if (result.outcome === 'bought') await changeNotices({ trialReminder: true, renewalReminder: true });
   return result;
@@ -333,14 +338,14 @@ export async function buyPlan(kind: PlanKind): Promise<PlanBuyResultDto> {
 /** Asks the store again for what was bought with the same account, and answers with the plan then. */
 export async function restorePurchases(): Promise<PlanDto> {
   const plan = await json<PlanDto>(`${planUrl}/restore`, { method: 'POST' });
-  await mutate(planUrl, plan, { revalidate: false });
+  await planIs(plan);
   return plan;
 }
 
 /** In a development build, tests as <plan> until another is chosen; "asBought" goes back to the plan as bought. Answers with the plan then. */
 export async function chooseTestPlan(plan: TestPlan): Promise<PlanDto> {
   const now = await json<PlanDto>(`${planUrl}/test`, { method: 'POST', body: JSON.stringify({ plan }) });
-  await mutate(planUrl, now, { revalidate: false });
+  await planIs(now);
   return now;
 }
 

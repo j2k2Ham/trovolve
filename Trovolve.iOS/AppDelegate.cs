@@ -16,6 +16,7 @@ public class AppDelegate : UIApplicationDelegate
     /// <summary>The background processing task in which iOS, when it chooses, lets Trovolve back up with the app closed.</summary>
     public const string Backup = "com.lostcreekforge.trovolve.backup";
 
+    /// <summary>Notes the version, takes notifications tapped and iOS's background tasks, puts back changes cut short, and asks for the backup task.</summary>
     public override bool FinishedLaunching(UIApplication application, NSDictionary? launchOptions)
     {
         var info = NSBundle.MainBundle.InfoDictionary;
@@ -33,7 +34,21 @@ public class AppDelegate : UIApplicationDelegate
     public static void AskForRefresh()
     {
         var request = new BGAppRefreshTaskRequest(StorageCheck) { EarliestBeginDate = NSDate.FromTimeIntervalSinceNow(TimeSpan.FromHours(12).TotalSeconds) };
-        if (!BGTaskScheduler.Shared.Submit(request, out var error)) Say.Line($"background refresh not scheduled: {error?.LocalizedDescription}");
+        Submit(request, "background refresh");
+    }
+
+    // Asks iOS for a background task, saying why it would not. iOS 27 says so through a callback, as its older call left
+    // some reasons unsaid; an SDK before iOS 27's, as GitHub's Macs have, knows only the older call.
+    private static void Submit(BGTaskRequest request, string what)
+    {
+#if IOS27_SDK
+        if (OperatingSystem.IsIOSVersionAtLeast(27))
+        {
+            BGTaskScheduler.Shared.Submit(request, error => { if (error is not null) Say.Line($"{what} not scheduled: {error.LocalizedDescription}"); });
+            return;
+        }
+#endif
+        if (!BGTaskScheduler.Shared.Submit(request, out var refused)) Say.Line($"{what} not scheduled: {refused?.LocalizedDescription}");
     }
 
     // iOS woke the app: it checks the storage, tells the widgets how things stand, asks to be woken again, and says it has finished.
@@ -64,7 +79,7 @@ public class AppDelegate : UIApplicationDelegate
             RequiresExternalPower = settings.OnlyWhileCharging,
             EarliestBeginDate = NSDate.FromTimeIntervalSinceNow(TimeSpan.FromHours(1).TotalSeconds),
         };
-        if (!BGTaskScheduler.Shared.Submit(request, out var error)) Say.Line($"background backup not scheduled: {error?.LocalizedDescription}");
+        Submit(request, "background backup");
     }
 
     // iOS woke the app to back up: when its time is up the backup pauses; either way the task says it has finished, and
@@ -81,6 +96,7 @@ public class AppDelegate : UIApplicationDelegate
         }, TaskScheduler.Default);
     }
 
+    /// <summary>The scene the page is shown in, as Info.plist names it.</summary>
     public override UISceneConfiguration GetConfiguration(UIApplication application, UISceneSession connectingSceneSession, UISceneConnectionOptions options)
         => new("Default Configuration", connectingSceneSession.Role);
 }

@@ -12,7 +12,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>Swipe to clean, which only a phone has: today's set, each decision, Undo, sparing on the summary, and deleting what is marked.</summary>
 internal sealed class SwipeEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private const string OnlyAPhone = "Only a phone has Swipe to clean.";
     private readonly SwipeToClean? _swipe;
     private readonly PhoneNotices? _notices;

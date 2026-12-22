@@ -36,9 +36,9 @@ internal sealed class ScanLogsEndpoints
             await tooMany.WriteStringAsync("Rate limit exceeded. Try again later.", ct);
             return tooMany;
         }
-        var drained = _log.TakePending(limit).Select(l => new { instanceId = l.InstanceId, timestamp = l.Timestamp, level = l.Level, message = l.Message }).ToList();
+        var drained = _log.TakePending(limit).Select(l => new ScanLogItem(l.InstanceId, l.Timestamp, l.Level, l.Message)).ToList();
         var resp = req.CreateResponse(HttpStatusCode.OK);
-        await resp.WriteAsJsonAsync(new { items = drained, count = drained.Count }, ct);
+        await resp.WriteAsJsonAsync(new ScanLogAnswer(drained, drained.Count), ct);
         return resp;
     }
 

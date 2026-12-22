@@ -10,7 +10,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>What Clean up and Organize have removed: how much is waiting in the folders that hold it, and erasing it for good.</summary>
 internal sealed class RemovedEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly RemovedFiles _removed;
 
     /// <summary>The removed files <paramref name="removed"/> knows.</summary>

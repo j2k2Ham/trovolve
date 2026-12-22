@@ -17,7 +17,7 @@ namespace Trovolve.Api.Endpoints;
 /// </summary>
 internal sealed class PlanEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly Subscription _subscription;
     private readonly DailyRemovals _removals;
     private readonly DailyBackups _backups;

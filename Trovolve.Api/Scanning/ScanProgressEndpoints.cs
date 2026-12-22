@@ -25,22 +25,10 @@ internal sealed class ScanProgressEndpoints
             resp.StatusCode = HttpStatusCode.NotFound;
             return resp;
         }
-        var payload = new
-        {
-            instanceId = snap.InstanceId,
-            startedUtc = snap.StartedUtc,
-            completedUtc = snap.CompletedUtc,
-            primaryTotal = snap.PrimaryTotal,
-            primaryProcessed = snap.PrimaryProcessed,
-            primaryPercent = snap.PrimaryPercent,
-            secondaryTotal = snap.SecondaryTotal,
-            secondaryProcessed = snap.SecondaryProcessed,
-            secondaryPercent = snap.SecondaryPercent,
-            overallPercent = snap.OverallPercent,
+        var payload = new ScanProgressAnswer(snap.InstanceId, snap.StartedUtc, snap.CompletedUtc, snap.PrimaryTotal, snap.PrimaryProcessed, snap.PrimaryPercent,
+            snap.SecondaryTotal, snap.SecondaryProcessed, snap.SecondaryPercent, snap.OverallPercent,
             // Null until there is something to go by: this scan's own pace, or what earlier scans took.
-            secondsLeft = ScanEstimate.SecondsLeft(snap, _time.GetUtcNow().UtcDateTime),
-            recent = snap.Recent
-        };
+            ScanEstimate.SecondsLeft(snap, _time.GetUtcNow().UtcDateTime), snap.Recent);
         await resp.WriteAsJsonAsync(payload, ct);
         return resp;
     }

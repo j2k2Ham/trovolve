@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
+using Moq;
 using Trovolve.Infrastructure.Transfer;
 
 namespace Trovolve.Tests.Infrastructure;
@@ -44,6 +45,31 @@ public class MdnsAdvertiserTests
         await Assert.That(Mdns.Instances([1, 2, 3], IPAddress.Loopback, MdnsComputerFinder.Service)).IsEmpty();
         // A computer is not a phone offering photos.
         await Assert.That(MdnsPhoneFinder.Read(answer, IPAddress.Loopback)).IsEmpty();
+    }
+
+    // An entry of a text as DNS writes it: its length, then it.
+    private static byte[] Entry(string entry) => [(byte)entry.Length, .. System.Text.Encoding.UTF8.GetBytes(entry)];
+
+    [Test]
+    public async Task Its_Text_Says_Where_It_Waits_So_An_iPhone_Browsing_Needs_Ask_Nothing_More(CancellationToken ct)
+    {
+        var said = System.Text.Encoding.UTF8.GetString(MdnsAdvertiser.Answer("abc123", "Studio iMac", 47616, Addresses));
+        // Its IPv4 addresses only, as its A records give.
+        await Assert.That((said.Contains("port=47616"), said.Contains("hosts=192.168.1.20"), said.Contains("fe80"))).IsEqualTo((true, true, false));
+
+        var connector = new Mock<Trovolve.Domain.Services.IComputerConnector>();
+        connector.Setup(c => c.ConnectAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(Stream.Null);
+        var found = Mdns.Computer([.. Entry("id=abc123"), .. Entry("name=Studio iMac"), .. Entry("port=47616"), .. Entry("hosts=192.168.1.20,10.0.0.5")], "abc123._trovolve-pc._tcp.local", connector.Object)!;
+        await Assert.That((found.Id, found.Name)).IsEqualTo(("abc123", "Studio iMac"));
+        await Assert.That(await found.Connect(ct)).IsSameReferenceAs(Stream.Null);
+        connector.Verify(c => c.ConnectAsync(It.Is<IReadOnlyList<string>>(h => h.SequenceEqual(new[] { "192.168.1.20", "10.0.0.5" })), 47616, ct));
+
+        // With no id or name, the instance's name stands for both.
+        var unnamed = Mdns.Computer([.. Entry("port=47616"), .. Entry("hosts=10.0.0.5")], "Den PC", connector.Object)!;
+        await Assert.That((unnamed.Id, unnamed.Name)).IsEqualTo(("Den PC", "Den PC"));
+        // A text that does not say where it waits finds nothing.
+        foreach (var text in new[] { "hosts=10.0.0.5", "port=abc|hosts=10.0.0.5", "port=-1|hosts=10.0.0.5", "port=0|hosts=10.0.0.5", "port=70000|hosts=10.0.0.5", "port=47616", "port=47616|hosts=," })
+            await Assert.That(Mdns.Computer(text.Split('|').SelectMany(Entry).ToArray(), "Den PC", connector.Object)).IsNull();
     }
 
     [Test]

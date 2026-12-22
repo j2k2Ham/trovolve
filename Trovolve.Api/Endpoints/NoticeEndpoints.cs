@@ -10,7 +10,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>A phone's notifications: which are on, turning them on or off, and what one tapped asked to open.</summary>
 internal sealed class NoticeEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private const string OnlyAPhone = "Only a phone sends notifications.";
     private readonly PhoneNotices? _notices;
 

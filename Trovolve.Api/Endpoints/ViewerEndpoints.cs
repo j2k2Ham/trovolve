@@ -16,7 +16,7 @@ namespace Trovolve.Api.Endpoints;
 /// </summary>
 internal sealed class ViewerEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private const string OnlyAPhone = "Only a phone has this.";
     private readonly PhotoSearch? _search;
     private readonly IFavoritePhotos? _favorites;

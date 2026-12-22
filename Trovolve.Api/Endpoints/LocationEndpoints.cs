@@ -11,7 +11,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>The places a phone backs up to: the computer, the cloud services, and those Connect to server adds. Only a phone has them.</summary>
 internal sealed class LocationEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly BackupLocations? _locations;
 
     /// <summary>The locations, where this program has them.</summary>

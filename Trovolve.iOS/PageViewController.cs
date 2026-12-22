@@ -17,6 +17,7 @@ public sealed class PageViewController : UIViewController
     /// <summary>The page on screen, which the system's own pickers are shown over.</summary>
     public static PageViewController? Shown { get; private set; }
 
+    /// <summary>Makes the web view the page is shown in, over the launch's mark.</summary>
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
@@ -50,6 +51,7 @@ public sealed class PageViewController : UIViewController
         View.AddSubview(_web);
     }
 
+    /// <summary>Loads the page the first time the screen shows.</summary>
     public override void ViewDidAppear(bool animated)
     {
         base.ViewDidAppear(animated);
@@ -63,6 +65,7 @@ public sealed class PageViewController : UIViewController
     /// <summary>Tells the page a notification was tapped, so that it asks what to open.</summary>
     public void TellNotice() => InvokeOnMainThread(() => _web?.EvaluateJavaScript("window.dispatchEvent(new Event('trovolve-notice'))", (_, _) => { }));
 
+    /// <summary>The status bar's icons dark on the light theme, light on the dark.</summary>
     public override UIStatusBarStyle PreferredStatusBarStyle() => _light ? UIStatusBarStyle.DarkContent : UIStatusBarStyle.LightContent;
 
     // What the page says of its theme, so that the status bar's icons match it.

@@ -17,7 +17,7 @@ namespace Trovolve.Api.Endpoints;
 /// </summary>
 internal sealed class BackupEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private const string OnlyAPhone = "Only a phone backs up.";
     private const string OnlyAComputer = "Only a computer keeps phones' backups.";
     private readonly PhoneBackup? _phone;

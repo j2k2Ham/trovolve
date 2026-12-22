@@ -18,7 +18,7 @@ internal sealed class IosWidgets : IWidgets
     public void Show(WidgetSnapshot snapshot)
     {
         if (NSFileManager.DefaultManager.GetContainerUrl(Group)?.Path is not { } shared) return;
-        File.WriteAllText(Path.Combine(shared, "widgets.json"), JsonSerializer.Serialize(snapshot));
+        File.WriteAllText(Path.Combine(shared, "widgets.json"), JsonSerializer.Serialize(snapshot, IosJson.Default.WidgetSnapshot));
         trovolve_widgets_reload();
     }
 

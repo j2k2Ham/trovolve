@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Trovolve.Application.Vault;
 
@@ -131,7 +132,7 @@ public static class VaultBox
         /// <summary>Writes what the item is, last, and seals the last piece.</summary>
         public async Task CompleteAsync(VaultMeta meta, CancellationToken ct)
         {
-            var said = JsonSerializer.SerializeToUtf8Bytes(meta);
+            var said = JsonSerializer.SerializeToUtf8Bytes(meta, VaultJson.Default.VaultMeta);
             var length = new byte[4];
             BinaryPrimitives.WriteInt32LittleEndian(length, said.Length);
             await WriteAsync(said, ct);
@@ -193,7 +194,7 @@ public static class VaultBox
         {
             var length = BinaryPrimitives.ReadInt32LittleEndian(await ReadAsync(Length - 4, 4, ct));
             if (length <= 0 || length > Length - 4) throw new InvalidDataException("This file of the hidden vault is damaged.");
-            return JsonSerializer.Deserialize<VaultMeta>(await ReadAsync(Length - 4 - length, length, ct))
+            return JsonSerializer.Deserialize(await ReadAsync(Length - 4 - length, length, ct), VaultJson.Default.VaultMeta)
                 ?? throw new InvalidDataException("This file of the hidden vault is damaged.");
         }
 
@@ -321,3 +322,7 @@ public static class VaultBox
     // The header and whether the piece is the last, so that neither can be changed, nor the file cut short unseen.
     private static byte[] Associated(byte[] header, bool last) => [.. header, last ? (byte)1 : (byte)0];
 }
+
+/// <summary>What an item of the vault is, written by code the compiler writes rather than by reflection, which a phone's trimmed app could break.</summary>
+[JsonSerializable(typeof(VaultMeta))]
+internal sealed partial class VaultJson : JsonSerializerContext;

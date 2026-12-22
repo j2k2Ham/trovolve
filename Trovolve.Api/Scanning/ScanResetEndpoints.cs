@@ -35,14 +35,14 @@ internal sealed class ScanResetEndpoints
         // A scan under way is writing the very records this would remove.
         if (ScanRunner.IsRunning(_progress.GetLatest()))
         {
-            await resp.WriteAsJsonAsync(new { error = "A scan is running. Wait for it to finish before clearing its results." }, ct);
+            await resp.WriteAsJsonAsync(new ErrorAnswer("A scan is running. Wait for it to finish before clearing its results."), ct);
             resp.StatusCode = HttpStatusCode.Conflict;
             return resp;
         }
 
         var forgotten = await _repo.ClearAsync(ct);
         await _thumbnails.ClearAsync(ct);
-        await resp.WriteAsJsonAsync(new { forgotten }, ct);
+        await resp.WriteAsJsonAsync(new ScanClearedAnswer(forgotten), ct);
         return resp;
     }
 }
