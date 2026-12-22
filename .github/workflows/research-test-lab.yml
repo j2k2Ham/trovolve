@@ -35,7 +35,7 @@ on:
         required: false
         default: '36'
       options:
-        description: 'More of Measure83's arguments, as name=value separated by commas (twins=false,hardware=false,fallback=p3 for a slow phone)'
+        description: "More of Measure83's arguments, as name=value separated by commas (twins=false,hardware=false,fallback=p3 for a slow phone)"
         required: false
         default: ''
       results_from:
