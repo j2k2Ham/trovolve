@@ -27,6 +27,16 @@ value separated by a space (`gcloud firebase test android models list` names the
 gh workflow run research-test-lab.yml --ref research/android-real-phones -f devices='model=MODEL,version=API model=MODEL,version=API'
 ```
 
+## What the check found (2026-12-22)
+
+Passed on a virtual phone (Android 14, run 51124166583), and on a real Pixel 5 (Android 11) and a real Galaxy S24
+(Android 16, Samsung's release build) in one run (51125003108):
+
+- A file Test Lab pushes to `/data/local/tmp` can be read by the app; one pushed to `/sdcard` cannot
+  (`AccessDeniedException`, scoped storage). A probe's pictures go to `/data/local/tmp`.
+- The app can write into its own folder on shared storage (`/sdcard/Android/data/<package>/files`) and into
+  `Download`, and Test Lab brings both back. Its log and a video of the screen come back too.
+
 ## What it costs
 
 The project is on Firebase's free plan (Spark) with no billing account: a few runs a day on real phones and more on
