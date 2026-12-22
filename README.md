@@ -516,7 +516,7 @@ The PowerShell helper script builds the service and starts it with the React (Ne
 
 On Windows, `run-site.bat` does the same with a double-click in Explorer, or from a Command Prompt, and opens the page in the browser. It runs `dev-start.ps1 -Open` through PowerShell 7 when it is installed, else Windows PowerShell, whatever the execution policy:
 
-- `run-site.bat`: build, start the service and React UI, then open http://localhost:3000
+- `run-site.bat`: build, start the service and React UI, then open `http://localhost:3000`
 - `run-site.bat --no-build`: skip the build for a faster restart
 - `run-site.bat --no-open`: do not open the browser
 - `run-site.bat --stop`: stop a copy that is running
