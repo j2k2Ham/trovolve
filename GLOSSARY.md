@@ -9,7 +9,7 @@ One moment the camera recorded: a single shot, whatever files it was later saved
 _Avoid_: Shot (for the files), image
 
 **Duplicate**:
-A picture or video holding the same **Capture** as another, in any format, codec, size or quality. Clean up may remove duplicates in bulk, keeping one.
+A picture or video holding the same **Capture** as another, in any format, codec, size or quality. Clean up may remove duplicates in bulk, keeping one. An HDR file and a standard-range file of one **Capture** are duplicates too, unless one was adjusted, which makes it an **Edited version**.
 _Avoid_: Copy (for an **Edited version**), same picture (for two **Captures** that look alike)
 
 **Similar shots**:
