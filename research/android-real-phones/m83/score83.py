@@ -54,6 +54,8 @@ def load(path):
 
 def measure(name, pairs, jsonl, recs):
     """pairs: (rel in StandIn's folders, the set file, the phone's .work.gz); recs: rel -> the phone's record."""
+    # Only what the phone reached: a picture it never started (out of time) is not measured, nor counted.
+    pairs = [x for x in pairs if x[0] in recs or os.path.exists(x[2])]
     root = os.path.join(links, name)
     shutil.rmtree(root, ignore_errors=True)
     s, w = os.path.join(root, 'set'), os.path.join(root, 'work')
@@ -86,10 +88,11 @@ def same(a, b):
 
 
 def identical(name, phone, emulator, files):
-    got = [f for f in files if f in emulator and f in phone]
+    reached = [f for f in files if f in phone]
+    got = [f for f in reached if f in emulator]
     n = sum(1 for f in got if same(phone[f], emulator[f]))
     differ = [f for f in got if not same(phone[f], emulator[f])]
-    say(f'- {name}: {n} of {len(got)} the same signature, hash and sharpness' + (f'; differ: {", ".join(differ[:8])}{" …" if len(differ) > 8 else ""}' if differ else ''))
+    say(f'- {name}: {n} of {len(got)} the same signature, hash and sharpness' + (f' ({len(files) - len(reached)} not reached)' if len(reached) < len(files) else '') + (f'; differ: {", ".join(differ[:8])}{" …" if len(differ) > 8 else ""}' if differ else ''))
 
 
 def med(v):

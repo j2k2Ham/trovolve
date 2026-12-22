@@ -34,6 +34,10 @@ on:
         description: 'Measure83 starts no new picture after this many minutes (Test Lab stops a real phone at 45)'
         required: false
         default: '36'
+      options:
+        description: 'More of Measure83's arguments, as name=value separated by commas (twins=false,hardware=false,fallback=p3 for a slow phone)'
+        required: false
+        default: ''
       results_from:
         description: 'Score the Test Lab results of this earlier run instead of running Test Lab again (a run id)'
         required: false
@@ -166,6 +170,7 @@ jobs:
           DEVICES: ${{ inputs.devices }}
           TEST: ${{ inputs.test || 'measure83' }}
           MINUTES: ${{ inputs.minutes || '36' }}
+          OPTIONS: ${{ inputs.options }}
         run: |
           args=()
           for device in ${DEVICES:-$VIRTUAL_DEVICE}; do args+=(--device "$device"); done
@@ -174,7 +179,7 @@ jobs:
             args+=(--test-targets "class $PACKAGE.SmokeTest" --timeout 10m
               --other-files "/data/local/tmp/trovolve-smoke-in.txt=smoke-in.txt,/sdcard/trovolve-smoke-in.txt=smoke-in.txt")
           else
-            args+=(--test-targets "class $PACKAGE.Measure83" --timeout 45m --environment-variables "minutes=$MINUTES"
+            args+=(--test-targets "class $PACKAGE.Measure83" --timeout 45m --environment-variables "minutes=$MINUTES${OPTIONS:+,$OPTIONS}"
               --other-files "/data/local/tmp/trovolve-83.zip=pack/trovolve-83.zip")
           fi
           dir="trovolve-probe/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"

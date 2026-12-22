@@ -18,7 +18,10 @@
 //   <part>/records.tsv, and <part>/<path in the set>.work.gz for each picture: width and height whole, width and height
 //   reduced (little-endian int32), then the reduced RGB, row by row, upright, sRGB.
 // The parts, most needed first, each picture started only while there is time left (the instrumentation argument
-// "minutes"); last, if there is time, issue #84's tiles through every HEVC decoder (tiles.txt):
+// "minutes"); last, if there is time, issue #84's tiles through every HEVC decoder (tiles.txt). A slow phone can be
+// given twins=false, hardware=false and fallback=p3 (the originals and the 12-1-6 twins only), as every faster phone
+// shows the twins' and the hardware decoder's results to be the same on every phone. The order is big, then route
+// (with hardware and twins), then fallback:
 //   route     the 179 pictures through ADR 0003's route: a HEIC through the reader and the software decoder; any other
 //             picture through ImageDecoder, the converting way (Probe76's conv)
 //   hardware  each HEIC original's tiles through the maker's hardware HEVC decoder too: its YCbCr against the software
@@ -85,6 +88,7 @@ public class Measure83 {
 
     File out, set;
     long started, deadline;
+    boolean twinsOn, hardwareOn, fallbackAll;
     PrintWriter log;
     final Peak peak = new Peak();
 
@@ -96,6 +100,10 @@ public class Measure83 {
         Bundle args = InstrumentationRegistry.getArguments();
         started = SystemClock.elapsedRealtime();
         deadline = started + Long.parseLong(args.getString("minutes", "36")) * 60_000L;
+        // A slow phone can leave out what every other phone shows is the same everywhere (see the comment at the top).
+        twinsOn = !"false".equals(args.getString("twins"));
+        hardwareOn = !"false".equals(args.getString("hardware"));
+        fallbackAll = !"p3".equals(args.getString("fallback"));
         out = new File(context.getExternalFilesDir(null), "m83");
         deleteAll(out);
         assertTrue(out.mkdirs());
@@ -105,12 +113,13 @@ public class Measure83 {
         peak.start();
         try {
             about(context);
+            say("options: twins " + twinsOn + ", hardware " + hardwareOn + ", fallback " + (fallbackAll ? "all" : "originals and 12-1-6"));
             codecs();
             unpack();
             List<String> route = lines(new File(set, "route.txt"));
             makeTwins();
-            routePart(route);
             bigPart();
+            routePart(route);
             fallbackPart(route);
             if (!late("tiles", "the first")) tiles();
             write(new File(out, "done.txt"), "done in " + minutes() + " min\n");
@@ -287,8 +296,8 @@ public class Measure83 {
             records.add(row);
             done++;
             if (heic && planes != null && rel.startsWith("originals/")) {
-                if (hard != null && !late("hardware", rel)) hardware.add(hardwareRow(rel, bytes, h, planes, hard));
-                if (rel.contains("/IMG_") && !late("twins", rel)) for (String v : TWINS) twins.add(twinRow(v, file.getName(), h, planes));
+                if (hardwareOn && hard != null && !late("hardware", rel)) hardware.add(hardwareRow(rel, bytes, h, planes, hard));
+                if (twinsOn && rel.contains("/IMG_") && !late("twins", rel)) for (String v : TWINS) twins.add(twinRow(v, file.getName(), h, planes));
             }
         }
         records.close(); hardware.close(); twins.close();
@@ -405,7 +414,7 @@ public class Measure83 {
         Records records = new Records("fallback");
         List<String> heic = new ArrayList<>();
         for (String rel : route) if (rel.toUpperCase(Locale.ROOT).endsWith(".HEIC")) heic.add(rel);
-        for (String v : TWINS) for (String rel : route)
+        for (String v : TWINS) if (fallbackAll || v.equals("12-1-6")) for (String rel : route)
             if (rel.startsWith("originals/IMG_") && rel.toUpperCase(Locale.ROOT).endsWith(".HEIC")) heic.add("nclx/" + v + "/" + rel.substring("originals/".length()));
         for (String rel : heic) {
             if (late("fallback", rel)) break;
