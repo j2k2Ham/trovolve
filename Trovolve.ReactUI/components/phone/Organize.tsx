@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { applyOrganize, organizeThumbnailUrl, planOrganize, removeOrganize, undoChange, useOrganizeBatches } from '../../lib/apiClient';
 import { shortDistance } from '../../lib/distance';
@@ -18,6 +18,7 @@ import { ChevronIcon, DoneIcon, ListIcon, MapIcon, PlusIcon, SlidersIcon, TrashI
 import { NewAlbumSheet } from './Library';
 import { PushedHeader, PushedScreen, RootHeader, Screen, SplitView } from './Screens';
 import { usePlanGate } from './ProSheet';
+import { Viewer } from './Viewer';
 import { Sheet } from './Sheet';
 import { limitLine } from '../../lib/plan';
 
@@ -35,6 +36,8 @@ interface Props {
   onMade(album: Album): void;
   /** Shows Library's files with no location. */
   onNoLocation(): void;
+  /** Whether Share photo, in the viewer a double tap opens, starts with Remove location on, as Settings has it. */
+  readonly removeLocation?: boolean;
   notify: Notify;
 }
 
@@ -43,7 +46,7 @@ interface Props {
  * on a plain map; a suggestion's preview, pushed on a phone and beside the list on a tablet, where nothing moves until
  * Move; and what was moved lately, with Undo.
  */
-export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, notify }: Props) {
+export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, removeLocation = true, notify }: Props) {
   const { tablet, ios, words, platform } = usePhone();
   const { settings, rows, open } = organize;
   const root = library.root;
@@ -123,7 +126,7 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
   );
 
   const detail = open && (open.suggestion
-    ? <Preview key={open.key} row={open} suggestion={open.suggestion} organize={organize} library={library} busy={busy} onBusy={setBusy} notify={notify} undoAction={undoAction} onBack={tablet ? undefined : () => organize.look(undefined)} />
+    ? <Preview key={open.key} row={open} suggestion={open.suggestion} organize={organize} library={library} busy={busy} onBusy={setBusy} notify={notify} undoAction={undoAction} removeLocation={removeLocation} onBack={tablet ? undefined : () => organize.look(undefined)} />
     : <Done row={open} root={root!} busy={busy} onUndo={undo} onBack={tablet ? undefined : () => organize.look(undefined)} />);
 
   return (
@@ -356,6 +359,7 @@ interface PreviewProps {
   onBusy(busy: boolean): void;
   notify: Notify;
   undoAction(batchId: string | undefined): ToastAction | undefined;
+  readonly removeLocation: boolean;
   /** Goes back to the list, on a phone; a tablet shows both. */
   onBack?(): void;
 }
@@ -363,11 +367,15 @@ interface PreviewProps {
 /** Rows of tiles a section shows at first, and how many more each Show more adds. */
 const FIRST_ROWS = 2, MORE_ROWS = 5;
 
+/** How soon a second tap on the same file must come to open it in the viewer, in milliseconds. */
+export const DOUBLE_TAP_MS = 350;
+
 /**
  * A suggestion before anything moves: its name, where it is made and what it holds inside, any names already taken
- * there, and its files by year, month or place, any of which can be left where it is. Move moves the rest.
+ * there, and its files by year, month or place, any of which can be left where it is. Move moves the rest. A double
+ * tap on a file opens it in the viewer.
  */
-function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, undoAction, onBack }: PreviewProps) {
+function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, undoAction, removeLocation, onBack }: PreviewProps) {
   const gate = usePlanGate();
   const { ios, tablet, words, platform } = usePhone();
   const root = library.root!;
@@ -378,6 +386,17 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
   const [sheet, setSheet] = useState<'where' | 'names'>();
   const [reviewed, setReviewed] = useState(false);
   const [shownRows, setShownRows] = useState<Readonly<Record<string, number>>>({});
+  const [viewing, setViewing] = useState<string>();
+  const viewed = s.files.find(f => f.id === viewing);
+  const lastTap = useRef<{ id: string; at: number }>(undefined);
+
+  // Each tap leaves the file where it is or takes it again, so a double tap changes nothing but opens it.
+  function tap(id: string, now: number) {
+    setExcluded(x => ({ ...x, [id]: !x[id] }));
+    const last = lastTap.current;
+    lastTap.current = last?.id === id && now - last.at < DOUBLE_TAP_MS ? undefined : { id, at: now };
+    if (lastTap.current === undefined) setViewing(id);
+  }
 
   const named = checkFolderName(s.name);
   const folderName = named.error === undefined ? named.name : undefined;
@@ -430,7 +449,7 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
     <>
       <PushedHeader title={s.name || `New ${words.album}`} subtitle="Preview. Nothing moves until you tap Move." onBack={onBack} gear={tablet} />
       <div className="flex flex-col gap-4 px-4">
-        <p className="text-[15px] text-t2">{going.length.toLocaleString()} of {files(movable.length)} will move. Tap a file to leave it where it is.</p>
+        <p className="text-[15px] text-t2">{going.length.toLocaleString()} of {files(movable.length)} will move. Tap a file to leave it where it is, or tap it twice to see it.</p>
         <div className={ios ? 'overflow-hidden rounded-cell bg-cell [&>*+*]:border-t-[0.5px] [&>*+*]:border-sep' : 'flex flex-col gap-[2px] overflow-hidden rounded-[20px] [&>*]:rounded-[4px] [&>*]:bg-cell'}>
           <label className={label}>
             <span className="w-[100px] shrink-0 text-[15px] text-t2">{words.Album} name</span>
@@ -472,7 +491,7 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
             <ul className={`grid gap-[2px] ${tablet ? 'grid-cols-6' : 'grid-cols-4'}`}>
               {section.files.slice(0, rowsNow * columns).map(f => (
                 <li key={f.id}>
-                  <button type="button" aria-label={f.name} aria-pressed={!excluded[f.id]} onClick={() => setExcluded(x => ({ ...x, [f.id]: !x[f.id] }))} className="relative block aspect-square w-full overflow-hidden bg-fill">
+                  <button type="button" aria-label={f.name} aria-pressed={!excluded[f.id]} onClick={e => tap(f.id, e.timeStamp)} className="relative block aspect-square w-full touch-manipulation overflow-hidden bg-fill">
                     {f.isVideo
                       ? <span aria-hidden className="absolute inset-0 bg-[#1c2124]" />
                       : <img src={organizeThumbnailUrl(f.id)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
@@ -514,6 +533,7 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
             onDone={() => { setSheet(undefined); setReviewed(true); notify(`${clashes.length === 1 ? '1 name' : `${clashes.length.toLocaleString()} names`} reviewed. Nothing moves until you tap Move.`, 'ok'); }}
             onClose={() => setSheet(undefined)} />
         )}
+        {viewed && <Viewer file={viewed} places={library.listing!.places} root={root} removeLocation={removeLocation} notify={notify} onClose={() => setViewing(undefined)} />}
       </>, document.body)}
     </>
   );

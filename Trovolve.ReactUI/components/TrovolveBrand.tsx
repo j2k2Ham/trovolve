@@ -55,7 +55,8 @@ export function TrovolveWordmark({ height = 24, className }: { readonly height?:
   );
 }
 
-// The launch animation: each layer flies in from a loose pile and settles, then the name fades up.
+// The launch animation: each layer flies in from a loose pile and settles, then the name fades up. In the phone apps
+// it plays the mark in again over the one the launch screen drew (Jamie, 2026-12-21).
 const SPREAD = ['translate(-10px,-8px) rotate(-7deg)','translate(9px,-4px) rotate(5deg)','translate(-7px,0px) rotate(-3deg)','translate(8px,4px) rotate(6deg)','translate(-6px,9px) rotate(-10deg)'];
 const SPLASH_CSS = `
 .tv-layer{transform-box:fill-box;transform-origin:center;animation:tv-settle .9s cubic-bezier(.2,.8,.2,1) both}

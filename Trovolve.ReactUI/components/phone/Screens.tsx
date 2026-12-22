@@ -97,9 +97,11 @@ interface PushedHeaderProps {
 export function PushedHeader({ title, subtitle, onBack, gear, trailing }: PushedHeaderProps) {
   const { ios } = usePhone();
   const top = useHeaderTop();
+  // A screen's column gives way where it is too tall, and a header with a height of its own would give way first: on
+  // an iPhone, under the status bar, its title then lay over the screen's words (Jamie, 2026-12-21, Organize's Show more).
   if (ios) {
     return (
-      <header className={`flex min-h-[50px] items-center gap-[10px] pb-2 pl-4 pr-3 ${top}`}>
+      <header className={`flex min-h-[50px] shrink-0 items-center gap-[10px] pb-2 pl-4 pr-3 ${top}`}>
         {onBack && <span className="-ml-1"><IconButton label="Back" onClick={onBack}><ChevronBackIcon /></IconButton></span>}
         <div className={`min-w-0 flex-1 ${onBack ? 'text-center' : ''}`}>
           <h1 className={`truncate font-title ${onBack ? 'text-[17px] font-semibold' : 'text-[22px] font-bold'}`}>{title}</h1>
@@ -113,7 +115,7 @@ export function PushedHeader({ title, subtitle, onBack, gear, trailing }: Pushed
     );
   }
   return (
-    <header>
+    <header className="shrink-0">
       <div className="flex h-16 items-center gap-1 pl-4 pr-1">
         {onBack && <span className="-ml-3"><IconButton label="Back" onClick={onBack}><ArrowBackIcon /></IconButton></span>}
         <h1 className="min-w-0 flex-1 truncate font-title text-[22px] font-normal">{title}</h1>

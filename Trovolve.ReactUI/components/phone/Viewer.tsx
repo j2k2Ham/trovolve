@@ -22,15 +22,17 @@ interface Props {
   readonly removeLocation: boolean;
   notify(message: string, kind: ToastKind): void;
   onClose(): void;
-  onSend(): void;
-  onPut(): void;
-  onDelete(): void;
+  /** Send, Add to album (Move to folder) and Delete: Library's, left out where the file is only looked at, as in Organize's preview. */
+  onSend?(): void;
+  onPut?(): void;
+  onDelete?(): void;
 }
 
 /**
  * 28: one picture or video, whole, on black, with when and where it was taken above it and Share, Favorite, Info and
  * Delete below: a glass capsule of icons on iOS, a bar with labels on Android. Info shows what the file is, with Send
- * and Add to album (Move to folder); Share opens Share photo.
+ * and Add to album (Move to folder); Share opens Share photo. Opened from Organize's preview it has no Send, Add to album
+ * or Delete, as the file there is on its way somewhere already.
  */
 export function Viewer({ file, places, root, removeLocation, notify, onClose, onSend, onPut, onDelete }: Props) {
   const { ios, words } = usePhone();
@@ -68,7 +70,7 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
     { label: 'Share', icon: <ShareIcon size={22} />, run: () => setSharing(true) },
     { label: 'Favorite', icon: <HeartIcon filled={favorite} />, run: () => void markFavorite(), pressed: favorite },
     { label: 'Info', icon: <InfoIcon />, run: () => setInfo(i => !i), pressed: info },
-    { label: 'Delete', icon: <TrashIcon size={22} />, run: onDelete },
+    ...(onDelete ? [{ label: 'Delete', icon: <TrashIcon size={22} />, run: onDelete }] : []),
   ];
 
   return (
@@ -104,10 +106,10 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
               </div>
             ))}
           </dl>
-          <div className="grid grid-cols-2 gap-2">
+          {onSend && onPut && <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={onSend} className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/[.14] text-[15px] font-semibold"><SendIcon size={18} />Send</button>
             <button type="button" onClick={onPut} className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/[.14] text-[15px] font-semibold"><AddToFolderIcon size={18} />{words.put}</button>
-          </div>
+          </div>}
         </section>
       )}
       {ios
@@ -120,7 +122,7 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
           </div>
         )
         : (
-          <div role="toolbar" aria-label="Photo" className="grid h-20 shrink-0 grid-cols-4 items-center pb-[var(--safe-b)] text-[12px] font-medium">
+          <div role="toolbar" aria-label="Photo" className={`grid h-20 shrink-0 ${tools.length === 4 ? 'grid-cols-4' : 'grid-cols-3'} items-center pb-[var(--safe-b)] text-[12px] font-medium`}>
             {tools.map(t => (
               <button key={t.label} type="button" aria-pressed={t.pressed} onClick={t.run} className="flex flex-col items-center gap-1">
                 <span className={`grid h-[30px] w-14 place-items-center rounded-[15px] ${t.label === 'Info' && info ? 'bg-white/[.16]' : ''}`}>{t.icon}</span>{t.label}

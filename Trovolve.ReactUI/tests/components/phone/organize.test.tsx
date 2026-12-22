@@ -1,9 +1,9 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { DistanceUnit } from '../../../lib/distance';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { OrganizeScreen } from '../../../components/phone/Organize';
+import { DOUBLE_TAP_MS, OrganizeScreen } from '../../../components/phone/Organize';
 import type { Album, Library } from '../../../lib/library';
 import { joinPath } from '../../../lib/organize';
 import type { Platform } from '../../../lib/phone';
@@ -13,7 +13,7 @@ import { deferred } from '../../deferred';
 import { organizeFile, organizePlace, plan } from '../../fixtures';
 import { frame, gate, inFrame } from './frame';
 
-const api = vi.hoisted(() => ({ planOrganize: vi.fn(), applyOrganize: vi.fn(), removeOrganize: vi.fn(), undoChange: vi.fn(), useOrganizeBatches: vi.fn() }));
+const api = vi.hoisted(() => ({ planOrganize: vi.fn(), applyOrganize: vi.fn(), removeOrganize: vi.fn(), undoChange: vi.fn(), useOrganizeBatches: vi.fn(), usePhotoDetails: vi.fn() }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
 const ROOT = '/Photo Library';
@@ -48,6 +48,7 @@ beforeEach(() => {
   taken = {};
   batches = [];
   api.useOrganizeBatches.mockImplementation(() => ({ data: batches }));
+  api.usePhotoDetails.mockReturnValue({ data: { camera: 'iPhone 15 Pro', favorite: false } });
   api.planOrganize.mockImplementation(async (d: OrganizeDestination, asked: OrganizePlanFile[]) => ({
     destination: joinPath(d.basePath, d.folderName), exists: false, items: asked.map(a => ({ id: a.id, folder: joinPath(d.basePath, d.folderName, a.subfolder) })), clashes, taken, companions: 0,
   }));
@@ -67,10 +68,10 @@ beforeEach(() => {
   api.undoChange.mockResolvedValue({ restored: 4, skipped: 0, problems: [] });
 });
 
-interface ShowProps { platform?: Platform; tablet?: boolean; made?: Album[]; unit?: DistanceUnit }
+interface ShowProps { platform?: Platform; tablet?: boolean; made?: Album[]; unit?: DistanceUnit; removeLocation?: boolean }
 
 /** Organize in a phone's or tablet's frame, holding its state as PhoneApp does. */
-function show({ platform = 'ios', tablet = false, made = [], unit = 'miles' }: ShowProps = {}) {
+function show({ platform = 'ios', tablet = false, made = [], unit = 'miles', removeLocation }: ShowProps = {}) {
   const notify = vi.fn(), onMade = vi.fn(), onNoLocation = vi.fn();
   const root = platform === 'ios' ? ROOT : '/Phone';
   function Holder() {
@@ -78,7 +79,7 @@ function show({ platform = 'ios', tablet = false, made = [], unit = 'miles' }: S
     const listing = { root, fromScan: true, places, files };
     const library: Library = { root, files, listing, reading };
     const organize = useOrganize(listing, platform, tablet, unit);
-    return <OrganizeScreen organize={organize} library={library} made={made} onMade={onMade} onNoLocation={onNoLocation} notify={notify} />;
+    return <OrganizeScreen organize={organize} library={library} made={made} onMade={onMade} onNoLocation={onNoLocation} removeLocation={removeLocation} notify={notify} />;
   }
   const view = inFrame(<Holder />, frame(platform, { tablet, form: tablet ? 'tablet' : 'phone' }), planGate);
   return { ...view, notify, onMade, onNoLocation };
@@ -222,7 +223,7 @@ describe('a suggestion\'s preview', () => {
     await userEvent.click(row('Anaconda'));
     expect(screen.getByRole('region', { name: 'Preview' })).toBeInTheDocument();
     expect(screen.getByText('Preview. Nothing moves until you tap Move.')).toBeInTheDocument();
-    expect(await screen.findByText('4 of 4 files will move. Tap a file to leave it where it is.')).toBeInTheDocument();
+    expect(await screen.findByText('4 of 4 files will move. Tap a file to leave it where it is, or tap it twice to see it.')).toBeInTheDocument();
     expect(screen.getByRole('textbox')).toHaveValue('Anaconda');
     expect(screen.getByText('Place › Year')).toBeInTheDocument();
     expect(screen.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Preview', '2022', '2023']);
@@ -232,10 +233,56 @@ describe('a suggestion\'s preview', () => {
     await userEvent.click(tile('a2.JPG'));
     expect(tile('a2.JPG')).toHaveAttribute('aria-pressed', 'false');
     expect(tile('a2.JPG')).toHaveTextContent('Stays');
-    expect(screen.getByText('3 of 4 files will move. Tap a file to leave it where it is.')).toBeInTheDocument();
+    expect(screen.getByText('3 of 4 files will move. Tap a file to leave it where it is, or tap it twice to see it.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Move 3 files' })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('list', { name: 'Suggestions' })).toBeInTheDocument();
+  });
+
+  it('opens a file in the viewer at a double tap, leaving it to move, with no Send, Add to album or Delete there', async () => {
+    show({ removeLocation: false });
+    await userEvent.click(row('Anaconda'));
+    await screen.findByText('4 of 4 files will move. Tap a file to leave it where it is, or tap it twice to see it.');
+    await userEvent.dblClick(tile('a2.JPG'));
+    const viewer = screen.getByRole('dialog', { name: 'a2.JPG' });
+    expect(tile('a2.JPG')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(viewer).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Back', 'Share', 'Favorite', 'Info']);
+    await userEvent.click(within(viewer).getByRole('button', { name: 'Info' }));
+    expect(within(viewer).getByRole('region', { name: 'Info' })).toHaveTextContent('CameraiPhone 15 Pro');
+    expect(within(viewer).queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
+    // Share photo starts as Settings has it.
+    await userEvent.click(within(viewer).getByRole('button', { name: 'Share' }));
+    expect(sheet('Share photo')).toHaveTextContent('The copy includes Anaconda');
+    await userEvent.click(within(sheet('Share photo')).getByRole('button', { name: 'Not now' }));
+    await userEvent.click(within(viewer).getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog', { name: 'a2.JPG' })).not.toBeInTheDocument();
+    expect(screen.getByText('4 of 4 files will move. Tap a file to leave it where it is, or tap it twice to see it.')).toBeInTheDocument();
+  });
+
+  it('takes taps on two files, or two taps far apart, as taps, opening nothing', async () => {
+    show();
+    await userEvent.click(row('Anaconda'));
+    await userEvent.click(tile('a1.JPG'));
+    await userEvent.click(tile('a2.JPG'));
+    await userEvent.click(tile('a1.JPG'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect([tile('a1.JPG'), tile('a2.JPG')].map(t => t.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    // A click is timed by its event, which takes the clock's time as it is made.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+    fireEvent.click(tile('a4.JPG'));
+    clock.mockReturnValue(10_000 + DOUBLE_TAP_MS);
+    fireEvent.click(tile('a4.JPG'));
+    clock.mockRestore();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(tile('a4.JPG')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('on Android draws the viewer\'s bar with Share, Favorite and Info only', async () => {
+    files = files.map(f => ({ ...f, folder: f.folder.replace(ROOT, '/Phone') }));
+    show({ platform: 'android' });
+    await userEvent.click(row('Anaconda'));
+    await userEvent.dblClick(tile('a1.JPG'));
+    expect(within(screen.getByRole('dialog', { name: 'a1.JPG' })).getByRole('toolbar', { name: 'Photo' })).toHaveTextContent('ShareFavoriteInfo');
   });
 
   it('renames the album, saying what is wrong with a name that cannot be one', async () => {
@@ -472,7 +519,7 @@ describe('names already taken', () => {
     // Gone to the phone's own bin, which has no Undo of Trovolve's (Jamie, 2026-11-20).
     expect(notify).toHaveBeenLastCalledWith('a2.JPG deleted from Photo Library. a2.JPG in Photo Library › Anaconda › 2023 stays. a2.JPG waits in Recently Deleted for 30 days.', 'ok');
     // No name is taken any longer, so the sheet has gone.
-    expect(await screen.findByText('3 of 3 files will move. Tap a file to leave it where it is.')).toBeInTheDocument();
+    expect(await screen.findByText('3 of 3 files will move. Tap a file to leave it where it is, or tap it twice to see it.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

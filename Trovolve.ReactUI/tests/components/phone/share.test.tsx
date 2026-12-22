@@ -1,9 +1,9 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ResultCardView, ShareRow, ShareSheet } from '../../../components/phone/Share';
-import { YearCard, YearStories } from '../../../components/phone/YearInReview';
+import { SWIPE_AT, YearCard, YearStories } from '../../../components/phone/YearInReview';
 import type { YearReviewDto } from '../../../types';
 import { frame, inFrame } from './frame';
 
@@ -113,6 +113,32 @@ describe('Year in review (41–44)', () => {
     // The phone's own Back closes it too.
     act(() => history.back());
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(3));
+  });
+
+  it('goes on at a swipe to the left and back at one to the right, and takes a short move as a tap', async () => {
+    inFrame(<YearStories review={review()} notify={vi.fn()} onClose={vi.fn()} />);
+    const stories = screen.getByRole('dialog', { name: 'Year in review' });
+    const now = () => within(stories).getByRole('heading', { level: 2 }).textContent;
+    const next = within(stories).getByRole('button', { name: 'Next card' });
+    const swipe = (from: number, to: number) => { fireEvent.pointerDown(next, { clientX: from }); fireEvent.pointerUp(next, { clientX: to }); };
+    swipe(300, 300 - SWIPE_AT);
+    expect(now()).toBe('3 trips');
+    swipe(300, 380);
+    expect(now()).toBe('2026');
+    // A mouse dragged across clicks the tap area after: the swipe has moved on, and the click does not move again.
+    swipe(300, 200);
+    fireEvent.click(next);
+    expect(now()).toBe('3 trips');
+    // Too short to be a swipe, it is a tap.
+    swipe(300, 300 - SWIPE_AT + 1);
+    fireEvent.click(next);
+    expect(now()).toBe('July');
+    // Let go with no finger down, or a move the browser took over, is nothing.
+    fireEvent.pointerUp(next, { clientX: 0 });
+    fireEvent.pointerDown(next, { clientX: 300 });
+    fireEvent.pointerCancel(next);
+    fireEvent.pointerUp(next, { clientX: 0 });
+    expect(now()).toBe('July');
   });
 
   it("shares the card showing, drawn as a story, and says why it could not", async () => {

@@ -289,7 +289,7 @@ export function PhoneApp(props: Props) {
         cleanup: <CleanUpScreen cleanUp={cleanUp} root={library.root} status={status} notify={notify} onScanAgain={() => void scan()} swipe={swipe} library={library} onSwipe={setSwiping}
           lowStorage={notices.state?.lowStorage} onLowStorage={lowStorage => void notices.change({ lowStorage })} />,
         organize: <OrganizeScreen organize={organize} library={library} made={made} onMade={album => setMade(m => [...m, album])} notify={notify}
-          onNoLocation={() => { setFilter('unplaced'); props.onTab('library'); }} />,
+          onNoLocation={() => { setFilter('unplaced'); props.onTab('library'); }} removeLocation={props.settings.removeLocationWhenSharing} />,
         backup: <BackupScreen state={backup} notify={notify} onChoose={() => { setSelecting(true); props.onTab('library'); }} onPair={() => setSheet('pair')}
           locations={locations} onSettings={openSettings} files={library.files} onSend={ids => void send(ids)} sent={sentInPane ? sentShown : undefined} />,
       }}
