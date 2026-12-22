@@ -1,0 +1,31 @@
+// The probe Test Lab installs on its phones (issue #83): an app with nothing in it, and an instrumentation test that
+// runs in its process, as Test Lab runs only instrumentation tests on a phone it lends.
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'com.lostcreekforge.trovolve.probe'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.lostcreekforge.trovolve.probe'
+        // ADR 0003 reads HEIC its own way from Android 11.
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '1'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'junit:junit:4.13.2'
+}

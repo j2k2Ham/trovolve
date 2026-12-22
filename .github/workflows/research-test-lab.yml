@@ -1,0 +1,112 @@
+# Research for the decoder map (never merged), issue #83: running probes on real Android phones in Firebase Test Lab, as
+# Jamie has no Android phone (2026-12-22). For now it only checks the way there and back: it builds the probe app,
+# runs its smoke test on Test Lab's phones, and brings back what the test wrote and the phone's log. It measures nothing.
+#
+# GitHub signs in to Google as the service account research/android-real-phones/setup-test-lab.ps1 made, by Workload
+# Identity Federation, which gives a token only to this repository's research/ branches: no key is stored. The project
+# is on Firebase's free plan with no billing account, so a run past the free quota is refused, never billed.
+#
+# Started by a push that touches the probe or this file, on a virtual phone only, or by hand with the phones to use:
+#   gh workflow run research-test-lab.yml --ref research/android-real-phones -f devices='model=MODEL,version=API'
+name: Research - real Android phones on Test Lab
+on:
+  push:
+    branches: [research/android-real-phones]
+    paths: ['.github/workflows/research-test-lab.yml', 'research/android-real-phones/probe/**']
+  workflow_dispatch:
+    inputs:
+      devices:
+        description: "Test Lab's --device values, separated by spaces (gcloud firebase test android models list). Empty: a virtual phone."
+        required: false
+        default: ''
+permissions:
+  contents: read
+env:
+  GRADLE_VERSION: '8.11.1'
+  PROBE: research/android-real-phones/probe
+  PACKAGE: com.lostcreekforge.trovolve.probe
+  # The free plan allows more runs a day on virtual phones than on real ones, so a push uses a virtual one.
+  VIRTUAL_DEVICE: 'model=MediumPhone.arm,version=34'
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { gradle-version: '${{ env.GRADLE_VERSION }}' }
+      - name: Build the probe and its test
+        run: |
+          gradle -p "$PROBE" --no-daemon -q assembleDebug assembleDebugAndroidTest
+          mkdir apks
+          cp "$PROBE"/build/outputs/apk/debug/*.apk apks/probe.apk
+          cp "$PROBE"/build/outputs/apk/androidTest/debug/*.apk apks/probe-test.apk
+          ls -l apks
+      - uses: actions/upload-artifact@v7
+        with: { name: probe-apks, path: apks }
+
+  test-lab:
+    needs: build
+    # Until setup-test-lab.ps1 has run there is no project to sign in to.
+    if: vars.TEST_LAB_PROJECT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # The token from GitHub that Google exchanges for the service account's.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: probe-apks, path: apks }
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.TEST_LAB_PROJECT }}
+          workload_identity_provider: ${{ vars.TEST_LAB_PROVIDER }}
+          service_account: ${{ vars.TEST_LAB_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Run on Test Lab
+        env:
+          DEVICES: ${{ inputs.devices }}
+        run: |
+          args=()
+          for device in ${DEVICES:-$VIRTUAL_DEVICE}; do args+=(--device "$device"); done
+          echo "pushed by Test Lab for run $GITHUB_RUN_ID" > smoke-in.txt
+          dir="trovolve-probe/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "RESULTS_DIR=$dir" >> "$GITHUB_ENV"
+          status=0
+          gcloud firebase test android run --type instrumentation \
+            --app apks/probe.apk --test apks/probe-test.apk "${args[@]}" \
+            --results-dir "$dir" --results-history-name 'Trovolve probe' --timeout 10m \
+            --other-files "/data/local/tmp/trovolve-smoke-in.txt=smoke-in.txt,/sdcard/trovolve-smoke-in.txt=smoke-in.txt" \
+            --directories-to-pull "/sdcard/Android/data/$PACKAGE/files,/sdcard/Download/trovolve-probe" \
+            2>&1 | tee run.log || status=$?
+          echo "STATUS=$status" >> "$GITHUB_ENV"
+      - name: Bring back what the phones wrote
+        if: always()
+        run: |
+          # Test Lab's own bucket, named in what gcloud said.
+          bucket=$(grep -oE 'test-lab-[a-z0-9_-]+' run.log | head -1 || true)
+          mkdir -p results
+          cp run.log results/
+          if [ -n "$bucket" ]; then gcloud storage cp -r "gs://$bucket/$RESULTS_DIR" results/ || true; fi
+          {
+            echo '### What each phone reported'
+            find results -name smoke.txt | sort | while read -r file; do
+              echo; echo "\`${file#results/}\`"; echo '```'; cat "$file"; echo '```'
+            done
+            echo; echo '### The report in each phone log'
+            find results -name 'logcat*' | sort | while read -r file; do
+              echo; echo "\`${file#results/}\`"; echo '```'; grep -A8 'TrovolveSmoke' "$file" | head -20 || true; echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          find results -type f | sort
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: test-lab-results, path: results }
+      - name: The run's outcome
+        run: exit "${STATUS:-1}"
