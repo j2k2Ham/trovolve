@@ -513,6 +513,22 @@ describe('Clean up on a tablet', () => {
     expect(screen.getByRole('heading', { name: 'DLWL2718.MP4' })).toBeInTheDocument();
   });
 
+  it('opens the duplicates from Find in place of the kind beside it, and that kind\'s screen never takes the whole screen', async () => {
+    api.useCategories.mockReturnValue({ data: report({ duplicates: [3, 21 * 1024 ** 2], blurry: [2, 4 * 1024 ** 2] }) });
+    show({ tablet: true, home: true });
+    const find = () => within(screen.getByRole('region', { name: 'Find' }));
+    await userEvent.click(find().getByRole('button', { name: /^Blurry/ }));
+    expect(screen.getByRole('region', { name: 'Blurry' })).toBeInTheDocument();
+    await userEvent.click(find().getByRole('button', { name: /^Duplicates/ }));
+    expect(screen.queryByRole('region', { name: 'Blurry' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1, name: 'Duplicates' })).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'IMG_4299.JPG' })).toBeInTheDocument();
+    // Back from the list comes to the first screen, with the largest kind beside it again.
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Clean up' })).toBeInTheDocument();
+    expect(find().getByRole('button', { name: /^Duplicates/ })).toBeInTheDocument();
+  });
+
   it('says there is nothing left beside an empty list, and nothing before the groups are read', async () => {
     groups = { duplicates: [], similar: [] };
     const { again } = show({ tablet: true });
