@@ -129,21 +129,23 @@ public class AboutEndpointsTests
     {
         static ProductSettings Limits(string json) => ProductLimits.Read(new MemoryStream(Encoding.UTF8.GetBytes(json)));
 
-        await Assert.That(Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 12, "trialReminderDays": 3, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "swipeSetSize": 7 }""")).IsEqualTo(new ProductSettings(10, 12, 3, 4, 9, 7));
-        await Assert.That(ProductLimits.Bundled).IsEqualTo(new ProductSettings(10, 10, 2, 5, 10, 10));
-        foreach (var wrong in new[] { """{ "freeBackupsPerDay": 10, "trialReminderDays": 3, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "swipeSetSize": 7 }""", """{ "freeRemovalsPerDay": "10", "freeBackupsPerDay": 10, "trialReminderDays": 3, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "swipeSetSize": 7 }""", """{ "freeRemovalsPerDay": 1.5, "freeBackupsPerDay": 10, "trialReminderDays": 3, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "swipeSetSize": 7 }""", """{ "freeRemovalsPerDay": 0, "freeBackupsPerDay": 10, "trialReminderDays": 3, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "swipeSetSize": 7 }""" })
+        await Assert.That(Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 12, "trialReminderDays": 3, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "freeSwipeSetSize": 7, "proSwipeSetSize": 30 }""")).IsEqualTo(new ProductSettings(10, 12, 3, 4, 9, 7, 30));
+        await Assert.That(ProductLimits.Bundled).IsEqualTo(new ProductSettings(10, 10, 2, 5, 10, 10, 50));
+        foreach (var wrong in new[] { """{ "freeBackupsPerDay": 10, "trialReminderDays": 3, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "freeSwipeSetSize": 7, "proSwipeSetSize": 30 }""", """{ "freeRemovalsPerDay": "10", "freeBackupsPerDay": 10, "trialReminderDays": 3, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "freeSwipeSetSize": 7, "proSwipeSetSize": 30 }""", """{ "freeRemovalsPerDay": 1.5, "freeBackupsPerDay": 10, "trialReminderDays": 3, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "freeSwipeSetSize": 7, "proSwipeSetSize": 30 }""", """{ "freeRemovalsPerDay": 0, "freeBackupsPerDay": 10, "trialReminderDays": 3, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "freeSwipeSetSize": 7, "proSwipeSetSize": 30 }""" })
         {
             var error = Assert.Throws<InvalidDataException>(() => Limits(wrong));
             await Assert.That(error!.Message).IsEqualTo("product.json has no freeRemovalsPerDay: a whole number of photos and videos a day, one or more.");
         }
-        var days = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 0, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "swipeSetSize": 7 }"""));
+        var days = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 0, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "freeSwipeSetSize": 7, "proSwipeSetSize": 30 }"""));
         await Assert.That(days!.Message).IsEqualTo("product.json has no trialReminderDays: a whole number of days before a trial ends, one or more.");
-        var monthly = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 2, "yearlyReminderDays": 9, "swipeSetSize": 7 }"""));
+        var monthly = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 2, "yearlyReminderDays": 9, "freeSwipeSetSize": 7, "proSwipeSetSize": 30 }"""));
         await Assert.That(monthly!.Message).IsEqualTo("product.json has no monthlyReminderDays: a whole number of days before the monthly plan renews, one or more.");
-        var yearly = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 2, "monthlyReminderDays": 4, "swipeSetSize": 7 }"""));
+        var yearly = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 2, "monthlyReminderDays": 4, "freeSwipeSetSize": 7, "proSwipeSetSize": 30 }"""));
         await Assert.That(yearly!.Message).IsEqualTo("product.json has no yearlyReminderDays: a whole number of days before a yearly plan renews, one or more.");
-        var swipe = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 2, "monthlyReminderDays": 4, "yearlyReminderDays": 9 }"""));
-        await Assert.That(swipe!.Message).IsEqualTo("product.json has no swipeSetSize: a whole number of photos and videos in a day's set to swipe, one or more.");
+        var free = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 2, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "proSwipeSetSize": 30 }"""));
+        await Assert.That(free!.Message).IsEqualTo("product.json has no freeSwipeSetSize: a whole number of photos and videos in a day's set to swipe on the free plan, one or more.");
+        var pro = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 2, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "freeSwipeSetSize": 7 }"""));
+        await Assert.That(pro!.Message).IsEqualTo("product.json has no proSwipeSetSize: a whole number of photos and videos in a day's set to swipe on Pro, one or more.");
     }
 
     [Test]

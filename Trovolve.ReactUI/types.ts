@@ -713,9 +713,19 @@ export interface CompressionStateDto {
 /** A phone's notifications: which are on, and whether the phone lets Trovolve send any (Trovolve.Contracts.Cleaning.NoticeStateDto). */
 export interface NoticeStateDto {
   lowStorage: boolean;
+  /** The reminder before a free trial ends. */
   trialReminder: boolean;
+  /** The reminder before a paid plan renews. */
+  renewalReminder: boolean;
+  /** The daily reminder to swipe, skipped on a day already swiped. */
+  swipeReminder: boolean;
+  /** When the daily reminder to swipe comes, by the phone's clock ("19:00"). */
+  swipeReminderAt: string;
   allowed: boolean;
 }
+
+/** What a change to a phone's notifications turns on or off, or the time it sets (Trovolve.Contracts.Cleaning.NoticeChangeRequest). */
+export type NoticeChange = Partial<Omit<NoticeStateDto, 'allowed'>>;
 
 /** What a notification tapped asked to open, once (Trovolve.Contracts.Cleaning.NoticeOpenedDto). */
 export interface NoticeOpenedDto {

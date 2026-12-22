@@ -746,7 +746,7 @@ describe("compressing and the phone's notifications", () => {
     fetchMock.mockImplementationOnce(async () => reply({ outcome: 'bought', plan })).mockImplementationOnce(async () => reply({ lowStorage: false, trialReminder: true, allowed: true }));
     const api = await load();
     await api.buyPlan('yearly');
-    expect(lastRequest()).toEqual({ url: `${API}/notices`, init: { method: 'POST', body: JSON.stringify({ trialReminder: true }), headers: json } });
+    expect(lastRequest()).toEqual({ url: `${API}/notices`, init: { method: 'POST', body: JSON.stringify({ trialReminder: true, renewalReminder: true }), headers: json } });
     fetchMock.mockClear();
     answering({ outcome: 'cancelled', plan });
     await api.buyPlan('yearly');
@@ -960,7 +960,7 @@ describe('the plan', () => {
     fetchMock.mockImplementationOnce(async () => reply({ outcome: 'bought', plan })).mockImplementationOnce(async () => reply({ lowStorage: false, trialReminder: true, allowed: true }));
     await expect(api.buyPlan('monthly')).resolves.toEqual({ outcome: 'bought', plan });
     expect(fetchMock.mock.calls.at(-2)).toEqual([`${API}/plan/buy`, { method: 'POST', body: JSON.stringify({ kind: 'monthly' }), headers: json }]);
-    expect(lastRequest()).toEqual({ url: `${API}/notices`, init: { method: 'POST', body: JSON.stringify({ trialReminder: true }), headers: json } });
+    expect(lastRequest()).toEqual({ url: `${API}/notices`, init: { method: 'POST', body: JSON.stringify({ trialReminder: true, renewalReminder: true }), headers: json } });
     expect(swr.mutate).toHaveBeenCalledWith(`${API}/plan`, plan, { revalidate: false });
 
     answering(plan);

@@ -271,14 +271,15 @@ export function PhoneApp(props: Props) {
   }
 
   const subscription = gate.plan && (
-    <SubscriptionScreen plan={gate.plan} remind={notices.state?.trialReminder ?? false} onRemind={trialReminder => void notices.change({ trialReminder })} notify={notify}
+    <SubscriptionScreen plan={gate.plan} remind={(gate.plan.tier === 'trial' ? notices.state?.trialReminder : notices.state?.renewalReminder) ?? false}
+      onRemind={on => void notices.change(gate.plan!.tier === 'trial' ? { trialReminder: on } : { renewalReminder: on })} notify={notify}
       reason={subscribing?.reason} onBought={subscribing?.then}
       onTerms={() => props.onAbout('terms')} onPrivacy={() => props.onAbout('privacy')} onBack={() => { setSubscribing(undefined); setSheet(subscribing ? undefined : 'settings'); }} />
   );
   const settings = (
     <SettingsSheet theme={theme} unit={props.settings.distanceUnit} version={version} errorCount={errorCount} access={access} removed={removed} moves={batches?.length}
       plan={gate.plan} onTestPlan={plan => void chooseTestPlan(plan).then(() => notify(testPlanSaid(plan), 'ok'), e => notify(said(e), 'error'))}
-      onSubscription={() => { if (!tablet) setSheet('subscription'); }} lowStorage={notices.state?.lowStorage} onLowStorage={lowStorage => void notices.change({ lowStorage })}
+      onSubscription={() => { if (!tablet) setSheet('subscription'); }} notices={notices.state} onNotices={change => void notices.change(change)}
       removeLocation={props.settings.removeLocationWhenSharing} onRemoveLocation={removeLocationWhenSharing => props.onSettings({ removeLocationWhenSharing })}
       onTheme={props.onTheme} onUnit={distanceUnit => props.onSettings({ distanceUnit })} onPhotoAccess={() => void openPhotoSettings().catch(e => notify(said(e), 'error'))}
       onScanAgain={() => void scan()} onMoveRemoved={() => setSheet('erase')} onRecent={() => setSheet('recent')} onErrors={props.onErrors} onSupport={props.onSupport} onHelp={props.onHelp}

@@ -125,6 +125,16 @@ public sealed class NoticesTests : IDisposable
         await Assert.That(_notifier.Asked).IsEqualTo(0);
         await Assert.That(State(await PhoneAsync("POST", "notices", ct, new { lowStorage = true, trialReminder = true }))).IsEqualTo((false, false, false));
         await Assert.That(_notifier.Asked).IsEqualTo(1);
+        foreach (var each in new object[] { new { renewalReminder = true }, new { swipeReminder = true } })
+        {
+            var state = await PhoneAsync("POST", "notices", ct, each);
+            await Assert.That((state.GetProperty("renewalReminder").GetBoolean(), state.GetProperty("swipeReminder").GetBoolean())).IsEqualTo((false, false));
+        }
+        await Assert.That(_notifier.Asked).IsEqualTo(3);
+        // A time alone asks nothing.
+        await Assert.That((await PhoneAsync("POST", "notices", ct, new { swipeReminderAt = "08:15" })).GetProperty("swipeReminderAt").GetString()).IsEqualTo("08:15");
+        await Assert.That(_notifier.Asked).IsEqualTo(3);
+        await Assert.That(await AskAsync("POST", "notices", ct, new { swipeReminderAt = "7pm" })).IsEqualTo((HttpStatusCode.BadRequest, "Say the time as hours and minutes, such as 19:00."));
         await Assert.That(await AskAsync("POST", "notices", ct, new { })).IsEqualTo((HttpStatusCode.BadRequest, "Say which notifications to turn on or off."));
         await Assert.That(await AskAsync("POST", "notices", ct)).IsEqualTo((HttpStatusCode.BadRequest, "Say which notifications to turn on or off."));
     }
@@ -219,7 +229,7 @@ public sealed class NoticesTests : IDisposable
     [Test]
     public async Task No_Reminder_Is_Set_On_The_Free_Plan_Nor_For_A_Plan_The_Store_Gives_No_End(CancellationToken ct)
     {
-        await PhoneAsync("POST", "notices", ct, new { trialReminder = true });
+        await PhoneAsync("POST", "notices", ct, new { trialReminder = true, renewalReminder = true });
         await Assert.That(_notifier.Scheduled).IsEmpty();
         _app.Purchases.Add(new StorePurchase(PlanProducts.Monthly, TestClock.Day, null, Trial: false));
         await Notices.RemindAsync(ct);
@@ -231,7 +241,10 @@ public sealed class NoticesTests : IDisposable
     {
         var renews = TestClock.Day.AddMonths(1);
         _app.Purchases.Add(new StorePurchase(PlanProducts.Monthly, TestClock.Day, renews, Trial: false));
+        // The trial's reminder alone sets none for a renewal; the renewal's has its own switch.
         await PhoneAsync("POST", "notices", ct, new { trialReminder = true });
+        await Assert.That(_notifier.Scheduled.ContainsKey(Trovolve.Domain.Services.Notices.RenewalReminder)).IsFalse();
+        await PhoneAsync("POST", "notices", ct, new { renewalReminder = true });
         var (notice, at) = _notifier.Scheduled[Trovolve.Domain.Services.Notices.RenewalReminder];
         await Assert.That((notice.Title, notice.Body, notice.Opens, at))
             .IsEqualTo(("Trovolve Pro renews in 5 days", "It renews at $2.99 a month, unless you cancel. Cancel any time in Settings.", Trovolve.Domain.Services.Notices.Subscription, renews.AddDays(-5)));
@@ -251,7 +264,7 @@ public sealed class NoticesTests : IDisposable
     [Test]
     public async Task The_Yearly_And_Family_Plans_Are_Reminded_Of_By_The_Days_Product_Json_Gives_A_Yearly_Plan_One_Said_As_One(CancellationToken ct)
     {
-        await PhoneAsync("POST", "notices", ct, new { trialReminder = true });
+        await PhoneAsync("POST", "notices", ct, new { renewalReminder = true });
         _settings.Settings = _settings.Settings with { YearlyReminderDays = 1 };
         var renews = TestClock.Day.AddYears(1);
         _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, renews, Trial: false));
@@ -272,7 +285,7 @@ public sealed class NoticesTests : IDisposable
     {
         var end = TestClock.Day.AddDays(7);
         _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, end, Trial: true));
-        await PhoneAsync("POST", "notices", ct, new { trialReminder = true });
+        await PhoneAsync("POST", "notices", ct, new { trialReminder = true, renewalReminder = true });
         await Assert.That(_notifier.Scheduled.Keys.ToList()).IsEquivalentTo([Trovolve.Domain.Services.Notices.TrialReminder]);
         _app.Purchases.Clear();
         _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, end.AddYears(1), Trial: false));
@@ -307,9 +320,79 @@ public sealed class NoticesTests : IDisposable
         var store = db.Notices();
         await Assert.That(await store.GetAsync(ct)).IsEqualTo(NoticeSettings.None);
         var sent = new DateTimeOffset(2026, 11, 17, 9, 41, 0, TimeSpan.Zero);
-        await store.SaveAsync(new NoticeSettings(true, false, sent), ct);
-        await Assert.That(await db.Notices().GetAsync(ct)).IsEqualTo(new NoticeSettings(true, false, sent));
-        await store.SaveAsync(new NoticeSettings(false, true, null), ct);
-        await Assert.That(await store.GetAsync(ct)).IsEqualTo(new NoticeSettings(false, true, null));
+        await store.SaveAsync(new NoticeSettings(true, false, true, true, new TimeOnly(8, 15), sent), ct);
+        await Assert.That(await db.Notices().GetAsync(ct)).IsEqualTo(new NoticeSettings(true, false, true, true, new TimeOnly(8, 15), sent));
+        await store.SaveAsync(new NoticeSettings(false, true, false, false, new TimeOnly(19, 0), null), ct);
+        await Assert.That(await store.GetAsync(ct)).IsEqualTo(new NoticeSettings(false, true, false, false, new TimeOnly(19, 0), null));
+
+        // Kept before the renewal and the swipe had switches of their own: the trial's stood for the renewal's too.
+        db.GetCollection("notices").Upsert(new LiteDB.BsonDocument { ["_id"] = "notices", ["LowStorage"] = false, ["TrialReminder"] = true, ["SwipeReminder"] = false });
+        await Assert.That(await store.GetAsync(ct)).IsEqualTo(new NoticeSettings(false, true, true, false, NoticeSettings.SwipeReminderTime, null));
+    }
+
+    // Noon by the phone's own clock, wherever the test runs, so that 19:00 is later today and 09:00 earlier; the test clock
+    // tells the time in UTC.
+    private DateOnly AtNoon()
+    {
+        var noon = new DateTime(2026, 10, 15, 12, 0, 0);
+        _clock.Now = new DateTimeOffset(noon, _clock.LocalTimeZone.GetUtcOffset(noon)).ToUniversalTime();
+        return DateOnly.FromDateTime(noon);
+    }
+
+    private DateTimeOffset Local(DateOnly day, int hour, int minute = 0)
+    {
+        var at = day.ToDateTime(new TimeOnly(hour, minute));
+        return new DateTimeOffset(at, _clock.LocalTimeZone.GetUtcOffset(at));
+    }
+
+    private (Notice Notice, DateTimeOffset At) Swipe(int day) => _notifier.Scheduled[Trovolve.Domain.Services.Notices.SwipeReminder + day];
+
+    [Test]
+    public async Task The_Swipe_Reminder_Comes_Each_Day_At_The_Time_Chosen_A_Week_Ahead_Unless_Swiped_That_Day(CancellationToken ct)
+    {
+        var today = AtNoon();
+        var on = await PhoneAsync("POST", "notices", ct, new { swipeReminder = true });
+        await Assert.That((on.GetProperty("swipeReminder").GetBoolean(), on.GetProperty("swipeReminderAt").GetString())).IsEqualTo((true, "19:00"));
+        await Assert.That(_notifier.Scheduled.Count).IsEqualTo(Trovolve.Domain.Services.Notices.SwipeDaysAhead);
+        await Assert.That((Swipe(0).Notice.Title, Swipe(0).Notice.Body, Swipe(0).Notice.Opens, Swipe(0).At))
+            .IsEqualTo(("Swipe to clean", "Today's set is ready. Keep or delete a few photos and videos in a minute.", Trovolve.Domain.Services.Notices.Swipe, Local(today, 19)));
+        await Assert.That(Swipe(6).At).IsEqualTo(Local(today.AddDays(6), 19));
+
+        // A time already gone today starts tomorrow.
+        await PhoneAsync("POST", "notices", ct, new { swipeReminderAt = "09:00" });
+        await Assert.That((Swipe(0).At, Swipe(6).At)).IsEqualTo((Local(today.AddDays(1), 9), Local(today.AddDays(7), 9)));
+
+        // Swiped today, today's goes; its Undo, nothing swiped any more, brings it back.
+        await PhoneAsync("POST", "notices", ct, new { swipeReminderAt = "20:30" });
+        _library.Add("AAAAAAAA-1", (LibraryFileKind.Photo, "IMG_0001.JPG", MediaSamples.Picture("SWIPE")));
+        var id = (await PhoneAsync("GET", "swipe", ct)).GetProperty("set")[0].GetProperty("id").GetString();
+        await Assert.That(Swipe(0).At).IsEqualTo(Local(today, 20, 30));
+        await PhoneAsync("POST", "swipe/decide", ct, new { id, delete = false });
+        await Assert.That(Swipe(0).At).IsEqualTo(Local(today.AddDays(1), 20, 30));
+        await PhoneAsync("POST", "swipe/undo", ct);
+        await Assert.That(Swipe(0).At).IsEqualTo(Local(today, 20, 30));
+
+        // The next day, what was swiped yesterday does not count: today's comes today.
+        _clock.Now += TimeSpan.FromDays(1);
+        await PhoneAsync("POST", "swipe/decide", ct, new { id, delete = false });
+        _clock.Now += TimeSpan.FromDays(1);
+        await Notices.RemindToSwipeAsync(ct);
+        await Assert.That(Swipe(0).At).IsEqualTo(Local(today.AddDays(2), 20, 30));
+
+        // Set again as the app starts or is woken; turned off, none is left.
+        _notifier.Scheduled.Clear();
+        await Notices.RemindAsync(ct);
+        await Assert.That(_notifier.Scheduled.Count).IsEqualTo(Trovolve.Domain.Services.Notices.SwipeDaysAhead);
+        await PhoneAsync("POST", "notices", ct, new { swipeReminder = false });
+        await Assert.That(_notifier.Scheduled).IsEmpty();
+    }
+
+    [Test]
+    public async Task Today_Is_Done_With_Once_Its_Set_Holds_Nothing_To_Swipe(CancellationToken ct)
+    {
+        var today = AtNoon();
+        await PhoneAsync("GET", "swipe", ct);
+        await PhoneAsync("POST", "notices", ct, new { swipeReminder = true });
+        await Assert.That(Swipe(0).At).IsEqualTo(Local(today.AddDays(1), 19));
     }
 }

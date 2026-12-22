@@ -229,8 +229,10 @@ export class Phone {
       if (route.request().method() === 'POST') {
         const asked = JSON.parse(route.request().postData()!);
         this.asked.push(`notices ${route.request().postData()}`);
-        if ((asked.lowStorage || asked.trialReminder) && !this.notices.allowed) this.notices.allowed = this.allowNotices;
-        for (const key of ['lowStorage', 'trialReminder'] as const) if (key in asked) this.notices[key] = asked[key] && this.notices.allowed;
+        const switches = ['lowStorage', 'trialReminder', 'renewalReminder', 'swipeReminder'] as const;
+        if (switches.some(key => asked[key]) && !this.notices.allowed) this.notices.allowed = this.allowNotices;
+        for (const key of switches) if (key in asked) this.notices[key] = asked[key] && this.notices.allowed;
+        if (asked.swipeReminderAt) this.notices.swipeReminderAt = asked.swipeReminderAt;
       }
       return json(route, this.notices);
     });
@@ -341,7 +343,7 @@ export class Phone {
   readonly shared: { name: string; png: boolean }[] = [];
 
   /** The phone's notifications, as the person turned them. */
-  notices = { lowStorage: false, trialReminder: false, allowed: false };
+  notices = { lowStorage: false, trialReminder: false, renewalReminder: false, swipeReminder: false, swipeReminderAt: '19:00', allowed: false };
   /** What the person answers when the phone asks whether Trovolve may send notifications. */
   allowNotices = true;
   /** What a notification tapped asks to open, next time the page asks. */

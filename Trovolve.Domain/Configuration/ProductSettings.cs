@@ -11,8 +11,9 @@ namespace Trovolve.Domain.Configuration;
 /// <param name="TrialReminderDays">How many days before a free trial ends its reminder comes.</param>
 /// <param name="MonthlyReminderDays">How many days before the monthly plan renews its reminder comes.</param>
 /// <param name="YearlyReminderDays">How many days before a yearly plan, Pro or Family, renews its reminder comes.</param>
-/// <param name="SwipeSetSize">How many photos and videos a day's set to swipe holds, at most.</param>
-public sealed record ProductSettings(int FreeRemovalsPerDay, int FreeBackupsPerDay, int TrialReminderDays, int MonthlyReminderDays, int YearlyReminderDays, int SwipeSetSize)
+/// <param name="FreeSwipeSetSize">How many photos and videos a day's set to swipe holds, at most, on the free plan.</param>
+/// <param name="ProSwipeSetSize">How many it holds on a free trial, Pro or Family.</param>
+public sealed record ProductSettings(int FreeRemovalsPerDay, int FreeBackupsPerDay, int TrialReminderDays, int MonthlyReminderDays, int YearlyReminderDays, int FreeSwipeSetSize, int ProSwipeSetSize)
 {
     /// <summary>How many days before a plan paid by <paramref name="kind"/> renews its reminder comes.</summary>
     public int RenewalReminderDays(PlanKind kind) => kind == PlanKind.Monthly ? MonthlyReminderDays : YearlyReminderDays;

@@ -61,7 +61,7 @@ public static class TrovolveApiServices
         // A phone backs up and a computer keeps the backups: each program has the one half.
         s.AddSingleton(sp => new BackupEndpoints(sp.GetService<PhoneBackup>(), sp.GetService<ComputerBackup>(), sp.GetRequiredService<OrganizeLibrary>()));
         // Only a phone has Swipe to clean.
-        s.AddSingleton(sp => new SwipeEndpoints(sp.GetService<SwipeToClean>()));
+        s.AddSingleton(sp => new SwipeEndpoints(sp.GetService<SwipeToClean>(), sp.GetService<PhoneNotices>()));
         s.AddSingleton<CategoryEndpoints>();
         // Only a phone compresses videos and sends notifications.
         s.AddSingleton(sp => new CompressionEndpoints(sp.GetService<VideoCompression>(), sp.GetRequiredService<PhotoDtoMapper>()));

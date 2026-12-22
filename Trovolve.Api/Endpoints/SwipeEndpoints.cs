@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using Trovolve.Api.Http;
 using Trovolve.Application.Organizing;
+using Trovolve.Application.Plans;
 using Trovolve.Contracts.Organizing;
 using Trovolve.Domain.Repositories;
 
@@ -14,10 +15,16 @@ internal sealed class SwipeEndpoints
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     private const string OnlyAPhone = "Only a phone has Swipe to clean.";
     private readonly SwipeToClean? _swipe;
+    private readonly PhoneNotices? _notices;
 
     /// <summary>Swipe to clean, where this program has it.</summary>
     /// <param name="swipe">Swipe to clean; null on a computer.</param>
-    public SwipeEndpoints(SwipeToClean? swipe) => _swipe = swipe;
+    /// <param name="notices">The phone's notifications, whose swipe reminders a swipe moves on; null on a computer.</param>
+    public SwipeEndpoints(SwipeToClean? swipe, PhoneNotices? notices)
+    {
+        _swipe = swipe;
+        _notices = notices;
+    }
 
     /// <summary>GET /api/swipe: how Swipe to clean stands today; the first time on a day, a new set is drawn.</summary>
     public async Task<ApiResponse> StateAsync(ApiRequest req, CancellationToken ct)
@@ -32,14 +39,14 @@ internal sealed class SwipeEndpoints
         if (Refused(req, ct) is { } refused) return await refused;
         if (await req.ReadJsonAsync<SwipeDecideRequest>(Json, ct) is not { Id.Length: > 0 } asked)
             return await RefuseAsync(req, HttpStatusCode.BadRequest, "Say which photo, and whether it is kept or deleted.", ct);
-        return await ChangeAsync(req, () => _swipe!.DecideAsync(asked.Id, asked.Delete, ct), ct);
+        return await ChangeAsync(req, () => _swipe!.DecideAsync(asked.Id, asked.Delete, ct), ct, swiped: true);
     }
 
     /// <summary>POST /api/swipe/undo: takes back the last decision of today.</summary>
     public async Task<ApiResponse> UndoAsync(ApiRequest req, CancellationToken ct)
     {
         if (Refused(req, ct) is { } refused) return await refused;
-        return await ChangeAsync(req, () => _swipe!.UndoAsync(ct), ct);
+        return await ChangeAsync(req, () => _swipe!.UndoAsync(ct), ct, swiped: true);
     }
 
     /// <summary>POST /api/swipe/spare: on the summary, keeps a photo marked to delete after all, or marks it again.</summary>
@@ -69,10 +76,14 @@ internal sealed class SwipeEndpoints
         catch (IOException ex) { return await RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
     }
 
-    private async Task<ApiResponse> ChangeAsync(ApiRequest req, Func<Task<SwipeState>> change, CancellationToken ct)
+    // A swipe, or its Undo, changes whether today was swiped, and so whether today's reminder still comes.
+    private async Task<ApiResponse> ChangeAsync(ApiRequest req, Func<Task<SwipeState>> change, CancellationToken ct, bool swiped = false)
     {
-        try { return await AnswerAsync(req, Dto(await change()), ct); }
+        SwipeState state;
+        try { state = await change(); }
         catch (InvalidOperationException ex) { return await RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
+        if (swiped && _notices is not null) await _notices.RemindToSwipeAsync(ct);
+        return await AnswerAsync(req, Dto(state), ct);
     }
 
     private static SwipeStateDto Dto(SwipeState s) => new()

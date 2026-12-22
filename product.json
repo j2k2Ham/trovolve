@@ -14,5 +14,6 @@
   "trialReminderDays": 2,
   "monthlyReminderDays": 5,
   "yearlyReminderDays": 10,
-  "swipeSetSize": 10
+  "freeSwipeSetSize": 10,
+  "proSwipeSetSize": 50
 }

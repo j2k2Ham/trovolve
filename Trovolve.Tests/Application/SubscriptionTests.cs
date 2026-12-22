@@ -237,8 +237,8 @@ public class SubscriptionTests
     [Test]
     public async Task The_Settings_Given_Are_The_Settings_Read(CancellationToken ct)
     {
-        var settings = new FixedProductSettings(new ProductSettings(10, 12, 2, 5, 10, 10));
-        await Assert.That(await settings.GetAsync(ct)).IsEqualTo(new ProductSettings(10, 12, 2, 5, 10, 10));
+        var settings = new FixedProductSettings(new ProductSettings(10, 12, 2, 5, 10, 10, 50));
+        await Assert.That(await settings.GetAsync(ct)).IsEqualTo(new ProductSettings(10, 12, 2, 5, 10, 10, 50));
         await Assert.ThrowsAsync<OperationCanceledException>(async () => await settings.GetAsync(new CancellationToken(canceled: true)));
     }
 

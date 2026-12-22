@@ -54,7 +54,8 @@ public static class ProductLimits
             Whole("trialReminderDays", "days before a trial ends"),
             Whole("monthlyReminderDays", "days before the monthly plan renews"),
             Whole("yearlyReminderDays", "days before a yearly plan renews"),
-            Whole("swipeSetSize", "photos and videos in a day's set to swipe"));
+            Whole("freeSwipeSetSize", "photos and videos in a day's set to swipe on the free plan"),
+            Whole("proSwipeSetSize", "photos and videos in a day's set to swipe on Pro"));
     }
 }
 

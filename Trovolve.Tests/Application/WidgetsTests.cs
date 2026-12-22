@@ -5,6 +5,7 @@ using Trovolve.Application.Organizing;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
 using Trovolve.Desktop.Imaging;
+using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 using Trovolve.Infrastructure.Library;
@@ -23,6 +24,7 @@ public sealed class WidgetsTests : IDisposable
     private readonly FakeDevice _device = new();
     private readonly FakeWidgets _widgets = new();
     private readonly FakeComputerFinder _computers = new();
+    private readonly SettableProductSettings _settings = new();
     private readonly ServiceProvider _phone;
 
     public WidgetsTests()
@@ -30,6 +32,7 @@ public sealed class WidgetsTests : IDisposable
         _phone = new ServiceCollection()
             .AddTrovolvePhone(_library, new FakePhotoAccess(), new MagickImageAnalyzer(), In("Documents"), In("Caches"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(),
                 _computers, _device, new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), _widgets, new MemoryLocationSecrets(), new FakeWebSignIn(), "Jamie's iPhone", In("Photo Library"), new TcpTransferListener(0))
+            .AddSingleton<IProductSettingsSource>(_settings)
             .AddTrovolveApi()
             .AddSingleton(new ProgramInfo("iphone", "1.2.0.57", () => "notices"))
             .AddStandInStores()
@@ -87,6 +90,18 @@ public sealed class WidgetsTests : IDisposable
         var one = await Widgets.SnapshotAsync(ct);
         await Assert.That((one.Ready, one.ReadyLine, one.StreakLine, one.Week[^1])).IsEqualTo((1, "photo ready today", "1-day streak", true));
         await swipe.DecideAsync(set[1].Id, delete: false, ct);
+        var done = await Widgets.SnapshotAsync(ct);
+        await Assert.That((done.Ready, done.ReadyLine)).IsEqualTo((0, "Done for today"));
+    }
+
+    [Test]
+    public async Task A_Set_Done_With_More_Left_For_Tomorrow_Says_Done_For_Today(CancellationToken ct)
+    {
+        _settings.Settings = _settings.Settings with { FreeSwipeSetSize = 1 };
+        _library.Add("A", (LibraryFileKind.Photo, "IMG_0001.JPG", MediaSamples.Picture()));
+        _library.Add("B", (LibraryFileKind.Photo, "IMG_0002.JPG", MediaSamples.Picture("B")));
+        var swipe = _phone.GetRequiredService<SwipeToClean>();
+        await swipe.DecideAsync((await swipe.StateAsync(ct)).Set[0].Id, delete: false, ct);
         var done = await Widgets.SnapshotAsync(ct);
         await Assert.That((done.Ready, done.ReadyLine)).IsEqualTo((0, "Done for today"));
     }

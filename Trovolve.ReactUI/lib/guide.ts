@@ -873,7 +873,8 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Swipe to clean',
         steps: [
-          'Each day brings a set of up to 10 photos and videos, picked at random from those you have never swiped. The set stays the same all day, and a photo you kept or deleted never comes back in another.',
+          'Each day brings a set of photos and videos, up to 10 on the free plan and up to 50 on a trial or Pro, picked at random from those you have never swiped. The set stays the same all day, and a photo you kept or deleted never comes back in another.',
+          'Turn on **Swipe to clean** under **Notifications** in Settings, and Trovolve reminds you each day at the time you choose (7:00 PM to start with), unless you have already swiped that day or nothing is left to swipe.',
           'Tap **Start**, or **Continue** where you left off. One photo shows at a time, with when and where it was taken, what it is and its size, and **On** your computer when it is backed up there.',
           'Swipe left, or tap **Delete**, to mark it to delete; swipe right, or tap **Keep**, to keep it. **Undo**, at the top right, takes back the last one. Nothing is deleted while you swipe.',
           'At the foot, what you have marked so far, and how much space it would free.',
@@ -926,8 +927,8 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Low-storage alerts',
         text: [
-          'Turn on **Low-storage alerts**, under **Alerts** in Clean up or under **Clean up** in Settings, and Trovolve sends a notification when less than a tenth of the phone’s storage is free, at most once a week, saying how much **Free up space** would free. Tap it to open Free up space.',
-          'The first time you turn it on, the phone asks whether Trovolve may send notifications. Said no, the switch stays off; turn notifications on for Trovolve in the phone’s settings, then turn the switch on again.',
+          'Turn on **Low-storage alerts** under **Alerts** in Clean up, or **Low storage** under **Notifications** in Settings, and Trovolve sends a notification when less than a tenth of the phone’s storage is free, at most once a week, saying how much **Free up space** would free. Tap it to open Free up space.',
+          'The first time you turn it on, the phone asks whether Trovolve may send notifications. Said no, it stays off; turn notifications on for Trovolve in the phone’s settings, then turn it on again.',
         ],
       },
       {
@@ -1341,7 +1342,7 @@ export const GUIDE: GuideTopic[] = [
           'Pro removes and backs up as many as you like each day, backs up automatically, and organizes by place and date, with trip folders on your computer. One purchase covers every device signed in to the same store account, and the computers you pair with them; a computer learns of it the next time this device backs up to it.',
           'The plans: **Yearly**, with a 7-day free trial, and **Monthly**. **Family** covers up to 6 people. Prices are the store’s own, in your currency.',
           '**Settings** shows your plan at the top; tap it for **Subscription**, with what each plan includes, the free removals left today, and the plans. Every **Get Pro** opens Subscription too, saying why when it was for something only Pro does, and carrying on with it once Pro is on.',
-          'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, 5 days before each renewal of the monthly plan, and 10 days before each renewal of a yearly or Family plan. **Remind me 2 days before it ends** on a trial, or **Remind me … days before it renews** on a paid plan, in Subscription, turns it off or on again.',
+          'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, 5 days before each renewal of the monthly plan, and 10 days before each renewal of a yearly or Family plan. **Remind me 2 days before it ends** on a trial, or **Remind me … days before it renews** on a paid plan, in Subscription, turns it off or on again, as **Trial ending** and **Plan renewal** do under **Notifications** in Settings.',
           'Compressing large videos is part of Pro.',
         ],
       },
@@ -1364,14 +1365,14 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'Settings',
     summary: 'Settings, from the menu: your plan, the computer, the theme, photo access and the rest.',
-    keywords: ['preferences', 'options', 'menu', 'gear', 'dark mode', 'light mode', 'theme', 'permission', 'access', 'version', 'privacy', 'errors', 'kilometers', 'miles', 'notifications', 'location when sharing', 'support', 'contact', 'email', 'report a problem'],
+    keywords: ['preferences', 'options', 'menu', 'gear', 'dark mode', 'light mode', 'theme', 'permission', 'access', 'version', 'privacy', 'errors', 'kilometers', 'miles', 'notifications', 'location when sharing', 'support', 'contact', 'email', 'report a problem', 'push', 'reminder', 'reminders', 'text', 'sms', 'alerts'],
     sections: [
       {
         tips: [
           'Your plan, at the top, opens **Subscription**.',
           '**Locations**: your computer (paired, with its backup folder, or **Not paired yet**: tap it to connect one), Google Drive, OneDrive and Dropbox, each with a switch, and **Connect to server…** to add a server of your own. Tap one for its own page. **Safe to delete**: **Checked on** any location, or on 2.',
           '**Theme**: **Auto** follows the phone’s own light or dark setting; **Dark** or **Light** keeps one. **Distances**: miles or kilometers, for Organize.',
-          '**Clean up**: **Low-storage alerts**, a notification when less than a tenth of the storage is free, at most once a week.',
+          '**Notifications**: what Trovolve can remind you of, each with a box for **Push** (a notification on this device, which comes even while Trovolve is closed), and for **Email** and **Text**, which come later with a Trovolve account. **Trial ending**, 2 days before a free trial ends; **Plan renewal**, 5 days before the monthly plan renews and 10 before a yearly one; **Swipe to clean**, each day at the **Reminder time** you choose, unless you swiped that day; **Low storage**, when less than a tenth of the storage is free, at most once a week. The first one you turn on, the phone asks whether Trovolve may send notifications.',
           '**Photo access** says what Trovolve may see, and opens the phone’s own settings for Trovolve to change it. **Scan again** reads your library again.',
           '**Trovolve Removed**, while anything still waits there from before, says how much, and **Move to …** sends it to where the phone keeps deleted photos for 30 days.',
           '**Recently moved** lists what can still be undone.',

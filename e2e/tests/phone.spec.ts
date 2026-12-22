@@ -161,7 +161,7 @@ test.describe('on a phone', () => {
     await expect(find).toBeVisible();
   });
 
-  test('Low-storage alerts are turned on in Clean up, after the phone asks; a large video is compressed on Pro, and the message says what it saved @phone', async ({ page }) => {
+  test('Low-storage alerts are turned on in Clean up, after the phone asks, and the reminder to swipe in Settings; a large video is compressed on Pro, and the message says what it saved @phone', async ({ page, isMobile }) => {
     const MB = 1024 ** 2;
     const phone = new Phone();
     phone.videos = [{
@@ -183,6 +183,20 @@ test.describe('on a phone', () => {
     await page.locator('label').filter({ hasText: 'Low-storage alerts' }).click();
     await expect(alerts).toBeChecked();
     expect(phone.asked).toContain('notices {"lowStorage":true}');
+
+    // Settings' Notifications shows it on, by push; the reminder to swipe is turned on there and its time set.
+    const settings = await phoneSettings(page);
+    const notifications = settings.getByRole('region', { name: 'Notifications' });
+    await expect(notifications.getByRole('checkbox', { name: 'Low storage by push' })).toBeChecked();
+    await expect(notifications.getByRole('checkbox', { name: 'Plan renewal by email, coming with a Trovolve account' })).toBeDisabled();
+    await expect(settings.getByText('Email and text reminders come with a Trovolve account.')).toBeVisible();
+    await notifications.getByRole('checkbox', { name: 'Swipe to clean by push' }).click();
+    await expect(notifications.getByRole('checkbox', { name: 'Swipe to clean by push' })).toBeChecked();
+    await notifications.getByLabel('Reminder time').fill('08:30');
+    await expect(notifications.getByLabel('Reminder time')).toHaveValue('08:30');
+    expect(phone.asked).toContain('notices {"swipeReminder":true}');
+    expect(phone.asked).toContain('notices {"swipeReminderAt":"08:30"}');
+    await leaveSettings(page, settings, isMobile, 'Clean up');
 
     await page.getByRole('region', { name: 'Find' }).getByRole('button', { name: /^Large videos/ }).click();
     await expect(page.getByRole('region', { name: 'Compress all' })).toContainText('Saves about 780.0 MB at Balanced quality');

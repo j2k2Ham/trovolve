@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { CompressibleVideoDto, CompressionQuality, CompressionStateDto, NoticeStateDto } from '../types';
+import type { CompressibleVideoDto, CompressionQuality, CompressionStateDto, NoticeChange } from '../types';
 import { changeNotices, openPhotoSettings, refreshCompressed, useCompression, useNotices } from './apiClient';
 import { formatBytes } from './format';
 import type { ToastAction, ToastKind } from '../components/Toaster';
@@ -58,10 +58,10 @@ export const NOTICES_OFF = 'Notifications are off for Trovolve. Turn them on in 
  */
 export function useNoticeSwitches(on: boolean, notify: (message: string, kind: ToastKind, action?: ToastAction) => void) {
   const state = useNotices(on).data;
-  const change = useCallback(async (asked: Partial<Pick<NoticeStateDto, 'lowStorage' | 'trialReminder'>>) => {
+  const change = useCallback(async (asked: NoticeChange) => {
     try {
       const now = await changeNotices(asked);
-      if (!now.allowed && (asked.lowStorage || asked.trialReminder)) notify(NOTICES_OFF, 'error', { label: 'Settings', run: () => void openPhotoSettings() });
+      if (!now.allowed && (asked.lowStorage || asked.trialReminder || asked.renewalReminder || asked.swipeReminder)) notify(NOTICES_OFF, 'error', { label: 'Settings', run: () => void openPhotoSettings() });
     } catch (e) {
       notify(e instanceof Error ? e.message : String(e), 'error');
     }

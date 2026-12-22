@@ -1,17 +1,18 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PhoneApp } from '../../../components/phone/PhoneApp';
 import { PhoneShell } from '../../../components/phone/PhoneShell';
 import { LayerScreen, PlaceContext, PushedHeader, PushedScreen, RootHeader, Screen, SplitView } from '../../../components/phone/Screens';
+import { BY_ACCOUNT, timeSaid } from '../../../components/phone/Notifications';
 import { MoveRemoved, SettingsSheet } from '../../../components/phone/SettingsSheet';
 import type { Place, Platform, TabId } from '../../../lib/phone';
 import type { AppSettings } from '../../../lib/settings';
 import { frame, inFrame, width } from './frame';
 import { group, groupsPage, photo } from './groups';
 import { backupState, location, locations, plan, safeReview, swipeCard, swipeState } from '../../fixtures';
-import type { PlanDto, SwipeStateDto } from '../../../types';
+import type { NoticeStateDto, PlanDto, SwipeStateDto } from '../../../types';
 
 // The phone has said Trovolve may see everything; what comes before that is tested with the first run. Clean up,
 // tested on its own, has one group of duplicates.
@@ -284,7 +285,7 @@ describe('Settings on a tablet (T5)', () => {
       <PlaceContext.Provider value>
         <SettingsSheet theme="auto" unit="miles" errorCount={0} plan={plan()} beside={<p>the subscription</p>} onClose={onClose} onRecent={onRecent}
           onTheme={none} onUnit={none} onPhotoAccess={none} onScanAgain={none} onMoveRemoved={none} onErrors={none} onSupport={none} onHelp={none} onAbout={none} onPrivacy={none}
-          onSubscription={none} onLowStorage={none} />
+          onSubscription={none} onNotices={none} />
       </PlaceContext.Provider>, frame('ios', { tablet: true }));
     expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
@@ -302,18 +303,56 @@ describe('Settings', () => {
   function show(platform: Platform = 'ios', more = {}) {
     const calls = {
       onTheme: vi.fn(), onUnit: vi.fn(), onPhotoAccess: vi.fn(), onScanAgain: vi.fn(), onMoveRemoved: vi.fn(), onRecent: vi.fn(), onErrors: vi.fn(), onSupport: vi.fn(), onHelp: vi.fn(),
-      onAbout: vi.fn(), onPrivacy: vi.fn(), onClose: vi.fn(), onSubscription: vi.fn(), onLowStorage: vi.fn(),
+      onAbout: vi.fn(), onPrivacy: vi.fn(), onClose: vi.fn(), onSubscription: vi.fn(), onNotices: vi.fn(),
     };
     const view = inFrame(<SettingsSheet theme="auto" unit="miles" version="1.4.0" errorCount={0} access="everything" removed={removed(37)} moves={1} {...calls} {...more} />, frame(platform));
     return { calls, view };
   }
 
-  it('turns low-storage alerts on or off under Clean up, once the phone has said whether they are', async () => {
+  const notices = (more: Partial<NoticeStateDto> = {}): NoticeStateDto =>
+    ({ lowStorage: false, trialReminder: true, renewalReminder: false, swipeReminder: false, swipeReminderAt: '19:00', allowed: true, ...more });
+
+  it('lists the notifications under Notifications once the phone has said, each by push, with email and text to come', async () => {
     const { calls, view } = show();
-    expect(screen.queryByRole('switch', { name: /^Low-storage alerts/ })).not.toBeInTheDocument();
-    view.again(<SettingsSheet theme="auto" unit="miles" errorCount={0} lowStorage={false} {...calls} />);
-    await userEvent.click(screen.getByRole('switch', { name: 'Low-storage alerts When less than 10% is free, at most once a week' }));
-    expect(calls.onLowStorage).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument();
+    view.again(<SettingsSheet theme="auto" unit="miles" errorCount={0} notices={notices()} {...calls} />);
+    const group = within(screen.getByRole('region', { name: 'Notifications' }));
+    expect(group.getByText('2 days before a free trial ends')).toBeInTheDocument();
+    expect(group.getByText('5 days before the monthly plan renews, 10 days before a yearly one')).toBeInTheDocument();
+    expect(group.getByText(`Each day at ${timeSaid('19:00')}, unless you swiped that day`)).toBeInTheDocument();
+    expect(group.getByText('When less than 10% is free, at most once a week')).toBeInTheDocument();
+    expect(screen.getByText(BY_ACCOUNT)).toBeInTheDocument();
+    expect(group.getByRole('checkbox', { name: 'Trial ending by push' })).toBeChecked();
+    for (const name of ['Trial ending', 'Plan renewal', 'Swipe to clean', 'Low storage']) {
+      expect(group.getByRole('checkbox', { name: `${name} by email, coming with a Trovolve account` })).toBeDisabled();
+      expect(group.getByRole('checkbox', { name: `${name} by text, coming with a Trovolve account` })).not.toBeChecked();
+    }
+    await userEvent.click(group.getByRole('checkbox', { name: 'Trial ending by push' }));
+    expect(calls.onNotices).toHaveBeenLastCalledWith({ trialReminder: false });
+    await userEvent.click(group.getByRole('checkbox', { name: 'Plan renewal by push' }));
+    expect(calls.onNotices).toHaveBeenLastCalledWith({ renewalReminder: true });
+    await userEvent.click(group.getByRole('checkbox', { name: 'Low storage by push' }));
+    expect(calls.onNotices).toHaveBeenLastCalledWith({ lowStorage: true });
+    // The time is asked only once the reminder to swipe is on.
+    expect(group.queryByLabelText('Reminder time')).not.toBeInTheDocument();
+    await userEvent.click(group.getByRole('checkbox', { name: 'Swipe to clean by push' }));
+    expect(calls.onNotices).toHaveBeenLastCalledWith({ swipeReminder: true });
+  });
+
+  it('takes the days before each reminder from the plan, and sets the time the reminder to swipe comes', () => {
+    const { calls, view } = show();
+    view.again(<SettingsSheet theme="auto" unit="miles" errorCount={0} plan={plan({ trialReminderDays: 1, monthlyReminderDays: 3, yearlyReminderDays: 7 })}
+      notices={notices({ swipeReminder: true, swipeReminderAt: '08:15' })} {...calls} />);
+    const group = within(screen.getByRole('region', { name: 'Notifications' }));
+    expect(group.getByText('1 day before a free trial ends')).toBeInTheDocument();
+    expect(group.getByText('3 days before the monthly plan renews, 7 days before a yearly one')).toBeInTheDocument();
+    const time = group.getByLabelText('Reminder time');
+    expect(time).toHaveValue('08:15');
+    fireEvent.change(time, { target: { value: '21:30' } });
+    expect(calls.onNotices).toHaveBeenLastCalledWith({ swipeReminderAt: '21:30' });
+    // A time half typed, which the field gives as nothing, is not said.
+    fireEvent.change(time, { target: { value: '' } });
+    expect(calls.onNotices).toHaveBeenCalledTimes(1);
   });
 
   it('turns Remove location when sharing off or on under Privacy, on to start with', async () => {
@@ -409,7 +448,7 @@ describe('Settings', () => {
 function noCalls() {
   return {
     onTheme: vi.fn(), onUnit: vi.fn(), onPhotoAccess: vi.fn(), onScanAgain: vi.fn(), onMoveRemoved: vi.fn(), onRecent: vi.fn(), onErrors: vi.fn(), onSupport: vi.fn(), onHelp: vi.fn(),
-    onAbout: vi.fn(), onPrivacy: vi.fn(), onClose: vi.fn(), onSubscription: vi.fn(), onLowStorage: vi.fn(),
+    onAbout: vi.fn(), onPrivacy: vi.fn(), onClose: vi.fn(), onSubscription: vi.fn(), onNotices: vi.fn(),
   };
 }
 
@@ -750,6 +789,19 @@ describe('Trovolve on a phone', () => {
       api.usePlan.mockReturnValue({});
     });
 
+    it('turns the renewal\'s reminder, not the trial\'s, on or off from a paid plan\'s Subscription', async () => {
+      api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'monthly', started: '2098-12-01T00:00:00Z', until: '2099-01-01T00:00:00Z', leftToday: null }) });
+      api.useNotices.mockReturnValue({ data: { lowStorage: false, trialReminder: false, renewalReminder: true, swipeReminder: false, swipeReminderAt: '19:00', allowed: true } });
+      render(<App />);
+      await userEvent.click(within(await gear()).getByRole('button', { name: /\. Subscription$/ }));
+      const reminder = within(screen.getByRole('dialog', { name: 'Subscription' })).getByRole('switch', { name: /^Remind me 5 days before it renews/ });
+      expect(reminder).toBeChecked();
+      await userEvent.click(reminder);
+      expect(api.changeNotices).toHaveBeenLastCalledWith({ renewalReminder: false });
+      api.usePlan.mockReturnValue({});
+      api.useNotices.mockReturnValue({});
+    });
+
     it('offers from the menu Scan again on Clean up only, About, and Move to Recently Deleted while something waits', async () => {
       api.libraryRoot.mockResolvedValue('/Photo Library');
       api.startScan.mockResolvedValue({ instanceId: 'scan-2' });
@@ -1019,17 +1071,21 @@ describe('Trovolve on a phone', () => {
     api.useCompression.mockReturnValue({});
   });
 
-  it('turns low-storage alerts on from Clean up and off from Settings', async () => {
+  it('turns low-storage alerts on from Clean up and off from Settings\' Notifications, where the reminder to swipe is turned on too', async () => {
     width(false);
-    api.useNotices.mockReturnValue({ data: { lowStorage: false, trialReminder: false, allowed: true } });
-    api.changeNotices.mockResolvedValue({ lowStorage: true, trialReminder: false, allowed: true });
+    const off = { lowStorage: false, trialReminder: false, renewalReminder: false, swipeReminder: false, swipeReminderAt: '19:00', allowed: true };
+    api.useNotices.mockReturnValue({ data: off });
+    api.changeNotices.mockResolvedValue({ ...off, lowStorage: true });
     render(<App start="cleanup" />);
     await userEvent.click(screen.getByRole('switch', { name: /^Low-storage alerts/ }));
     expect(api.changeNotices).toHaveBeenLastCalledWith({ lowStorage: true });
-    api.useNotices.mockReturnValue({ data: { lowStorage: true, trialReminder: false, allowed: true } });
+    api.useNotices.mockReturnValue({ data: { ...off, lowStorage: true } });
     await viaMenu('Settings');
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('switch', { name: /^Low-storage alerts/ }));
+    const settings = within(screen.getByRole('dialog', { name: 'Settings' }));
+    await userEvent.click(settings.getByRole('checkbox', { name: 'Low storage by push' }));
     expect(api.changeNotices).toHaveBeenLastCalledWith({ lowStorage: false });
+    await userEvent.click(settings.getByRole('checkbox', { name: 'Swipe to clean by push' }));
+    expect(api.changeNotices).toHaveBeenLastCalledWith({ swipeReminder: true });
     api.useNotices.mockReturnValue({});
   });
 

@@ -75,8 +75,14 @@ public sealed class NoticeStateDto
 {
     /// <summary>Low-storage alerts are on.</summary>
     [JsonPropertyName("lowStorage")] public bool LowStorage { get; init; }
-    /// <summary>The plan's reminder is on: before a trial ends, or before a paid plan renews.</summary>
+    /// <summary>The reminder before a free trial ends is on.</summary>
     [JsonPropertyName("trialReminder")] public bool TrialReminder { get; init; }
+    /// <summary>The reminder before a paid plan renews is on.</summary>
+    [JsonPropertyName("renewalReminder")] public bool RenewalReminder { get; init; }
+    /// <summary>The daily reminder to swipe today's set is on.</summary>
+    [JsonPropertyName("swipeReminder")] public bool SwipeReminder { get; init; }
+    /// <summary>When in the day the swipe reminder comes, by the phone's clock: "19:00".</summary>
+    [JsonPropertyName("swipeReminderAt")] public string SwipeReminderAt { get; init; } = "19:00";
     /// <summary>The phone lets Trovolve send notifications.</summary>
     [JsonPropertyName("allowed")] public bool Allowed { get; init; }
 }
@@ -86,8 +92,14 @@ public sealed class NoticeChangeRequest
 {
     /// <summary>Low-storage alerts.</summary>
     [JsonPropertyName("lowStorage")] public bool? LowStorage { get; init; }
-    /// <summary>The plan's reminder: before a trial ends, or before a paid plan renews.</summary>
+    /// <summary>The reminder before a free trial ends.</summary>
     [JsonPropertyName("trialReminder")] public bool? TrialReminder { get; init; }
+    /// <summary>The reminder before a paid plan renews.</summary>
+    [JsonPropertyName("renewalReminder")] public bool? RenewalReminder { get; init; }
+    /// <summary>The daily reminder to swipe today's set.</summary>
+    [JsonPropertyName("swipeReminder")] public bool? SwipeReminder { get; init; }
+    /// <summary>When in the day the swipe reminder comes, as "HH:mm" on a 24-hour clock.</summary>
+    [JsonPropertyName("swipeReminderAt")] public string? SwipeReminderAt { get; init; }
 }
 
 /// <summary>What a notification tapped asked to open, once.</summary>

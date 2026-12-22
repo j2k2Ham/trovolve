@@ -16,6 +16,7 @@ using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
+using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Library;
 using Trovolve.Infrastructure.Transfer;
 using Trovolve.Tests.Endpoints;
@@ -33,13 +34,14 @@ public sealed class SwipeTests : IDisposable
     private readonly FakePhotoLibrary _library = new();
     private readonly TestClock _clock = new();
     private readonly SettableProductSettings _settings = new();
+    private readonly FakeAppStore _app = new();
     private readonly ServiceProvider _phone;
     private readonly ApiRouter _router;
 
     public SwipeTests()
     {
         _phone = new ServiceCollection()
-            .AddTrovolvePhone(_library, new FakePhotoAccess(), new MagickImageAnalyzer(), In("Documents"), In("Caches"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(),
+            .AddTrovolvePhone(_library, new FakePhotoAccess(), new MagickImageAnalyzer(), In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(),
                 new FakeComputerFinder(), new FakeDevice(), new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Jamie's iPhone", _root, new TcpTransferListener(0))
             .AddTrovolveApi()
             .AddSingleton<IProductSettingsSource>(_settings)
@@ -93,26 +95,32 @@ public sealed class SwipeTests : IDisposable
     {
         for (var i = 1; i <= 12; i++) _library.Add($"PHOTO-{i:00}", (LibraryFileKind.Photo, $"IMG_{i:0000}.JPG", MediaSamples.Picture($"SET-{i}")));
         var first = Ids(await PhoneAsync("GET", "swipe", ct));
-        await Assert.That(first.Length).IsEqualTo(ProductLimits.Bundled.SwipeSetSize);
+        await Assert.That(first.Length).IsEqualTo(ProductLimits.Bundled.FreeSwipeSetSize);
         foreach (var id in first) await PhoneAsync("POST", "swipe/decide", ct, new { id, delete = false });
         _clock.Now = _clock.Now.AddDays(1);
-        await Assert.That(Ids(await PhoneAsync("GET", "swipe", ct)).Length).IsEqualTo(12 - ProductLimits.Bundled.SwipeSetSize);
+        await Assert.That(Ids(await PhoneAsync("GET", "swipe", ct)).Length).IsEqualTo(12 - ProductLimits.Bundled.FreeSwipeSetSize);
     }
 
     [Test]
-    public async Task A_Set_Drawn_Larger_Before_Product_Json_Said_Fewer_Is_Cut_To_As_Many_Keeping_What_Was_Swiped(CancellationToken ct)
+    public async Task A_Set_Drawn_Earlier_Today_Grows_With_Pro_And_Is_Cut_Back_On_The_Free_Plan_Keeping_What_Was_Swiped(CancellationToken ct)
     {
         for (var i = 1; i <= 12; i++) _library.Add($"PHOTO-{i:00}", (LibraryFileKind.Photo, $"IMG_{i:0000}.JPG", MediaSamples.Picture($"SET-{i}")));
-        _settings.Settings = _settings.Settings with { SwipeSetSize = 12 };
+        _settings.Settings = _settings.Settings with { FreeSwipeSetSize = 5, ProSwipeSetSize = 50 };
         var drawn = Ids(await PhoneAsync("GET", "swipe", ct));
-        await Assert.That(drawn.Length).IsEqualTo(12);
+        await Assert.That(drawn.Length).IsEqualTo(5);
         await DecideAsync(drawn[0], false, ct);
         await DecideAsync(drawn[1], true, ct);
 
-        _settings.Settings = _settings.Settings with { SwipeSetSize = 5 };
-        await Assert.That(Ids(await PhoneAsync("GET", "swipe", ct))).IsEquivalentTo(drawn[..5]);
-        // Fewer than were swiped already: those swiped stay, and nothing more is drawn today.
-        _settings.Settings = _settings.Settings with { SwipeSetSize = 1 };
+        // A free trial, as Pro: the set grows to every photo never swiped, those drawn first still first.
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddDays(7), Trial: true));
+        var grown = Ids(await PhoneAsync("GET", "swipe", ct));
+        await Assert.That(grown.Length).IsEqualTo(12);
+        await Assert.That(grown[..5]).IsEquivalentTo(drawn);
+
+        // Back on the free plan, the set is cut back; fewer than were swiped already keeps those swiped, and draws nothing more.
+        _app.Purchases.Clear();
+        await Assert.That(Ids(await PhoneAsync("GET", "swipe", ct))).IsEquivalentTo(drawn);
+        _settings.Settings = _settings.Settings with { FreeSwipeSetSize = 1 };
         await Assert.That(Ids(await PhoneAsync("GET", "swipe", ct))).IsEquivalentTo(drawn[..2]);
     }
 
@@ -352,7 +360,14 @@ public sealed class SwipeTests : IDisposable
             new PhoneBackup(new MemoryBackupLedger(), new FakeComputerFinder(), new MemoryPairs("pc"), services.GetRequiredService<OrganizeLibrary>(), TestFiles.Disk,
                 TestPlans.Subscription(), TestPlans.Removals(), TestPlans.Backups(), new FakeDevice(), new FakeFavorites(), "PC", In("Pictures"), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(), TestPlans.Terms(), NullLogger<PhoneBackup>.Instance),
             TestPlans.Removals(), new FixedProductSettings(ProductLimits.Bundled), In("Pictures"), new TestClock());
-        var asked = await new TestApi(s => s.AddSingleton(onDisk)).SendAsync(Http.Post("swipe/delete").FromClient(), ct, "swipe/delete");
+        var onComputer = new TestApi(s => s.AddSingleton(onDisk));
+        var asked = await onComputer.SendAsync(Http.Post("swipe/delete").FromClient(), ct, "swipe/delete");
         await Assert.That((asked.StatusCode, asked.Text())).IsEqualTo((HttpStatusCode.Conflict, "Only a phone deletes what is swiped."));
+        // A swipe there has no reminders to move on, a computer sending no notifications.
+        Directory.CreateDirectory(In("Pictures"));
+        await File.WriteAllBytesAsync(Path.Combine(In("Pictures"), "IMG_0009.JPG"), MediaSamples.Picture("ON-DISK"), ct);
+        var id = JsonDocument.Parse((await onComputer.SendAsync(Http.Get("swipe").FromClient(), ct, "swipe")).Text()).RootElement.GetProperty("set")[0].GetProperty("id").GetString();
+        var decided = await onComputer.SendAsync(Http.Post("swipe/decide", JsonSerializer.Serialize(new { id, delete = false })).FromClient(), ct, "swipe/decide");
+        await Assert.That(decided.StatusCode).IsEqualTo(HttpStatusCode.OK);
     }
 }

@@ -52,7 +52,7 @@ public sealed class AndroidNotifier(Context context) : INotifier
     public void Show(Notice notice)
     {
         if (Manager.GetNotificationChannel(Channel) is null)
-            Manager.CreateNotificationChannel(new NotificationChannel(Channel, "Trovolve", NotificationImportance.Default) { Description = "Low storage, and the end of a free trial." });
+            Manager.CreateNotificationChannel(new NotificationChannel(Channel, "Trovolve", NotificationImportance.Default) { Description = "Low storage, the end of a free trial, renewals, and the daily reminder to swipe." });
         var number = Number(notice.Id);
         var open = Open(notice, number);
         // Android draws a notification's small icon from its shape alone, so the full-colour app icon would be a white square.
@@ -95,7 +95,8 @@ public sealed class AndroidNotifier(Context context) : INotifier
     }
 
     // Android numbers its notifications: each of Trovolve's has one of its own.
-    private static int Number(string id) => id switch { Notices.LowStorage => 1, Notices.TrialReminder => 2, Notices.RenewalReminder => 3, _ => 4 };
+    // The swipe reminders share one number: the next replaces one not yet looked at.
+    private static int Number(string id) => id switch { Notices.LowStorage => 1, Notices.TrialReminder => 2, Notices.RenewalReminder => 3, _ when id.StartsWith(Notices.SwipeReminder, StringComparison.Ordinal) => 4, _ => 5 };
 }
 
 /// <summary>Shows a notification that was to come later, such as the trial's reminder, when WorkManager runs it.</summary>

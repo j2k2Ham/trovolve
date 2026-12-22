@@ -161,7 +161,7 @@ public static class TrovolvePhoneServices
         s.AddSingleton(sp => new VideoCompression(sp.GetRequiredService<CleanUpCategories>(), sp.GetRequiredService<IPhotoRepository>(), compressor, photos, sp.GetRequiredService<Subscription>(),
             sp.GetRequiredService<DailyRemovals>()));
         s.AddSingleton(sp => new PhoneNotices(sp.GetRequiredService<INoticeStore>(), notifier, device, sp.GetRequiredService<CleanUpCategories>(), sp.GetRequiredService<Subscription>(),
-            sp.GetRequiredService<IProductSettingsSource>(), sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<IProductSettingsSource>(), sp.GetRequiredService<SwipeToClean>(), sp.GetRequiredService<TimeProvider>()));
         // Search, favorites, and copies to share without their place: Library and its viewer.
         s.AddSingleton<IFavoritePhotos>(photos);
         s.AddSingleton<ISharingCopies>(photos);

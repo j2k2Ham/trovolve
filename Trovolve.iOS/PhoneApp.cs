@@ -57,7 +57,7 @@ public static class PhoneApp
             var log = Services.GetRequiredService<IScanLogSink>();
             // Putting back runs once, at start, until it is done: nothing stops it part way.
             foreach (var sentence in await Services.GetRequiredService<FileChanges>().RecoverAsync(CancellationToken.None)) log.Log("audit", "Warning", sentence);
-            // The trial's reminder follows the plan.
+            // The plan's reminders follow the plan, and the swipe reminders are set for the week ahead.
             await Services.GetRequiredService<PhoneNotices>().RemindAsync(CancellationToken.None);
         });
         // Not part of being ready, which every request of the page waits for: working out what the widgets show reads the
@@ -65,12 +65,14 @@ public static class PhoneApp
         _ = RefreshWidgetsAsync();
     }
 
-    /// <summary>Sends a low-storage alert if one is due, once the app is ready.</summary>
+    /// <summary>Sends a low-storage alert if one is due, and sets the swipe reminders for the week ahead, once the app is ready.</summary>
     public static async Task CheckStorageAsync()
     {
         await Ready;
-        // Nothing stops a check part way: it reads the storage and sends one notification at most.
-        await Services.GetRequiredService<PhoneNotices>().CheckStorageAsync(CancellationToken.None);
+        // Nothing stops a check part way: it reads the storage and sends one notification at most, and sets a week of reminders.
+        var notices = Services.GetRequiredService<PhoneNotices>();
+        await notices.CheckStorageAsync(CancellationToken.None);
+        await notices.RemindToSwipeAsync(CancellationToken.None);
     }
 
     /// <summary>Hands the home screen widgets how things stand, once the app is ready.</summary>
@@ -109,6 +111,8 @@ public static class PhoneApp
             }
             else Say.Line("automatic backup waits for Wi-Fi");
             await Services.GetRequiredService<PhoneNotices>().CheckStorageAsync(stop);
+            // A week of swipe reminders ahead again, as Trovolve may not be opened before they run out.
+            await Services.GetRequiredService<PhoneNotices>().RemindToSwipeAsync(stop);
             await Services.GetRequiredService<PhoneWidgets>().RefreshAsync(stop);
             // And the uses of Trovolve's features go to the usage server, when usage metrics are on and they are due.
             await Services.GetRequiredService<UsageMetrics>().SendDueAsync(stop);
