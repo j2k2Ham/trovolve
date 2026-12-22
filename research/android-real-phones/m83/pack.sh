@@ -25,7 +25,7 @@ curl -sSf 'https://android.googlesource.com/platform/cts/+/refs/heads/main/tests
   | base64 -d > "$work/tiles/cts-heifimage_10bit.heic"
 (cd "$work/tiles" && echo "$samples" | grep ' \*cts-heifimage_10bit.heic$' | sha256sum -c -)
 (cd "$work" && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS)
-rm -f "$out"
+mkdir -p "$(dirname "$out")"; rm -f "$out"
 (cd "$work" && zip -q -0 -r "$out" .)
 ls -l "$out"
 rm -rf "$work"
