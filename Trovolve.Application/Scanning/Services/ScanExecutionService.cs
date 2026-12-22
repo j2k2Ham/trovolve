@@ -26,6 +26,8 @@ public class ScanExecutionService : IScanExecutionService
     private readonly IThumbnailStore _thumbnails;
     private readonly IScanProgressStore _progress;
     private readonly IPhotoFileSystem _files;
+    // What a phone's photo library keeps of each file itself, null where the files' own records are all there is.
+    private readonly ILibraryDetails? _library;
     private readonly IScanLogSink? _log;
     private readonly IScanHistory? _history;
     private readonly TimeProvider _time;
@@ -48,6 +50,7 @@ public class ScanExecutionService : IScanExecutionService
         IScanHistory? history = null, TimeProvider? time = null)
     {
         _repo = repo; _hash = hash; _analyzer = analyzer; _meta = meta; _thumbnails = thumbnails; _progress = progress; _files = files; _log = log;
+        _library = files as ILibraryDetails;
         _history = history;
         _time = time ?? TimeProvider.System;
         // Each decoded image is held in memory, so the number in flight is capped.
@@ -179,6 +182,13 @@ public class ScanExecutionService : IScanExecutionService
             return;
         }
 
+        var inLibrary = _library?.DetailsOf(file);
+        if (isVideo && !needsHash && inLibrary is not null)
+        {
+            await RecordFromLibraryAsync(file, root, set, info, existing, inLibrary, run, ct);
+            return;
+        }
+
         await using var stream = await _files.OpenReadAsync(file, ct);
         var photo = new Photo
         {
@@ -235,10 +245,44 @@ public class ScanExecutionService : IScanExecutionService
 
         stream.Position = 0;
         await _meta.ExtractAsync(photo, stream, ct);
+        // The library pairs a Live Photo's picture and video by its own id, where their files each name another: a
+        // video recorded from the library and its picture read from its file must name the same.
+        if (inLibrary is not null) photo.LivePhotoId = inLibrary.LivePhotoId;
         await _repo.AddOrUpdateAsync(photo, ct);
         run.Touched[photo.Id] = true;
         // Only a picture that was decoded has a preview, and only once it is on record, as the preview is asked for by its id.
         if (photo.PerceptualHash is not null) _progress.Read(run.InstanceId, photo.Id.ToString());
+    }
+
+    // On a phone, opening a file copies it whole out of the library, downloading it from iCloud first where only a
+    // smaller copy is kept: a video of hundreds of megabytes, only for when and where it was taken, which the library
+    // says already. A video no other shares a size with is never hashed, so it is recorded from the library alone.
+    // The library has a fix of its date or place already, so the fixes' reader is not needed.
+    private async Task RecordFromLibraryAsync(string file, string root, PhotoSet set, StoredFile info, Photo? existing, MediaDetails kept, Run run, CancellationToken ct)
+    {
+        var video = new Photo
+        {
+            Id = existing?.Id ?? PhotoId.New(),
+            SourcePath = file,
+            FileName = Path.GetFileName(file),
+            FileSizeBytes = info.Length,
+            FileModifiedUtc = info.ModifiedUtc,
+            ScanRoot = root,
+            AnalysisVersion = AnalysisVersion,
+            Set = set,
+            IsKept = existing?.IsKept ?? false,
+            Format = Path.GetExtension(file).TrimStart('.').ToUpperInvariant(),
+            TakenOn = kept.TakenOn,
+            Width = kept.Width,
+            Height = kept.Height,
+            DurationSeconds = kept.DurationSeconds,
+            Latitude = kept.Latitude,
+            Longitude = kept.Longitude,
+            LivePhotoId = kept.LivePhotoId,
+        };
+        await _repo.AddOrUpdateAsync(video, ct);
+        run.Touched[video.Id] = true;
+        Interlocked.Increment(ref run.Analyzed);
     }
 
     private sealed class Run(string instanceId, int total, HashSet<long> sharedVideoSizes)
