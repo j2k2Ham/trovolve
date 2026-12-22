@@ -514,6 +514,15 @@ The PowerShell helper script builds the service and starts it with the React (Ne
 ./dev-start.ps1 -Clean      # clean then build
 ```
 
+On Windows, `run-site.bat` does the same with a double-click in Explorer, or from a Command Prompt, and opens the page in the browser. It runs `dev-start.ps1 -Open` through PowerShell 7 when it is installed, else Windows PowerShell, whatever the execution policy:
+
+- `run-site.bat`: build, start the service and React UI, then open http://localhost:3000
+- `run-site.bat --no-build`: skip the build for a faster restart
+- `run-site.bat --no-open`: do not open the browser
+- `run-site.bat --stop`: stop a copy that is running
+
+Ctrl+C stops it, and running it again restarts it. A window opened by a double-click stays open when it fails, to show why.
+
 To stop Trovolve, press Ctrl+C in the terminal it was started in, or run `./dev-start.ps1 -Stop` from any terminal. To restart it, run `./dev-start.ps1` again: it first stops a copy that is still running, since two cannot share the ports and a running service keeps its program files locked against the build. Only Trovolve's own processes are stopped; if some other program has the UI's port, the UI takes the next free one and the service is told to accept it there.
 
 `dotnet run --project Trovolve.Server` starts the service on its own, at `http://localhost:7071`.
