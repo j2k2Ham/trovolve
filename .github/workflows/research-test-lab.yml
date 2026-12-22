@@ -39,7 +39,7 @@ on:
         required: false
         default: ''
       results_from:
-        description: 'Score the Test Lab results of this earlier run instead of running Test Lab again (a run id)'
+        description: 'Score the Test Lab results of these earlier runs instead of running Test Lab again (run ids, separated by spaces)'
         required: false
         default: ''
 permissions:
@@ -235,7 +235,13 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: yardstick83, path: yardstick }
       - uses: actions/download-artifact@v8
-        with: { name: test-lab-results, path: results, run-id: '${{ inputs.results_from || github.run_id }}', github-token: '${{ github.token }}' }
+        if: ${{ !inputs.results_from }}
+        with: { name: test-lab-results, path: results }
+      - name: Earlier runs' Test Lab results
+        if: ${{ inputs.results_from }}
+        env:
+          RUNS: ${{ inputs.results_from }}
+        run: for run in $RUNS; do gh run download "$run" -R "$GITHUB_REPOSITORY" -n test-lab-results -D "results/$run"; done
       - name: The set and its twins, the emulator's measures, and the measuring tool
         run: |
           git fetch -q --depth=1 origin research/decoder-stand-in-set:refs/remotes/origin/research/decoder-stand-in-set
