@@ -71,7 +71,8 @@ jobs:
         with: { gradle-version: '${{ env.GRADLE_VERSION }}' }
       - name: Build the probe and its test
         run: |
-          gradle -p "$PROBE" --no-daemon -q assembleDebug assembleDebugAndroidTest
+          # Three tries a minute apart: Maven Central has refused a runner with 429 (too many requests).
+          for try in 1 2 3; do gradle -p "$PROBE" --no-daemon -q assembleDebug assembleDebugAndroidTest && break; [ $try = 3 ] && exit 1; sleep 60; done
           mkdir apks
           cp "$PROBE"/build/outputs/apk/debug/*.apk apks/probe.apk
           cp "$PROBE"/build/outputs/apk/androidTest/debug/*.apk apks/probe-test.apk
