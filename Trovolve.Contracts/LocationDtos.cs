@@ -46,6 +46,8 @@ public sealed class LocationProgressDto
     [JsonPropertyName("totalBytes")] public long TotalBytes { get; init; }
     /// <summary>Why it stopped part way.</summary>
     [JsonPropertyName("problem")] public string? Problem { get; init; }
+    /// <summary>Photos and videos left waiting for tomorrow, as today's free backups were used.</summary>
+    [JsonPropertyName("held")] public int Held { get; init; }
 }
 
 /// <summary>What sending to a location did.</summary>

@@ -8,6 +8,8 @@ export interface BackupState {
   stage: 'unpaired' | 'ready' | 'running' | 'paused' | 'failed';
   computer: string | null; folder: string | null; waiting: number; waitingBytes: number; onComputer: number; done: number; total: number; bytes: number; totalBytes: number;
   lastChecked: string | null; lastBackup: string | null; strip: { id: string; done: boolean }[]; problem: string | null;
+  /** The free plan's backups a day, how many are left today (null when there is no limit) and how many wait for tomorrow. */
+  freePerDay: number; leftToday: number | null; held: number;
   settings: { automatic: boolean; onlyWhileCharging: boolean; includeVideos: boolean; keepFavorites: boolean; keepRecent: boolean };
 }
 
@@ -34,7 +36,7 @@ export class Phone {
   firstRun = false;
   state: BackupState = {
     stage: 'ready', computer: 'DESKTOP-1', folder: "Pictures/Trovolve/Jamie's iPhone", waiting: 2, waitingBytes: 6e9, onComputer: 0, done: 0, total: 0, bytes: 0, totalBytes: 0,
-    lastChecked: null, lastBackup: null, strip: [], problem: null,
+    lastChecked: null, lastBackup: null, strip: [], problem: null, freePerDay: 10, leftToday: null, held: 0,
     settings: { automatic: false, onlyWhileCharging: true, includeVideos: true, keepFavorites: true, keepRecent: true },
   };
   /** What the page asked of the phone's backup, but how it stands. */

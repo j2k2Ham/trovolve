@@ -6,7 +6,7 @@ import { PlanProvider, usePlanGate, usePlanSheet } from '../../../components/pho
 import type { ProReason } from '../../../lib/plan';
 import type { PlanDto } from '../../../types';
 import { deferred } from '../../deferred';
-import { plan } from '../../fixtures';
+import { OFFERS, plan } from '../../fixtures';
 import { frame, inFrame } from './frame';
 
 const api = vi.hoisted(() => ({ usePlan: vi.fn(), buyPlan: vi.fn() }));
@@ -15,6 +15,7 @@ vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOri
 const notify = vi.fn();
 const ran = vi.fn();
 const carried = vi.fn();
+const subscribed = vi.fn();
 
 beforeEach(() => {
   api.usePlan.mockReset();
@@ -22,6 +23,7 @@ beforeEach(() => {
   notify.mockReset();
   ran.mockReset();
   carried.mockReset();
+  subscribed.mockReset();
   api.usePlan.mockReturnValue({ data: plan() });
 });
 
@@ -44,7 +46,7 @@ function Screen() {
 }
 
 function Phone() {
-  const { gate, sheet } = usePlanSheet(notify);
+  const { gate, sheet } = usePlanSheet(notify, subscribed);
   return <PlanProvider value={gate}><Screen />{sheet}</PlanProvider>;
 }
 
@@ -60,7 +62,7 @@ describe('the plan gate', () => {
   });
 
   it('lets any removal go ahead on Pro, or before the plan is known, and opens no sheet without a plan', async () => {
-    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'lifetime', leftToday: null }) });
+    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'yearly', leftToday: null }) });
     const { unmount } = show();
     await userEvent.click(screen.getByRole('button', { name: 'Remove 5,998' }));
     expect(ran).toHaveBeenLastCalledWith(5998);
@@ -101,6 +103,13 @@ describe('the plan gate', () => {
     expect(within(sheet()).queryByRole('button', { name: /^(Delete|Remove) .* now$/ })).not.toBeInTheDocument();
   });
 
+  it('chooses the first plan the store prices when it does not price the yearly one', async () => {
+    api.usePlan.mockReturnValue({ data: plan({ offers: OFFERS.filter(o => o.kind === 'monthly') }) });
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Hidden' }));
+    expect(within(sheet()).getByRole('button', { name: 'Subscribe for $2.99 a month' })).toBeInTheDocument();
+  });
+
   it('is asked for only inside the phone layout', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => render(<Screen />)).toThrow('The plan is asked for only inside the phone layout.');
@@ -115,10 +124,10 @@ describe('the Pro sheet', () => {
     const s = sheet();
     expect(s).toHaveTextContent('You chose 60 duplicates. The free plan deletes 50 items a day, and you have 38 left today.');
     expect(s).toHaveTextContent('Trovolve ProOne purchase covers phone, tablet and computer');
-    expect(within(s).getAllByRole('listitem').map(li => li.textContent)).toEqual(['Unlimited removals every day', 'Automatic backup to your computer', 'Video compression']);
+    expect(within(s).getAllByRole('listitem').map(li => li.textContent)).toEqual(['Unlimited removals and backups every day', 'Automatic backup to your computer', 'Video compression']);
     const plans = within(s).getAllByRole('radio');
     expect(plans.map(p => p.textContent)).toEqual([
-      'YearlySave 44%7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99', 'LifetimePay once$39.00',
+      'YearlySave 44%7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99',
     ]);
     expect(plans[0]).toHaveAttribute('aria-checked', 'true');
     expect(within(s).getByRole('button', { name: 'Start 7-day free trial' })).toBeEnabled();
@@ -164,8 +173,8 @@ describe('the Pro sheet', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Hidden' }));
     expect(sheet()).toHaveTextContent('The hidden vault is part of Pro.');
-    await userEvent.click(within(sheet()).getByRole('radio', { name: /^Lifetime/ }));
-    await userEvent.click(within(sheet()).getByRole('button', { name: 'Buy for $39.00' }));
+    await userEvent.click(within(sheet()).getByRole('radio', { name: /^Monthly/ }));
+    await userEvent.click(within(sheet()).getByRole('button', { name: 'Subscribe for $2.99 a month' }));
     expect(notify).toHaveBeenLastCalledWith('Trovolve Pro is on.', 'ok');
     expect(carried).toHaveBeenCalledOnce();
   });
@@ -204,12 +213,14 @@ describe('the Pro sheet', () => {
     expect(ran).not.toHaveBeenCalled();
   });
 
-  it('says when the store cannot be reached for its prices, in the platform words, and buys nothing', async () => {
+  it("shows the design's prices until the store has priced the plans, and says buying is not available yet", async () => {
     api.usePlan.mockReturnValue({ data: plan({ offers: [], store: null }) });
     show('android');
     await userEvent.click(screen.getByRole('button', { name: 'Delete 60' }));
-    expect(within(sheet()).getByRole('alert')).toHaveTextContent('Google Play could not be reached, so its prices cannot be shown. Try again later.');
-    expect(within(sheet()).getByRole('button', { name: 'Get Pro' })).toBeDisabled();
-    expect(within(sheet()).queryByRole('radio')).not.toBeInTheDocument();
+    expect(within(sheet()).getAllByRole('radio').map(r => r.textContent)).toEqual(['YearlySave 44%7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99']);
+    await userEvent.click(within(sheet()).getByRole('button', { name: 'Start 7-day free trial' }));
+    expect(notify).toHaveBeenLastCalledWith('Buying Pro is not available in this version of Trovolve yet.', 'info');
+    expect(api.buyPlan).not.toHaveBeenCalled();
+    expect(sheet()).toBeInTheDocument();
   });
 });

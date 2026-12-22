@@ -34,10 +34,11 @@ public class PlanEndpointsTests
         await Assert.That(plan.GetProperty("tier").GetString()).IsEqualTo("free");
         await Assert.That(plan.GetProperty("kind").ValueKind).IsEqualTo(JsonValueKind.Null);
         await Assert.That(plan.GetProperty("store").GetString()).IsEqualTo("App Store");
-        await Assert.That((plan.GetProperty("removalsPerDay").GetInt32(), plan.GetProperty("removedToday").GetInt32(), plan.GetProperty("leftToday").GetInt32())).IsEqualTo((50, 0, 50));
+        await Assert.That((plan.GetProperty("removalsPerDay").GetInt32(), plan.GetProperty("removedToday").GetInt32(), plan.GetProperty("leftToday").GetInt32())).IsEqualTo((10, 0, 10));
+        await Assert.That(plan.GetProperty("backupsPerDay").GetInt32()).IsEqualTo(10);
         var offers = plan.GetProperty("offers").EnumerateArray()
             .Select(o => $"{o.GetProperty("kind").GetString()} {o.GetProperty("price").GetString()} {o.GetProperty("amount").GetDecimal()} {o.GetProperty("currency").GetString()}");
-        await Assert.That(offers).IsEquivalentTo(["yearly $19.99 19.99 USD", "monthly $2.99 2.99 USD", "lifetime $39.00 39 USD", "family $29.99 29.99 USD"], CollectionOrdering.Matching);
+        await Assert.That(offers).IsEquivalentTo(["yearly $19.99 19.99 USD", "monthly $2.99 2.99 USD", "family $29.99 29.99 USD"], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -100,11 +101,11 @@ public class PlanEndpointsTests
     [Test]
     public async Task Restoring_Asks_The_Store_Again_And_Answers_With_The_Plan(CancellationToken ct)
     {
-        _app.Restorable.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Restorable.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         var plan = (await _phone.RestoreAsync(Http.Post("plan/restore").FromClient(), ct)).Json();
 
-        await Assert.That((plan.GetProperty("tier").GetString(), plan.GetProperty("kind").GetString())).IsEqualTo(("pro", "lifetime"));
-        await Assert.That(plan.GetProperty("until").ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That((plan.GetProperty("tier").GetString(), plan.GetProperty("kind").GetString())).IsEqualTo(("pro", "yearly"));
+        await Assert.That(plan.GetProperty("until").GetString()).IsNotNull();
     }
 
     [Test]
@@ -160,7 +161,7 @@ public class PlanEndpointsTests
     {
         var services = new TestApi().Services;
         var backup = new PhoneBackup(new MemoryBackupLedger(), new FakeComputerFinder(), new MemoryPairs("phone"), services.GetRequiredService<OrganizeLibrary>(), TestFiles.Disk,
-            TestPlans.Subscription(), TestPlans.Removals(), new FakeDevice(), new FakeFavorites(), "Jamie's iPhone", Path.GetTempPath(), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(),
+            TestPlans.Subscription(), TestPlans.Removals(), TestPlans.Backups(), new FakeDevice(), new FakeFavorites(), "Jamie's iPhone", Path.GetTempPath(), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(),
             TestPlans.Terms(), NullLogger<PhoneBackup>.Instance);
         var before = backup.Telling;
 
@@ -180,10 +181,10 @@ public class PlanEndpointsTests
         var plan = (await _phone.GetAsync(Http.Get("plan"), ct)).Json();
         await Assert.That(plan.GetProperty("testPlan").ValueKind).IsEqualTo(JsonValueKind.Null);
 
-        var refused = await _phone.TestAsync(Http.Post("plan/test", "{\"plan\":\"lifetime\"}").FromClient(), ct);
+        var refused = await _phone.TestAsync(Http.Post("plan/test", "{\"plan\":\"yearly\"}").FromClient(), ct);
         await Assert.That(refused.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         await Assert.That(refused.Text()).IsEqualTo("Plans for testing are only in a development build.");
-        await Assert.That((await _phone.TestAsync(Http.Post("plan/test", "{\"plan\":\"lifetime\"}"), ct)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await Assert.That((await _phone.TestAsync(Http.Post("plan/test", "{\"plan\":\"yearly\"}"), ct)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
     }
 
     [Test]
@@ -199,11 +200,11 @@ public class PlanEndpointsTests
         var back = (await dev.TestAsync(Http.Post("plan/test", "{\"plan\":\"AsBought\"}").FromClient(), ct)).Json();
         await Assert.That((back.GetProperty("tier").GetString(), back.GetProperty("testPlan").GetString())).IsEqualTo(("free", "asBought"));
 
-        foreach (var body in new[] { "{\"plan\":\"gold\"}", "{\"plan\":\"3\"}", "null" })
+        foreach (var body in new[] { "{\"plan\":\"gold\"}", "{\"plan\":\"lifetime\"}", "{\"plan\":\"3\"}", "null" })
         {
             var bad = await dev.TestAsync(Http.Post("plan/test", body).FromClient(), ct);
             await Assert.That(bad.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-            await Assert.That(bad.Text()).IsEqualTo("Choose a plan to test as: asBought, free, trial, monthly, yearly or lifetime.");
+            await Assert.That(bad.Text()).IsEqualTo("Choose a plan to test as: asBought, free, trial, monthly or yearly.");
         }
     }
 }

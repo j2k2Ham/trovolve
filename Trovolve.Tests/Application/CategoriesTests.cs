@@ -136,7 +136,7 @@ public sealed class CategoriesOnAPhoneTests : IDisposable
         var done = await PhoneAsync("POST", "cleanup/categories/delete", ct, new { ids = screenshots.Append(Guid.NewGuid()) });
         await Assert.That((done.GetProperty("deleted").GetInt32(), done.GetProperty("skipped").GetInt32(), done.GetProperty("batchId").ValueKind)).IsEqualTo((3, 0, JsonValueKind.Null));
         await Assert.That(_library.RecentlyDeleted.Order()).IsEquivalentTo(["AAAAAAAA-1", "BBBBBBBB-2", "EEEEEEEE-7"], CollectionOrdering.Matching);
-        await Assert.That((await PhoneAsync("GET", "plan", ct)).GetProperty("leftToday").GetInt32()).IsEqualTo(47);
+        await Assert.That((await PhoneAsync("GET", "plan", ct)).GetProperty("leftToday").GetInt32()).IsEqualTo(7);
         // The Live Photo's video went with its picture, and its record is forgotten too.
         await Assert.That((await _phone.GetRequiredService<IPhotoRepository>().GetAllAsync(ct)).Any(p => p.FileName.StartsWith("IMG_0007", StringComparison.Ordinal))).IsFalse();
         await Assert.That(Categories(await PhoneAsync("GET", "cleanup/categories", ct))["screenshots"].Count).IsEqualTo(0);
@@ -148,10 +148,10 @@ public sealed class CategoriesOnAPhoneTests : IDisposable
         await Assert.That(nothing.GetProperty("deleted").GetInt32()).IsEqualTo(0);
 
         // Over what is left today, nothing goes.
-        await _phone.GetRequiredService<IPlanStore>().AddRemovedAsync(DateOnly.FromDateTime(TestClock.Day.LocalDateTime), 47, ct);
+        await _phone.GetRequiredService<IPlanStore>().AddRemovedAsync(DateOnly.FromDateTime(TestClock.Day.LocalDateTime), 7, ct);
         var burst = (await PhoneAsync("GET", "cleanup/categories/bursts", ct)).EnumerateArray().Single().GetProperty("shots").EnumerateArray().Select(s => s.GetProperty("id").GetGuid()).ToList();
         var over = await AskAsync("POST", "cleanup/categories/delete", ct, new { ids = burst });
-        await Assert.That((over.Status, over.Text.Contains("50", StringComparison.Ordinal))).IsEqualTo((HttpStatusCode.Conflict, true));
+        await Assert.That((over.Status, over.Text.Contains("10", StringComparison.Ordinal))).IsEqualTo((HttpStatusCode.Conflict, true));
         await Assert.That(_library.RecentlyDeleted).Count().IsEqualTo(3);
     }
 

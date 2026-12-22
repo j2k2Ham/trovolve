@@ -19,16 +19,19 @@ internal sealed class PlanEndpoints
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     private readonly Subscription _subscription;
     private readonly DailyRemovals _removals;
+    private readonly DailyBackups _backups;
     private readonly TermsAcceptance _terms;
     private readonly PhoneBackup? _phone;
 
     /// <summary>The plan <paramref name="subscription"/> holds, with the removals <paramref name="removals"/> counts.</summary>
     /// <param name="subscription">The plan.</param>
     /// <param name="removals">Today's removals.</param>
+    /// <param name="backups">How many the free plan backs up each day.</param>
     /// <param name="terms">Whether the person accepted the note asking for a backup.</param>
     /// <param name="phone">On a phone, tells the computer it was paired with when the person accepts; null on a computer.</param>
-    public PlanEndpoints(Subscription subscription, DailyRemovals removals, TermsAcceptance terms, PhoneBackup? phone)
+    public PlanEndpoints(Subscription subscription, DailyRemovals removals, DailyBackups backups, TermsAcceptance terms, PhoneBackup? phone)
     {
+        _backups = backups;
         _subscription = subscription;
         _removals = removals;
         _terms = terms;
@@ -94,7 +97,7 @@ internal sealed class PlanEndpoints
         if (await _subscription.TestPlanAsync(ct) is null) return await RefuseAsync(req, HttpStatusCode.NotFound, "Plans for testing are only in a development build.", ct);
         var request = await req.ReadJsonAsync<PlanTestRequest>(Json, ct);
         if (request is null || !Enum.TryParse<TestPlan>(request.Plan, ignoreCase: true, out var plan) || !string.Equals(plan.ToString(), request.Plan, StringComparison.OrdinalIgnoreCase))
-            return await RefuseAsync(req, HttpStatusCode.BadRequest, "Choose a plan to test as: asBought, free, trial, monthly, yearly or lifetime.", ct);
+            return await RefuseAsync(req, HttpStatusCode.BadRequest, "Choose a plan to test as: asBought, free, trial, monthly or yearly.", ct);
         await _subscription.ChooseTestPlanAsync(plan, ct);
         return await PlanAsync(req, ct);
     }
@@ -130,6 +133,7 @@ internal sealed class PlanEndpoints
             SharedBy = plan.SharedBy,
             Store = _subscription.StoreName,
             RemovalsPerDay = today.PerDay,
+            BackupsPerDay = (await _backups.TodayAsync(ct)).PerDay,
             RemovedToday = today.Used,
             LeftToday = today.Left,
             Offers = [.. offers.Select(o => new PlanOfferDto { Kind = o.Kind.ToString().ToLowerInvariant(), Price = o.Product.Price, Amount = o.Product.Amount, Currency = o.Product.Currency })],

@@ -146,13 +146,13 @@ public static class TrovolvePhoneServices
         // Backing up to that computer, and what is then safe to delete from the phone.
         s.AddSingleton(device);
         s.AddSingleton(sp => new PhoneBackup(sp.GetRequiredService<IBackupLedger>(), computers, sp.GetRequiredService<IPairingStore>(), sp.GetRequiredService<OrganizeLibrary>(), photos,
-            sp.GetRequiredService<Subscription>(), sp.GetRequiredService<DailyRemovals>(), device, photos, name, Path.TrimEndingDirectorySeparator(root), sp.GetRequiredService<TimeProvider>(), vault,
+            sp.GetRequiredService<Subscription>(), sp.GetRequiredService<DailyRemovals>(), sp.GetRequiredService<DailyBackups>(), device, photos, name, Path.TrimEndingDirectorySeparator(root), sp.GetRequiredService<TimeProvider>(), vault,
             sp.GetRequiredService<ILocationStore>(), sp.GetRequiredService<TermsAcceptance>(), sp.GetRequiredService<ILogger<PhoneBackup>>()));
         // The other places it backs up to: cloud services and those Connect to server adds.
         s.AddSingleton(sp => new BackupLocations(sp.GetRequiredService<ILocationStore>(), sp.GetRequiredService<ILocationSecrets>(), sp.GetRequiredService<IRemoteFolders>(),
             sp.GetRequiredService<ICloudAccounts>(), sp.GetRequiredService<IWebSignIn>(), sp.GetRequiredService<PhoneBackup>(), sp.GetRequiredService<IBackupLedger>(),
-            sp.GetRequiredService<OrganizeLibrary>(), photos, photos, sp.GetRequiredService<Subscription>(), sp.GetRequiredService<DailyRemovals>(), device, Path.TrimEndingDirectorySeparator(root),
-            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<BackupLocations>>()));
+            sp.GetRequiredService<OrganizeLibrary>(), photos, photos, sp.GetRequiredService<Subscription>(), sp.GetRequiredService<DailyRemovals>(), sp.GetRequiredService<DailyBackups>(), device,
+            Path.TrimEndingDirectorySeparator(root), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<BackupLocations>>()));
         // Swipe to clean: a set a day, what is marked deleted together at the end.
         s.AddSingleton(sp => new SwipeToClean(sp.GetRequiredService<ISwipeStore>(), sp.GetRequiredService<OrganizeLibrary>(), photos, sp.GetRequiredService<PhoneBackup>(),
             sp.GetRequiredService<DailyRemovals>(), Path.TrimEndingDirectorySeparator(root), sp.GetRequiredService<TimeProvider>()));

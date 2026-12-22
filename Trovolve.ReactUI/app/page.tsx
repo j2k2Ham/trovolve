@@ -589,7 +589,7 @@ export default function HomePage() {
               <p>{goingSaid(held, bin)}</p>
               {erasedFolders(held).length > 0 && (
                 <p className="font-semibold text-rose-t">
-                  {erasedFolders(held).length === 1 ? 'This folder is' : 'These folders are'} on a drive with no {bin}: {erasedFolders(held).map(f => f.path).join(', ')}. Its files are erased for good, and cannot be got back.
+                  {erasedFolders(held).length === 1 ? 'This folder is' : 'These folders are'} on a drive with no {bin}: {erasedFolders(held).map(f => f.path).join(', ')}. Its files are erased for good, and cannot be restored.
                 </p>
               )}
               <ul aria-label="Folders that will be emptied" className="space-y-1 pt-1">
@@ -621,7 +621,8 @@ export default function HomePage() {
           onAccept={() => void backupNote.accept().catch((e: Error) => push(`Trovolve could not keep your answer: ${e.message}`, 'error'))} />
       )}
       {helpOpen && <HelpWindow platform={platform ?? 'computer'} onGo={goTo} onClose={() => setHelpOpen(false)} />}
-      {aboutOpen && <AboutWindow start={aboutOpen} onClose={() => setAboutOpen(undefined)} />}
+      {/* Support takes About's place, as the guide and the errors take Support's. */}
+      {aboutOpen && <AboutWindow start={aboutOpen} onSupport={() => { setAboutOpen(undefined); setSupportOpen(true); }} onClose={() => setAboutOpen(undefined)} />}
       {/* The guide and the errors take Support's place, as both open beneath a window of its kind. */}
       {supportOpen && <SupportWindow errors={errors} notify={push} onClose={() => setSupportOpen(false)}
         onHelp={() => { setSupportOpen(false); setHelpOpen(true); }} onErrors={() => { setSupportOpen(false); setErrorsOpen(true); }} />}

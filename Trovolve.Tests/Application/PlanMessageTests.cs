@@ -11,10 +11,10 @@ public class PlanMessageTests
     public async Task A_Plan_Is_Read_Back_As_It_Was_Written(CancellationToken ct)
     {
         var trial = new Entitlement(PlanTier.Trial, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddDays(7));
-        var lifetime = new Entitlement(PlanTier.Pro, PlanKind.Lifetime);
+        var monthly = new Entitlement(PlanTier.Pro, PlanKind.Monthly);
 
         await Assert.That(PlanMessage.Read(PlanMessage.Write(trial))).IsEqualTo(trial);
-        await Assert.That(PlanMessage.Read(PlanMessage.Write(lifetime))).IsEqualTo(lifetime);
+        await Assert.That(PlanMessage.Read(PlanMessage.Write(monthly))).IsEqualTo(monthly);
         await Assert.That(PlanMessage.Write(trial).ToJsonString()).Contains("\"tier\":\"trial\",\"kind\":\"yearly\"");
     }
 

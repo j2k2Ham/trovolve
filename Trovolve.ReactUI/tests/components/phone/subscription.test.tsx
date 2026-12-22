@@ -5,13 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlaceContext } from '../../../components/phone/Screens';
 import { SubscriptionScreen } from '../../../components/phone/Subscription';
 import type { PlanDto } from '../../../types';
-import { plan } from '../../fixtures';
+import { OFFERS, plan } from '../../fixtures';
 import { frame, inFrame } from './frame';
 
 const api = vi.hoisted(() => ({ buyPlan: vi.fn(), restorePurchases: vi.fn(), manageSubscription: vi.fn() }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
-const calls = { onRemind: vi.fn(), notify: vi.fn(), onTerms: vi.fn(), onPrivacy: vi.fn(), onBack: vi.fn() };
+const calls = { onRemind: vi.fn(), notify: vi.fn(), onTerms: vi.fn(), onPrivacy: vi.fn(), onBack: vi.fn(), onBought: vi.fn() };
 
 beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset());
@@ -35,17 +35,22 @@ describe('on the free plan', () => {
     expect(within(p).getByRole('progressbar', { name: 'Free removals left today' })).toHaveAttribute('aria-valuenow', '38');
     const rows = within(p).getAllByRole('row').map(r => r.textContent);
     expect(rows).toEqual([
-      'What you getFreePro', 'Full scan and Swipe to cleanYesYes', 'Removals each day50Unlimited', 'Send photos to your computerYesYes', 'Automatic backup–NoYes',
+      'What you getFreePro', 'Full scan and Swipe to cleanYesYes', 'Removals each day50Unlimited', 'Backups each day10Unlimited', 'Send photos to your computerYesYes', 'Automatic backup–NoYes',
       'Video compression–NoYes', 'Search what is in photos–NoYes', 'Fix dates and places–NoYes', 'Hidden vault–NoYes',
     ]);
     const plans = within(within(p).getByRole('radiogroup', { name: 'Choose a plan' })).getAllByRole('radio');
     expect(plans.map(r => r.textContent)).toEqual([
-      'YearlySave 44%7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99', 'LifetimePay once$39.00', 'FamilyPro for up to 6 people$29.99',
+      'YearlySave 44%7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99', 'FamilyPro for up to 6 people$29.99',
     ]);
     expect(within(p).getByRole('button', { name: 'Start 7-day free trial' })).toBeInTheDocument();
     expect(p).toHaveTextContent('Free for 7 days, then $19.99 a year. We remind you 2 days before the trial ends. Cancel any time in Settings.');
     // Tied to the store's account; the computer is Pro through a phone paired with it, and comes from the web site (Jamie, 2026-11-20).
     expect(p).toHaveTextContent('One purchase covers Trovolve on every iPhone and iPad signed in to the same Apple Account, and on the computers you pair with them. Trovolve for Mac and PC is coming soon.');
+  });
+
+  it('chooses the first plan the store prices when it does not price the yearly one', () => {
+    show(plan({ offers: OFFERS.filter(o => o.kind === 'monthly') }));
+    expect(within(page()).getByRole('button', { name: 'Subscribe for $2.99 a month' })).toBeInTheDocument();
   });
 
   it('buys the plan chosen, saying how it went', async () => {
@@ -56,6 +61,7 @@ describe('on the free plan', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start Family for $29.99 a year' }));
     expect(api.buyPlan).toHaveBeenCalledExactlyOnceWith('family');
     expect(calls.notify).toHaveBeenLastCalledWith('Trovolve Family is on.', 'ok');
+    expect(calls.onBought).toHaveBeenCalledOnce();
 
     api.buyPlan.mockResolvedValueOnce({ outcome: 'pending', plan: plan() });
     await userEvent.click(screen.getByRole('button', { name: 'Start Family for $29.99 a year' }));
@@ -71,10 +77,14 @@ describe('on the free plan', () => {
     expect(calls.notify).toHaveBeenCalledTimes(4);
   });
 
-  it('offers nothing to buy while the store has priced nothing', () => {
-    show(plan({ offers: [] }));
-    expect(within(page()).queryByRole('radio')).not.toBeInTheDocument();
-    expect(within(page()).queryByRole('button', { name: /trial|Subscribe|Buy/ })).not.toBeInTheDocument();
+  it("shows the design's prices while the store has priced nothing, and says buying is not available yet", async () => {
+    vi.useRealTimers();
+    inFrame(<SubscriptionScreen plan={plan({ offers: [] })} remind reason="backups" {...calls} />, frame());
+    expect(page()).toHaveTextContent('The free plan backs up 10 photos and videos a day. Pro backs up everything at once.');
+    expect(within(page()).getAllByRole('radio').map(r => r.textContent?.slice(0, 7))).toEqual(['YearlyS', 'Monthly', 'FamilyP']);
+    await userEvent.click(within(page()).getByRole('button', { name: 'Start 7-day free trial' }));
+    expect(calls.notify).toHaveBeenLastCalledWith('Buying Pro is not available in this version of Trovolve yet.', 'info');
+    expect(api.buyPlan).not.toHaveBeenCalled();
   });
 });
 
@@ -124,7 +134,7 @@ describe('on Pro or Family', () => {
     expect([...p.querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['RenewsNov 17, 2027', 'Price$19.99 a year', 'Billed throughApp Store', 'CoversPhone, tablet and computer']);
     const plans = within(within(p).getByRole('radiogroup', { name: 'Change plan' })).getAllByRole('radio');
     expect(plans.map(r => r.textContent)).toEqual([
-      'YearlyCurrent7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99', 'LifetimePay once$39.00', 'FamilyPro for up to 6 people$29.99',
+      'YearlyCurrent7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99', 'FamilyPro for up to 6 people$29.99',
     ]);
     expect(p).toHaveTextContent('Cancel any time in App Store. You keep Pro until the end of the period you paid for.');
     await userEvent.click(within(p).getByRole('button', { name: 'Manage in App Store' }));
@@ -138,11 +148,8 @@ describe('on Pro or Family', () => {
     expect(calls.notify).toHaveBeenLastCalledWith('You are now on the Monthly plan.', 'ok');
   });
 
-  it('says a plan paid once was paid once, and a monthly plan its price a month', () => {
-    const { again } = show(plan({ tier: 'pro', kind: 'lifetime', leftToday: null }));
-    expect([...page().querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['PaidOnce, $39.00', 'Billed throughApp Store', 'CoversPhone, tablet and computer']);
-    again(<SubscriptionScreen plan={plan({ tier: 'pro', kind: 'lifetime', offers: [] })} remind {...calls} />);
-    expect([...page().querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['PaidOnce', 'Billed throughApp Store', 'CoversPhone, tablet and computer']);
+  it('says a monthly plan its price a month', () => {
+    const { again } = show(plan({ tier: 'pro', kind: 'yearly', leftToday: null }));
     again(<SubscriptionScreen plan={plan({ tier: 'pro', kind: 'monthly', until: '2026-12-01T12:00:00Z' })} remind {...calls} />);
     expect([...page().querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['RenewsDec 1, 2026', 'Price$2.99 a month', 'Billed throughApp Store', 'CoversPhone, tablet and computer']);
   });
@@ -152,7 +159,7 @@ describe('on Pro or Family', () => {
     expect(page()).toHaveTextContent('Trovolve FamilyFamily planActive');
     expect([...page().querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['RenewsNov 17, 2027', 'Price$29.99 a year', 'Billed throughGoogle Play', 'CoversUp to 6 people']);
     expect(within(page()).getByRole('radio', { name: /^FamilyCurrent/ })).toHaveAttribute('aria-checked', 'true');
-    again(<SubscriptionScreen plan={plan({ tier: 'pro', kind: null, offers: [], store: null })} remind {...calls} />, frame('android'));
+    again(<SubscriptionScreen key="unnamed" plan={plan({ tier: 'pro', kind: null, offers: [], store: null })} remind {...calls} />, frame('android'));
     expect(page()).toHaveTextContent('Yearly plan');
     expect([...page().querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['Billed throughGoogle Play', 'CoversPhone, tablet and computer']);
     expect(within(page()).getByRole('button', { name: 'Manage in Google Play' })).toBeInTheDocument();

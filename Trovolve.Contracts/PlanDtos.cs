@@ -7,7 +7,7 @@ public sealed class PlanDto
 {
     /// <summary>Which plan: "free", "trial", "pro" or "family".</summary>
     [JsonPropertyName("tier")] public string Tier { get; init; } = "free";
-    /// <summary>How it is paid for: "yearly", "monthly", "lifetime" or "family"; null on the free plan.</summary>
+    /// <summary>How it is paid for: "yearly", "monthly" or "family"; null on the free plan.</summary>
     [JsonPropertyName("kind")] public string? Kind { get; init; }
     /// <summary>When the plan, or its trial, began (ISO 8601), when known.</summary>
     [JsonPropertyName("started")] public string? Started { get; init; }
@@ -19,6 +19,8 @@ public sealed class PlanDto
     [JsonPropertyName("store")] public string? Store { get; init; }
     /// <summary>How many photos and videos the free plan removes each day.</summary>
     [JsonPropertyName("removalsPerDay")] public int RemovalsPerDay { get; init; }
+    /// <summary>How many photos and videos the free plan backs up each day, a Live Photo as one.</summary>
+    [JsonPropertyName("backupsPerDay")] public int BackupsPerDay { get; init; }
     /// <summary>How many were removed today, while on the free plan.</summary>
     [JsonPropertyName("removedToday")] public int RemovedToday { get; init; }
     /// <summary>How many more can be removed today; null when the plan has no limit.</summary>
@@ -26,8 +28,8 @@ public sealed class PlanDto
     /// <summary>The plans for sale, with the store's prices; empty on a computer, or when the store has not answered.</summary>
     [JsonPropertyName("offers")] public IReadOnlyList<PlanOfferDto> Offers { get; init; } = [];
     /// <summary>
-    /// In a development build, the plan chosen for testing: "asBought", "free", "trial", "monthly", "yearly" or
-    /// "lifetime". Null in any other build, which offers none.
+    /// In a development build, the plan chosen for testing: "asBought", "free", "trial", "monthly" or "yearly".
+    /// Null in any other build, which offers none.
     /// </summary>
     [JsonPropertyName("testPlan")] public string? TestPlan { get; init; }
 }
@@ -35,7 +37,7 @@ public sealed class PlanDto
 /// <summary>A plan for sale, priced as the store says.</summary>
 public sealed class PlanOfferDto
 {
-    /// <summary>The plan: "yearly", "monthly", "lifetime" or "family".</summary>
+    /// <summary>The plan: "yearly", "monthly" or "family".</summary>
     [JsonPropertyName("kind")] public string Kind { get; init; } = string.Empty;
     /// <summary>The price as the store writes it, such as "$19.99".</summary>
     [JsonPropertyName("price")] public string Price { get; init; } = string.Empty;
@@ -48,14 +50,14 @@ public sealed class PlanOfferDto
 /// <summary>A plan to test as, in a development build.</summary>
 public sealed class PlanTestRequest
 {
-    /// <summary>The plan: "asBought", "free", "trial", "monthly", "yearly" or "lifetime".</summary>
+    /// <summary>The plan: "asBought", "free", "trial", "monthly" or "yearly".</summary>
     [JsonPropertyName("plan")] public string Plan { get; init; } = string.Empty;
 }
 
 /// <summary>A plan to buy.</summary>
 public sealed class PlanBuyRequest
 {
-    /// <summary>The plan: "yearly", "monthly", "lifetime" or "family".</summary>
+    /// <summary>The plan: "yearly", "monthly" or "family".</summary>
     [JsonPropertyName("kind")] public string Kind { get; init; } = string.Empty;
 }
 

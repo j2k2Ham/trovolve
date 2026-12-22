@@ -208,7 +208,7 @@ public sealed class NoticesTests : IDisposable
     {
         await PhoneAsync("POST", "notices", ct, new { trialReminder = true });
         await Assert.That(_notifier.Scheduled).IsEmpty();
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         await Notices.RemindAsync(ct);
         await Assert.That(_notifier.Scheduled).IsEmpty();
     }

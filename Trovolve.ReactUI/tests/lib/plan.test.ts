@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  comparison, contextLine, daysLeft, largest, limitLine, offeredPlans, overLimit, planDate, planDay, planLine, planName, planTitle, priceOf, theStore,
+  comparison, contextLine, daysLeft, forSale, largest, limitLine, NOT_FOR_SALE, offeredPlans, overLimit, planDate, planDay, planLine, planName, planTitle, priceOf, theStore,
 } from '../../lib/plan';
 import { OFFERS, plan } from '../fixtures';
 
@@ -12,15 +12,20 @@ describe('the plans for sale', () => {
         fine: 'Free for 7 days, then $19.99 a year. We remind you 2 days before the trial ends. Cancel any time in Settings.',
       },
       { kind: 'monthly', name: 'Monthly', sub: 'Billed every month', price: '$2.99', button: 'Subscribe for $2.99 a month', fine: 'Renews every month. Cancel any time in Settings.' },
-      { kind: 'lifetime', name: 'Lifetime', sub: 'Pay once', price: '$39.00', button: 'Buy for $39.00', fine: 'One payment, no renewal.' },
       { kind: 'family', name: 'Family', sub: 'Pro for up to 6 people', price: '$29.99', button: 'Start Family for $29.99 a year', fine: 'Renews every year. Cancel any time in Settings.' },
     ]);
   });
 
   it('leave Family out where it is not offered, and any plan the store has not priced', () => {
-    expect(offeredPlans(OFFERS, false).map(p => p.kind)).toEqual(['yearly', 'monthly', 'lifetime']);
-    expect(offeredPlans(OFFERS.slice(2), true).map(p => p.kind)).toEqual(['lifetime', 'family']);
-    expect(offeredPlans([], true)).toEqual([]);
+    expect(offeredPlans(OFFERS, false).map(p => p.kind)).toEqual(['yearly', 'monthly']);
+    expect(offeredPlans(OFFERS.slice(1), true).map(p => p.kind)).toEqual(['monthly', 'family']);
+  });
+
+  it("show the design's prices until the store has priced any, and say then that nothing can be bought yet", () => {
+    expect(offeredPlans([], true).map(p => p.price)).toEqual(['$19.99', '$2.99', '$29.99']);
+    expect(offeredPlans([], false).map(p => p.kind)).toEqual(['yearly', 'monthly']);
+    expect([forSale(plan()), forSale(plan({ offers: [] }))]).toEqual([true, false]);
+    expect(NOT_FOR_SALE).toBe('Buying Pro is not available in this version of Trovolve yet.');
   });
 
   it('say no saving without a monthly price to compare with, in the same currency, or when there is none', () => {
@@ -31,7 +36,7 @@ describe('the plans for sale', () => {
   });
 
   it('are called by their names', () => {
-    expect((['yearly', 'monthly', 'lifetime', 'family'] as const).map(planName)).toEqual(['Yearly', 'Monthly', 'Lifetime', 'Family']);
+    expect((['yearly', 'monthly', 'family'] as const).map(planName)).toEqual(['Yearly', 'Monthly', 'Family']);
   });
 });
 
@@ -45,6 +50,7 @@ describe('the Pro sheet', () => {
     expect(contextLine({ reason: 'limit', count: 1, label: 'duplicates' }, p)).toBe('You chose 1 duplicate. The free plan deletes 50 items a day, and you have 38 left today.');
     expect(contextLine({ reason: 'limit', count: 3, label: 'duplicates' }, plan({ leftToday: 0 }))).toBe("You have used today's 50 free removals. More are available tomorrow.");
     expect(contextLine({ reason: 'limit', count: 3 }, plan({ leftToday: null }))).toBe("You have used today's 50 free removals. More are available tomorrow.");
+    expect(contextLine({ reason: 'backups' }, p)).toBe('The free plan backs up 10 photos and videos a day. Pro backs up everything at once.');
     expect(contextLine({ reason: 'auto' }, p)).toBe('Automatic backup is part of Pro. Sending photos yourself stays free.');
     expect(contextLine({ reason: 'compress' }, p)).toBe('Video compression is part of Pro.');
     expect(contextLine({ reason: 'organize' }, p)).toBe('Organizing by place and date is part of Pro. Choosing photos yourself in Library and moving them stays free.');
@@ -79,9 +85,10 @@ describe('the daily limit', () => {
   });
 
   it("is shown in the comparison with the free plan's own number", () => {
-    expect(comparison(25)[1]).toEqual(['Removals each day', '25', 'Unlimited']);
-    expect(comparison(50).map(r => r[0])).toEqual([
-      'Full scan and Swipe to clean', 'Removals each day', 'Send photos to your computer', 'Automatic backup', 'Video compression', 'Search what is in photos', 'Fix dates and places', 'Hidden vault',
+    expect(comparison({ removalsPerDay: 25, backupsPerDay: 12 })[1]).toEqual(['Removals each day', '25', 'Unlimited']);
+    expect(comparison({ removalsPerDay: 25, backupsPerDay: 12 })[2]).toEqual(['Backups each day', '12', 'Unlimited']);
+    expect(comparison({ removalsPerDay: 10, backupsPerDay: 10 }).map(r => r[0])).toEqual([
+      'Full scan and Swipe to clean', 'Removals each day', 'Backups each day', 'Send photos to your computer', 'Automatic backup', 'Video compression', 'Search what is in photos', 'Fix dates and places', 'Hidden vault',
     ]);
   });
 });
@@ -101,7 +108,6 @@ describe('the plan in Settings', () => {
     expect(planLine(plan({ tier: 'trial', kind: 'yearly', until: '2026-11-13T09:00:00Z', offers: [] }), now)).toBe('1 day left');
     expect(planLine(plan({ tier: 'trial', kind: 'yearly' }), now)).toBe('then $19.99 a year');
     expect(planLine(plan({ tier: 'pro', kind: 'yearly', until: '2027-11-17T12:00:00Z' }), now)).toBe('Yearly plan · renews Nov 17, 2027');
-    expect(planLine(plan({ tier: 'pro', kind: 'lifetime' }), now)).toBe('Lifetime plan');
     expect(planLine(plan({ tier: 'pro', kind: null }), now)).toBe('Yearly plan');
     expect(planLine(plan({ tier: 'family', kind: 'family', until: '2027-11-17T12:00:00Z', sharedBy: "Jamie's iPhone" }), now)).toBe("Up to 6 people · renews Nov 17, 2027 · from Jamie's iPhone");
   });
@@ -114,8 +120,8 @@ describe('the plan in Settings', () => {
     expect(daysLeft('2026-11-14T10:00:00Z', now)).toBe(2);
     expect(daysLeft('2026-11-12T10:00:00Z', now)).toBe(0);
     expect(daysLeft('2026-11-11T10:00:00Z', now)).toBe(0);
-    expect(priceOf(plan(), 'lifetime')).toBe('$39.00');
-    expect(priceOf(plan({ offers: [] }), 'lifetime')).toBeUndefined();
+    expect(priceOf(plan(), 'monthly')).toBe('$2.99');
+    expect(priceOf(plan({ offers: [] }), 'monthly')).toBeUndefined();
     expect([theStore('App Store'), theStore('Google Play')]).toEqual(['the App Store', 'Google Play']);
   });
 });

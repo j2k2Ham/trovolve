@@ -242,7 +242,7 @@ public sealed class PhotosOnAPhoneTests : IDisposable
         // Named as the review showed it, among two of one name; alone now, the library calls it IMG_0001.JPG.
         await Assert.That(photos.FilesIn(_root).Count).IsEqualTo(2);
         await Assert.That(Path.GetFileName(stays)).StartsWith("IMG_0001 (").And.EndsWith(").JPG");
-        await Assert.That((await JsonAsync("GET", "plan", ct)).GetProperty("leftToday").GetInt32()).IsEqualTo(49);
+        await Assert.That((await JsonAsync("GET", "plan", ct)).GetProperty("leftToday").GetInt32()).IsEqualTo(9);
 
         // What Trovolve records is kept where the phone keeps an app's own files, and the previews where it may clear them.
         await Assert.That((_services.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.ResolveDatabasePath() == Path.Combine(In("Documents"), "trovolve.db"), Directory.EnumerateFiles(Path.Combine(In("Caches"), "thumbnails"), "*", SearchOption.AllDirectories).Any()))

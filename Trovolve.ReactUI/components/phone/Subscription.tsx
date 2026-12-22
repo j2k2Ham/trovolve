@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { appIconUrl, buyPlan, manageSubscription, restorePurchases, useAbout } from '../../lib/apiClient';
-import { comparison, daysLeft, offeredPlans, planDate, planDay, planName, priceOf, theStore, TRIAL_FEATURES, type OfferedPlan } from '../../lib/plan';
+import { comparison, contextLine, daysLeft, forSale, NOT_FOR_SALE, offeredPlans, planDate, planDay, planName, priceOf, theStore, TRIAL_FEATURES, type OfferedPlan } from '../../lib/plan';
 import { downloadLine, usePhone } from '../../lib/phone';
 import type { PlanDto, PlanKind } from '../../types';
+import type { ProReason } from '../../lib/plan';
 import type { ToastKind } from '../Toaster';
 import { ListGroup, PhoneButton, PhoneSwitch } from './Controls';
 import { CheckIcon, TickIcon } from './Icons';
@@ -15,6 +16,10 @@ interface Props {
   readonly remind: boolean;
   onRemind(on: boolean): void;
   notify(message: string, kind: ToastKind): void;
+  /** Why it was opened, when for a Pro feature, said at its top. */
+  readonly reason?: ProReason;
+  /** Carries on with what it was opened for, once Pro is bought. */
+  onBought?(): void;
   onTerms(): void;
   onPrivacy(): void;
   onBack(): void;
@@ -27,24 +32,30 @@ const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * Pro, and the plans to choose from. On a trial: the days left, when the reminder comes and when it renews. On Pro or
  * Family: the plan, when it renews and where it is billed, and the other plans to change to.
  */
-export function SubscriptionScreen({ plan, remind, onRemind, notify, onTerms, onPrivacy, onBack }: Props) {
+export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onBought, onTerms, onPrivacy, onBack }: Props) {
   const { words, ios } = usePhone();
   const inPlace = useInPlace();
   const download = useAbout().data?.downloadUrl;
   const store = plan.store ?? words.store;
   const plans = offeredPlans(plan.offers, true);
-  const current: PlanKind | undefined = plan.tier === 'family' ? 'family' : plan.tier === 'pro' ? plan.kind ?? undefined : undefined;
+  // A plan the store did not name is taken for the yearly one, as Settings says it.
+  const current: PlanKind | undefined = plan.tier === 'family' ? 'family' : plan.tier === 'pro' ? plan.kind ?? 'yearly' : undefined;
   const [chosen, setChosen] = useState<PlanKind>(current ?? 'yearly');
   const [busy, setBusy] = useState(false);
-  const selected: OfferedPlan | undefined = plans.find(p => p.kind === chosen) ?? plans[0];
+  // The design's prices stand in until the store has priced the plans, so there is always one to choose.
+  const selected: OfferedPlan = plans.find(p => p.kind === chosen) ?? plans[0];
 
   async function act(run: () => Promise<void>) {
     setBusy(true);
     try { await run(); } catch (e) { notify(said(e), 'error'); } finally { setBusy(false); }
   }
   const buy = (kind: PlanKind, switching: boolean) => act(async () => {
+    if (!forSale(plan)) { notify(NOT_FOR_SALE, 'info'); return; }
     const result = await buyPlan(kind);
-    if (result.outcome === 'bought') notify(switching ? `You are now on the ${planName(kind)} plan.` : boughtSaid(kind), 'ok');
+    if (result.outcome === 'bought') {
+      notify(switching ? `You are now on the ${planName(kind)} plan.` : boughtSaid(kind), 'ok');
+      onBought?.();
+    }
     else if (result.outcome === 'pending') notify('The purchase is waiting for approval. Pro turns on once it is approved.', 'info');
   });
   const restore = () => act(async () => {
@@ -56,6 +67,8 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, onTerms, on
 
   let body: React.ReactNode;
   let footer: React.ReactNode;
+  const context = reason && contextLine({ reason }, plan);
+  const why = context && <p className="rounded-[16px] bg-amber-soft px-4 py-3 text-[14.5px] leading-[1.4]">{context}</p>;
   const links = (
     <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-[14px] font-semibold text-acc">
       <button type="button" disabled={busy} onClick={() => void restore()} className="py-1 disabled:opacity-40">Restore purchases</button>
@@ -70,8 +83,8 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, onTerms, on
     </p>
   );
   if (plan.tier === 'free') {
-    body = <FreePlan plan={plan} plans={plans} chosen={selected?.kind} onChoose={setChosen} />;
-    footer = selected && (
+    body = <FreePlan plan={plan} plans={plans} chosen={selected.kind} onChoose={setChosen} />;
+    footer = (
       <>
         <PhoneButton disabled={busy} onClick={() => void buy(selected.kind, false)}>{selected.button}</PhoneButton>
         <p className="text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>
@@ -86,8 +99,8 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, onTerms, on
       </>
     );
   } else {
-    const switching = selected && selected.kind !== current;
-    body = <PaidPlan plan={plan} store={store} plans={plans} current={current} chosen={selected?.kind} onChoose={setChosen} />;
+    const switching = selected.kind !== current;
+    body = <PaidPlan plan={plan} store={store} plans={plans} current={current} chosen={selected.kind} onChoose={setChosen} />;
     footer = switching ? (
       <>
         <PhoneButton disabled={busy} onClick={() => void buy(selected.kind, true)}>Switch to {selected.name} for {selected.price}</PhoneButton>
@@ -107,11 +120,12 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, onTerms, on
       <LayerScreen label="Subscription" onBack={onBack}>
         <PushedHeader title="Subscription" />
         <div className="flex flex-col gap-6 px-4 pb-6 pt-2">
+          {why}
           <FreeSummary plan={plan} />
           <div className="grid grid-cols-2 items-start gap-4">
             <Comparison plan={plan} />
             <div className="flex flex-col gap-3">
-              <PlanList header="Choose a plan" plans={plans} chosen={selected?.kind} onChoose={setChosen} />
+              <PlanList header="Choose a plan" plans={plans} chosen={selected.kind} onChoose={setChosen} />
               {footer}
               {links}
             </div>
@@ -126,6 +140,7 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, onTerms, on
     <LayerScreen label="Subscription" onBack={onBack} footer={footer}>
       <PushedHeader title="Subscription" onBack={inPlace ? undefined : onBack} />
       <div className="flex flex-col gap-6 px-4 pb-6 pt-2">
+        {why}
         {body}
         {links}
         {covers}
@@ -193,7 +208,7 @@ function Comparison({ plan }: { readonly plan: PlanDto }) {
           </tr>
         </thead>
         <tbody>
-          {comparison(plan.removalsPerDay).map(([what, free, pro]) => (
+          {comparison(plan).map(([what, free, pro]) => (
             <tr key={what} className="border-t-[0.5px] border-sep">
               <th scope="row" className="py-2.5 pl-4 text-left font-normal">{what}</th>
               <td className="text-center text-t2"><Answer value={free} /></td>
@@ -263,13 +278,11 @@ function PaidPlan({ plan, store, plans, current, chosen, onChoose }: PlansProps 
   const kind = plan.kind ?? 'yearly';
   const price = priceOf(plan, kind);
   const covers = plan.tier === 'family' ? 'Up to 6 people' : 'Phone, tablet and computer';
-  const rows: [string, string][] = kind === 'lifetime'
-    ? [['Paid', price ? `Once, ${price}` : 'Once'], ['Billed through', store], ['Covers', covers]]
-    : [
-      ...(plan.until ? [['Renews', planDate(plan.until)] as [string, string]] : []),
-      ...(price ? [['Price', `${price} ${kind === 'monthly' ? 'a month' : 'a year'}`] as [string, string]] : []),
-      ['Billed through', store], ['Covers', covers],
-    ];
+  const rows: [string, string][] = [
+    ...(plan.until ? [['Renews', planDate(plan.until)] as [string, string]] : []),
+    ...(price ? [['Price', `${price} ${kind === 'monthly' ? 'a month' : 'a year'}`] as [string, string]] : []),
+    ['Billed through', store], ['Covers', covers],
+  ];
   return (
     <>
       <div className="flex items-center gap-3.5 rounded-cell bg-cell p-4">

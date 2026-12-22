@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 import { appIconUrl, buyPlan, usePlan } from '../../lib/apiClient';
-import { contextLine, LOCATION_FEATURES, offeredPlans, overLimit, PRO_FEATURES, theStore, type OfferedPlan, type ProAsk, type ProReason } from '../../lib/plan';
-import { usePhone } from '../../lib/phone';
+import { contextLine, forSale, LOCATION_FEATURES, NOT_FOR_SALE, offeredPlans, overLimit, PRO_FEATURES, type OfferedPlan, type ProAsk, type ProReason } from '../../lib/plan';
 import type { PlanDto, PlanKind } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { PhoneButton, Radio } from './Controls';
@@ -23,6 +22,17 @@ export interface PlanGate {
    * location, `instead` names the one on and, until backups have gone there, offers to use the new one in its place.
    */
   offer(reason: ProReason, then?: () => void, instead?: Instead): void;
+  /**
+   * Opens the Subscription page, as every Get Pro does (Jamie, 2026-12-22), saying why when it is for a Pro feature, and
+   * carrying on with `then` once Pro is bought.
+   */
+  subscribe(reason?: ProReason, then?: () => void): void;
+}
+
+/** Why the Subscription page was opened from a Get Pro, and what carries on once Pro is bought. */
+export interface SubscribeAsk {
+  readonly reason?: ProReason;
+  readonly then?: () => void;
 }
 
 /** A second location on the free plan: the one that is on, and the new one to use in its place. */
@@ -58,7 +68,7 @@ interface Asked extends ProAsk {
 }
 
 /** The gate the phone layout gives its screens, and the Pro sheet it opens, to be drawn over everything. */
-export function usePlanSheet(notify: (message: string, kind: ToastKind) => void): { gate: PlanGate; sheet: React.ReactNode } {
+export function usePlanSheet(notify: (message: string, kind: ToastKind) => void, onSubscribe: (ask: SubscribeAsk) => void): { gate: PlanGate; sheet: React.ReactNode } {
   const plan = usePlan().data;
   const [asked, setAsked] = useState<Asked>();
   const gate: PlanGate = {
@@ -68,6 +78,7 @@ export function usePlanSheet(notify: (message: string, kind: ToastKind) => void)
       else setAsked({ reason: 'limit', count, label, then: () => run(count), partial: run, largest });
     },
     offer(reason, then, instead) { setAsked({ reason, then, instead, current: instead?.current, held: instead !== undefined && !instead.run }); },
+    subscribe(reason, then) { onSubscribe({ reason, then }); },
   };
   const sheet = asked && plan && (
     <ProSheet plan={plan} ask={asked} notify={notify} onClose={() => setAsked(undefined)}
@@ -91,8 +102,6 @@ interface Props {
   onClose(): void;
 }
 
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
-
 /** What is said once a purchase has gone through: the trial has started, or Pro or Family is on. */
 export function boughtSaid(kind: PlanKind) {
   if (kind === 'yearly') return 'Your 7-day trial has started.';
@@ -104,21 +113,21 @@ export function boughtSaid(kind: PlanKind) {
  * and, when it opened because too many were chosen, the button that removes the ones the free plan has left today.
  */
 export function ProSheet({ plan, ask, notify, onBought, onPartial, onInstead, onClose }: Props) {
-  const { words } = usePhone();
   const plans = offeredPlans(plan.offers, false);
   const [chosen, setChosen] = useState<PlanKind>('yearly');
   const [busy, setBusy] = useState(false);
-  // The plan chosen, or the first the store prices; none while the store has priced none.
-  const selected: OfferedPlan | undefined = plans.find(p => p.kind === chosen) ?? plans[0];
+  // The design's prices stand in until the store has priced the plans, so there is always one to choose.
+  const selected: OfferedPlan = plans.find(p => p.kind === chosen) ?? plans[0];
   const context = contextLine(ask, plan);
   const left = plan.leftToday ?? 0;
 
   async function buy() {
+    if (!forSale(plan)) { notify(NOT_FOR_SALE, 'info'); return; }
     setBusy(true);
     try {
-      const result = await buyPlan(selected!.kind);
+      const result = await buyPlan(selected.kind);
       if (result.outcome === 'bought') {
-        notify(boughtSaid(selected!.kind), 'ok');
+        notify(boughtSaid(selected.kind), 'ok');
         onBought();
       } else if (result.outcome === 'pending') {
         notify('The purchase is waiting for approval. Pro turns on once it is approved.', 'info');
@@ -145,22 +154,18 @@ export function ProSheet({ plan, ask, notify, onBought, onPartial, onInstead, on
         <ul className="flex flex-col gap-2.5">
           {(ask.reason === 'location' || ask.reason === 'server' ? LOCATION_FEATURES : PRO_FEATURES).map(f => <li key={f} className="flex items-center gap-2.5 text-[15px]"><span className="text-acc"><CheckIcon /></span>{f}</li>)}
         </ul>
-        {plans.length > 0 ? (
-          <div role="radiogroup" aria-label="Plans" className="flex flex-col gap-2">
-            {plans.map(p => <PlanCard key={p.kind} plan={p} on={p.kind === selected!.kind} onChoose={() => setChosen(p.kind)} />)}
-          </div>
-        ) : (
-          <p role="alert" className="text-[15px] text-t2">{capital(theStore(plan.store ?? words.store))} could not be reached, so its prices cannot be shown. Try again later.</p>
-        )}
+        <div role="radiogroup" aria-label="Plans" className="flex flex-col gap-2">
+          {plans.map(p => <PlanCard key={p.kind} plan={p} on={p.kind === selected.kind} onChoose={() => setChosen(p.kind)} />)}
+        </div>
       </div>
       <div className="flex flex-col gap-1 px-4 pt-2">
-        <PhoneButton disabled={busy || !selected} onClick={() => void buy()}>{selected?.button ?? 'Get Pro'}</PhoneButton>
+        <PhoneButton disabled={busy} onClick={() => void buy()}>{selected.button}</PhoneButton>
         {onPartial && (
           <PhoneButton kind="text" disabled={busy} onClick={onPartial}>{ask.largest ? `Remove the ${left.toLocaleString()} largest now` : `Delete ${left.toLocaleString()} now`}</PhoneButton>
         )}
         {onInstead && <PhoneButton kind="text" disabled={busy} onClick={onInstead}>Use {ask.instead!.wanted} instead</PhoneButton>}
         <PhoneButton kind="text" disabled={busy} onClick={onClose}>Not now</PhoneButton>
-        {selected && <p className="px-2 pb-1 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>}
+        <p className="px-2 pb-1 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>
       </div>
     </Sheet>
   );

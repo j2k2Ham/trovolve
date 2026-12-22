@@ -182,7 +182,7 @@ public sealed class SwipeTests : IDisposable
         await Assert.That((freed.GetProperty("deleted").GetInt32(), freed.GetProperty("left").GetInt32())).IsEqualTo((1, 1));
         await Assert.That(freed.GetProperty("bytes").GetInt64()).IsEqualTo(MediaSamples.Picture("LIVE-1").LongLength + MediaSamples.Movie("LIVE-1").LongLength);
         await Assert.That(_library.RecentlyDeleted).IsEquivalentTo(["AAAAAAAA-1"]);
-        await Assert.That((await PhoneAsync("GET", "plan", ct)).GetProperty("leftToday").GetInt32()).IsEqualTo(49);
+        await Assert.That((await PhoneAsync("GET", "plan", ct)).GetProperty("leftToday").GetInt32()).IsEqualTo(9);
         var after = await PhoneAsync("GET", "swipe", ct);
         await Assert.That(after.GetProperty("freed").GetProperty("deleted").GetInt32()).IsEqualTo(1);
         await Assert.That(Ids(after)).DoesNotContain(sized[0]);
@@ -193,10 +193,10 @@ public sealed class SwipeTests : IDisposable
         await Assert.That(Ids(tomorrow, "earlier")).IsEquivalentTo([sized[1]]);
         await Assert.That(Decided(Card(tomorrow, sized[1], "earlier"))).IsTrue();
         await Assert.That((tomorrow.GetProperty("freed").ValueKind, tomorrow.GetProperty("set").GetArrayLength())).IsEqualTo((JsonValueKind.Null, 0));
-        await _phone.GetRequiredService<IPlanStore>().AddRemovedAsync(Today, 50, ct);
+        await _phone.GetRequiredService<IPlanStore>().AddRemovedAsync(Today, 10, ct);
         var over = await AskAsync("POST", "swipe/delete", ct);
-        await Assert.That((over.Status, over.Text.Contains("50", StringComparison.Ordinal))).IsEqualTo((HttpStatusCode.Conflict, true));
-        await _phone.GetRequiredService<IPlanStore>().AddRemovedAsync(Today, -50, ct);
+        await Assert.That((over.Status, over.Text.Contains("10", StringComparison.Ordinal))).IsEqualTo((HttpStatusCode.Conflict, true));
+        await _phone.GetRequiredService<IPlanStore>().AddRemovedAsync(Today, -10, ct);
         var rest = await PhoneAsync("POST", "swipe/delete", ct, "not a request");
         await Assert.That((rest.GetProperty("deleted").GetInt32(), rest.GetProperty("left").GetInt32())).IsEqualTo((1, 0));
         // Nothing left marked: nothing is asked.
@@ -293,7 +293,7 @@ public sealed class SwipeTests : IDisposable
         var services = computer.Services;
         var onDisk = new SwipeToClean(new MemorySwipeStore(), services.GetRequiredService<OrganizeLibrary>(), TestFiles.Disk,
             new PhoneBackup(new MemoryBackupLedger(), new FakeComputerFinder(), new MemoryPairs("pc"), services.GetRequiredService<OrganizeLibrary>(), TestFiles.Disk,
-                TestPlans.Subscription(), TestPlans.Removals(), new FakeDevice(), new FakeFavorites(), "PC", In("Pictures"), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(), TestPlans.Terms(), NullLogger<PhoneBackup>.Instance),
+                TestPlans.Subscription(), TestPlans.Removals(), TestPlans.Backups(), new FakeDevice(), new FakeFavorites(), "PC", In("Pictures"), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(), TestPlans.Terms(), NullLogger<PhoneBackup>.Instance),
             TestPlans.Removals(), In("Pictures"), new TestClock());
         var asked = await new TestApi(s => s.AddSingleton(onDisk)).SendAsync(Http.Post("swipe/delete").FromClient(), ct, "swipe/delete");
         await Assert.That((asked.StatusCode, asked.Text())).IsEqualTo((HttpStatusCode.Conflict, "Only a phone deletes what is swiped."));

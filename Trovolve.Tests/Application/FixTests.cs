@@ -54,7 +54,7 @@ public sealed class FixTests : IDisposable
 
     private IPhotoRepository Repo => _phone.GetRequiredService<IPhotoRepository>();
 
-    private void Pro() => _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+    private void Pro() => _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
 
     private async Task<(HttpStatusCode Status, string Text)> AskAsync(string method, string path, CancellationToken ct, object? body = null)
     {

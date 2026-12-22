@@ -101,6 +101,9 @@ body { background: var(--bg); color: var(--t1); font-size: 14px; line-height: 1.
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--s3); border-radius: 5px; }
+/* A window's scrollbar keeps clear of its rounded corners, so it never runs past the window (Jamie, 2026-12-22). */
+:is([role='dialog'], [role='alertdialog'])::-webkit-scrollbar-track,
+:is([role='dialog'], [role='alertdialog']) *::-webkit-scrollbar-track { margin-block: 20px; }
 
 /* The bar that sweeps across while something of unknown length is under way. */
 @keyframes reading-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }

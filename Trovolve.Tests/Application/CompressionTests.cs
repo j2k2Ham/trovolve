@@ -80,7 +80,7 @@ public sealed class CompressionTests : IDisposable
         }
     }
 
-    private void Pro() => _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+    private void Pro() => _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
 
     /// <summary>
     /// Videos as the phone films them, recorded as 4K, a minute long and large, and a picture; a video whose frame the scan

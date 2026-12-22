@@ -705,9 +705,9 @@ describe('the free plan on a computer', () => {
   });
 
   it('shows a plan a phone shared, with no limit', () => {
-    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'lifetime', leftToday: null, sharedBy: "Jamie's iPhone", store: null, offers: [] }) });
+    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'monthly', leftToday: null, sharedBy: "Jamie's iPhone", store: null, offers: [] }) });
     open();
-    expect(screen.getByText('Trovolve Pro')).toHaveAttribute('title', "Lifetime plan · from Jamie's iPhone");
+    expect(screen.getByText('Trovolve Pro')).toHaveAttribute('title', "Monthly plan · from Jamie's iPhone");
     expect(screen.getByText('Trovolve Pro')).not.toHaveTextContent('left today');
   });
 
@@ -1125,6 +1125,16 @@ describe('about', () => {
     expect(about()).not.toBeInTheDocument();
   });
 
+  it('opens Support in About\'s place from its support document', async () => {
+    open();
+    await click('Menu');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'About Trovolve' }));
+    await userEvent.click(within(about()!).getByRole('button', { name: 'Support' }));
+    await userEvent.click(await within(about()!).findByRole('button', { name: 'Open Support' }));
+    expect(about()).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Support' })).toBeInTheDocument();
+  });
+
   it('opens Support from the menu, and Support gives way to the guide or the errors', async () => {
     open();
     const support = () => screen.queryByRole('dialog', { name: 'Support' });
@@ -1159,7 +1169,7 @@ describe('plans for testing, in a development build', () => {
     await click('Menu');
     await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
     const choices = within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('radiogroup', { name: 'Test as' });
-    expect(within(choices).getAllByRole('radio').map(r => r.textContent)).toEqual(['As bought', 'Free', 'Trial', 'Pro monthly', 'Pro yearly', 'Pro, paid once']);
+    expect(within(choices).getAllByRole('radio').map(r => r.textContent)).toEqual(['As bought', 'Free', 'Trial', 'Pro monthly', 'Pro yearly']);
     expect(within(choices).getByRole('radio', { name: 'As bought' })).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(within(choices).getByRole('radio', { name: 'Pro yearly' }));
     expect(api.chooseTestPlan).toHaveBeenCalledWith('yearly');
@@ -1198,7 +1208,7 @@ describe('the note asking for a backup', () => {
     expect(note()).not.toBeInTheDocument();
     api.useAbout.mockReturnValue({ data: { program: 'server', version: '1.4.0' } } as never);
     view.refresh();
-    expect(note()).toHaveTextContent('Before you use Trovolve, keep a backup of the photos and videos you care about, and keep it up to date.');
+    expect(note()).not.toHaveTextContent('Before you use Trovolve');
     // Neither Escape nor a press outside it puts it away.
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.mouseDown(note()!.parentElement!);
@@ -1260,10 +1270,9 @@ describe('phones', () => {
     expect(screen.getByRole('region', { name: 'Phones' })).toBeInTheDocument();
   });
 
-  it('is not offered on a phone, which backs up, and whose layout has no menu', () => {
+  it('is not offered on a phone, which backs up, and whose menu is its own', () => {
     api.useAbout.mockReturnValue({ data: { program: 'iphone' } } as never);
     open();
-    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Area' })).not.toBeInTheDocument();
   });
 });
@@ -1461,7 +1470,7 @@ describe('deleting permanently', () => {
     open();
     await ask();
     await waitFor(() => expect(warning()).toHaveTextContent('3 files go to the Recycle Bin, and 2 files are erased for good.'));
-    expect(warning()).toHaveTextContent('This folder is on a drive with no Recycle Bin: E:\\DCIM\\_Trovolve_Removed. Its files are erased for good, and cannot be got back.');
+    expect(warning()).toHaveTextContent('This folder is on a drive with no Recycle Bin: E:\\DCIM\\_Trovolve_Removed. Its files are erased for good, and cannot be restored.');
     await userEvent.click(within(warning()).getByRole('button', { name: 'Move to Recycle Bin' }));
     expect(sure()).toHaveTextContent('3 files go to the Recycle Bin, and 2 files are erased for good.');
     await userEvent.click(within(sure()).getByRole('button', { name: 'Cancel' }));
@@ -1629,7 +1638,8 @@ describe('the two areas', () => {
 describe('on a phone or tablet', () => {
   const tabs = () => screen.getByRole('navigation', { name: 'Tabs' });
   const settings = async () => {
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Menu' })[0]);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
     return screen.getByRole('dialog', { name: 'Settings' });
   };
   afterEach(() => { document.documentElement.classList.remove('light'); delete document.documentElement.dataset.skin; });
@@ -1646,7 +1656,7 @@ describe('on a phone or tablet', () => {
   it('is laid out as the phone\'s own apps are: tabs, a header for each, and no bar or menu of the computer\'s', async () => {
     api.useAbout.mockReturnValue({ data: { program: 'iphone', version: '1.4.0' } } as never);
     open();
-    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Area' })).not.toBeInTheDocument();
     expect(within(tabs()).getByRole('button', { name: 'Clean up' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 1, name: 'Clean up' })).toBeInTheDocument();
     expect(screen.getByText('Daily swipes, duplicates and similar shots')).toBeInTheDocument();

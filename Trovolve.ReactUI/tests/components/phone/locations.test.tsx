@@ -393,7 +393,7 @@ describe("the Backup tab's locations", () => {
     const notify = vi.fn(), onSettings = vi.fn();
     const busy = locations({
       locations: [...locations().locations, S3, { ...S3, id: 's2', name: 'NAS', problem: 'Down.' }, { ...S3, id: 's3', name: 'Cold', lastBackup: new Date().toISOString() }],
-      activity: { task: 'backup', stage: 'running', locations: [{ id: 's1', done: 1, total: 3, bytes: 1024, totalBytes: 3072, problem: null }], sent: null },
+      activity: { task: 'backup', stage: 'running', locations: [{ id: 's1', done: 1, total: 3, bytes: 1024, totalBytes: 3072, problem: null, held: 0 }], sent: null },
     });
     const { again } = inFrame(<LocationsCard data={busy} notify={notify} onSettings={onSettings} />);
     const card = () => screen.getByRole('region', { name: 'Locations' });

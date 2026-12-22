@@ -34,13 +34,13 @@ public static class TrovolveApplicationServices
         s.AddSingleton<IDuplicateRemovalService, DuplicateRemovalService>();
         s.AddSingleton<LibraryFindings>();
         // The settings only those who make Trovolve change; a configuration service can be registered before this.
-        s.TryAddSingleton<IProductSettingsSource, CodedProductSettings>();
         // A phone registers its store; a computer has none, and learns the plan from a paired phone. A development build
         // registers DevMode on, before or after this, to offer plans for testing; every other build has it off.
         s.TryAddSingleton(DevMode.Off);
         s.AddSingleton(sp => new Subscription(sp.GetRequiredService<IPlanStore>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IAppStore>(), sp.GetRequiredService<ILogger<Subscription>>(),
             sp.GetRequiredService<DevMode>()));
         s.AddSingleton<DailyRemovals>();
+        s.AddSingleton<DailyBackups>();
         // The note asking for a backup is accepted once per person; a phone and its computer tell each other.
         s.AddSingleton<TermsAcceptance>();
         // Every move, copy and removal of files goes through the one journal, one at a time.

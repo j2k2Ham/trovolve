@@ -6,7 +6,7 @@ import {
 } from '../../lib/apiClient';
 import { formatBytes } from '../../lib/format';
 import { saveLastScan } from '../../lib/lastScan';
-import { offeredPlans } from '../../lib/plan';
+import { forSale, NOT_FOR_SALE, offeredPlans } from '../../lib/plan';
 import { downloadLine, usePhone } from '../../lib/phone';
 import type { FindingsDto, PlanKind, ScanProgressSnapshotDto } from '../../types';
 import type { ToastKind } from '../Toaster';
@@ -178,8 +178,9 @@ export function useFirstRun({ scanning, idle, progress, starting, scan, onStop, 
 /** A screen of its own over the tabs: progress dots at the top, its content, and its buttons at the foot. */
 function Cover({ label, step, hidden, children, foot }: { readonly label: string; readonly step?: number; readonly hidden?: boolean; readonly children: React.ReactNode; readonly foot: React.ReactNode }) {
   return (
+    // Hidden by its class as well: the attribute alone gives way to the class's own display, which kept it over the terms.
     <section aria-label={label} hidden={hidden}
-      className="fixed inset-0 z-40 flex animate-fade-in justify-center overflow-y-auto bg-bg px-6 pb-[calc(var(--safe-b)+16px)] pt-[calc(var(--safe-t)+16px)] font-ui text-t1">
+      className={`fixed inset-0 z-40 ${hidden ? 'hidden' : 'flex'} animate-fade-in justify-center overflow-y-auto bg-bg px-6 pb-[calc(var(--safe-b)+16px)] pt-[calc(var(--safe-t)+16px)] font-ui text-t1`}>
       <div className="flex w-full max-w-[440px] flex-col">
         {step !== undefined && (
           <div role="progressbar" aria-label="First steps" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step + 1} className="flex gap-1.5 pb-4">
@@ -416,7 +417,7 @@ function Result({ onOffer, onDone }: { onOffer(): void; onDone(): void }) {
   );
 }
 
-/** 07, shown once after the first scan: freeing all of it with Pro, the plans at the store's prices, and Continue with Free. */
+/** 07, shown once after the first scan: freeing all of it with Pro, the plans at the store's prices (the design's until it has priced them), and Continue with Free. */
 function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) {
   const plan = usePlan().data;
   const found = useFound(true, false).data;
@@ -429,10 +430,11 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
   const computer = paired?.stage === 'paired' && paired.other ? paired.other : 'your computer';
 
   async function buy() {
+    if (!plan || !forSale(plan)) { notify(NOT_FOR_SALE, 'info'); return; }
     setBusy(true);
     try {
-      const result = await buyPlan(selected!.kind);
-      if (result.outcome === 'bought') { notify(boughtSaid(selected!.kind), 'ok'); onDone(); }
+      const result = await buyPlan(selected.kind);
+      if (result.outcome === 'bought') { notify(boughtSaid(selected.kind), 'ok'); onDone(); }
       else if (result.outcome === 'pending') { notify('The purchase is waiting for approval. Pro turns on once it is approved.', 'info'); onDone(); }
     } catch (e) {
       notify(said(e), 'error');
@@ -443,9 +445,9 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
 
   return (
     <Cover label="Trovolve Pro" foot={<>
-      {selected && <PhoneButton disabled={busy} onClick={() => void buy()}>{selected.button}</PhoneButton>}
+      <PhoneButton disabled={busy} onClick={() => void buy()}>{selected.button}</PhoneButton>
       <PhoneButton kind="text" disabled={busy} onClick={onDone}>Continue with Free</PhoneButton>
-      {selected && <p className="px-2 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>}
+      <p className="px-2 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>
     </>}>
       <div className="flex flex-col gap-4">
         <div className="flex justify-end">
@@ -459,7 +461,7 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
           ))}
         </ul>
         <div role="radiogroup" aria-label="Plans" className="flex flex-col gap-2">
-          {plans.map(p => <PlanCard key={p.kind} plan={p} on={p.kind === selected!.kind} onChoose={() => setChosen(p.kind)} />)}
+          {plans.map(p => <PlanCard key={p.kind} plan={p} on={p.kind === selected.kind} onChoose={() => setChosen(p.kind)} />)}
         </div>
       </div>
     </Cover>

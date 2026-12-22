@@ -40,6 +40,13 @@ vi.mock('../../../lib/library', async importOriginal => {
   return { ...real, useLibrary: () => ({ root: '/Photo Library', files, listing: { root: '/Photo Library', fromScan: true, places, files } }) };
 });
 
+
+/** Opens the menu, from its first button or the one given, and chooses one of its items. */
+async function viaMenu(item: string, button = screen.getAllByRole('button', { name: 'Menu' })[0]) {
+  await userEvent.click(button);
+  await userEvent.click(screen.getByRole('menuitem', { name: item }));
+}
+
 describe('a screen\'s header', () => {
   it('on an iPhone: round glass buttons over a large title, and the gear opens Settings', async () => {
     const given = frame();
@@ -49,15 +56,15 @@ describe('a screen\'s header', () => {
     expect(screen.getByText('6,941 photos and videos')).toBeInTheDocument();
     expect(screen.getByRole('banner')).toHaveClass('pt-[var(--safe-t)]');
     await userEvent.click(screen.getByRole('button', { name: 'Select' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    expect([select.mock.calls.length, (given.openSettings as ReturnType<typeof vi.fn>).mock.calls.length]).toEqual([1, 1]);
+    await userEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect([select.mock.calls.length, (given.openMenu as ReturnType<typeof vi.fn>).mock.calls.length]).toEqual([1, 1]);
     expect(screen.getByText('map')).toBeInTheDocument();
   });
 
   it('on an iPad with its sidebar hidden starts lower, under the floating tabs; on a tablet\'s list it has no gear', () => {
     inFrame(<RootHeader title="Clean up" noGear />, frame('ios', { tablet: true, sidebarHidden: true }));
     expect(screen.getByRole('banner')).toHaveClass('pt-[calc(var(--safe-t)+62px)]');
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
   it('on Android: a bar with the title on the left, a cross to stop selecting, and the subtitle under it', async () => {
@@ -68,7 +75,7 @@ describe('a screen\'s header', () => {
     expect(screen.queryByText('6,941 photos and videos')).not.toBeInTheDocument();
     again(<RootHeader title="Library" subtitle="6,941 photos and videos" textAction={{ label: 'Select', run: vi.fn() }} noGear />, frame('android'));
     expect(screen.getByText('6,941 photos and videos')).toHaveClass('px-4');
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
   it('of a pushed screen: back, and the title in the middle on an iPhone or beside the arrow on Android', async () => {
@@ -90,11 +97,11 @@ describe('a screen\'s header', () => {
     const { again } = inFrame(<PushedHeader title="IMG_4299.JPG" gear />, frame('ios', { tablet: true }));
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'IMG_4299.JPG' })).toHaveClass('text-[22px]', 'font-bold');
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
     again(<PushedHeader title="IMG_4299.JPG" onBack={vi.fn()} gear />, frame('ios', { tablet: true, sidebarHidden: true }));
     expect(screen.getAllByRole('button')).toHaveLength(2);
     again(<PushedHeader title="Anaconda" gear />, frame('android', { tablet: true }));
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
   it('of a tablet\'s first screen: what stands beside the title, such as the search field', () => {
@@ -103,6 +110,44 @@ describe('a screen\'s header', () => {
     expect(screen.getByText('16 photos and videos')).toBeInTheDocument();
     again(<RootHeader title="Library" side={<p>the search field</p>} />, frame('android', { tablet: true }));
     expect(screen.getByText('the search field').parentElement).toHaveClass('pr-3');
+  });
+});
+
+describe("a pushed screen's header", () => {
+  /** Scrolls the screen the header is in to the place given. */
+  const scrollTo = (top: number) => {
+    const box = screen.getByRole('banner').closest<HTMLElement>('[data-scrolls]')!;
+    box.scrollTop = top;
+    act(() => { box.dispatchEvent(new Event('scroll')); });
+  };
+  const header = () => screen.getByRole('banner');
+
+  for (const platform of ['ios', 'android'] as const) {
+    it(`slides out of sight as its screen scrolls down, and back as it scrolls up, on ${platform}`, () => {
+      inFrame(<LayerScreen label="Anaconda" onBack={vi.fn()}><PushedHeader title="Anaconda" onBack={vi.fn()} /><p>the preview</p></LayerScreen>, frame(platform));
+      expect(header()).toHaveClass('sticky');
+      expect(header()).not.toHaveClass('-translate-y-full');
+      scrollTo(100);
+      expect(header()).toHaveClass('-translate-y-full');
+      expect(header()).toHaveAttribute('inert');
+      // A jitter moves nothing.
+      scrollTo(98);
+      expect(header()).toHaveClass('-translate-y-full');
+      scrollTo(60);
+      expect(header()).not.toHaveClass('-translate-y-full');
+      scrollTo(200);
+      expect(header()).toHaveClass('-translate-y-full');
+      // Near the top it always shows.
+      scrollTo(0);
+      expect(header()).not.toHaveClass('-translate-y-full');
+    });
+  }
+
+  it('stays where it is with no back button, and shows on a screen that does not scroll', () => {
+    const { again } = inFrame(<PushedHeader title="Anaconda" onBack={vi.fn()} />);
+    expect(header()).not.toHaveClass('-translate-y-full');
+    again(<LayerScreen label="Anaconda" onBack={vi.fn()}><PushedHeader title="Anaconda" /></LayerScreen>);
+    expect(header()).not.toHaveClass('sticky');
   });
 });
 
@@ -147,7 +192,7 @@ describe('the shell', () => {
   function Shell({ platform = 'ios', start = 'library', foot = 'tabs' as const }: { platform?: Platform; start?: TabId; foot?: 'tabs' | 'selection' | 'none' }) {
     const [tab, setTab] = React.useState<TabId>(start);
     const [place, setPlace] = React.useState<Place>();
-    return <PhoneShell platform={platform} tab={tab} foot={foot} counts={{ cleanup: '264', trips: '6' }} screens={screens} toasts={[]} onTab={t => { setPlace(undefined); setTab(t); }} onSettings={vi.fn()} removeToast={vi.fn()}
+    return <PhoneShell platform={platform} tab={tab} foot={foot} counts={{ cleanup: '264', trips: '6' }} screens={screens} toasts={[]} onTab={t => { setPlace(undefined); setTab(t); }} onMenu={() => setPlace('settings')} removeToast={vi.fn()}
       place={place} onPlace={setPlace} placeScreen={<p>the settings</p>} notice={<p>the notice</p>} sheet={<p>the sheet</p>} />;
   }
 
@@ -192,7 +237,8 @@ describe('the shell', () => {
     expect(screen.getByText('cleanup screen').parentElement).toHaveClass('hidden');
     // Library draws the collections, so it is drawn out of sight.
     expect(screen.getByText('library screen').parentElement).toHaveClass('hidden');
-    await userEvent.click(within(side).getByRole('button', { name: 'Settings' }));
+    await userEvent.click(within(side).getByRole('button', { name: 'Menu' }));
+    expect(within(side).getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('the settings')).toBeInTheDocument();
     await userEvent.click(within(side).getByRole('button', { name: 'Needs fixing' }));
     expect(screen.queryByText('the settings')).not.toBeInTheDocument();
@@ -221,8 +267,8 @@ describe('the shell', () => {
     // Library's collections under a line, and Settings at the foot.
     await userEvent.click(within(rail).getByRole('button', { name: 'Hidden' }));
     expect(within(rail).getByRole('button', { name: 'Hidden' })).toHaveAttribute('aria-current', 'page');
-    await userEvent.click(within(rail).getByRole('button', { name: 'Settings' }));
-    expect(within(rail).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(within(rail).getByRole('button', { name: 'Menu' }));
+    expect(within(rail).getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('the settings')).toBeInTheDocument();
     await userEvent.click(within(rail).getByRole('button', { name: 'Organize' }));
     expect(screen.queryByText('the settings')).not.toBeInTheDocument();
@@ -424,7 +470,7 @@ describe('Trovolve on a phone', () => {
     render(<App start="library" />);
     const side = screen.getByRole('navigation', { name: 'Tabs' });
     expect(within(side).getByRole('button', { name: 'Needs fixing 374' })).toBeInTheDocument();
-    await userEvent.click(within(side).getByRole('button', { name: 'Settings' }));
+    await viaMenu('Settings', within(side).getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Subscription' })).toBeInTheDocument();
     // The plan is beside it already.
@@ -436,13 +482,18 @@ describe('Trovolve on a phone', () => {
     expect(await screen.findByRole('region', { name: 'Glacier National Park' })).toBeInTheDocument();
     await userEvent.click(within(side).getByRole('button', { name: /^Organize/ }));
     expect(screen.queryByRole('region', { name: 'Glacier National Park' })).not.toBeInTheDocument();
+    // Get Pro shows Subscription beside the list too.
+    await userEvent.click(within(side).getByRole('button', { name: /^Clean up/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Get Pro' }));
+    expect(screen.getByRole('region', { name: 'Subscription' })).toBeInTheDocument();
+    await userEvent.click(within(side).getByRole('button', { name: /^Organize/ }));
     api.openedNotice.mockResolvedValueOnce({ opens: 'subscription' });
     await act(async () => { window.dispatchEvent(new Event('trovolve-notice')); });
     expect(await screen.findByRole('region', { name: 'Settings' })).toBeInTheDocument();
     // With the sidebar hidden, the gear opens Settings in its place.
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Tabs' })).getByRole('button', { name: /^Library/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await viaMenu('Settings');
     expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
     for (const f of [api.usePlan, api.useTrips, api.useFixes]) f.mockReturnValue({});
   });
@@ -486,7 +537,7 @@ describe('Trovolve on a phone', () => {
     await userEvent.click(within(tabs).getByRole('button', { name: 'Library' }));
     expect(screen.getByRole('heading', { name: 'Library' })).toBeInTheDocument();
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await viaMenu('Settings');
     const settings = screen.getByRole('dialog', { name: 'Settings' });
     await userEvent.click(within(settings).getByRole('radio', { name: 'Dark' }));
     expect(within(settings).getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
@@ -600,7 +651,7 @@ describe('Trovolve on a phone', () => {
     for (const f of [api.useBackup, api.useLibraryBackup, api.useSafeReview]) f.mockReturnValue({});
   });
 
-  it('after the free plan let only some go, Get Pro opens the Pro sheet; with no computer named, the copies are on the computer', async () => {
+  it('after the free plan let only some go, Get Pro opens Subscription; with no computer named, the copies are on the computer', async () => {
     width(false);
     api.usePlan.mockReturnValue({ data: plan() });
     api.useSafeReview.mockReturnValue({ data: safeReview() });
@@ -614,7 +665,11 @@ describe('Trovolve on a phone', () => {
     const freed = await screen.findByRole('dialog', { name: 'Space freed' });
     api.useBackup.mockReturnValue({});
     await userEvent.click(within(freed).getByRole('button', { name: 'Get Pro' }));
-    expect(screen.getByRole('dialog', { name: 'Trovolve Pro' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Subscription' })).toBeInTheDocument();
+    // Back goes back to where Get Pro was, not to Settings.
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Subscription' })).getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog', { name: 'Subscription' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument();
     for (const f of [api.useBackup, api.useLibraryBackup, api.useSafeReview, api.usePlan]) f.mockReturnValue({});
   });
 
@@ -622,12 +677,12 @@ describe('Trovolve on a phone', () => {
     width(false);
     api.useLocations.mockReturnValue({ data: locations() });
     const { unmount } = render(<App />);
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await viaMenu('Settings');
     expect(within(screen.getByRole('region', { name: 'Locations' })).getByRole('button', { name: /^Studio iMac/ })).toHaveTextContent('Studio iMacPaired · Pictures/Trovolve');
     unmount();
     api.useLocations.mockReturnValue({ data: locations({ locations: [location({ id: 'computer', kind: 'computer', name: 'Computer' })] }) });
     render(<App />);
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await viaMenu('Settings');
     await userEvent.click(screen.getByRole('button', { name: /^Computer\s*Not paired yet\. Tap to connect your computer\.$/ }));
     expect(screen.getByRole('region', { name: 'Connect your computer' })).toBeInTheDocument();
     api.useLocations.mockReturnValue({});
@@ -652,7 +707,7 @@ describe('Trovolve on a phone', () => {
   describe('from Settings', () => {
     const MB = 1024 ** 2;
     const waiting = { files: 37, bytes: 212 * MB, folders: [{ path: '/Photo Library/_Trovolve_Removed', files: 30, bytes: 200 * MB, recyclable: true }, { path: '/Photo Library/Trips/_Trovolve_Removed', files: 7, bytes: 12 * MB, recyclable: true }] };
-    const gear = async () => { await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]); return screen.getByRole('dialog', { name: 'Settings' }); };
+    const gear = async () => { await viaMenu('Settings'); return screen.getByRole('dialog', { name: 'Settings' }); };
     const question = () => screen.getByRole('dialog');
     beforeEach(() => {
       width(false);
@@ -681,6 +736,22 @@ describe('Trovolve on a phone', () => {
       act(() => history.back());
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       api.usePlan.mockReturnValue({});
+    });
+
+    it('offers from the menu Scan again on Clean up only, About, and Move to Recently Deleted while something waits', async () => {
+      api.libraryRoot.mockResolvedValue('/Photo Library');
+      api.startScan.mockResolvedValue({ instanceId: 'scan-2' });
+      render(<App />);
+      await viaMenu('Scan again');
+      expect(api.startScan).toHaveBeenCalledWith({ primaryLocation: '/Photo Library', recursive: true });
+      await viaMenu('About Trovolve');
+      expect(onAbout).toHaveBeenCalledExactlyOnceWith();
+      await viaMenu('Move to Recently Deleted…');
+      expect(question()).toHaveTextContent('37 items');
+      await userEvent.click(within(question()).getByRole('button', { name: 'Not now' }));
+      await userEvent.click(within(screen.getByRole('navigation', { name: 'Tabs' })).getByRole('button', { name: 'Library' }));
+      await userEvent.click(screen.getAllByRole('button', { name: 'Menu' })[0]);
+      expect(screen.queryByRole('menuitem', { name: 'Scan again' })).not.toBeInTheDocument();
     });
 
     it('keeps Remove location when sharing in the page\'s settings', async () => {
@@ -944,7 +1015,7 @@ describe('Trovolve on a phone', () => {
     await userEvent.click(screen.getByRole('switch', { name: /^Low-storage alerts/ }));
     expect(api.changeNotices).toHaveBeenLastCalledWith({ lowStorage: true });
     api.useNotices.mockReturnValue({ data: { lowStorage: true, trialReminder: false, allowed: true } });
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await viaMenu('Settings');
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('switch', { name: /^Low-storage alerts/ }));
     expect(api.changeNotices).toHaveBeenLastCalledWith({ lowStorage: false });
     api.useNotices.mockReturnValue({});

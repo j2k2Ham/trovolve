@@ -1,12 +1,14 @@
 {
   "name": "Trovolve",
-  "publisher": "Jamie Hamman",
-  "copyright": "© 2026 Jamie Hamman",
-  "supportEmail": "j2k2432@yahoo.com",
+  "publisher": "Lost Creek Forge, LLC",
+  "copyright": "© 2026 Lost Creek Forge, LLC",
+  "supportEmail": "support@trovolve.com",
   "website": "",
   "privacyPolicyUrl": "",
   "termsUrl": "",
   "supportUrl": "",
   "downloadUrl": "",
-  "governingLaw": "the United States of America"
+  "governingLaw": "the United States of America",
+  "freeRemovalsPerDay": 10,
+  "freeBackupsPerDay": 10
 }

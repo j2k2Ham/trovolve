@@ -12,7 +12,6 @@ public class PlanProductsTests
     [Test]
     [Arguments(PlanKind.Yearly, PlanProducts.Yearly)]
     [Arguments(PlanKind.Monthly, PlanProducts.Monthly)]
-    [Arguments(PlanKind.Lifetime, PlanProducts.Lifetime)]
     [Arguments(PlanKind.Family, PlanProducts.Family)]
     public async Task Each_Plan_Has_The_Stores_Id_And_The_Id_Names_The_Plan(PlanKind kind, string id, CancellationToken ct)
     {
@@ -25,7 +24,7 @@ public class PlanProductsTests
     {
         await Assert.That(PlanProducts.IdOf(PlanKind.None)).IsNull();
         await Assert.That(PlanProducts.KindOf("com.example.coins")).IsEqualTo(PlanKind.None);
-        await Assert.That(PlanProducts.All).IsEquivalentTo([PlanProducts.Yearly, PlanProducts.Monthly, PlanProducts.Lifetime, PlanProducts.Family], CollectionOrdering.Matching);
+        await Assert.That(PlanProducts.All).IsEquivalentTo([PlanProducts.Yearly, PlanProducts.Monthly, PlanProducts.Family], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -47,16 +46,17 @@ public class PlanProductsTests
     }
 
     [Test]
-    public async Task The_Widest_Plan_Bought_Wins_Family_Then_Lifetime_Then_Yearly_Then_Monthly(CancellationToken ct)
+    public async Task The_Widest_Plan_Bought_Wins_Family_Then_Yearly_Then_Monthly(CancellationToken ct)
     {
         var monthly = new StorePurchase(PlanProducts.Monthly, Now, Now.AddMonths(1), Trial: false);
         var yearly = new StorePurchase(PlanProducts.Yearly, Now, Now.AddYears(1), Trial: false);
-        var lifetime = new StorePurchase(PlanProducts.Lifetime, Now, null, Trial: false);
         var family = new StorePurchase(PlanProducts.Family, Now, Now.AddYears(1), Trial: false);
+        // A store that says no end counts as standing.
+        var unending = new StorePurchase(PlanProducts.Monthly, Now, null, Trial: false);
 
         await Assert.That(PlanProducts.PlanFrom([monthly, yearly], Now).Kind).IsEqualTo(PlanKind.Yearly);
-        await Assert.That(PlanProducts.PlanFrom([yearly, lifetime, monthly], Now)).IsEqualTo(new Entitlement(PlanTier.Pro, PlanKind.Lifetime, Now));
-        await Assert.That(PlanProducts.PlanFrom([lifetime, family], Now).Tier).IsEqualTo(PlanTier.Family);
+        await Assert.That(PlanProducts.PlanFrom([unending], Now)).IsEqualTo(new Entitlement(PlanTier.Pro, PlanKind.Monthly, Now));
+        await Assert.That(PlanProducts.PlanFrom([yearly, family, monthly], Now).Tier).IsEqualTo(PlanTier.Family);
         await Assert.That(PlanProducts.PlanFrom([monthly], Now).Tier).IsEqualTo(PlanTier.Pro);
     }
 

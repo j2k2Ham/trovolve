@@ -3,7 +3,7 @@ import { cancelCompression, deleteChosen, startCompression, thumbnailUrl, useBur
 import { useBackLayer } from '../../lib/backStack';
 import { QUALITIES, savings } from '../../lib/compress';
 import { ofStorage } from '../../lib/backup';
-import { bytesOf, counted, deletedSaid, largestIds, percentFull, resolution, sizeOf } from '../../lib/categories';
+import { burstPair, bytesOf, counted, deletedSaid, largestIds, percentFull, resolution, sizeOf } from '../../lib/categories';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { shortDate } from '../../lib/organize';
 import { limitLine } from '../../lib/plan';
@@ -14,6 +14,8 @@ import { ListGroup, ListRow, PhoneButton, Segmented, StickyFooter } from './Cont
 import { CompressIcon, TickIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
 import { PushedHeader } from './Screens';
+import { CompareFiles } from './CompareFiles';
+import { useDoubleTap } from '../../lib/doubleTap';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
@@ -97,7 +99,7 @@ interface GridProps {
 
 /**
  * 19: a category's pictures in a grid of four (six on a tablet), all chosen at first: the size chosen, from how many, and where they were
- * found; tap one to keep it. Select all or Deselect all in the header, and Delete N items at the foot.
+ * found; tap one to keep it, or twice to see it with its details. Select all or Deselect all in the header, and Delete N items at the foot.
  */
 export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
   const { ios, platform, tablet } = usePhone();
@@ -108,6 +110,8 @@ export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
   const chosen = all.filter(p => !kept.has(p.id));
   const toggle = (id: string) => setKept(before => { const next = new Set(before); if (!next.delete(id)) next.add(id); return next; });
   const everything = chosen.length === all.length;
+  const [viewing, setViewing] = useState<PhotoDto>();
+  const tap = useDoubleTap(kept, setKept);
   return (
     <>
       <PushedHeader title={title} onBack={onBack} trailing={all.length > 0 && (
@@ -117,14 +121,14 @@ export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
       {!photos ? <p role="status" className="px-4 py-10 text-center text-[15px] text-t2">Looking for them…</p> : (
         <>
           <Total photos={chosen} of={`selected from ${counted(category, all.length)}`}
-            note={`Found on this ${deviceWord(platform, tablet)}. Nothing was uploaded. Tap a photo to keep it.`} />
+            note={`Found on this ${deviceWord(platform, tablet)}. Nothing was uploaded. Tap a photo to keep it, or tap it twice to see it.`} />
           {all.length === 0 && <p className="px-4 py-6 text-[15px] text-t2">Nothing left to review.</p>}
           <ul aria-label={title} className={`grid gap-[2px] pb-4 ${tablet ? 'grid-cols-6' : 'grid-cols-4'}`}>
             {all.map(p => {
               const on = !kept.has(p.id);
               return (
                 <li key={p.id}>
-                  <button type="button" aria-pressed={on} aria-label={`${p.fileName}: ${on ? 'to delete' : 'kept'}`} onClick={() => toggle(p.id)} className="relative block aspect-square w-full">
+                  <button type="button" aria-pressed={on} aria-label={`${p.fileName}: ${on ? 'to delete' : 'kept'}`} onClick={e => tap(p.id, e.timeStamp, () => toggle(p.id), () => setViewing(p))} className="relative block aspect-square w-full touch-manipulation">
                     <Tile photo={p} className={`h-full w-full ${on ? '' : 'opacity-40'}`} />
                     <span aria-hidden className={`absolute grid h-6 w-6 place-items-center rounded-full border-2 border-white ${ios ? 'bottom-1.5 right-1.5' : 'left-1.5 top-1.5'} ${on ? 'bg-acc' : 'bg-black/30'}`}>
                       {on && <TickIcon size={12} />}
@@ -139,14 +143,20 @@ export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
       <DeleteFoot disabled={busy || chosen.length === 0} limit={limit} onClick={() => run(chosen, () => setKept(new Set()))}>
         {chosen.length > 0 ? `Delete ${chosen.length.toLocaleString()} ${chosen.length === 1 ? 'item' : 'items'}` : 'Nothing selected'}
       </DeleteFoot>
+      {viewing && <CompareFiles shown={{ photo: viewing, label: kept.has(viewing.id) ? 'Kept' : 'To delete' }} onClose={() => setViewing(undefined)} />}
     </>
   );
 }
 
-/** 20: each burst on a card of its own, the shot kept framed; tap another to keep it instead. Delete N extra shots at the foot. */
+/**
+ * 20: each burst on a card of its own, the shot kept framed; tap another to keep it instead, or tap a shot twice to
+ * compare it with the shot kept. Delete N extra shots at the foot.
+ */
 export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): void }) {
   const bursts = useBursts(true).data;
   const [keepers, setKeepers] = useState<ReadonlyMap<string, string>>(new Map());
+  const [viewing, setViewing] = useState<{ readonly shot: PhotoDto; readonly burst: BurstDto }>();
+  const tap = useDoubleTap(keepers, setKeepers);
   const { busy, run, limit } = useDeleting(notify);
   const keeperOf = (b: BurstDto) => keepers.get(b.shots[0].id) ?? b.keeper;
   const extra = (bursts ?? []).flatMap(b => b.shots.filter(s => s.id !== keeperOf(b)));
@@ -156,7 +166,7 @@ export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): vo
       {!bursts ? <p role="status" className="px-4 py-10 text-center text-[15px] text-t2">Looking for them…</p> : (
         <>
           <Total photos={extra} of={`from ${extra.length.toLocaleString()} extra ${extra.length === 1 ? 'shot' : 'shots'} in ${bursts.length.toLocaleString()} ${bursts.length === 1 ? 'burst' : 'bursts'}`}
-            note="Trovolve keeps the sharpest shot in each burst. Tap another shot to keep it instead." />
+            note="Trovolve keeps the sharpest shot in each burst. Tap another shot to keep it instead, or tap a shot twice to compare it." />
           {bursts.length === 0 && <p className="px-4 py-6 text-[15px] text-t2">Nothing left to review.</p>}
           <div className="flex flex-col gap-3 px-4 pb-4">
             {bursts.map(b => {
@@ -172,8 +182,8 @@ export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): vo
                       const keeps = s.id === keeperOf(b);
                       return (
                         <li key={s.id} className="relative">
-                          <button type="button" aria-pressed={keeps} aria-label={`${s.fileName}: ${keeps ? 'kept' : 'to delete'}`} onClick={() => setKeepers(m => new Map(m).set(first.id, s.id))}
-                            className={`relative block aspect-[3/4] w-full overflow-hidden rounded-[8px] ${keeps ? 'ring-[2.5px] ring-keep' : ''}`}>
+                          <button type="button" aria-pressed={keeps} aria-label={`${s.fileName}: ${keeps ? 'kept' : 'to delete'}`} onClick={e => tap(s.id, e.timeStamp, () => setKeepers(m => new Map(m).set(first.id, s.id)), () => setViewing({ shot: s, burst: b }))}
+                            className={`relative block aspect-[3/4] w-full touch-manipulation overflow-hidden rounded-[8px] ${keeps ? 'ring-[2.5px] ring-keep' : ''}`}>
                             <Tile photo={s} className={`h-full w-full ${keeps ? '' : 'opacity-50'}`} />
                           </button>
                           {/* Beside the button, not in it: what the button is called holds every word it shows. */}
@@ -191,6 +201,7 @@ export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): vo
       <DeleteFoot disabled={busy || extra.length === 0} limit={limit} onClick={() => run(extra, () => setKeepers(new Map()))}>
         {extra.length > 0 ? `Delete ${extra.length.toLocaleString()} extra ${extra.length === 1 ? 'shot' : 'shots'}` : 'Nothing to delete'}
       </DeleteFoot>
+      {viewing && <CompareFiles {...burstPair(viewing.burst, viewing.shot, keeperOf(viewing.burst))} onClose={() => setViewing(undefined)} />}
     </>
   );
 }

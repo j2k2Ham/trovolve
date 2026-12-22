@@ -29,7 +29,7 @@ internal sealed class LocationEndpoints
             Activity = state.Activity is { } a ? new LocationActivityDto
             {
                 Task = Camel(a.Task), Stage = Camel(a.Stage),
-                Locations = [.. a.Locations.Select(p => new LocationProgressDto { Id = p.Id, Done = p.Done, Total = p.Total, Bytes = p.Bytes, TotalBytes = p.TotalBytes, Problem = p.Problem })],
+                Locations = [.. a.Locations.Select(p => new LocationProgressDto { Id = p.Id, Done = p.Done, Total = p.Total, Bytes = p.Bytes, TotalBytes = p.TotalBytes, Problem = p.Problem, Held = p.Held })],
                 Sent = a.Sent is { } sent ? new SendResultDto { LocationId = sent.LocationId, Items = sent.Items, Matched = sent.Matched, Bytes = sent.Bytes } : null,
             } : null,
         }, ct);

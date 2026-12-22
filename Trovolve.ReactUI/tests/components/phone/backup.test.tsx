@@ -49,6 +49,17 @@ describe('Backup', () => {
     expect(within(card('No computer yet')).getByRole('alert')).toHaveTextContent(why);
   });
 
+  it('on the free plan says what is left of the day\'s backups, and once used, what waits for tomorrow, with Get Pro', async () => {
+    const planGate = gate();
+    const { again } = inFrame(<BackupScreen state={backupState({ leftToday: 6, held: 0 })} notify={vi.fn()} onChoose={vi.fn()} onPair={vi.fn()} />, frame(), planGate);
+    expect(card()).toHaveTextContent('The free plan backs up 10 photos and videos a day: 6 left today.');
+    expect(within(card()).queryByRole('button', { name: 'Get Pro' })).not.toBeInTheDocument();
+    again(<BackupScreen state={backupState({ leftToday: 0, held: 370 })} notify={vi.fn()} onChoose={vi.fn()} onPair={vi.fn()} />);
+    expect(card()).toHaveTextContent("Today's 10 free backups are used. 380 items wait for tomorrow.");
+    await userEvent.click(within(card()).getByRole('button', { name: 'Get Pro' }));
+    expect(planGate.subscribe).toHaveBeenCalledExactlyOnceWith('backups');
+  });
+
   it('says what waits on the computer named, never checked yet, and Back up now starts', async () => {
     inFrame(<BackupScreen state={backupState()} notify={vi.fn()} onChoose={vi.fn()} onPair={vi.fn()} />);
     expect(card()).toHaveTextContent('Not backed up yet');
@@ -101,7 +112,7 @@ describe('Backup', () => {
   it('on Pro, has no badge, and each switch is kept; the folder is changed on the computer', async () => {
     const notify = vi.fn();
     const pro = backupState({ settings: { ...BACKUP_SETTINGS, automatic: true } });
-    inFrame(<BackupScreen state={pro} notify={notify} onChoose={vi.fn()} onPair={vi.fn()} />, frame(), gate({ plan: plan({ tier: 'pro', kind: 'lifetime', leftToday: null }) }));
+    inFrame(<BackupScreen state={pro} notify={notify} onChoose={vi.fn()} onPair={vi.fn()} />, frame(), gate({ plan: plan({ tier: 'pro', kind: 'yearly', leftToday: null }) }));
     const section = screen.getByRole('region', { name: 'Automatic backup' });
     expect(within(section).queryByText('PRO')).not.toBeInTheDocument();
     await userEvent.click(screen.getByText('Back up automatically'));
@@ -275,7 +286,7 @@ describe('Backup on a tablet (T6–T9)', () => {
 
   it('lists every location with its switch, the first on beside it, lit, with how backing up there stands and Back up now', async () => {
     const running = locations({ pro: true, locations: [...locations().locations.slice(0, 1), drive, archive],
-      activity: { task: 'backup', stage: 'running', locations: [{ id: 'google-drive', done: 1, total: 2, bytes: 0, totalBytes: 2, problem: null }], sent: null } });
+      activity: { task: 'backup', stage: 'running', locations: [{ id: 'google-drive', done: 1, total: 2, bytes: 0, totalBytes: 2, problem: null, held: 0 }], sent: null } });
     const { again, notify } = show(running);
     expect(within(screen.getByRole('region', { name: 'Locations' })).getAllByRole('switch')).toHaveLength(3);
     expect(screen.getByRole('button', { name: /^Google Drive/ })).toHaveAttribute('aria-current', 'true');
@@ -309,7 +320,7 @@ describe('Backup on a tablet (T6–T9)', () => {
 
   it('says why backing up to a location stopped, and once a server is removed shows the first on again', async () => {
     const stopped = locations({ pro: true, locations: [...locations().locations.slice(0, 1), { ...archive, on: true }],
-      activity: { task: 'backup', stage: 'running', locations: [{ id: 's1', done: 0, total: 2, bytes: 0, totalBytes: 2, problem: 'Archive is full.' }], sent: null } });
+      activity: { task: 'backup', stage: 'running', locations: [{ id: 's1', done: 0, total: 2, bytes: 0, totalBytes: 2, problem: 'Archive is full.', held: 0 }], sent: null } });
     show(stopped);
     expect(within(pane('Archive details')).getByRole('status')).toHaveClass('text-danger-t');
     await userEvent.click(screen.getByRole('button', { name: /^Studio iMac/ }));

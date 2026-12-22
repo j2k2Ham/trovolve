@@ -334,7 +334,7 @@ public sealed class ComputerBackupTests : IDisposable
     private ComputerBackup ProComputer(IPhotoFileSystem? files = null)
     {
         var app = new FakeAppStore();
-        app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         return TestBackups.Computer(Folder("Home", "Pictures", "Trovolve"), _store, home: Folder("Home"), files: files, plan: TestPlans.Subscription(new PlanParts { App = app }));
     }
 

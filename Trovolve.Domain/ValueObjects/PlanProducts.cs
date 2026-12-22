@@ -12,21 +12,17 @@ public static class PlanProducts
     /// <summary>Pro, paid every month.</summary>
     public const string Monthly = "trovolve.pro.monthly";
 
-    /// <summary>Pro, paid once.</summary>
-    public const string Lifetime = "trovolve.pro.lifetime";
-
     /// <summary>Pro for up to six people, paid every year.</summary>
     public const string Family = "trovolve.family.yearly";
 
     /// <summary>Every one of them, in the order they are offered.</summary>
-    public static IReadOnlyList<string> All { get; } = [Yearly, Monthly, Lifetime, Family];
+    public static IReadOnlyList<string> All { get; } = [Yearly, Monthly, Family];
 
     /// <summary>The store's id for a kind of plan; null for <see cref="PlanKind.None"/>, which is not sold.</summary>
     public static string? IdOf(PlanKind kind) => kind switch
     {
         PlanKind.Yearly => Yearly,
         PlanKind.Monthly => Monthly,
-        PlanKind.Lifetime => Lifetime,
         PlanKind.Family => Family,
         _ => null,
     };
@@ -36,14 +32,13 @@ public static class PlanProducts
     {
         Yearly => PlanKind.Yearly,
         Monthly => PlanKind.Monthly,
-        Lifetime => PlanKind.Lifetime,
         Family => PlanKind.Family,
         _ => PlanKind.None,
     };
 
     /// <summary>
     /// The plan someone has from what they bought: the widest of those still standing at <paramref name="now"/> (Family,
-    /// then Pro paid once, yearly, monthly), or the free plan when none is.
+    /// then yearly, then monthly), or the free plan when none is.
     /// </summary>
     public static Entitlement PlanFrom(IEnumerable<StorePurchase> purchases, DateTimeOffset now)
     {
@@ -57,11 +52,10 @@ public static class PlanProducts
         return new Entitlement(tier, best.Kind, best.Purchase.Bought, best.Purchase.Expires);
     }
 
-    // Family covers the most, then Pro that never runs out, then the longest subscription.
+    // Family covers the most, then the longest subscription.
     private static int Rank(PlanKind kind) => kind switch
     {
-        PlanKind.Family => 4,
-        PlanKind.Lifetime => 3,
+        PlanKind.Family => 3,
         PlanKind.Yearly => 2,
         _ => 1,
     };

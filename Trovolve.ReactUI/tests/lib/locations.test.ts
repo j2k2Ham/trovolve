@@ -37,9 +37,12 @@ describe('what a location is', () => {
 
   it('shows a key masked, and how far a backup to it has got or why it stopped', () => {
     expect([masked('AKIA1234567Q2F'), masked('short')]).toEqual(['AKIA…7Q2F', '••••']);
-    expect(progressLine({ id: 'x', done: 84, total: 380, bytes: 1024 ** 3, totalBytes: 4 * 1024 ** 3, problem: null })).toBe('84 of 380 · 1.00 GB of 4.00 GB');
-    expect(progressLine({ id: 'x', done: 0, total: 0, bytes: 0, totalBytes: 0, problem: null })).toBe('Nothing to send');
-    expect(progressLine({ id: 'x', done: 0, total: 1, bytes: 0, totalBytes: 1, problem: 'Full.' })).toBe('Full.');
+    expect(progressLine({ id: 'x', done: 84, total: 380, bytes: 1024 ** 3, totalBytes: 4 * 1024 ** 3, problem: null, held: 0 })).toBe('84 of 380 · 1.00 GB of 4.00 GB');
+    expect(progressLine({ id: 'x', done: 0, total: 0, bytes: 0, totalBytes: 0, problem: null, held: 0 })).toBe('Nothing to send');
+    expect(progressLine({ id: 'x', done: 0, total: 1, bytes: 0, totalBytes: 1, problem: 'Full.', held: 0 })).toBe('Full.');
+    // The free plan's day used: what is left waits for tomorrow.
+    expect(progressLine({ id: 'x', done: 2, total: 2, bytes: 2048, totalBytes: 2048, problem: null, held: 3 })).toBe('2 of 2 · 2 KB of 2 KB · 3 items wait for tomorrow');
+    expect(progressLine({ id: 'x', done: 0, total: 0, bytes: 0, totalBytes: 0, problem: null, held: 1 })).toBe('Nothing to send · 1 item waits for tomorrow');
   });
 });
 

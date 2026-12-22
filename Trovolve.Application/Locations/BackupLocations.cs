@@ -26,7 +26,11 @@ public enum LocationTask
 /// <param name="Bytes">Bytes sent or read back.</param>
 /// <param name="TotalBytes">Bytes to send.</param>
 /// <param name="Problem">Why it stopped part way; null when it did not.</param>
-public sealed record LocationProgress(string Id, int Done, int Total, long Bytes, long TotalBytes, string? Problem);
+public sealed record LocationProgress(string Id, int Done, int Total, long Bytes, long TotalBytes, string? Problem)
+{
+    /// <summary>Photos and videos left waiting for tomorrow, as today's free backups were used.</summary>
+    public int Held { get; init; }
+}
 
 /// <summary>What sending to a location did.</summary>
 /// <param name="LocationId">Where they went.</param>
@@ -132,6 +136,7 @@ public sealed class BackupLocations
     private readonly IPhotoChangesTogether _together;
     private readonly Subscription _plan;
     private readonly DailyRemovals _removals;
+    private readonly DailyBackups _backups;
     private readonly IDeviceStatus _device;
     private readonly string _root;
     private readonly TimeProvider _clock;
@@ -154,7 +159,7 @@ public sealed class BackupLocations
 
     private sealed class Part
     {
-        public int Done, Total;
+        public int Done, Total, Held;
         public long Bytes, TotalBytes;
         public string? Problem;
     }
@@ -172,12 +177,13 @@ public sealed class BackupLocations
     /// <param name="together">Deletes what was sent to the phone's Recently Deleted or Trash, all after one question.</param>
     /// <param name="plan">More than one location, and Connect to server, are part of Pro.</param>
     /// <param name="removals">What is deleted after sending counts toward the day's free removals.</param>
+    /// <param name="backups">The free plan backs up so many photos and videos a day, each counted once whatever the location.</param>
     /// <param name="device">Whether the phone is charging, for automatic backup.</param>
     /// <param name="root">The library's folder.</param>
     /// <param name="clock">When things happen.</param>
     /// <param name="log">The program's log, told when a location cannot be reached or refuses a file.</param>
     public BackupLocations(ILocationStore store, ILocationSecrets secrets, IRemoteFolders remotes, ICloudAccounts accounts, IWebSignIn signIn, PhoneBackup computer,
-        IBackupLedger ledger, OrganizeLibrary library, IPhotoFileSystem files, IPhotoChangesTogether together, Subscription plan, DailyRemovals removals, IDeviceStatus device, string root, TimeProvider clock,
+        IBackupLedger ledger, OrganizeLibrary library, IPhotoFileSystem files, IPhotoChangesTogether together, Subscription plan, DailyRemovals removals, DailyBackups backups, IDeviceStatus device, string root, TimeProvider clock,
         ILogger<BackupLocations> log)
     {
         _log = log;
@@ -193,6 +199,7 @@ public sealed class BackupLocations
         _together = together;
         _plan = plan;
         _removals = removals;
+        _backups = backups;
         _device = device;
         _root = root;
         _clock = clock;
@@ -542,7 +549,7 @@ public sealed class BackupLocations
         {
             if (_run is not { } run) return null;
             return new LocationActivity(run.Task, run.Stage,
-                [.. run.Parts.Select(p => new LocationProgress(p.Key, p.Value.Done, p.Value.Total, p.Value.Bytes, p.Value.TotalBytes, p.Value.Problem))], run.Sent);
+                [.. run.Parts.Select(p => new LocationProgress(p.Key, p.Value.Done, p.Value.Total, p.Value.Bytes, p.Value.TotalBytes, p.Value.Problem) { Held = p.Value.Held })], run.Sent);
         }
     }
 
@@ -564,8 +571,13 @@ public sealed class BackupLocations
                 {
                     var folder = await OpenAsync(location, stop);
                     var copies = await _store.CopiesAsync(id, stop);
-                    var queue = items.SelectMany(i => i.Files).Where(f => !copies.ContainsKey(sums[f.Id])).ToList();
-                    lock (_lock) { part.Total = queue.Count; part.TotalBytes = queue.Sum(f => f.SizeBytes); }
+                    var needed = items.Where(i => i.Files.Any(f => !copies.ContainsKey(sums[f.Id]))).ToList();
+                    // The free plan backs up so many a day, wherever they go; the rest wait for tomorrow, or for Pro.
+                    var allowance = await _backups.TodayAsync(stop);
+                    var allowed = allowance.Allowed(needed.Select(PhoneBackup.Key));
+                    var itemOf = needed.Where(i => allowed.Contains(PhoneBackup.Key(i))).SelectMany(i => i.Files.Select(f => (f.Id, Key: PhoneBackup.Key(i)))).ToDictionary(f => f.Id, f => f.Key, StringComparer.Ordinal);
+                    var queue = items.SelectMany(i => i.Files).Where(f => itemOf.ContainsKey(f.Id) && !copies.ContainsKey(sums[f.Id])).ToList();
+                    lock (_lock) { part.Total = queue.Count; part.TotalBytes = queue.Sum(f => f.SizeBytes); part.Held = needed.Count - allowed.Count; }
                     var taken = (await folder.ListAsync(stop)).Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
                     var held = new HashSet<string>(copies.Keys, StringComparer.Ordinal);
                     foreach (var file in queue)
@@ -578,6 +590,7 @@ public sealed class BackupLocations
                         {
                             await _store.KeepCopyAsync(id, sums[file.Id], copy, stop);
                             held.Add(sums[file.Id]);
+                            await _backups.RecordAsync(itemOf[file.Id], allowance, stop);
                         }
                         lock (_lock) part.Done++;
                     }

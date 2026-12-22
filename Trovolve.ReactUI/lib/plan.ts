@@ -1,13 +1,13 @@
 import type { PlanDto, PlanKind, PlanOfferDto } from '../types';
 
 /** The plans, in the order they are offered. */
-export const PLAN_KINDS: readonly PlanKind[] = ['yearly', 'monthly', 'lifetime', 'family'];
+export const PLAN_KINDS: readonly PlanKind[] = ['yearly', 'monthly', 'family'];
 
 /** What opened the Pro sheet, which says why it is there. */
-export type ProReason = 'limit' | 'auto' | 'compress' | 'search' | 'fix' | 'vault' | 'location' | 'server' | 'organize' | 'trips' | 'none';
+export type ProReason = 'limit' | 'backups' | 'auto' | 'compress' | 'search' | 'fix' | 'vault' | 'location' | 'server' | 'organize' | 'trips' | 'none';
 
 /** What Pro adds, as the Pro sheet lists it. */
-export const PRO_FEATURES: readonly string[] = ['Unlimited removals every day', 'Automatic backup to your computer', 'Video compression'];
+export const PRO_FEATURES: readonly string[] = ['Unlimited removals and backups every day', 'Automatic backup to your computer', 'Video compression'];
 
 /** What Pro adds, as the Pro sheet lists it when it opens for a second location or Connect to server. */
 export const LOCATION_FEATURES: readonly string[] = ['Back up to as many locations as you like', 'Your own servers: S3, Azure, WebDAV and SFTP', 'Automatic backup', 'Unlimited removals every day'];
@@ -20,7 +20,8 @@ export const TRIAL_FEATURES: readonly string[] = [
 /** The Free and Pro comparison on the Subscription page: what each row is, then Free's and Pro's answer (true for a tick, null for none). */
 export const COMPARISON: readonly (readonly [string, string | boolean | null, string | boolean])[] = [
   ['Full scan and Swipe to clean', true, true],
-  ['Removals each day', '50', 'Unlimited'],
+  ['Removals each day', '10', 'Unlimited'],
+  ['Backups each day', '10', 'Unlimited'],
   ['Send photos to your computer', true, true],
   ['Automatic backup', null, true],
   ['Video compression', null, true],
@@ -29,8 +30,9 @@ export const COMPARISON: readonly (readonly [string, string | boolean | null, st
   ['Hidden vault', null, true],
 ];
 
-/** The Free and Pro comparison, with the free plan's own number of removals each day. */
-export const comparison = (perDay: number) => COMPARISON.map(([what, free, pro]) => [what, what === 'Removals each day' ? perDay.toLocaleString() : free, pro] as const);
+/** The Free and Pro comparison, with the free plan's own numbers of removals and backups each day. */
+export const comparison = (plan: Pick<PlanDto, 'removalsPerDay' | 'backupsPerDay'>) => COMPARISON.map(([what, free, pro]) => [what,
+  what === 'Removals each day' ? plan.removalsPerDay.toLocaleString() : what === 'Backups each day' ? plan.backupsPerDay.toLocaleString() : free, pro] as const);
 
 /** A plan as offered: its name, the line under it, its price, a badge, what its button says, and its fine print. */
 export interface OfferedPlan {
@@ -43,7 +45,7 @@ export interface OfferedPlan {
   readonly fine: string;
 }
 
-const NAMES: Record<PlanKind, string> = { yearly: 'Yearly', monthly: 'Monthly', lifetime: 'Lifetime', family: 'Family' };
+const NAMES: Record<PlanKind, string> = { yearly: 'Yearly', monthly: 'Monthly', family: 'Family' };
 
 /** What a plan is called: "Yearly". */
 export const planName = (kind: PlanKind) => NAMES[kind];
@@ -53,11 +55,29 @@ function money(amount: number, currency: string): string {
 }
 
 /**
+ * The plans at the design's prices, shown while the store has priced none, as before Trovolve's products are in it
+ * (Jamie, 2026-12-22: the Subscription page works but for buying). Nothing can be bought at them.
+ */
+export const LIST_OFFERS: readonly PlanOfferDto[] = [
+  { kind: 'yearly', price: '$19.99', amount: 19.99, currency: 'USD' },
+  { kind: 'monthly', price: '$2.99', amount: 2.99, currency: 'USD' },
+  { kind: 'family', price: '$29.99', amount: 29.99, currency: 'USD' },
+];
+
+/** Whether the store has priced the plans, so that one can be bought; until then the design's prices stand in. */
+export const forSale = (plan: PlanDto) => plan.offers.length > 0;
+
+/** What is said when a plan is chosen to buy while the store has none for sale. */
+export const NOT_FOR_SALE = 'Buying Pro is not available in this version of Trovolve yet.';
+
+/**
  * The plans for sale, each with the store's own price and the words the design gives it. Every number comes from the
  * store: the monthly cost of the yearly plan and how much it saves are worked out from its prices. A plan the store has
- * not priced is left out, and Family is offered only where asked for.
+ * not priced is left out, and Family is offered only where asked for. While the store has priced none, the design's
+ * prices stand in (`LIST_OFFERS`).
  */
-export function offeredPlans(offers: readonly PlanOfferDto[], withFamily: boolean): OfferedPlan[] {
+export function offeredPlans(given: readonly PlanOfferDto[], withFamily: boolean): OfferedPlan[] {
+  const offers = given.length > 0 ? given : LIST_OFFERS;
   const of = (kind: PlanKind) => offers.find(o => o.kind === kind);
   const monthly = of('monthly');
   const plans: OfferedPlan[] = [];
@@ -73,8 +93,6 @@ export function offeredPlans(offers: readonly PlanOfferDto[], withFamily: boolea
       });
     } else if (kind === 'monthly') {
       plans.push({ kind, name: NAMES[kind], sub: 'Billed every month', price, button: `Subscribe for ${price} a month`, fine: 'Renews every month. Cancel any time in Settings.' });
-    } else if (kind === 'lifetime') {
-      plans.push({ kind, name: NAMES[kind], sub: 'Pay once', price, button: `Buy for ${price}`, fine: 'One payment, no renewal.' });
     } else {
       plans.push({ kind, name: NAMES[kind], sub: 'Pro for up to 6 people', price, button: `Start Family for ${price} a year`, fine: 'Renews every year. Cancel any time in Settings.' });
     }
@@ -95,7 +113,7 @@ export interface ProAsk {
 }
 
 /** The line at the top of the Pro sheet that says why it opened; none when it was opened for its own sake. */
-export function contextLine(ask: ProAsk, plan: Pick<PlanDto, 'leftToday' | 'removalsPerDay'>): string | undefined {
+export function contextLine(ask: ProAsk, plan: Pick<PlanDto, 'leftToday' | 'removalsPerDay' | 'backupsPerDay'>): string | undefined {
   switch (ask.reason) {
     case 'limit': {
       const left = plan.leftToday ?? 0;
@@ -106,6 +124,7 @@ export function contextLine(ask: ProAsk, plan: Pick<PlanDto, 'leftToday' | 'remo
         ? `You chose ${count.toLocaleString()} ${what}. The free plan deletes ${plan.removalsPerDay.toLocaleString()} items a day, and you have ${left.toLocaleString()} left today.`
         : `You have used today's ${plan.removalsPerDay.toLocaleString()} free removals. More are available tomorrow.`;
     }
+    case 'backups': return `The free plan backs up ${plan.backupsPerDay.toLocaleString()} photos and videos a day. Pro backs up everything at once.`;
     case 'auto': return 'Automatic backup is part of Pro. Sending photos yourself stays free.';
     case 'compress': return 'Video compression is part of Pro.';
     case 'search': return 'Searching for what is in photos is part of Pro. Searching by date and place stays free.';

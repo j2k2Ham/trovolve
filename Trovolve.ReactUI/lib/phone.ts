@@ -82,8 +82,8 @@ export interface PhoneFrame {
   readonly sidebarHidden: boolean;
   /** What stands at the foot of a phone's screen, which the screen leaves room for. */
   readonly foot: Foot;
-  /** Opens Settings, from the gear of any screen. */
-  openSettings(): void;
+  /** Opens the menu (with Settings, Support, Help and About), from the button of any screen that has it. */
+  openMenu(from: HTMLElement): void;
   /** What a tablet shows in place of a tab, if anything. */
   readonly place?: Place;
   /** Where on a tablet a collection is drawn in place of the tab, once there is one to show. */

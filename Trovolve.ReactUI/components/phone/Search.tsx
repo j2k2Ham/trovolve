@@ -99,7 +99,7 @@ export function SearchScreen({ files, onOpen, notify, onClose }: Props) {
           {found.data.proNeeded && (
             <div role="note" className="mx-4 flex flex-col gap-3 rounded-cell bg-acc-soft px-4 py-3.5 text-on-acc-soft">
               <p className="text-[14.5px] leading-[1.4]">{proLine(found.data.parts)}</p>
-              <button type="button" onClick={() => gate.offer('search', () => void refreshSearch())} className="h-9 self-start rounded-full bg-acc px-4 text-[14px] font-semibold text-on-acc">Get Pro</button>
+              <button type="button" onClick={() => gate.subscribe('search', () => void refreshSearch())} className="h-9 self-start rounded-full bg-acc px-4 text-[14px] font-semibold text-on-acc">Get Pro</button>
             </div>
           )}
           <h2 className="px-4 text-[17px] font-semibold">{foundLine(found.data.total, found.data.videos)}</h2>

@@ -72,7 +72,7 @@ public sealed class LocationsTests : IDisposable
 
     private ILocationStore Store => _phone.GetRequiredService<ILocationStore>();
 
-    private void Pro() => _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+    private void Pro() => _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
 
     private Task PairedAsync(CancellationToken ct)
         => _phone.GetRequiredService<IBackupLedger>().SaveComputerAsync(new BackupComputer("computer-1", "Studio iMac", "Pictures/Trovolve", null, null), ct);
@@ -303,7 +303,7 @@ public sealed class LocationsTests : IDisposable
     {
         var locations = new BackupLocations(Store, _secrets, folders, _accounts, _signIn, _phone.GetRequiredService<PhoneBackup>(), _phone.GetRequiredService<IBackupLedger>(),
             _phone.GetRequiredService<OrganizeLibrary>(), _phone.GetRequiredService<IPhotoFileSystem>(), (IPhotoChangesTogether)_phone.GetRequiredService<IPhotoFileSystem>(),
-            _phone.GetRequiredService<Subscription>(), _phone.GetRequiredService<DailyRemovals>(), _device, In("Photo Library"), new TestClock(), NullLogger<BackupLocations>.Instance);
+            _phone.GetRequiredService<Subscription>(), _phone.GetRequiredService<DailyRemovals>(), _phone.GetRequiredService<DailyBackups>(), _device, In("Photo Library"), new TestClock(), NullLogger<BackupLocations>.Instance);
         var failed = await Assert.ThrowsAsync<IOException>(() => locations.ConnectServerAsync(new ServerConnection(null, LocationKind.AmazonS3, "Archive", S3Settings,
             new Dictionary<string, string> { ["secret"] = "s" }), ct));
         return failed!.Message;
@@ -372,6 +372,27 @@ public sealed class LocationsTests : IDisposable
         await Locations.BackupAsync(ct);
         await Locations.Running;
         await Assert.That(_folders.Folders[s3].Files).Count().IsEqualTo(4);
+    }
+
+    [Test]
+    public async Task On_The_Free_Plan_A_Location_Takes_What_Is_Left_Of_The_Days_Ten_And_The_Rest_Wait(CancellationToken ct)
+    {
+        Pictures();
+        Pro();
+        var s3 = await AddS3Async(ct);
+        _app.Purchases.Clear();
+        var store = _phone.GetRequiredService<IPlanStore>();
+        var today = DateOnly.FromDateTime(TestClock.Day.LocalDateTime);
+        // Nine backed up already today, and one of the library's among them, which goes again without counting.
+        var first = (await _phone.GetRequiredService<OrganizeLibrary>().ListAsync(In("Photo Library"), ct)).OrderBy(f => f.Name).First();
+        await store.AddBackedUpAsync(today, [first.Path, .. Enumerable.Range(1, 8).Select(n => $"elsewhere {n}")], ct);
+
+        await Locations.BackupAsync(ct);
+        await Locations.Running;
+        var part = (await JsonAsync("locations", ct)).GetProperty("activity").GetProperty("locations").EnumerateArray().Single(p => p.GetProperty("id").GetString() == s3);
+        await Assert.That((part.GetProperty("done").GetInt32(), part.GetProperty("held").GetInt32())).IsEqualTo((2, 1));
+        await Assert.That(_folders.Folders[s3].Files).Count().IsEqualTo(2);
+        await Assert.That((await store.BackedUpOnAsync(today, ct)).Count).IsEqualTo(10);
     }
 
     [Test]
@@ -490,7 +511,7 @@ public sealed class LocationsTests : IDisposable
         // The free plan, one left today: the largest goes; the phone asks first, and saying no keeps both.
         _app.Purchases.Clear();
         var removals = _phone.GetRequiredService<DailyRemovals>();
-        await removals.RecordAsync(49, 0, await removals.TodayAsync(ct), ct);
+        await removals.RecordAsync(9, 0, await removals.TodayAsync(ct), ct);
         await SaysAsync("POST", "locations/sent/delete", HttpStatusCode.Conflict, "you have 1 left today", ct, new { });
         _library.Refuse = "You chose not to delete them.";
         await SaysAsync("POST", "locations/sent/delete", HttpStatusCode.BadGateway, "You chose not to delete them.", ct, new { atMost = 1 });

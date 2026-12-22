@@ -63,8 +63,8 @@ describe('Search', () => {
     expect(within(search).getByRole('list', { name: 'Searched for' })).toHaveTextContent('In photodogIn photobeachYear2023');
     expect(within(search).getByRole('note')).toHaveTextContent('Searching for what is in photos, like “dog” and “beach”, is part of Pro. Showing photos that match 2023.');
     await userEvent.click(within(search).getByRole('button', { name: 'Get Pro' }));
-    expect(plan.offer).toHaveBeenCalledWith('search', expect.any(Function));
-    (plan.offer as ReturnType<typeof vi.fn>).mock.calls[0][1]();
+    expect(plan.subscribe).toHaveBeenCalledWith('search', expect.any(Function));
+    (plan.subscribe as ReturnType<typeof vi.fn>).mock.calls[0][1]();
     expect(api.refreshSearch).toHaveBeenCalledOnce();
     expect(within(search).getByRole('heading', { name: '360 photos' })).toBeInTheDocument();
     const matches = within(search).getByRole('list', { name: 'Matches' });

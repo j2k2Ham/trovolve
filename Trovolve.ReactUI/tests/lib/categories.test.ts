@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bytesOf, counted, deletedSaid, findRows, freeable, largestIds, namesOf, percentFull, resolution, rowLine, sizeOf, amountOf } from '../../lib/categories';
+import { burstPair, bytesOf, counted, deletedSaid, findRows, freeable, largestIds, namesOf, percentFull, resolution, rowLine, sizeOf, amountOf } from '../../lib/categories';
 import type { CategoryReportDto } from '../../types';
 import { photo } from '../components/phone/groups';
 
@@ -82,5 +82,15 @@ describe('the figures of a category\'s screen', () => {
     expect(named('a', 'b')).toBe('a and b');
     expect(named('a', 'b', 'c')).toBe('a, b and c');
     expect(named('a', 'b', 'c', 'd')).toBe('a, b and 2 more');
+  });
+});
+
+describe('burstPair', () => {
+  const [a, b] = [photo('A.JPG'), photo('B.JPG')];
+
+  it('compares a shot with the one kept, and the one kept with the next, or with nothing when it is alone', () => {
+    expect(burstPair({ keeper: 'B.JPG', shots: [a, b] }, a, 'B.JPG')).toEqual({ shown: { photo: a, label: 'This shot' }, other: { photo: b, label: 'Kept' } });
+    expect(burstPair({ keeper: 'B.JPG', shots: [a, b] }, b, 'B.JPG')).toEqual({ shown: { photo: b, label: 'Kept' }, other: { photo: a, label: 'Next shot' } });
+    expect(burstPair({ keeper: 'A.JPG', shots: [a] }, a, 'A.JPG')).toEqual({ shown: { photo: a, label: 'Kept' }, other: undefined });
   });
 });

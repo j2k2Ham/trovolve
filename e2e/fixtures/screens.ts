@@ -22,18 +22,29 @@ export async function phoneTab(page: Page, name: string) {
 }
 
 /**
- * In the phone app, Settings: from the gear of the screen showing on a phone, over every tab; from the foot of the
+ * In the phone app, Settings, from the menu: its button on the screen showing on a phone, over every tab; at the foot of the
  * sidebar or rail on a tablet, where it shows in place of the tab.
  */
 export async function phoneSettings(page: Page) {
   await page.getByRole('navigation', { name: 'Tabs' }).waitFor();
-  await page.getByRole('button', { name: 'Settings' }).first().click();
+  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
   return page.getByRole('dialog', { name: 'Settings' }).or(page.getByRole('region', { name: 'Settings', exact: true }));
+}
+
+/**
+ * Presses a pushed screen's Back: scrolled down, its header has slid out of sight, so the screen is scrolled back to
+ * the top first, as a person would.
+ */
+export async function pressBack(screen: Locator) {
+  const back = screen.getByRole('button', { name: 'Back' }).first();
+  await back.evaluate(b => b.closest('[data-scrolls]')?.scrollTo(0, 0));
+  await back.click();
 }
 
 /** Puts Settings away: Back on a phone; on a tablet, the tab of that name again. */
 export async function leaveSettings(page: Page, settings: Locator, isMobile: boolean, tab: string) {
-  if (isMobile) await settings.getByRole('button', { name: 'Back' }).click();
+  if (isMobile) await pressBack(settings);
   else await phoneTab(page, tab);
   await expect(settings).toBeHidden();
 }

@@ -4,8 +4,7 @@ import { acceptTerms, termsNow, useTerms } from './apiClient';
 export const BACKUP_NOTE = {
   title: 'Keep a backup of photos you care about',
   lines: [
-    'Trovolve asks before it removes or moves anything, and what it removes can be got back for a while. Even so, a mistake can lose a photo or video.',
-    'Before you use Trovolve, keep a backup of the photos and videos you care about, and keep it up to date.',
+    'Trovolve asks before it moves or removes anything, and what it removes can be restored for a while. Even so, a mistake can lose a photo or video.',
     'Using Trovolve means you accept its terms of use.',
   ],
   terms: 'Read the terms of use',

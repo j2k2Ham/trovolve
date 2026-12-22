@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using Trovolve.Domain.Configuration;
 
 namespace Trovolve.Api.About;
 
@@ -29,6 +30,24 @@ public sealed record ProductInfo(string Name, string Publisher, string Copyright
         string Needed(string name) => Given(name) ?? throw new InvalidDataException($"product.json has no {name}.");
         return new ProductInfo(Needed("name"), Needed("publisher"), Needed("copyright"), Given("supportEmail"), Given("website"),
             Given("privacyPolicyUrl"), Given("termsUrl"), Given("supportUrl"), Given("governingLaw"), Given("downloadUrl"));
+    }
+}
+
+/// <summary>The free plan's limits in product.json, set by those who make Trovolve (Jamie, 2026-12-22).</summary>
+public static class ProductLimits
+{
+    /// <summary>The limits in product.json as it was built into this program.</summary>
+    public static ProductSettings Bundled { get; } = Read(Bundle.Open("product.json"));
+
+    /// <summary>The limits in product.json: each a whole number of photos and videos a day, none below one.</summary>
+    /// <exception cref="InvalidDataException">One is missing, or not a whole number of one or more.</exception>
+    public static ProductSettings Read(Stream json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        int PerDay(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) && n >= 1
+            ? n : throw new InvalidDataException($"product.json has no {name}: a whole number of photos and videos a day, one or more.");
+        return new ProductSettings(PerDay("freeRemovalsPerDay"), PerDay("freeBackupsPerDay"));
     }
 }
 

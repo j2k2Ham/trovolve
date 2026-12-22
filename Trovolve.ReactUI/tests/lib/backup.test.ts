@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { automaticNote, backupButton, backupLine, backupPercent, backupTitle, checkedAt, gigabytes, ofStorage, storageBar, whenSaid } from '../../lib/backup';
+import { automaticNote, backupButton, freeBackupLine, backupLine, backupPercent, backupTitle, checkedAt, gigabytes, ofStorage, storageBar, whenSaid } from '../../lib/backup';
 import { BACKUP_SETTINGS, backupState, safeReview } from '../fixtures';
 
 const now = new Date(2026, 10, 13, 15, 0);
@@ -75,5 +75,17 @@ describe('the storage of the phone', () => {
   it('writes an amount in gigabytes to a tenth, at least a tenth when there is anything', () => {
     expect([gigabytes(28.1e9), gigabytes(1), gigabytes(0)]).toEqual(['28.1 GB', '0.1 GB', '0.0 GB']);
     expect([ofStorage(112e9, 128e9), ofStorage(8.4e9, 128e9)]).toEqual(['112 of 128 GB', '8.4 of 128 GB']);
+  });
+});
+
+describe('freeBackupLine', () => {
+  const state = (leftToday: number | null, waiting: number, held: number) => ({ freePerDay: 10, leftToday, waiting, held });
+
+  it('says how many are left today, or that the rest wait for tomorrow, and nothing on Pro or with nothing waiting', () => {
+    expect(freeBackupLine(state(null, 40, 30))).toBeUndefined();
+    expect(freeBackupLine(state(4, 0, 0))).toBeUndefined();
+    expect(freeBackupLine(state(4, 12, 0))).toEqual({ text: 'The free plan backs up 10 photos and videos a day: 4 left today.', used: false });
+    expect(freeBackupLine(state(0, 12, 0))).toEqual({ text: "Today's 10 free backups are used. 12 items wait for tomorrow.", used: true });
+    expect(freeBackupLine(state(0, 0, 1))).toEqual({ text: "Today's 10 free backups are used. 1 item waits for tomorrow.", used: true });
   });
 });

@@ -25,8 +25,9 @@ import { items as itemsSaid, useLibrary, type Album, type LibraryFilter } from '
 import { useOrganize } from '../../lib/phoneOrganize';
 import { OrganizeScreen, RecentSheet, undoMove } from './Organize';
 import { PhoneShell } from './PhoneShell';
+import { PhoneMenu } from './PhoneMenu';
 import { items, MoveRemoved, SettingsSheet } from './SettingsSheet';
-import { PlanProvider, usePlanSheet } from './ProSheet';
+import { PlanProvider, usePlanSheet, type SubscribeAsk } from './ProSheet';
 import { SubscriptionScreen } from './Subscription';
 import { SwipeSession, SwipeSummary } from './Swipe';
 import { marked } from '../../lib/swipe';
@@ -70,7 +71,7 @@ interface Props {
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * Trovolve on a phone or tablet: the four tabs in the shell, each with its header and the gear that opens Settings,
+ * Trovolve on a phone or tablet: the four tabs in the shell, each with its header and the menu (Settings among it),
  * with Welcome, the photo access screen and Scanning over them when they are called for. A phone scans its whole
  * library, the one folder it has, and backs up to the computer it was paired with, by itself when one is due as the app
  * opens.
@@ -100,6 +101,9 @@ export function PhoneApp(props: Props) {
   const [place, setPlace] = useState<Place>();
   useBackLayer(tablet && place !== undefined, () => setPlace(undefined));
   const openSettings = useCallback(() => (tablet ? setPlace('settings') : setSheet('settings')), [tablet]);
+  // The menu, standing by the button that opened it.
+  const [menuFrom, setMenuFrom] = useState<HTMLElement>();
+  const openMenu = useCallback((from: HTMLElement) => setMenuFrom(from), []);
   const closeSheet = () => setSheet(undefined);
   // On a phone a review is pushed over the list, and Back, or a swipe from the edge, takes it back; a tablet shows both.
   const cleanUp = useCleanUp(form === 'tablet');
@@ -188,7 +192,7 @@ export function PhoneApp(props: Props) {
   // after the update, then in Settings while anything waits (Jamie, 2026-11-20).
   const [offered, setOffered] = useStored('trovolve-removed-offered');
   const asking = ready && offered === null;
-  const removed = useRemoved(asking || sheet === 'settings' || sheet === 'erase' || place === 'settings' ? [library.root].filter(root => root !== undefined) : null).data;
+  const removed = useRemoved(asking || !!menuFrom || sheet === 'settings' || sheet === 'erase' || place === 'settings' ? [library.root].filter(root => root !== undefined) : null).data;
   const offering = asking && removed !== undefined && removed.files > 0;
   // Nothing waits: there is nothing to offer, now or later.
   useEffect(() => { if (asking && removed?.files === 0) setOffered(() => 'nothing'); }, [asking, removed, setOffered]);
@@ -196,7 +200,12 @@ export function PhoneApp(props: Props) {
   const [busy, setBusy] = useState(false);
   const bin = WORDS[platform].bin;
   // The plan: every removal asks it first, and the Pro sheet opens when the free plan has too few left today.
-  const { gate, sheet: proSheet } = usePlanSheet(notify);
+  // Every Get Pro opens Subscription, saying why when it is for a Pro feature, and carrying on once Pro is bought.
+  const [subscribing, setSubscribing] = useState<SubscribeAsk>();
+  const { gate, sheet: proSheet } = usePlanSheet(notify, ask => {
+    setSubscribing(ask);
+    if (tablet) setPlace('settings'); else setSheet('subscription');
+  });
   // The notifications' switches; what compressing saved, said wherever the person is when it ends.
   const notices = useNoticeSwitches(ready, notify);
   // The share card, over whichever result screen opened it; what compressing saved can be shared from its message.
@@ -262,7 +271,8 @@ export function PhoneApp(props: Props) {
 
   const subscription = gate.plan && (
     <SubscriptionScreen plan={gate.plan} remind={notices.state?.trialReminder ?? false} onRemind={trialReminder => void notices.change({ trialReminder })} notify={notify}
-      onTerms={() => props.onAbout('terms')} onPrivacy={() => props.onAbout('privacy')} onBack={() => setSheet('settings')} />
+      reason={subscribing?.reason} onBought={subscribing?.then}
+      onTerms={() => props.onAbout('terms')} onPrivacy={() => props.onAbout('privacy')} onBack={() => { setSubscribing(undefined); setSheet(subscribing ? undefined : 'settings'); }} />
   );
   const settings = (
     <SettingsSheet theme={theme} unit={props.settings.distanceUnit} version={version} errorCount={errorCount} access={access} removed={removed} moves={batches?.length}
@@ -277,7 +287,7 @@ export function PhoneApp(props: Props) {
 
   return (
     <PlanProvider value={gate}>
-    <PhoneShell platform={platform} tab={tab} foot={pushed ? 'none' : tab === 'library' && selecting ? 'selection' : 'tabs'} toasts={toasts} onTab={onTab} onSettings={openSettings} removeToast={removeToast}
+    <PhoneShell platform={platform} tab={tab} foot={pushed ? 'none' : tab === 'library' && selecting ? 'selection' : 'tabs'} toasts={toasts} onTab={onTab} onMenu={openMenu} removeToast={removeToast}
       counts={{
         library: libraryCount, cleanup: removable > 0 ? removable.toLocaleString() : undefined, organize: organize.toMove > 0 ? organize.toMove.toLocaleString() : undefined,
         trips: trips ? trips.toLocaleString() : undefined, fixes: fixes ? fixes.toLocaleString() : undefined,
@@ -306,7 +316,7 @@ export function PhoneApp(props: Props) {
         {sheet === 'pair' && <Pair later notify={notify} onNext={closeSheet} />}
         {freed && (
           <SpaceFreed removed={freed.removed} partial={freed.partial} computer={backup?.computer ?? 'the computer'} folder={backup?.folder ?? ''} streak={swipe?.streak} onShare={setSharing}
-            onPro={() => gate.offer('none')} onDone={() => { setFreed(undefined); props.onTab('library'); }} />
+            onPro={() => gate.subscribe()} onDone={() => { setFreed(undefined); props.onTab('library'); }} />
         )}
         {swiping === 'cards' && swipe && (
           <SwipeSession state={swipe} library={library} computer={backup?.computer} notify={notify} onClose={stopSwiping} onDone={() => setSwiping('summary')} />
@@ -317,6 +327,11 @@ export function PhoneApp(props: Props) {
         {sending && <SendToSheet locations={sendable} count={sending.length} chosen={chosenLast} onSend={l => void sendTo(l, sending)} onClose={() => setSending(undefined)} />}
         {!sentInPane && sentShown}
         {proSheet}
+        {menuFrom && (
+          <PhoneMenu from={menuFrom} theme={theme} onTheme={props.onTheme} errorCount={errorCount} onClose={() => setMenuFrom(undefined)}
+            onScanAgain={tab === 'cleanup' && !place ? () => void scan() : undefined} onSettings={openSettings} onSupport={props.onSupport} onHelp={props.onHelp}
+            onAbout={() => props.onAbout()} onMoveRemoved={removed && removed.files > 0 ? () => setSheet('erase') : undefined} />
+        )}
       </>} />
     </PlanProvider>
   );

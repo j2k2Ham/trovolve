@@ -12,7 +12,7 @@ On a phone or tablet, into Recently Deleted in Photos (the bin on Android), wher
 
 ### How do I erase them for good?
 
-On a computer, choose **Move to Recycle Bin** in the menu (**Move to Trash** on a Mac). {{name}} says how many files are waiting and how much space they take, and asks before anything goes. They can be got back from the Recycle Bin until it is emptied. A folder on a drive with no Recycle Bin, such as a memory card or a network share, is erased for good, and {{name}} names it in red before it asks.
+On a computer, choose **Move to Recycle Bin** in the menu (**Move to Trash** on a Mac). {{name}} says how many files are waiting and how much space they take, and asks before anything goes. You can restore them from the Recycle Bin until it is emptied. A folder on a drive with no Recycle Bin, such as a memory card or a network share, is erased for good, and {{name}} names it in red before it asks.
 
 On a phone or tablet, empty Recently Deleted in Photos, or the bin in your gallery app.
 
