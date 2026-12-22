@@ -6,6 +6,12 @@ Trovolve is a photo and video tidying tool that runs on the machine holding the 
 
 @STEPS.md
 
+**Every requirement is a GitHub issue** (Jamie, 2026-12-22). Issue #98 says what Trovolve is for and the principles it keeps; every requirement is a sub-issue of it (GitHub's sub-issues, as the wayfinder map #41 holds its own), labelled `requirement`, with its platforms (`platform: computer`, `platform: iphone`, `platform: android`) and how it stands (`status: built`, `status: to do`, `status: on hold`, `status: question`; `bug` for a fault).
+- Every change request, whether a feature, an enhancement or a bug fix, updates the issue it belongs to (its body, or a comment when it adds a decision) or adds a new sub-issue of #98, as the work starts; the commits and the pull request name it (`#123`). `trovolve-finish` has the commands.
+- Issues stay open: Jamie closes them all at the end of the release. Never close one.
+- The repository is public: an issue holds requirements and decisions, never Jamie's paths, email, keys or photos.
+- `STEPS.md` stays the log of what was checked and measured; the issue is the requirement.
+
 ## Skills
 
 Each kind of work has a skill in `.claude/skills`. Load it before starting; its reference files are read only when the skill says to.
