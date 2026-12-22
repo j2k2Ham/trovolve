@@ -199,7 +199,7 @@ describe('the map opened large', () => {
     expect(mapWindow()).not.toBeInTheDocument();
 
     await userEvent.click(map());
-    expect(mapWindow()).toHaveTextContent(/^Map2 suggested folders · click a dot to see that folder's filesEsc×/);
+    expect(mapWindow()).toHaveTextContent(/^Map2 suggested folders · click a dot to see that folder's files/);
     expect(mapWindow()).toContainElement(large());
     // With room for it, every place is labeled; and the large map is not opened larger still.
     expect(large()).toHaveTextContent(/^ButteGlacier5 mi$/);
@@ -225,10 +225,10 @@ describe('the map opened large', () => {
     expect(mapWindow()).not.toBeInTheDocument();
   });
 
-  it('closes on Escape, on its own button and on a press outside it, and on nothing else', async () => {
+  it('closes on Escape and on a press outside it, and on nothing else', async () => {
     google.googleMapsKey.mockReturnValue(undefined);
     const { onFocus } = await open();
-    for (const close of [() => fireEvent.keyDown(window, { key: 'Escape' }), () => fireEvent.click(within(mapWindow()!).getByRole('button', { name: 'Close' })), () => fireEvent.mouseDown(mapWindow()!.parentElement!)]) {
+    for (const close of [() => fireEvent.keyDown(window, { key: 'Escape' }), () => fireEvent.mouseDown(mapWindow()!.parentElement!)]) {
       await userEvent.click(enlarge()!);
       fireEvent.keyDown(window, { key: 'Enter' });
       fireEvent.mouseDown(mapWindow()!);

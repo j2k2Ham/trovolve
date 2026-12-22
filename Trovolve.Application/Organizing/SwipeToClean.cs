@@ -191,7 +191,10 @@ public sealed class SwipeToClean
     private async Task<(SwipeDay Day, List<(string Key, PhotoItem Item)> Items)> TodayAsync(CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
-        var items = PhotoItem.Of(await _library.ListAsync(_root, ct)).Select(i => (Key: KeyOf(i), Item: i)).ToList();
+        // Copies of one picture share its checksum, and are one photo here, the first by path standing for them: a set
+        // holding the same picture twice, or two photos of one key, failed to be shown at all (Jamie's library, 2026-12-22).
+        var items = PhotoItem.Of(await _library.ListAsync(_root, ct)).Select(i => (Key: KeyOf(i), Item: i))
+            .OrderBy(i => i.Item.Main.Path, StringComparer.Ordinal).DistinctBy(i => i.Key, StringComparer.Ordinal).ToList();
         if (await _store.DayAsync(ct) is { } day && day.Date == today) return (day, items);
         var swiped = await _store.SwipedAsync(ct);
         // Drawn the same way all day, should the day's record be lost; from a fixed order, so that the draw is the same.

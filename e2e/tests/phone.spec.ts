@@ -706,9 +706,11 @@ test.describe('on a phone', () => {
     await expect(settings.getByText('Trovolve Removed')).toHaveCount(0);
   });
 
-  test('About, from Settings or the menu, names the phone app and has its own release notes @phone', async ({ page }) => {
+  test('About, from Settings or the menu, names the phone app and has its own release notes, its Back below the status bar and sliding away as it scrolls @phone', async ({ page, isMobile }) => {
     await new Phone().attach(page);
     await page.goto('/');
+    // The room an iPhone keeps for its status bar, which the close button was under (Jamie, 2026-12-22).
+    await page.evaluate(() => document.documentElement.style.setProperty('--app-inset-top', '62px'));
     const settings = await phoneSettings(page);
     // The computer's bar is not there: the phone's menu is its own.
     await expect(page.getByRole('group', { name: 'Area' })).toHaveCount(0);
@@ -723,6 +725,21 @@ test.describe('on a phone', () => {
     await about.getByRole('button', { name: 'Release notes' }).click();
     // The program standing in for the phone is a computer's, so the notes are the computer's: their place is checked here.
     await expect(about.getByRole('article', { name: 'Release notes' })).toContainText("What's changed");
+    // No close button or Esc: the phone's own Back, below the status bar, sliding away as the window scrolls down.
+    await expect(about.getByRole('button', { name: 'Close' })).toHaveCount(0);
+    await expect(about.getByText('Esc', { exact: true })).toHaveCount(0);
+    const back = about.getByRole('button', { name: 'Back' });
+    expect((await back.boundingBox())!.y).toBeGreaterThanOrEqual(isMobile ? 62 : 0);
+    if (isMobile) {
+      await about.getByRole('button', { name: 'Terms of use' }).click();
+      const scrolls = about.locator('[data-scrolls]').first();
+      await scrolls.evaluate(box => { box.scrollTop = 600; });
+      await expect(back).not.toBeInViewport();
+      await scrolls.evaluate(box => { box.scrollTop = 400; });
+      await expect(back).toBeInViewport();
+    }
+    await pressBack(about);
+    await expect(about).toBeHidden();
   });
 
   test('Show more in an Organize preview keeps its header whole under an iPhone\'s status bar, its title clear of the words under it @phone', async ({ page, photos, isMobile }) => {

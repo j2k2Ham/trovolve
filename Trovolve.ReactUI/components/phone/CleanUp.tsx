@@ -41,6 +41,10 @@ interface Props {
   onScanAgain(): void;
   /** How Swipe to clean stands today, once the service has said. */
   readonly swipe?: SwipeStateDto;
+  /** Why today's swipe set could not be had, while there is none. */
+  readonly swipeFailed?: string;
+  /** Asks for today's swipe set again. */
+  onRetrySwipe?(): void;
   /** The library, for the swipe card's pictures. */
   readonly library: Library;
   /** Opens swiping, or its summary. */
@@ -57,7 +61,7 @@ interface Props {
  * and a group's review, pushed over the list on a phone and beside it on a tablet, with the picture full screen to flip
  * between the original and its copy.
  */
-export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swipe, library, onSwipe, lowStorage, onLowStorage }: Props) {
+export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swipe, swipeFailed, onRetrySwipe, library, onSwipe, lowStorage, onLowStorage }: Props) {
   const { tablet, words, platform } = usePhone();
   const { mode, data, items, group, copy } = cleanUp;
   const [asked, setAsked] = useState<Asked>();
@@ -129,7 +133,7 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
           <Storage found={found} total={report.storageTotal} free={report.storageFree} onOpen={() => cleanUp.open('free')} />
         )}
         <FreeRow />
-        <SwipePanel state={swipe} library={library} onOpen={onSwipe} />
+        <SwipePanel state={swipe} library={library} failed={swipeFailed} onRetry={onRetrySwipe} onOpen={onSwipe} />
         <Find unmeasured={report?.unmeasured ?? 0} rows={rows} current={tablet ? shown : undefined}
           onOpen={id => (id === 'duplicates' || id === 'similar' ? cleanUp.openList(id) : cleanUp.open(id))} />
         {lowStorage !== undefined && (

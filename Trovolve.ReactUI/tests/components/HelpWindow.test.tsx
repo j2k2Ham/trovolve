@@ -253,17 +253,16 @@ describe('the help window', () => {
     expect(topics().map(t => t.firstElementChild!.textContent)).toEqual(['Library', 'The free plan and Pro']);
   });
 
-  it('closes on Escape, on its own button and on a press outside it, and on nothing else', async () => {
+  it('closes on Escape and on a press outside it, and on nothing else', async () => {
     const { onClose, container, unmount } = open();
     fireEvent.keyDown(window, { key: 'Enter' });
     fireEvent.mouseDown(guide());
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'Escape' });
-    await userEvent.click(within(guide()).getByRole('button', { name: 'Close' }));
     fireEvent.mouseDown(container.firstElementChild!);
-    expect(onClose).toHaveBeenCalledTimes(3);
+    expect(onClose).toHaveBeenCalledTimes(2);
     unmount();
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(3);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

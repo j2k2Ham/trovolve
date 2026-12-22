@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import { useBackLayer } from '../../lib/backStack';
+import { useHidingHeader } from '../../lib/hidingHeader';
 import { usePhone } from '../../lib/phone';
 import { HeaderTextButton, IconButton } from './Controls';
 import { ArrowBackIcon, ChevronBackIcon, CloseIcon, MenuIcon } from './Icons';
@@ -79,36 +80,6 @@ export function RootHeader({ title, subtitle, textAction, onStop, buttons, noGea
   );
 }
 
-/** How far a screen must scroll in one direction before its header goes or comes back, in pixels, so a jitter moves nothing. */
-const HEADER_SLACK = 4;
-
-/**
- * A header with a back button slides up out of sight as its screen scrolls down, and back as it scrolls up (Jamie,
- * 2026-12-22); near the top it always shows. Only a screen that scrolls (marked `data-scrolls`) moves it.
- */
-function useHidingHeader(on: boolean) {
-  const headerRef = useRef<HTMLElement>(null);
-  const [hidden, setHidden] = useState(false);
-  useEffect(() => {
-    const box = on ? headerRef.current!.closest<HTMLElement>('[data-scrolls]') : null;
-    if (!box) return undefined;
-    let last = box.scrollTop;
-    const onScroll = () => {
-      const top = box.scrollTop;
-      if (top <= headerRef.current!.offsetHeight) setHidden(false);
-      else if (top > last + HEADER_SLACK) setHidden(true);
-      else if (top < last - HEADER_SLACK) setHidden(false);
-      else return;
-      last = top;
-    };
-    box.addEventListener('scroll', onScroll, { passive: true });
-    return () => box.removeEventListener('scroll', onScroll);
-  }, [on]);
-  // It stays at the top of its screen while it shows, over what scrolls under it.
-  const sliding = on ? `sticky top-0 z-10 bg-bg transition-transform duration-200 ${hidden ? '-translate-y-full' : ''}` : '';
-  return { headerRef, hidden, sliding };
-}
-
 interface PushedHeaderProps {
   readonly title: string;
   readonly subtitle?: string;
@@ -127,7 +98,7 @@ interface PushedHeaderProps {
 export function PushedHeader({ title, subtitle, onBack, gear, trailing }: PushedHeaderProps) {
   const { ios } = usePhone();
   const top = useHeaderTop();
-  const { headerRef, hidden, sliding } = useHidingHeader(!!onBack);
+  const { headerRef, hidden, sliding } = useHidingHeader(!!onBack, 'bg-bg');
   // A screen's column gives way where it is too tall, and a header with a height of its own would give way first: on
   // an iPhone, under the status bar, its title then lay over the screen's words (Jamie, 2026-12-21, Organize's Show more).
   if (ios) {

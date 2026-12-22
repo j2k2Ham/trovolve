@@ -113,7 +113,7 @@ export function boughtSaid(kind: PlanKind) {
  * and, when it opened because too many were chosen, the button that removes the ones the free plan has left today.
  */
 export function ProSheet({ plan, ask, notify, onBought, onPartial, onInstead, onClose }: Props) {
-  const plans = offeredPlans(plan.offers, false);
+  const plans = offeredPlans(plan.offers, false, plan);
   const [chosen, setChosen] = useState<PlanKind>('yearly');
   const [busy, setBusy] = useState(false);
   // The design's prices stand in until the store has priced the plans, so there is always one to choose.
@@ -191,7 +191,8 @@ export function PlanCard({ plan, on, badge, onChoose }: CardProps) {
           {plan.name}
           {shown && <span className={`rounded-full px-2 py-[1px] text-[11.5px] font-semibold ${shown.current ? 'bg-fill text-t2' : 'bg-keep-soft text-keep'}`}>{shown.text}</span>}
         </span>
-        <span className="truncate text-[13px] text-t2">{plan.sub}</span>
+        {/* Whole, on as many lines as it takes: cut short, a tablet's yearly plan lost its price (Jamie, 2026-12-22). */}
+        <span className="text-[13px] text-t2">{plan.sub}</span>
       </span>
       <span className="shrink-0 text-[16px] font-semibold tabular-nums">{plan.price}</span>
     </button>

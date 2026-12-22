@@ -75,7 +75,7 @@ public sealed class NoticeStateDto
 {
     /// <summary>Low-storage alerts are on.</summary>
     [JsonPropertyName("lowStorage")] public bool LowStorage { get; init; }
-    /// <summary>The trial's reminder is on.</summary>
+    /// <summary>The plan's reminder is on: before a trial ends, or before a paid plan renews.</summary>
     [JsonPropertyName("trialReminder")] public bool TrialReminder { get; init; }
     /// <summary>The phone lets Trovolve send notifications.</summary>
     [JsonPropertyName("allowed")] public bool Allowed { get; init; }
@@ -86,7 +86,7 @@ public sealed class NoticeChangeRequest
 {
     /// <summary>Low-storage alerts.</summary>
     [JsonPropertyName("lowStorage")] public bool? LowStorage { get; init; }
-    /// <summary>The trial's reminder.</summary>
+    /// <summary>The plan's reminder: before a trial ends, or before a paid plan renews.</summary>
     [JsonPropertyName("trialReminder")] public bool? TrialReminder { get; init; }
 }
 

@@ -1,4 +1,5 @@
 using Trovolve.Application.Removal;
+using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
@@ -8,13 +9,14 @@ namespace Trovolve.Application.Plans;
 
 /// <summary>A phone's notifications as they stand: which are on, and whether the person lets Trovolve send any.</summary>
 /// <param name="LowStorage">Low-storage alerts are on.</param>
-/// <param name="TrialReminder">The trial's reminder is on.</param>
+/// <param name="TrialReminder">The plan's reminder is on: before a trial ends, or before a paid plan renews.</param>
 /// <param name="Allowed">The phone lets Trovolve send notifications.</param>
 public sealed record NoticeState(bool LowStorage, bool TrialReminder, bool Allowed);
 
 /// <summary>
 /// The notifications a phone sends: the low-storage alert, when less than a tenth of the storage is free, at most once a
-/// week, saying what Free up space would free; and the reminder two days before a free trial ends. Both are off until the
+/// week, saying what Free up space would free; and the plan's reminder, before a free trial ends or a paid plan renews, as many
+/// days before as product.json says for each. Both are off until the
 /// person turns them on, which asks the phone's own question the first time.
 /// </summary>
 public sealed class PhoneNotices
@@ -25,14 +27,12 @@ public sealed class PhoneNotices
     /// <summary>The share of the storage free below which it is low.</summary>
     public const double LowBelow = 0.10;
 
-    /// <summary>How long before a free trial ends its reminder comes.</summary>
-    public static readonly TimeSpan RemindBefore = TimeSpan.FromDays(2);
-
     private readonly INoticeStore _store;
     private readonly INotifier _notifier;
     private readonly IDeviceStatus _device;
     private readonly CleanUpCategories _categories;
     private readonly Subscription _subscription;
+    private readonly IProductSettingsSource _settings;
     private readonly TimeProvider _time;
 
     /// <summary>The phone's notifications, sent through <paramref name="notifier"/>.</summary>
@@ -40,15 +40,17 @@ public sealed class PhoneNotices
     /// <param name="notifier">The phone's own notifications.</param>
     /// <param name="device">The phone, for its storage and what it is called.</param>
     /// <param name="categories">Clean up's categories, for what Free up space would free.</param>
-    /// <param name="subscription">The plan, for a trial's end and the price after it.</param>
+    /// <param name="subscription">The plan, for when a trial ends or a plan renews, and the price.</param>
+    /// <param name="settings">The product's settings, for how many days before a trial ends, or a plan renews, its reminder comes.</param>
     /// <param name="time">The clock.</param>
-    public PhoneNotices(INoticeStore store, INotifier notifier, IDeviceStatus device, CleanUpCategories categories, Subscription subscription, TimeProvider time)
+    public PhoneNotices(INoticeStore store, INotifier notifier, IDeviceStatus device, CleanUpCategories categories, Subscription subscription, IProductSettingsSource settings, TimeProvider time)
     {
         _store = store;
         _notifier = notifier;
         _device = device;
         _categories = categories;
         _subscription = subscription;
+        _settings = settings;
         _time = time;
     }
 
@@ -60,7 +62,7 @@ public sealed class PhoneNotices
     }
 
     /// <summary>
-    /// Turns low-storage alerts or the trial's reminder on or off; null leaves one as it is. Turning one on asks the
+    /// Turns low-storage alerts or the plan's reminder on or off; null leaves one as it is. Turning one on asks the
     /// phone's own question when the person has not let Trovolve send notifications; refused, it stays off.
     /// </summary>
     public async Task<NoticeState> ChangeAsync(bool? lowStorage, bool? trialReminder, CancellationToken ct)
@@ -100,24 +102,33 @@ public sealed class PhoneNotices
         return true;
     }
 
-    /// <summary>Sets the trial's reminder by the plan now, or takes it back; the phone does this as the app starts and after a purchase.</summary>
+    /// <summary>Sets the plan's reminder by the plan now, or takes it back; the phone does this as the app starts and after a purchase.</summary>
     public async Task RemindAsync(CancellationToken ct) => await RemindAsync(await _store.GetAsync(ct), ct);
 
     /// <summary>What the last notification tapped asked to open, once: <see cref="Notices.FreeUpSpace"/> or <see cref="Notices.Subscription"/>.</summary>
     public string? TakeOpened() => _notifier.TakeOpened();
 
+    // A trial is reminded of before it ends, a paid plan before each renewal, each as many days before as product.json says
+    // (Jamie, 2026-12-22: 2 and 10); a reminder whose time has passed is not sent.
     private async Task RemindAsync(NoticeSettings settings, CancellationToken ct)
     {
         var plan = await _subscription.CurrentAsync(ct);
-        if (!settings.TrialReminder || plan.Tier != PlanTier.Trial || plan.Until is not { } end || end - RemindBefore <= _time.GetUtcNow())
-        {
-            _notifier.Cancel(Notices.TrialReminder);
-            return;
-        }
-        var price = (await _subscription.OffersAsync(ct)).FirstOrDefault(o => o.Kind == PlanKind.Yearly)?.Product.Price;
-        var then = price is null ? "Then it renews as the yearly plan" : $"Then {price} a year";
-        _notifier.Schedule(new Notice(Notices.TrialReminder, "Your free trial ends in 2 days", $"{then}, unless you cancel. Cancel any time in Settings.", Notices.Subscription),
-            end - RemindBefore);
+        var product = await _settings.GetAsync(ct);
+        var trial = plan.Tier == PlanTier.Trial;
+        var days = trial ? product.TrialReminderDays : product.RenewalReminderDays;
+        var at = plan.Until - TimeSpan.FromDays(days);
+        var due = settings.TrialReminder && plan.Pro && at > _time.GetUtcNow();
+        if (!due || !trial) _notifier.Cancel(Notices.TrialReminder);
+        if (!due || trial) _notifier.Cancel(Notices.RenewalReminder);
+        if (!due) return;
+        var kind = trial ? PlanKind.Yearly : plan.Kind;
+        var price = (await _subscription.OffersAsync(ct)).FirstOrDefault(o => o.Kind == kind)?.Product.Price;
+        var every = kind == PlanKind.Monthly ? "a month" : "a year";
+        var inDays = $"{days} day{(days == 1 ? "" : "s")}";
+        var notice = trial
+            ? new Notice(Notices.TrialReminder, $"Your free trial ends in {inDays}", $"{(price is null ? "Then it renews as the yearly plan" : $"Then {price} a year")}, unless you cancel. Cancel any time in Settings.", Notices.Subscription)
+            : new Notice(Notices.RenewalReminder, $"{(plan.Tier == PlanTier.Family ? "Trovolve Family" : "Trovolve Pro")} renews in {inDays}", $"{(price is null ? "It renews" : $"It renews at {price} {every}")}, unless you cancel. Cancel any time in Settings.", Notices.Subscription);
+        _notifier.Schedule(notice, at!.Value);
     }
 
     // "iPhone" and "iPad" as Apple writes them; an Android "phone" or "tablet" starts the sentence.

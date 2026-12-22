@@ -50,10 +50,6 @@ const NAMES: Record<PlanKind, string> = { yearly: 'Yearly', monthly: 'Monthly', 
 /** What a plan is called: "Yearly". */
 export const planName = (kind: PlanKind) => NAMES[kind];
 
-function money(amount: number, currency: string): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
-}
-
 /**
  * The plans at the design's prices, shown while the store has priced none, as before Trovolve's products are in it
  * (Jamie, 2026-12-22: the Subscription page works but for buying). Nothing can be bought at them.
@@ -67,6 +63,9 @@ export const LIST_OFFERS: readonly PlanOfferDto[] = [
 /** Whether the store has priced the plans, so that one can be bought; until then the design's prices stand in. */
 export const forSale = (plan: PlanDto) => plan.offers.length > 0;
 
+/** How long before a trial ends or a plan renews its reminder comes, in words: "10 days", "1 day". */
+export const daysBefore = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`;
+
 /** What is said when a plan is chosen to buy while the store has none for sale. */
 export const NOT_FOR_SALE = 'Buying Pro is not available in this version of Trovolve yet.';
 
@@ -74,13 +73,16 @@ export const NOT_FOR_SALE = 'Buying Pro is not available in this version of Trov
  * The plans for sale, each with the store's own price and the words the design gives it. Every number comes from the
  * store: the monthly cost of the yearly plan and how much it saves are worked out from its prices. A plan the store has
  * not priced is left out, and Family is offered only where asked for. While the store has priced none, the design's
- * prices stand in (`LIST_OFFERS`).
+ * prices stand in (`LIST_OFFERS`). The fine print says when each is reminded of, from the plan's `trialReminderDays` and
+ * `renewalReminderDays`, once the service has said them.
  */
-export function offeredPlans(given: readonly PlanOfferDto[], withFamily: boolean): OfferedPlan[] {
+export function offeredPlans(given: readonly PlanOfferDto[], withFamily: boolean, days?: Pick<PlanDto, 'trialReminderDays' | 'renewalReminderDays'>): OfferedPlan[] {
   const offers = given.length > 0 ? given : LIST_OFFERS;
   const of = (kind: PlanKind) => offers.find(o => o.kind === kind);
   const monthly = of('monthly');
   const plans: OfferedPlan[] = [];
+  const before = (n: number | undefined) => (n === undefined ? '' : `${daysBefore(n)} `);
+  const renewal = `We remind you ${before(days?.renewalReminderDays)}before it renews.`;
   for (const kind of PLAN_KINDS) {
     const offer = of(kind);
     if (!offer || (kind === 'family' && !withFamily)) continue;
@@ -88,13 +90,14 @@ export function offeredPlans(given: readonly PlanOfferDto[], withFamily: boolean
     if (kind === 'yearly') {
       const saves = monthly && monthly.currency === offer.currency ? Math.round((1 - offer.amount / (monthly.amount * 12)) * 100) : 0;
       plans.push({
-        kind, name: NAMES[kind], sub: `7-day free trial, then ${money(offer.amount / 12, offer.currency)} a month`, price, badge: saves > 0 ? `Save ${saves}%` : undefined,
-        button: 'Start 7-day free trial', fine: `Free for 7 days, then ${price} a year. We remind you 2 days before the trial ends. Cancel any time in Settings.`,
+        kind, name: NAMES[kind], sub: `7-day free trial, then ${price} a year.`, price, badge: saves > 0 ? `Save ${saves}%` : undefined,
+        button: 'Start 7-day free trial',
+        fine: `Free for 7 days, then ${price} a year. We remind you ${before(days?.trialReminderDays)}before the trial ends. Cancel any time in Settings.`,
       });
     } else if (kind === 'monthly') {
-      plans.push({ kind, name: NAMES[kind], sub: 'Billed every month', price, button: `Subscribe for ${price} a month`, fine: 'Renews every month. Cancel any time in Settings.' });
+      plans.push({ kind, name: NAMES[kind], sub: 'Billed every month', price, button: `Subscribe for ${price} a month`, fine: `Renews every month. ${renewal} Cancel any time in Settings.` });
     } else {
-      plans.push({ kind, name: NAMES[kind], sub: 'Pro for up to 6 people', price, button: `Start Family for ${price} a year`, fine: 'Renews every year. Cancel any time in Settings.' });
+      plans.push({ kind, name: NAMES[kind], sub: 'Pro for up to 6 people', price, button: `Start Family for ${price} a year`, fine: `Renews every year. ${renewal} Cancel any time in Settings.` });
     }
   }
   return plans;

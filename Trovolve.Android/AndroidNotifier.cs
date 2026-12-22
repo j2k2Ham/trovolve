@@ -95,7 +95,7 @@ public sealed class AndroidNotifier(Context context) : INotifier
     }
 
     // Android numbers its notifications: each of Trovolve's has one of its own.
-    private static int Number(string id) => id switch { Notices.LowStorage => 1, Notices.TrialReminder => 2, _ => 3 };
+    private static int Number(string id) => id switch { Notices.LowStorage => 1, Notices.TrialReminder => 2, Notices.RenewalReminder => 3, _ => 4 };
 }
 
 /// <summary>Shows a notification that was to come later, such as the trial's reminder, when WorkManager runs it.</summary>

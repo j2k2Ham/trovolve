@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  comparison, contextLine, daysLeft, forSale, largest, limitLine, NOT_FOR_SALE, offeredPlans, overLimit, planDate, planDay, planLine, planName, planTitle, priceOf, theStore,
+  comparison, contextLine, daysBefore, daysLeft, forSale, largest, limitLine, NOT_FOR_SALE, offeredPlans, overLimit, planDate, planDay, planLine, planName, planTitle, priceOf, theStore,
 } from '../../lib/plan';
 import { OFFERS, plan } from '../fixtures';
 
 describe('the plans for sale', () => {
   it('are named, priced and worded as the design has them, every number from the store', () => {
-    expect(offeredPlans(OFFERS, true)).toEqual([
+    expect(offeredPlans(OFFERS, true, { trialReminderDays: 2, renewalReminderDays: 10 })).toEqual([
       {
-        kind: 'yearly', name: 'Yearly', sub: '7-day free trial, then $1.67 a month', price: '$19.99', badge: 'Save 44%', button: 'Start 7-day free trial',
+        kind: 'yearly', name: 'Yearly', sub: '7-day free trial, then $19.99 a year.', price: '$19.99', badge: 'Save 44%', button: 'Start 7-day free trial',
         fine: 'Free for 7 days, then $19.99 a year. We remind you 2 days before the trial ends. Cancel any time in Settings.',
       },
-      { kind: 'monthly', name: 'Monthly', sub: 'Billed every month', price: '$2.99', button: 'Subscribe for $2.99 a month', fine: 'Renews every month. Cancel any time in Settings.' },
-      { kind: 'family', name: 'Family', sub: 'Pro for up to 6 people', price: '$29.99', button: 'Start Family for $29.99 a year', fine: 'Renews every year. Cancel any time in Settings.' },
+      { kind: 'monthly', name: 'Monthly', sub: 'Billed every month', price: '$2.99', button: 'Subscribe for $2.99 a month', fine: 'Renews every month. We remind you 10 days before it renews. Cancel any time in Settings.' },
+      { kind: 'family', name: 'Family', sub: 'Pro for up to 6 people', price: '$29.99', button: 'Start Family for $29.99 a year', fine: 'Renews every year. We remind you 10 days before it renews. Cancel any time in Settings.' },
     ]);
   });
 
@@ -32,7 +32,15 @@ describe('the plans for sale', () => {
     expect(offeredPlans([OFFERS[0]], false)[0].badge).toBeUndefined();
     expect(offeredPlans([OFFERS[0], { ...OFFERS[1], currency: 'EUR' }], false)[0].badge).toBeUndefined();
     expect(offeredPlans([{ ...OFFERS[0], amount: 40 }, OFFERS[1]], false)[0].badge).toBeUndefined();
-    expect(offeredPlans([{ kind: 'yearly', price: '€24,99', amount: 24.99, currency: 'EUR' }], false)[0].sub).toBe('7-day free trial, then €2.08 a month');
+    expect(offeredPlans([{ kind: 'yearly', price: '€24,99', amount: 24.99, currency: 'EUR' }], false)[0].sub).toBe('7-day free trial, then €24,99 a year.');
+  });
+
+  it("say how many days before a trial ends or a plan renews its reminder comes, or only that it does before the plan says", () => {
+    expect([offeredPlans(OFFERS, false, { trialReminderDays: 1, renewalReminderDays: 1 }).map(p => p.fine), offeredPlans(OFFERS, false).map(p => p.fine)]).toEqual([
+      ['Free for 7 days, then $19.99 a year. We remind you 1 day before the trial ends. Cancel any time in Settings.', 'Renews every month. We remind you 1 day before it renews. Cancel any time in Settings.'],
+      ['Free for 7 days, then $19.99 a year. We remind you before the trial ends. Cancel any time in Settings.', 'Renews every month. We remind you before it renews. Cancel any time in Settings.'],
+    ]);
+    expect([daysBefore(10), daysBefore(1)]).toEqual(['10 days', '1 day']);
   });
 
   it('are called by their names', () => {

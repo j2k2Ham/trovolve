@@ -2,7 +2,7 @@ namespace Trovolve.Domain.Repositories;
 
 /// <summary>Which notifications the person turned on, and when the last low-storage alert was sent.</summary>
 /// <param name="LowStorage">Low-storage alerts are on.</param>
-/// <param name="TrialReminder">The reminder two days before a free trial ends is on.</param>
+/// <param name="TrialReminder">The plan's reminder is on: before a free trial ends, or before a paid plan renews.</param>
 /// <param name="LastLowStorage">When the last low-storage alert was sent; null before the first.</param>
 public sealed record NoticeSettings(bool LowStorage, bool TrialReminder, DateTimeOffset? LastLowStorage)
 {

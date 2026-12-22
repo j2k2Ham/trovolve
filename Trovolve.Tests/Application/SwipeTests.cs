@@ -257,6 +257,31 @@ public sealed class SwipeTests : IDisposable
     }
 
     [Test]
+    public async Task Copies_Of_One_Picture_Are_One_Photo_In_The_Set_The_First_By_Path_Standing_For_Them(CancellationToken ct)
+    {
+        Library();
+        _library.Add("EEEEEEEE-5", (LibraryFileKind.Photo, "IMG_0005.JPG", MediaSamples.Picture()));
+        // The scan found both copies the same picture, by their checksum, as it did on Jamie's iPhone and iPad.
+        var files = _phone.GetRequiredService<IPhotoFileSystem>();
+        var sha = Convert.ToHexString(SHA256.HashData(MediaSamples.Picture()));
+        foreach (var name in new[] { "IMG_0005.JPG", "IMG_0002.JPG" })
+        {
+            var path = files.FilesIn(_root).Single(p => p.EndsWith(name, StringComparison.Ordinal));
+            var stored = files.Describe(path)!;
+            await _phone.GetRequiredService<IPhotoRepository>().AddOrUpdateAsync(new Photo
+            {
+                SourcePath = path, FileName = name, FileSizeBytes = stored.Length, FileModifiedUtc = stored.ModifiedUtc, ContentHash = sha,
+            }, ct);
+        }
+        var names = await NamesAsync(ct);
+        var state = await PhoneAsync("GET", "swipe", ct);
+        await Assert.That(Ids(state).Select(id => names[id]).Order()).IsEquivalentTo(["IMG_0001.JPG", "IMG_0002.JPG", "IMG_0003.MOV", "IMG_0004.JPG"], CollectionOrdering.Matching);
+        await Assert.That(state.GetProperty("unswiped").GetInt32()).IsEqualTo(0);
+        var copy = Ids(state).Single(id => names[id] == "IMG_0002.JPG");
+        await Assert.That(Decided(Card(await DecideAsync(copy, false, ct), copy))).IsFalse();
+    }
+
+    [Test]
     public async Task A_Photo_On_The_Computer_Says_So_On_Its_Card(CancellationToken ct)
     {
         Library();

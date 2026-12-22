@@ -586,7 +586,7 @@ export const GUIDE: GuideTopic[] = [
         tips: [
           'The tabs, **Library**, **Clean up**, **Organize** and **Backup**, are at the foot of the screen. Each keeps where you were in it; tap the tab you are on to go back to its first screen.',
           'The menu, **☰** at the top right of each tab, has **Theme**, **Scan again** (on Clean up), **Settings**, **Support** (saying how many errors there have been), **Help**, **About Trovolve**, and, while anything still waits in Trovolve Removed from before, **Move to …** to send it where the phone keeps deleted photos. On a tablet, **Menu** is at the foot of the sidebar or the rail instead.',
-          'On a screen opened over another, its header, with the back arrow, slides out of sight as you scroll down, and back as soon as you scroll up.',
+          'On a screen opened over another, its header, with the back arrow, slides out of sight as you scroll down, and back as soon as you scroll up. **Help**, **Support** and **About Trovolve** from the menu do the same, and their back arrow closes them.',
           'Messages appear at the bottom of the screen. One that offers **Undo** stays a little longer; an error stays until you press OK, and is listed under **Errors** in Settings.',
         ],
       },
@@ -1341,7 +1341,7 @@ export const GUIDE: GuideTopic[] = [
           'Pro removes and backs up as many as you like each day, backs up automatically, and organizes by place and date, with trip folders on your computer. One purchase covers every device signed in to the same store account, and the computers you pair with them; a computer learns of it the next time this device backs up to it.',
           'The plans: **Yearly**, with a 7-day free trial, and **Monthly**. **Family** covers up to 6 people. Prices are the store’s own, in your currency.',
           '**Settings** shows your plan at the top; tap it for **Subscription**, with what each plan includes, the free removals left today, and the plans. Every **Get Pro** opens Subscription too, saying why when it was for something only Pro does, and carrying on with it once Pro is on.',
-          'Starting the free trial turns on its reminder, a notification two days before it ends, and the phone asks first whether Trovolve may send one. **Remind me 2 days before it ends**, in Subscription, turns it off or on again.',
+          'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, and 10 days before each renewal of a paid plan. **Remind me 2 days before it ends** on a trial, or **Remind me 10 days before it renews** on a paid plan, in Subscription, turns it off or on again.',
           'Compressing large videos is part of Pro.',
         ],
       },

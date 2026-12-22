@@ -5,6 +5,7 @@ using Trovolve.Api.Http;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
 using Trovolve.Contracts.Plans;
+using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Services;
 
@@ -21,6 +22,7 @@ internal sealed class PlanEndpoints
     private readonly DailyRemovals _removals;
     private readonly DailyBackups _backups;
     private readonly TermsAcceptance _terms;
+    private readonly IProductSettingsSource _settings;
     private readonly PhoneBackup? _phone;
 
     /// <summary>The plan <paramref name="subscription"/> holds, with the removals <paramref name="removals"/> counts.</summary>
@@ -28,13 +30,15 @@ internal sealed class PlanEndpoints
     /// <param name="removals">Today's removals.</param>
     /// <param name="backups">How many the free plan backs up each day.</param>
     /// <param name="terms">Whether the person accepted the note asking for a backup.</param>
+    /// <param name="settings">The product's settings, for how many days before a trial ends its reminder comes.</param>
     /// <param name="phone">On a phone, tells the computer it was paired with when the person accepts; null on a computer.</param>
-    public PlanEndpoints(Subscription subscription, DailyRemovals removals, DailyBackups backups, TermsAcceptance terms, PhoneBackup? phone)
+    public PlanEndpoints(Subscription subscription, DailyRemovals removals, DailyBackups backups, TermsAcceptance terms, IProductSettingsSource settings, PhoneBackup? phone)
     {
         _backups = backups;
         _subscription = subscription;
         _removals = removals;
         _terms = terms;
+        _settings = settings;
         _phone = phone;
     }
 
@@ -124,6 +128,7 @@ internal sealed class PlanEndpoints
         var plan = await _subscription.CurrentAsync(ct);
         var today = await _removals.TodayAsync(ct);
         var offers = await _subscription.OffersAsync(ct);
+        var product = await _settings.GetAsync(ct);
         return new PlanDto
         {
             Tier = plan.Tier.ToString().ToLowerInvariant(),
@@ -134,6 +139,8 @@ internal sealed class PlanEndpoints
             Store = _subscription.StoreName,
             RemovalsPerDay = today.PerDay,
             BackupsPerDay = (await _backups.TodayAsync(ct)).PerDay,
+            TrialReminderDays = product.TrialReminderDays,
+            RenewalReminderDays = product.RenewalReminderDays,
             RemovedToday = today.Used,
             LeftToday = today.Left,
             Offers = [.. offers.Select(o => new PlanOfferDto { Kind = o.Kind.ToString().ToLowerInvariant(), Price = o.Product.Price, Amount = o.Product.Amount, Currency = o.Product.Currency })],

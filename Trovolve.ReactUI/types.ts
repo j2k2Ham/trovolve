@@ -430,6 +430,10 @@ export interface PlanDto {
   removalsPerDay: number;
   /** How many photos and videos the free plan backs up each day, a Live Photo as one. */
   backupsPerDay: number;
+  /** How many days before a free trial ends its reminder comes, from product.json. */
+  trialReminderDays: number;
+  /** How many days before a paid plan renews its reminder comes, from product.json. */
+  renewalReminderDays: number;
   removedToday: number;
   /** How many more can be removed today; null when there is no limit. */
   leftToday: number | null;

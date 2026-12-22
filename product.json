@@ -10,5 +10,7 @@
   "downloadUrl": "",
   "governingLaw": "the United States of America",
   "freeRemovalsPerDay": 10,
-  "freeBackupsPerDay": 10
+  "freeBackupsPerDay": 10,
+  "trialReminderDays": 2,
+  "renewalReminderDays": 10
 }

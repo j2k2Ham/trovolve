@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { appIconUrl, buyPlan, manageSubscription, restorePurchases, useAbout } from '../../lib/apiClient';
-import { comparison, contextLine, daysLeft, forSale, NOT_FOR_SALE, offeredPlans, planDate, planDay, planName, priceOf, theStore, TRIAL_FEATURES, type OfferedPlan } from '../../lib/plan';
+import { comparison, contextLine, daysBefore, daysLeft, forSale, NOT_FOR_SALE, offeredPlans, planDate, planDay, planName, priceOf, theStore, TRIAL_FEATURES, type OfferedPlan } from '../../lib/plan';
 import { downloadLine, usePhone } from '../../lib/phone';
 import type { PlanDto, PlanKind } from '../../types';
 import type { ProReason } from '../../lib/plan';
@@ -12,7 +12,7 @@ import { LayerScreen, PushedHeader, useInPlace } from './Screens';
 
 interface Props {
   readonly plan: PlanDto;
-  /** A trial is to be followed by a reminder two days before it renews. */
+  /** The plan's reminder is on: before a trial ends, or before a paid plan renews, as many days before as product.json says. */
   readonly remind: boolean;
   onRemind(on: boolean): void;
   notify(message: string, kind: ToastKind): void;
@@ -37,7 +37,7 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onB
   const inPlace = useInPlace();
   const download = useAbout().data?.downloadUrl;
   const store = plan.store ?? words.store;
-  const plans = offeredPlans(plan.offers, true);
+  const plans = offeredPlans(plan.offers, true, plan);
   // A plan the store did not name is taken for the yearly one, as Settings says it.
   const current: PlanKind | undefined = plan.tier === 'family' ? 'family' : plan.tier === 'pro' ? plan.kind ?? 'yearly' : undefined;
   const [chosen, setChosen] = useState<PlanKind>(current ?? 'yearly');
@@ -100,7 +100,7 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onB
     );
   } else {
     const switching = selected.kind !== current;
-    body = <PaidPlan plan={plan} store={store} plans={plans} current={current} chosen={selected.kind} onChoose={setChosen} />;
+    body = <PaidPlan plan={plan} store={store} plans={plans} current={current} chosen={selected.kind} onChoose={setChosen} remind={remind} onRemind={onRemind} />;
     footer = switching ? (
       <>
         <PhoneButton disabled={busy} onClick={() => void buy(selected.kind, true)}>Switch to {selected.name} for {selected.price}</PhoneButton>
@@ -114,7 +114,8 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onB
     );
   }
 
-  // T5: beside Settings on a tablet, the free plan's comparison and its plans side by side, the button under the plans.
+  // T5: beside Settings on a tablet, the free plan's comparison and its plans side by side, the button under the plans;
+  // one above the other where the pane is too narrow for both, as an iPad held upright leaves it.
   if (inPlace && plan.tier === 'free') {
     return (
       <LayerScreen label="Subscription" onBack={onBack}>
@@ -122,7 +123,7 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onB
         <div className="flex flex-col gap-6 px-4 pb-6 pt-2">
           {why}
           <FreeSummary plan={plan} />
-          <div className="grid grid-cols-2 items-start gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(290px,1fr))] items-start gap-4">
             <Comparison plan={plan} />
             <div className="flex flex-col gap-3">
               <PlanList header="Choose a plan" plans={plans} chosen={selected.kind} onChoose={setChosen} />
@@ -233,12 +234,13 @@ interface Step { readonly date: string; readonly what: string; readonly done: bo
 function TrialPlan({ plan, remind, onRemind }: { readonly plan: PlanDto; readonly remind: boolean; onRemind(on: boolean): void }) {
   const yearly = priceOf(plan, 'yearly');
   const until = plan.until;
-  const reminder = until && new Date(new Date(until).getTime() - 2 * 86_400_000).toISOString();
+  // No reminder is sent whose day has passed, as with more days before the end than the trial has left.
+  const reminder = reminderAt(until, plan.trialReminderDays);
   const days = until ? daysLeft(until, new Date()) : undefined;
   const steps: Step[] = [];
   if (plan.started) steps.push({ date: planDay(plan.started), what: 'Trial started', done: true });
   if (until) {
-    steps.push({ date: planDay(reminder!), what: 'We remind you', done: false });
+    if (reminder) steps.push({ date: planDay(reminder), what: 'We remind you', done: false });
     steps.push({ date: planDay(until), what: yearly ? `Renews at ${yearly} a year` : 'Renews', done: false });
   }
   return (
@@ -264,7 +266,7 @@ function TrialPlan({ plan, remind, onRemind }: { readonly plan: PlanDto; readonl
           ))}
         </ol>
       )}
-      <PhoneSwitch label="Remind me 2 days before it ends" detail={reminder ? `A notification on ${planDay(reminder)}` : undefined} on={remind} onChange={onRemind} />
+      <PhoneSwitch label={`Remind me ${daysBefore(plan.trialReminderDays)} before it ends`} detail={reminder ? `A notification on ${planDay(reminder)}` : undefined} on={remind} onChange={onRemind} />
       <ListGroup header="Your trial includes">
         {TRIAL_FEATURES.map(f => (
           <li key={f} className="flex min-h-[44px] items-center gap-2.5 px-4 py-2 text-[15px]"><span className="text-acc"><CheckIcon /></span>{f}</li>
@@ -274,10 +276,17 @@ function TrialPlan({ plan, remind, onRemind }: { readonly plan: PlanDto; readonl
   );
 }
 
-function PaidPlan({ plan, store, plans, current, chosen, onChoose }: PlansProps & { readonly plan: PlanDto; readonly store: string; readonly current?: PlanKind }) {
+// When a reminder before `until` comes, `days` before it; none when that has passed.
+function reminderAt(until: string | null, days: number) {
+  const at = until ? new Date(until).getTime() - days * 86_400_000 : 0;
+  return at > Date.now() ? new Date(at).toISOString() : undefined;
+}
+
+function PaidPlan({ plan, store, plans, current, chosen, onChoose, remind, onRemind }: PlansProps & { readonly plan: PlanDto; readonly store: string; readonly current?: PlanKind; readonly remind: boolean; onRemind(on: boolean): void }) {
   const kind = plan.kind ?? 'yearly';
   const price = priceOf(plan, kind);
   const covers = plan.tier === 'family' ? 'Up to 6 people' : 'Phone, tablet and computer';
+  const reminder = reminderAt(plan.until, plan.renewalReminderDays);
   const rows: [string, string][] = [
     ...(plan.until ? [['Renews', planDate(plan.until)] as [string, string]] : []),
     ...(price ? [['Price', `${price} ${kind === 'monthly' ? 'a month' : 'a year'}`] as [string, string]] : []),
@@ -300,6 +309,7 @@ function PaidPlan({ plan, store, plans, current, chosen, onChoose }: PlansProps 
           </div>
         ))}
       </dl>
+      <PhoneSwitch label={`Remind me ${daysBefore(plan.renewalReminderDays)} before it renews`} detail={reminder ? `A notification on ${planDay(reminder)}` : undefined} on={remind} onChange={onRemind} />
       <PlanList header="Change plan" plans={plans} chosen={chosen} current={current} onChoose={onChoose} />
     </>
   );

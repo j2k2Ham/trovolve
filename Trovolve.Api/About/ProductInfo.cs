@@ -33,21 +33,26 @@ public sealed record ProductInfo(string Name, string Publisher, string Copyright
     }
 }
 
-/// <summary>The free plan's limits in product.json, set by those who make Trovolve (Jamie, 2026-12-22).</summary>
+/// <summary>The free plan's limits and the trial's reminder in product.json, set by those who make Trovolve (Jamie, 2026-12-22).</summary>
 public static class ProductLimits
 {
     /// <summary>The limits in product.json as it was built into this program.</summary>
     public static ProductSettings Bundled { get; } = Read(Bundle.Open("product.json"));
 
-    /// <summary>The limits in product.json: each a whole number of photos and videos a day, none below one.</summary>
+    /// <summary>
+    /// The limits in product.json, each a whole number of photos and videos a day, and how many days before a trial ends
+    /// its reminder comes; none below one.
+    /// </summary>
     /// <exception cref="InvalidDataException">One is missing, or not a whole number of one or more.</exception>
     public static ProductSettings Read(Stream json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        int PerDay(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) && n >= 1
-            ? n : throw new InvalidDataException($"product.json has no {name}: a whole number of photos and videos a day, one or more.");
-        return new ProductSettings(PerDay("freeRemovalsPerDay"), PerDay("freeBackupsPerDay"));
+        int Whole(string name, string of) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) && n >= 1
+            ? n : throw new InvalidDataException($"product.json has no {name}: a whole number of {of}, one or more.");
+        return new ProductSettings(Whole("freeRemovalsPerDay", "photos and videos a day"), Whole("freeBackupsPerDay", "photos and videos a day"),
+            Whole("trialReminderDays", "days before a trial ends"),
+            Whole("renewalReminderDays", "days before a plan renews"));
     }
 }
 

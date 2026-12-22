@@ -422,7 +422,7 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
   const plan = usePlan().data;
   const found = useFound(true, false).data;
   const paired = usePairing(true).data;
-  const plans = offeredPlans(plan?.offers ?? [], false);
+  const plans = offeredPlans(plan?.offers ?? [], false, plan);
   const [chosen, setChosen] = useState<PlanKind>('yearly');
   const [busy, setBusy] = useState(false);
   const selected = plans.find(p => p.kind === chosen) ?? plans[0];

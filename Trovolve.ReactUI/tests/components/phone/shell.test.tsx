@@ -498,6 +498,18 @@ describe('Trovolve on a phone', () => {
     for (const f of [api.usePlan, api.useTrips, api.useFixes]) f.mockReturnValue({});
   });
 
+  it('says on Clean up why today\'s swipe set could not be had, and asks for it again', async () => {
+    width(false);
+    const mutate = vi.fn();
+    api.useSwipe.mockReturnValue({ error: new Error('An item with the same key has already been added.'), mutate } as never);
+    render(<App />);
+    expect(screen.getByText('Trovolve could not draw today\'s set: An item with the same key has already been added.')).toBeInTheDocument();
+    expect(screen.queryByText('Drawing today\'s set…')).not.toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('region', { name: 'Swipe to clean' })).getByRole('button', { name: 'Try again' }));
+    expect(mutate).toHaveBeenCalledOnce();
+    api.useSwipe.mockReturnValue({});
+  });
+
   it('opens Swipe to clean from Clean up over everything, and its summary when the set is through, or when it is closed with something marked', async () => {
     width(false);
     let today = swipeState({ set: [swipeCard('a'), swipeCard('b')] });

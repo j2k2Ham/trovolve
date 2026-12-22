@@ -78,12 +78,11 @@ describe('Support', () => {
     expect(screen.queryByRole('link', { name: 'Email support' })).not.toBeInTheDocument();
   });
 
-  it('closes on Escape and on Close, and on no other key', async () => {
+  it('closes on Escape, and on no other key', () => {
     const calls = show();
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(calls.onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'Escape' });
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(calls.onClose).toHaveBeenCalledTimes(2);
+    expect(calls.onClose).toHaveBeenCalledOnce();
   });
 });

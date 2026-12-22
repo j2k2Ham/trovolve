@@ -51,6 +51,10 @@ function Week({ state, size }: { readonly state: SwipeStateDto; readonly size: n
 interface PanelProps {
   readonly state?: SwipeStateDto;
   readonly library: Library;
+  /** Why today's set could not be had, while there is none to show. */
+  readonly failed?: string;
+  /** Asks for today's set again. */
+  onRetry?(): void;
   /** Opens swiping, or the summary when the set is through and deletions wait. */
   onOpen(where: 'cards' | 'summary'): void;
 }
@@ -59,7 +63,16 @@ interface PanelProps {
  * 12: Swipe to clean on Clean up: three of today's photos fanned out, how far through today's set, the week's streak, and
  * Start, Continue or Review deletions, which a touch anywhere on the card presses.
  */
-export function SwipePanel({ state, library, onOpen }: PanelProps) {
+export function SwipePanel({ state, library, failed, onRetry, onOpen }: PanelProps) {
+  // It said it was drawing for ever when the phone could not answer (Jamie, 2026-12-22): it says why, and tries again.
+  if (!state && failed !== undefined) {
+    return (
+      <section aria-label="Swipe to clean" className="flex flex-col items-start gap-3 rounded-[24px] bg-cell p-4">
+        <p className="text-[15px] text-t2">Trovolve could not draw today&apos;s set: {failed}</p>
+        <PhoneButton kind="secondary" onClick={() => onRetry?.()}>Try again</PhoneButton>
+      </section>
+    );
+  }
   if (!state) {
     return <section aria-label="Swipe to clean" className="rounded-[24px] bg-cell p-4"><p role="status" className="text-[15px] text-t2">Drawing today&apos;s set…</p></section>;
   }

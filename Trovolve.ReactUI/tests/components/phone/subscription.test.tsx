@@ -40,7 +40,7 @@ describe('on the free plan', () => {
     ]);
     const plans = within(within(p).getByRole('radiogroup', { name: 'Choose a plan' })).getAllByRole('radio');
     expect(plans.map(r => r.textContent)).toEqual([
-      'YearlySave 44%7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99', 'FamilyPro for up to 6 people$29.99',
+      'YearlySave 44%7-day free trial, then $19.99 a year.$19.99', 'MonthlyBilled every month$2.99', 'FamilyPro for up to 6 people$29.99',
     ]);
     expect(within(p).getByRole('button', { name: 'Start 7-day free trial' })).toBeInTheDocument();
     expect(p).toHaveTextContent('Free for 7 days, then $19.99 a year. We remind you 2 days before the trial ends. Cancel any time in Settings.');
@@ -118,10 +118,20 @@ describe('on a trial', () => {
     expect(p).not.toHaveTextContent('You keep Pro until');
   });
 
-  it('says 1 day on the last day, and a renewal with no price known', () => {
+  it('says 1 day on the last day, and a renewal with no price known, with no reminder whose day has passed', () => {
     show(plan({ tier: 'trial', kind: 'yearly', until: '2026-11-12T20:00:00Z', offers: [] }));
     expect(page()).toHaveTextContent('1 day left');
-    expect(within(page()).getByRole('list', { name: 'Your trial' }).textContent).toBe('Nov 10We remind youNov 12Renews');
+    expect(within(page()).getByRole('list', { name: 'Your trial' }).textContent).toBe('Nov 12Renews');
+    expect(within(page()).getByRole('switch', { name: 'Remind me 2 days before it ends' })).toBeInTheDocument();
+  });
+
+  it('reminds as many days before the end as product.json says, and of nothing when that is before the trial began', () => {
+    const { again } = show({ ...TRIAL, trialReminderDays: 1 });
+    expect(within(page()).getByRole('list', { name: 'Your trial' }).textContent).toBe('Nov 10Trial startedNov 16We remind youNov 17Renews at $19.99 a year');
+    expect(within(page()).getByRole('switch', { name: 'Remind me 1 day before it ends A notification on Nov 16' })).toBeInTheDocument();
+    again(<SubscriptionScreen plan={{ ...TRIAL, trialReminderDays: 10 }} remind {...calls} />);
+    expect(within(page()).getByRole('list', { name: 'Your trial' }).textContent).toBe('Nov 10Trial startedNov 17Renews at $19.99 a year');
+    expect(within(page()).getByRole('switch', { name: 'Remind me 10 days before it ends' })).toBeInTheDocument();
   });
 });
 
@@ -134,7 +144,7 @@ describe('on Pro or Family', () => {
     expect([...p.querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['RenewsNov 17, 2027', 'Price$19.99 a year', 'Billed throughApp Store', 'CoversPhone, tablet and computer']);
     const plans = within(within(p).getByRole('radiogroup', { name: 'Change plan' })).getAllByRole('radio');
     expect(plans.map(r => r.textContent)).toEqual([
-      'YearlyCurrent7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99', 'FamilyPro for up to 6 people$29.99',
+      'YearlyCurrent7-day free trial, then $19.99 a year.$19.99', 'MonthlyBilled every month$2.99', 'FamilyPro for up to 6 people$29.99',
     ]);
     expect(p).toHaveTextContent('Cancel any time in App Store. You keep Pro until the end of the period you paid for.');
     await userEvent.click(within(p).getByRole('button', { name: 'Manage in App Store' }));
@@ -152,6 +162,18 @@ describe('on Pro or Family', () => {
     const { again } = show(plan({ tier: 'pro', kind: 'yearly', leftToday: null }));
     again(<SubscriptionScreen plan={plan({ tier: 'pro', kind: 'monthly', until: '2026-12-01T12:00:00Z' })} remind {...calls} />);
     expect([...page().querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['RenewsDec 1, 2026', 'Price$2.99 a month', 'Billed throughApp Store', 'CoversPhone, tablet and computer']);
+  });
+
+  it('reminds as many days before it renews as product.json says, turned off by its switch, and says no day once it has passed', async () => {
+    const monthly = plan({ tier: 'pro', kind: 'monthly', until: '2026-12-01T12:00:00Z', leftToday: null });
+    const { again } = show(monthly);
+    const remind = within(page()).getByRole('switch', { name: 'Remind me 10 days before it renews A notification on Nov 21' });
+    expect(remind).toBeChecked();
+    vi.useRealTimers();
+    await userEvent.click(remind);
+    expect(calls.onRemind).toHaveBeenCalledExactlyOnceWith(false);
+    again(<SubscriptionScreen plan={{ ...monthly, until: '2026-01-01T12:00:00Z', renewalReminderDays: 1 }} remind={false} {...calls} />);
+    expect(within(page()).getByRole('switch', { name: 'Remind me 1 day before it renews' })).not.toBeChecked();
   });
 
   it('names Family for what it covers, and a plan with no kind or price as best it can', () => {

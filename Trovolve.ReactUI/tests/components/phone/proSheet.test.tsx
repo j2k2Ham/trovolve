@@ -127,7 +127,7 @@ describe('the Pro sheet', () => {
     expect(within(s).getAllByRole('listitem').map(li => li.textContent)).toEqual(['Unlimited removals and backups every day', 'Automatic backup to your computer', 'Video compression']);
     const plans = within(s).getAllByRole('radio');
     expect(plans.map(p => p.textContent)).toEqual([
-      'YearlySave 44%7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99',
+      'YearlySave 44%7-day free trial, then $19.99 a year.$19.99', 'MonthlyBilled every month$2.99',
     ]);
     expect(plans[0]).toHaveAttribute('aria-checked', 'true');
     expect(within(s).getByRole('button', { name: 'Start 7-day free trial' })).toBeEnabled();
@@ -135,7 +135,7 @@ describe('the Pro sheet', () => {
 
     await userEvent.click(plans[1]);
     expect(within(s).getByRole('button', { name: 'Subscribe for $2.99 a month' })).toBeInTheDocument();
-    expect(s).toHaveTextContent('Renews every month. Cancel any time in Settings.');
+    expect(s).toHaveTextContent('Renews every month. We remind you 10 days before it renews. Cancel any time in Settings.');
   });
 
   it('deletes as many as are left now, or the largest of them, and goes away', async () => {
@@ -217,7 +217,7 @@ describe('the Pro sheet', () => {
     api.usePlan.mockReturnValue({ data: plan({ offers: [], store: null }) });
     show('android');
     await userEvent.click(screen.getByRole('button', { name: 'Delete 60' }));
-    expect(within(sheet()).getAllByRole('radio').map(r => r.textContent)).toEqual(['YearlySave 44%7-day free trial, then $1.67 a month$19.99', 'MonthlyBilled every month$2.99']);
+    expect(within(sheet()).getAllByRole('radio').map(r => r.textContent)).toEqual(['YearlySave 44%7-day free trial, then $19.99 a year.$19.99', 'MonthlyBilled every month$2.99']);
     await userEvent.click(within(sheet()).getByRole('button', { name: 'Start 7-day free trial' }));
     expect(notify).toHaveBeenLastCalledWith('Buying Pro is not available in this version of Trovolve yet.', 'info');
     expect(api.buyPlan).not.toHaveBeenCalled();

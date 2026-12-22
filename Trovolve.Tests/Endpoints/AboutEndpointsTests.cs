@@ -125,17 +125,21 @@ public class AboutEndpointsTests
     }
 
     [Test]
-    public async Task Reads_The_Free_Plans_Limits_From_Product_Json_And_Refuses_One_Missing_Or_Below_One(CancellationToken ct)
+    public async Task Reads_The_Free_Plans_Limits_And_The_Reminders_From_Product_Json_And_Refuses_One_Missing_Or_Below_One(CancellationToken ct)
     {
         static ProductSettings Limits(string json) => ProductLimits.Read(new MemoryStream(Encoding.UTF8.GetBytes(json)));
 
-        await Assert.That(Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 12 }""")).IsEqualTo(new ProductSettings(10, 12));
-        await Assert.That(ProductLimits.Bundled).IsEqualTo(new ProductSettings(10, 10));
-        foreach (var wrong in new[] { """{ "freeBackupsPerDay": 10 }""", """{ "freeRemovalsPerDay": "10", "freeBackupsPerDay": 10 }""", """{ "freeRemovalsPerDay": 1.5, "freeBackupsPerDay": 10 }""", """{ "freeRemovalsPerDay": 0, "freeBackupsPerDay": 10 }""" })
+        await Assert.That(Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 12, "trialReminderDays": 3, "renewalReminderDays": 9 }""")).IsEqualTo(new ProductSettings(10, 12, 3, 9));
+        await Assert.That(ProductLimits.Bundled).IsEqualTo(new ProductSettings(10, 10, 2, 10));
+        foreach (var wrong in new[] { """{ "freeBackupsPerDay": 10, "trialReminderDays": 3, "renewalReminderDays": 9 }""", """{ "freeRemovalsPerDay": "10", "freeBackupsPerDay": 10, "trialReminderDays": 3, "renewalReminderDays": 9 }""", """{ "freeRemovalsPerDay": 1.5, "freeBackupsPerDay": 10, "trialReminderDays": 3, "renewalReminderDays": 9 }""", """{ "freeRemovalsPerDay": 0, "freeBackupsPerDay": 10, "trialReminderDays": 3, "renewalReminderDays": 9 }""" })
         {
             var error = Assert.Throws<InvalidDataException>(() => Limits(wrong));
             await Assert.That(error!.Message).IsEqualTo("product.json has no freeRemovalsPerDay: a whole number of photos and videos a day, one or more.");
         }
+        var days = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 0, "renewalReminderDays": 9 }"""));
+        await Assert.That(days!.Message).IsEqualTo("product.json has no trialReminderDays: a whole number of days before a trial ends, one or more.");
+        var renewal = Assert.Throws<InvalidDataException>(() => Limits("""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 2 }"""));
+        await Assert.That(renewal!.Message).IsEqualTo("product.json has no renewalReminderDays: a whole number of days before a plan renews, one or more.");
     }
 
     [Test]

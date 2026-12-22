@@ -144,7 +144,8 @@ export function PhoneApp(props: Props) {
   // On a tablet's Backup, what a send did fills the pane beside the list (T9); elsewhere it is a sheet.
   const sentInPane = form === 'tablet' && props.tab === 'backup';
   // Swipe to clean: today's set, asked once the tabs show; swiping and its summary cover everything while they show.
-  const swipe = useSwipe(ready).data;
+  const swipeAsked = useSwipe(ready);
+  const swipe = swipeAsked.data;
   const [swiping, setSwiping] = useState<'cards' | 'summary'>();
   const stopSwiping = () => setSwiping(swipe && marked(swipe).length > 0 ? 'summary' : undefined);
   useBackLayer(sheet === 'pair', () => setSheet(undefined));
@@ -298,7 +299,7 @@ export function PhoneApp(props: Props) {
         library: <LibraryScreen library={library} selecting={selecting} onSelecting={setSelecting} filter={filter} onFilter={setFilter} made={made} notify={notify}
           backup={libraryBackup} safe={safe} onReview={() => setSheet('safe')} onSend={ids => void send(ids)} year={year} onYear={() => setWatching(true)}
           removeLocation={props.settings.removeLocationWhenSharing} searchAsked={searchAsked} collection={place === 'settings' ? undefined : place} onCollection={setPlace} />,
-        cleanup: <CleanUpScreen cleanUp={cleanUp} root={library.root} status={status} notify={notify} onScanAgain={() => void scan()} swipe={swipe} library={library} onSwipe={setSwiping}
+        cleanup: <CleanUpScreen cleanUp={cleanUp} root={library.root} status={status} notify={notify} onScanAgain={() => void scan()} swipe={swipe} swipeFailed={swipeAsked.error === undefined ? undefined : said(swipeAsked.error)} onRetrySwipe={() => void swipeAsked.mutate()} library={library} onSwipe={setSwiping}
           lowStorage={notices.state?.lowStorage} onLowStorage={lowStorage => void notices.change({ lowStorage })} />,
         organize: <OrganizeScreen organize={organize} library={library} made={made} onMade={album => setMade(m => [...m, album])} notify={notify}
           onNoLocation={() => { setFilter('unplaced'); props.onTab('library'); }} removeLocation={props.settings.removeLocationWhenSharing} />,

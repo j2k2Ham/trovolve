@@ -160,16 +160,16 @@ describe('About Trovolve', () => {
     expect(article().scrollTop).toBe(0);
   });
 
-  it('is put away with Escape or its close button', async () => {
+  it('is put away with Escape, and has no close button of its own', () => {
     const onClose = vi.fn();
     const { unmount } = render(<AboutWindow onClose={onClose} />);
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledOnce();
     unmount();
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

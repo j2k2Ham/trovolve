@@ -16,10 +16,13 @@ public static class Notices
     /// <summary>The reminder before a free trial ends.</summary>
     public const string TrialReminder = "trial-reminder";
 
+    /// <summary>The reminder before a paid plan renews.</summary>
+    public const string RenewalReminder = "renewal-reminder";
+
     /// <summary>What the low-storage alert opens: Free up space.</summary>
     public const string FreeUpSpace = "free-up-space";
 
-    /// <summary>What the trial's reminder opens: the subscription.</summary>
+    /// <summary>What the trial's and the renewal's reminders open: the subscription.</summary>
     public const string Subscription = "subscription";
 }
 

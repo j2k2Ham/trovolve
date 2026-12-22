@@ -325,8 +325,8 @@ export function usePlan() {
 export async function buyPlan(kind: PlanKind): Promise<PlanBuyResultDto> {
   const result = await json<PlanBuyResultDto>(`${planUrl}/buy`, { method: 'POST', body: JSON.stringify({ kind }) });
   await mutate(planUrl, result.plan, { revalidate: false });
-  // The trial's terms promise a reminder two days before it ends: starting it turns the reminder on, which asks the phone first.
-  if (result.outcome === 'bought' && kind === 'yearly') await changeNotices({ trialReminder: true });
+  // The trial's terms promise a reminder before it ends, and a paid plan's before it renews: buying turns it on, which asks the phone first.
+  if (result.outcome === 'bought') await changeNotices({ trialReminder: true });
   return result;
 }
 

@@ -8,6 +8,7 @@ import { GroupList } from '../components/GroupList';
 import { AboutWindow, type AboutTopic } from '../components/AboutWindow';
 import { CategoriesView } from '../components/CategoriesView';
 import { HelpWindow } from '../components/HelpWindow';
+import { PhoneWindows } from '../components/WindowShell';
 import { SupportWindow } from '../components/SupportWindow';
 import { LimitDialog } from '../components/LimitDialog';
 import type { Area } from '../components/ModeSwitch';
@@ -620,12 +621,14 @@ export default function HomePage() {
         <BackupNoteDialog onTerms={() => setAboutOpen('terms')} onPair={() => setPairOpen(true)}
           onAccept={() => void backupNote.accept().catch((e: Error) => push(`Trovolve could not keep your answer: ${e.message}`, 'error'))} />
       )}
-      {helpOpen && <HelpWindow platform={platform ?? 'computer'} onGo={goTo} onClose={() => setHelpOpen(false)} />}
-      {/* Support takes About's place, as the guide and the errors take Support's. */}
-      {aboutOpen && <AboutWindow start={aboutOpen} onSupport={() => { setAboutOpen(undefined); setSupportOpen(true); }} onClose={() => setAboutOpen(undefined)} />}
-      {/* The guide and the errors take Support's place, as both open beneath a window of its kind. */}
-      {supportOpen && <SupportWindow errors={errors} notify={push} onClose={() => setSupportOpen(false)}
-        onHelp={() => { setSupportOpen(false); setHelpOpen(true); }} onErrors={() => { setSupportOpen(false); setErrorsOpen(true); }} />}
+      <PhoneWindows.Provider value={platform}>
+        {helpOpen && <HelpWindow platform={platform ?? 'computer'} onGo={goTo} onClose={() => setHelpOpen(false)} />}
+        {/* Support takes About's place, as the guide and the errors take Support's. */}
+        {aboutOpen && <AboutWindow start={aboutOpen} onSupport={() => { setAboutOpen(undefined); setSupportOpen(true); }} onClose={() => setAboutOpen(undefined)} />}
+        {/* The guide and the errors take Support's place, as both open beneath a window of its kind. */}
+        {supportOpen && <SupportWindow errors={errors} notify={push} onClose={() => setSupportOpen(false)}
+          onHelp={() => { setSupportOpen(false); setHelpOpen(true); }} onErrors={() => { setSupportOpen(false); setErrorsOpen(true); }} />}
+      </PhoneWindows.Provider>
       {askContinue && <ContinueQuestion onAnswer={answerContinue} onClose={() => setAskContinue(false)} />}
       {settingsOpen && <SettingsWindow settings={settings} onChange={changeSettings} notify={push} onClose={() => setSettingsOpen(false)} />}
       {pairOpen && <PairWindow notify={push} onClose={() => setPairOpen(false)} />}

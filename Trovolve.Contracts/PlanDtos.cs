@@ -21,6 +21,10 @@ public sealed class PlanDto
     [JsonPropertyName("removalsPerDay")] public int RemovalsPerDay { get; init; }
     /// <summary>How many photos and videos the free plan backs up each day, a Live Photo as one.</summary>
     [JsonPropertyName("backupsPerDay")] public int BackupsPerDay { get; init; }
+    /// <summary>How many days before a free trial ends its reminder comes.</summary>
+    [JsonPropertyName("trialReminderDays")] public int TrialReminderDays { get; init; }
+    /// <summary>How many days before a paid plan renews its reminder comes, from product.json.</summary>
+    [JsonPropertyName("renewalReminderDays")] public int RenewalReminderDays { get; init; }
     /// <summary>How many were removed today, while on the free plan.</summary>
     [JsonPropertyName("removedToday")] public int RemovedToday { get; init; }
     /// <summary>How many more can be removed today; null when the plan has no limit.</summary>

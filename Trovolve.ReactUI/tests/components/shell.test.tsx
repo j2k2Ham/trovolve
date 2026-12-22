@@ -582,17 +582,16 @@ describe('the large window', () => {
     return { onClose, ...view };
   }
 
-  it('takes the focus, shows its header and content, and closes on its button or a press outside it', async () => {
+  it('takes the focus, shows its header and content, and closes on a press outside it', () => {
     const { onClose, container } = open();
     const dialog = screen.getByRole('dialog', { name: 'Preview' });
     expect(dialog).toHaveFocus();
-    expect(dialog).toHaveTextContent('Nothing has moved yetEsc×Press Space');
+    expect(dialog).toHaveTextContent('Nothing has moved yetPress Space');
     expect(container.firstElementChild).toHaveClass('z-30');
     fireEvent.mouseDown(dialog);
     expect(onClose).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     fireEvent.mouseDown(container.firstElementChild!);
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it('sits above another window when it is opened from one', () => {
