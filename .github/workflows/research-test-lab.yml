@@ -89,11 +89,12 @@ jobs:
           git archive origin/research/heif-other-cameras research/heif-other-cameras | tar -x
       - name: The stand-in set, issue 84's camera files, and a 48-megapixel HEIC
         run: |
-          pip install -q pillow-heif numpy pillow
+          # Its own environment, as python3 -I leaves out the user's site-packages.
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q pillow-heif numpy pillow
           research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
           gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p cameras84.zip -D "$RUNNER_TEMP/c84"
           (cd "$RUNNER_TEMP/c84" && unzip -q cameras84.zip 'other/cameras/IMG_3043.*' && rm cameras84.zip)
-          python3 -I "$M83/make48.py" research/heif-other-cameras/score84 "$RUNNER_TEMP/set" "$RUNNER_TEMP/IMG_3043.48mp.heic"
+          "$RUNNER_TEMP/venv/bin/python" -I "$M83/make48.py" research/heif-other-cameras/score84 "$RUNNER_TEMP/set" "$RUNNER_TEMP/IMG_3043.48mp.heic"
       - name: Pack
         run: bash "$M83/pack.sh" "$RUNNER_TEMP/set" "$RUNNER_TEMP/IMG_3043.48mp.heic" "$RUNNER_TEMP/c84/other/cameras" pack/trovolve-83.zip
       - uses: actions/upload-artifact@v7
