@@ -183,3 +183,14 @@ and sRGB profiles mostly, 23 Adobe RGB (read 0.018 from Magick.NET by Trovolve's
 R03; 43 JPEGs (0.09%) carry a table-based profile, every one Apple's Wide Color Sharing Profile, which WIC's transform
 reads 0.44 (Phone Pictures) and 0.82 (the disk) from Magick.NET at the median, 1.23 at most. In `scores/87-windows-webp-and-library.md`; the measures are
 `measures-87.zip` on the pre-release.
+
+## Apple's sharing profiles (#93, 2026-12-21)
+
+ImageIO's public option `kCGImageDestinationOptimizeColorForSharing` writes Apple's Wide Color Sharing Profile, the
+library's one table-based profile (#88), into a colourful Display P3 JPEG or PNG, on macOS 27.3 and iOS 27.3 alike; a
+colourful HEIC gets a new table-based profile instead, Apple Poppy Output Profile (ICC v4, output class, the same `mAB`
+A2B tables plus `mBA` B2A tables); anything within sRGB becomes sRGB. Eight copies made so in the iOS simulator (five
+Wide Color Sharing, three Poppy) are `sharing-copies.zip` on the pre-release (`other/sharing/`,
+`sharing93/SHARING-SHA256SUMS`, no location, owner or serial number), each a duplicate of its original through
+Magick.NET (affLuma 0.160–0.317). Which ways of sharing on a real iPhone use the option waits for the iPhone. In
+`scores/93-sharing-profile.md`; `sharing93/` has the tool and the profile readers.

@@ -62,7 +62,7 @@ switch (args[0])
 
 // The pictures of the set, by their path in it: videos and edit sidecars are not pictures.
 static List<string> Pictures(string set) =>
-    [.. new[] { "originals", "iphone-jpeg", "made", "nclx/12-1-6", "nclx/12-13-6", "nclx/1-13-6", "other/profiles", "other/formats" }.Where(f => System.IO.Directory.Exists(Path.Combine(set, f)))
+    [.. new[] { "originals", "iphone-jpeg", "made", "nclx/12-1-6", "nclx/12-13-6", "nclx/1-13-6", "other/profiles", "other/formats", "other/sharing" }.Where(f => System.IO.Directory.Exists(Path.Combine(set, f)))
         .SelectMany(f => System.IO.Directory.GetFiles(Path.Combine(set, f)).Select(p => $"{f}/{Path.GetFileName(p)}"))
         .Where(p => Path.GetExtension(p).ToUpperInvariant() is ".HEIC" or ".JPG" or ".JPEG" or ".PNG" or ".TIF" or ".TIFF" or ".GIF" or ".BMP" or ".WEBP")
         .Order(StringComparer.Ordinal)];
@@ -315,7 +315,7 @@ static void Other(string set, string measuresDir)
     var copies = files.Where(f => f.StartsWith("other/", StringComparison.Ordinal)).ToList();
     static string Id(string f) => Path.GetFileName(f).Split('.')[0];
     static string Kind(string f) { var n = Path.GetFileName(f); return n[(n.IndexOf('.') + 1)..]; }
-    string Original(string f) => files.Contains($"originals/{Id(f)}.HEIC") ? $"originals/{Id(f)}.HEIC" : $"originals/{Id(f)}.JPG";
+    string Original(string f) => new[] { ".HEIC", ".JPG", ".PNG" }.Select(e => $"originals/{Id(f)}{e}").FirstOrDefault(files.Contains) ?? $"originals/{Id(f)}.JPG";
     string? Jpeg(string f) => files.Contains($"iphone-jpeg/{Id(f)}.JPEG") ? $"iphone-jpeg/{Id(f)}.JPEG" : null;
     var sameLimit = double.Parse(Environment.GetEnvironmentVariable("STANDIN_SAME") ?? "0.40", CultureInfo.InvariantCulture);
     Console.WriteLine($"# Issue #82: other profiles and formats\n\n{copies.Count} copies; decoders: {string.Join(", ", decoders.Keys.Order())}. " +
