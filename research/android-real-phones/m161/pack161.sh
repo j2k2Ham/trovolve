@@ -12,7 +12,8 @@ samples=$(git show origin/research/heif-other-cameras:research/heif-other-camera
 work=$(mktemp -d)
 mkdir -p "$work/other/cameras" "$work/other/samples" "$work/other/hdr"
 kinds="g420s i420s w420s8 i420s8-big g420hlg-t g420s8 i420s8 g422s g422s-t g422pq-t g422hlg-t g444s i422s i444s w422s-t"
-cams() { for k in $kinds; do echo "other/cameras/$1.$k.heic"; done; }
+# Not every original has every variant (54 files of 60).
+cams() { for k in $kinds; do if [ -e "$cameras/$1.$k.heic" ]; then echo "other/cameras/$1.$k.heic"; fi; done; }
 ids=$(cd "$hdr" && ls *.pq.heic | sed 's/\.pq\.heic$//' | LC_ALL=C sort | awk 'NR % 3 == 1')
 hdrs() { for id in "$@"; do echo "other/hdr/$id.pq.heic"; echo "other/hdr/$id.hlg.heic"; done; }
 {
