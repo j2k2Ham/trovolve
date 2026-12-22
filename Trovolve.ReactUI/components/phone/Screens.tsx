@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, u
 import { useBackLayer } from '../../lib/backStack';
 import { usePhone } from '../../lib/phone';
 import { HeaderTextButton, IconButton } from './Controls';
-import { ArrowBackIcon, ChevronBackIcon, CloseIcon, MoreIcon, MoreVerticalIcon } from './Icons';
+import { ArrowBackIcon, ChevronBackIcon, CloseIcon, MenuIcon } from './Icons';
 
 // On an iPhone or iPad the screen runs under the status bar, so a header starts below it, and lower still on an iPad
 // whose sidebar is hidden, where the floating bar of tabs takes the top. On Android the page starts below the bar.
@@ -26,9 +26,9 @@ export const useInPlace = () => useContext(PlaceContext);
  * Settings being in the menu); not on a tablet whose sidebar or rail shows, as the menu is at its foot.
  */
 export function GearButton() {
-  const { openMenu, ios, tablet, sidebarHidden } = usePhone();
+  const { openMenu, tablet, sidebarHidden } = usePhone();
   if (tablet && !sidebarHidden) return null;
-  return <IconButton label="Menu" onClick={e => openMenu(e.currentTarget)}>{ios ? <MoreIcon /> : <MoreVerticalIcon />}</IconButton>;
+  return <IconButton label="Menu" onClick={e => openMenu(e.currentTarget)}><MenuIcon /></IconButton>;
 }
 
 interface RootHeaderProps {

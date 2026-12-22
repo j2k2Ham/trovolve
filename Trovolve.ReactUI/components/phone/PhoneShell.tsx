@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { appIconUrl } from '../../lib/apiClient';
 import { PhoneContext, useForm, WORDS, type Collection, type Foot, type PhoneFrame, type Place, type Platform, type TabId } from '../../lib/phone';
 import type { Toast } from '../Toaster';
-import { BackupIcon, CleanUpIcon, FixIcon, MoreIcon, MoreVerticalIcon, OrganizeIcon, PlacesIcon, SidebarIcon, TimelineIcon, VaultIcon } from './Icons';
+import { BackupIcon, CleanUpIcon, FixIcon, MenuIcon, OrganizeIcon, PlacesIcon, SidebarIcon, TimelineIcon, VaultIcon } from './Icons';
 import { PlaceContext } from './Screens';
 import { PhoneToaster } from './PhoneToaster';
 
@@ -149,7 +149,7 @@ function Rail({ tab, place, onTab, onPlace, onMenu }: PlacesProps) {
       {TABS.map(({ id, name, Icon }) => <MaterialTab key={id} name={name} Icon={Icon} on={!place && id === tab} onClick={() => onTab(id)} />)}
       <span aria-hidden className="h-px w-12 shrink-0 bg-sep" />
       {COLLECTIONS.map(({ id, name, Icon }) => <MaterialTab key={id} name={name} Icon={Icon} on={place === id} onClick={() => onPlace(id)} />)}
-      <span className="mt-auto"><MaterialTab name="Menu" Icon={MoreVerticalIcon} on={place === 'settings'} onClick={e => onMenu(e.currentTarget)} /></span>
+      <span className="mt-auto"><MaterialTab name="Menu" Icon={MenuIcon} on={place === 'settings'} iconOnly onClick={e => onMenu(e.currentTarget)} /></span>
     </nav>
   );
 }
@@ -158,15 +158,18 @@ interface MaterialTabProps {
   readonly name: string;
   readonly Icon: (p: { size?: number }) => React.ReactElement;
   readonly on: boolean;
+  /** The icon alone, its name said only to a screen reader and as a tip (the menu, Jamie, 2026-12-22). */
+  readonly iconOnly?: boolean;
   onClick(e: React.MouseEvent<HTMLButtonElement>): void;
 }
 
 /** One of Android's tabs: its icon in a 56 × 32 indicator, its name under it. */
-function MaterialTab({ name, Icon, on, onClick }: MaterialTabProps) {
+function MaterialTab({ name, Icon, on, iconOnly, onClick }: MaterialTabProps) {
   return (
-    <button type="button" aria-current={on ? 'page' : undefined} onClick={onClick} className="flex w-20 flex-col items-center gap-1 justify-self-center">
+    <button type="button" aria-current={on ? 'page' : undefined} aria-label={iconOnly ? name : undefined} title={iconOnly ? name : undefined}
+      onClick={onClick} className="flex w-20 flex-col items-center gap-1 justify-self-center">
       <span className={`grid h-8 w-14 place-items-center rounded-2xl transition-colors duration-200 ${on ? 'bg-bar-hi text-bar-on' : 'text-bar-off'}`}><Icon /></span>
-      <span className={`text-[12px] ${on ? 'font-bold text-t1' : 'font-medium text-bar-off'}`}>{name}</span>
+      {!iconOnly && <span className={`text-[12px] ${on ? 'font-bold text-t1' : 'font-medium text-bar-off'}`}>{name}</span>}
     </button>
   );
 }
@@ -181,16 +184,18 @@ interface SideRowProps {
   readonly Icon: (p: { size?: number }) => React.ReactElement;
   readonly on: boolean;
   readonly count?: string;
+  /** The icon alone, its name said only to a screen reader and as a tip (the menu, Jamie, 2026-12-22). */
+  readonly iconOnly?: boolean;
   onClick(e: React.MouseEvent<HTMLButtonElement>): void;
 }
 
 /** One row of an iPad's sidebar: its icon, its name, and how many it holds; lit while it shows. */
-function SideRow({ name, Icon, on, count, onClick }: SideRowProps) {
+function SideRow({ name, Icon, on, count, iconOnly, onClick }: SideRowProps) {
   return (
-    <button type="button" aria-current={on ? 'page' : undefined} onClick={onClick}
-      className={`flex h-[46px] shrink-0 items-center gap-3 rounded-full px-[14px] text-[16px] ${on ? 'bg-bar-hi font-semibold text-bar-on' : 'font-medium text-t1'}`}>
+    <button type="button" aria-current={on ? 'page' : undefined} aria-label={iconOnly ? name : undefined} title={iconOnly ? name : undefined} onClick={onClick}
+      className={`flex h-[46px] shrink-0 items-center gap-3 rounded-full px-[14px] text-[16px] ${iconOnly ? 'self-start' : ''} ${on ? 'bg-bar-hi font-semibold text-bar-on' : 'font-medium text-t1'}`}>
       <Icon size={22} />
-      <span className="flex-1 text-left">{name}</span>
+      {!iconOnly && <span className="flex-1 text-left">{name}</span>}
       {count && ' '}
       {count && <span className="text-[13px] font-normal tabular-nums text-t2">{count}</span>}
     </button>
@@ -214,7 +219,7 @@ function Sidebar({ tab, place, counts, onTab, onPlace, onMenu, onHide }: Sidebar
         <h2 className="px-[14px] pb-1 pt-4 text-[13px] font-semibold text-t2">Collections</h2>
         {COLLECTIONS.map(({ id, name, Icon }) => <SideRow key={id} name={name} Icon={Icon} on={place === id} count={counts[id]} onClick={() => onPlace(id)} />)}
         <span className="mt-auto" />
-        <SideRow name="Menu" Icon={MoreIcon} on={place === 'settings'} onClick={e => onMenu(e.currentTarget)} />
+        <SideRow name="Menu" Icon={MenuIcon} on={place === 'settings'} iconOnly onClick={e => onMenu(e.currentTarget)} />
       </nav>
     </div>
   );

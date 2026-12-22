@@ -47,12 +47,18 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const place = file.place == null ? undefined : placeInFull(places[file.place]);
-  const favorite = details?.favorite ?? false;
+  // The heart follows a tap at once, as the phone's photos app can take a while to say it changed; kept with the file
+  // it was for, and put back should the phone refuse.
+  const [marked, setMarked] = useState<{ readonly path: string; readonly favorite: boolean }>();
+  const favorite = marked?.path === path ? marked.favorite : details?.favorite ?? false;
 
   async function markFavorite() {
+    const was = favorite;
+    setMarked({ path, favorite: !was });
     try {
-      await setFavorite(path, !favorite);
+      await setFavorite(path, !was);
     } catch (e) {
+      setMarked({ path, favorite: was });
       notify(said(e), 'error');
     }
   }

@@ -585,7 +585,7 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Finding your way',
         tips: [
           'The tabs, **Library**, **Clean up**, **Organize** and **Backup**, are at the foot of the screen. Each keeps where you were in it; tap the tab you are on to go back to its first screen.',
-          'The menu, **⋯** at the top right of each tab (**⋮** on Android), has **Theme**, **Scan again** (on Clean up), **Settings**, **Support** (saying how many errors there have been), **Help**, **About Trovolve**, and, while anything still waits in Trovolve Removed from before, **Move to …** to send it where the phone keeps deleted photos. On a tablet, **Menu** is at the foot of the sidebar or the rail instead.',
+          'The menu, **☰** at the top right of each tab, has **Theme**, **Scan again** (on Clean up), **Settings**, **Support** (saying how many errors there have been), **Help**, **About Trovolve**, and, while anything still waits in Trovolve Removed from before, **Move to …** to send it where the phone keeps deleted photos. On a tablet, **Menu** is at the foot of the sidebar or the rail instead.',
           'On a screen opened over another, its header, with the back arrow, slides out of sight as you scroll down, and back as soon as you scroll up.',
           'Messages appear at the bottom of the screen. One that offers **Undo** stays a little longer; an error stays until you press OK, and is listed under **Errors** in Settings.',
         ],
@@ -594,7 +594,7 @@ export const GUIDE: GuideTopic[] = [
         only: IOS,
         tips: [
           'Swipe from the left edge, or tap the back arrow, to go back from a screen opened over another.',
-          'On an iPad the tabs are in a sidebar on the left, with **Trips**, **Needs fixing** and **Hidden** under **Collections**, and **Menu** at its foot; each, and **Settings** from the menu, opens beside the sidebar, in place of the tab. **Hide sidebar** gives the screen its whole width, with the tabs, each with its icon, at the top and the menu back on each tab; **Show sidebar** brings it back.',
+          'On an iPad the tabs are in a sidebar on the left, with **Trips**, **Needs fixing** and **Hidden** under **Collections**, and the menu, **☰**, at its foot; each, and **Settings** from the menu, opens beside the sidebar, in place of the tab. **Hide sidebar** gives the screen its whole width, with the tabs, each with its icon, at the top and the menu back on each tab; **Show sidebar** brings it back.',
           'On an iPad the list and what you open from it sit side by side: in **Clean up**, the kinds Find lists beside the one chosen, the largest first; in **Organize**, the suggestions beside the one chosen; in **Trips**, the trips beside a map, the one chosen in a card with **Open trip**; in **Settings**, the list beside **Subscription**; in **Backup**, every location with its switch beside the page of the one chosen, where **Connect to server**, the photos **Choose photos to send** offers and what was sent show too. **Library** shows what is on your computer, **Trips** and **Year in review** in a row above the photos, eight across. While you swipe, a panel beside the photo says what is marked and what it frees, and your streak. Sheets open in the middle of the screen.',
         ],
       },
@@ -602,7 +602,7 @@ export const GUIDE: GuideTopic[] = [
         only: ANDROID,
         tips: [
           'The phone’s Back gesture or button goes back from a screen opened over another, and puts away a sheet.',
-          'On a tablet the tabs are down the left side, with **Trips**, **Needs fixing** and **Hidden** under a line, and **Menu** at the foot; each, and **Settings** from the menu, opens beside them, in place of the tab.',
+          'On a tablet the tabs are down the left side, with **Trips**, **Needs fixing** and **Hidden** under a line, and the menu, **☰**, at the foot; each, and **Settings** from the menu, opens beside them, in place of the tab.',
           'On a tablet the list and what you open from it sit side by side: in **Clean up**, the kinds Find lists beside the one chosen, the largest first; in **Organize**, the suggestions beside the one chosen; in **Trips**, the trips beside a map, the one chosen in a card with **Open trip**; in **Settings**, the list beside **Subscription**; in **Backup**, every location with its switch beside the page of the one chosen, where **Connect to server**, the photos **Choose photos to send** offers and what was sent show too. **Library** shows what is on your computer, **Trips** and **Year in review** in a row above the photos, eight across. While you swipe, a panel beside the photo says what is marked and what it frees, and your streak. Sheets open in the middle of the screen.',
         ],
       },
