@@ -6,6 +6,10 @@
   - The page tells the app its theme through the `trovolveBars` message handler, and the status bar's icons follow it (`PreferredStatusBarStyle`).
   - The app does not ask for photos as it starts: the page asks after Welcome (`library/ask`, `PhotoKitAccess.AskAsync`). iOS asks once only; after that only Settings changes it, and iOS restarts the app when it does.
   - The page knows it is in an app before it is drawn, by the `trovolveBars` handler (or Android's `TrovolveBars`), and stays hidden until it has its skin.
+- **Building on a Mac** (2026-12-21):
+  - The page goes in from `-p:TrovolvePage`, or `Trovolve.ReactUI/out` without it. It was always `out` before, whatever was passed, and a stale `out` put a page an hour old on Jamie's iPad.
+  - The build copies a page file only when it is newer than the one in the app, so after building from another folder `touch` the page's files first. Then check that `cmp <app>/wwwroot/index.html <page>/index.html` finds them the same.
+  - Ending `xcrun devicectl device process launch --console` ends the app with it: launch without `--console` to leave it running, as for a scan.
 - **LiteDB compiles expressions while it runs,** which iOS allows only through .NET's interpreter, hence `<MtouchInterpreter>-all</MtouchInterpreter>`.
 - **`PhotoKitLibrary`:**
   - Albums Trovolve made are known by the ids kept in `albums.txt` among the app's files. The person's own albums are never shown or changed.

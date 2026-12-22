@@ -78,7 +78,9 @@ const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function PhoneApp(props: Props) {
   const { platform, tab, status, notice, toasts, theme, version, errorCount, removeToast, notify } = props;
   const { starting, scan } = usePhoneScan(props.onStarted, notify);
-  const cover = useFirstRun({ scanning: props.scanning, progress: props.progress, starting, scan, onStop: props.onStopScan, onCleanUp: () => props.onTab('cleanup'), notify,
+  // As the page judges it: a scan the service names and has not finished is running.
+  const idle = !!status && !(status.instanceId && !status.completed);
+  const cover = useFirstRun({ scanning: props.scanning, idle, progress: props.progress, starting, scan, onStop: props.onStopScan, onCleanUp: () => props.onTab('cleanup'), notify,
     reading: props.reading ?? false, onTerms: () => props.onAbout('terms') });
   // The library is read once the first run is through, and again after each scan; Library keeps whether it is choosing.
   const library = useLibrary(!cover);

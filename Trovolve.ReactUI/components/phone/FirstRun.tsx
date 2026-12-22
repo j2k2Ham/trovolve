@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { appIconUrl } from '../../lib/apiBase';
 import { BACKUP_NOTE, useBackupNote } from '../../lib/backupNote';
 import {
@@ -45,7 +45,11 @@ function saveStage(stage: FirstRunStage) {
 /** Scanning a phone: the whole of its library, the one folder it has; with whether a scan is being started. */
 export function usePhoneScan(onStarted: (instanceId: string) => void, notify: Notify) {
   const [starting, setStarting] = useState(false);
+  // Asked twice at once, as when the note is accepted just as a first scan cut short starts again, it starts one.
+  const asked = useRef(false);
   const scan = useCallback(async () => {
+    if (asked.current) return;
+    asked.current = true;
     setStarting(true);
     try {
       const root = await libraryRoot();
@@ -55,6 +59,7 @@ export function usePhoneScan(onStarted: (instanceId: string) => void, notify: No
     } catch (e) {
       notify(`The scan could not start: ${said(e)}`, 'error');
     } finally {
+      asked.current = false;
       setStarting(false);
     }
   }, [onStarted, notify]);
@@ -64,6 +69,8 @@ export function usePhoneScan(onStarted: (instanceId: string) => void, notify: No
 interface FirstRunProps {
   /** A scan is under way. */
   readonly scanning: boolean;
+  /** The service has said no scan is running. */
+  readonly idle: boolean;
   readonly progress?: ScanProgressSnapshotDto;
   /** A scan is being started. */
   readonly starting: boolean;
@@ -87,7 +94,7 @@ interface FirstRunProps {
  * that, Scanning whenever a scan runs. The note comes at the next launch too on a phone past its first launch that has
  * not accepted it, nor heard from its computer that it was.
  */
-export function useFirstRun({ scanning, progress, starting, scan, onStop, onCleanUp, notify, reading, onTerms }: FirstRunProps): React.ReactElement | null {
+export function useFirstRun({ scanning, idle, progress, starting, scan, onStop, onCleanUp, notify, reading, onTerms }: FirstRunProps): React.ReactElement | null {
   const access = usePhotoAccess().data?.access;
   const note = useBackupNote();
   const [stage, go] = useState(loadStage);
@@ -103,6 +110,10 @@ export function useFirstRun({ scanning, progress, starting, scan, onStop, onClea
   // Refused before and allowed now: the person turned access on in Settings and came back, as iOS restarts an app for.
   if (stage === 'refused' && allowed) go('pair');
   useEffect(() => saveStage(stage), [stage]);
+  // A first scan cut short, as when the app was closed or updated part way, starts again, carrying on from what it read:
+  // nothing else would end it, and Scanning would wait at nought with nothing to press. Starting marks it begun.
+  const resume = stage === 'scan' && !begun && idle && !scanning && !starting && note.known && !note.due;
+  useEffect(() => { if (resume) void scan(); }, [resume, scan]);
 
   async function ask() {
     setAsking(true);

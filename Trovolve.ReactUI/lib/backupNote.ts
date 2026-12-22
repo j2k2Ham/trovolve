@@ -18,9 +18,9 @@ export const BACKUP_NOTE = {
 /**
  * Whether the note asking the person to keep a backup is due, as it is until they accept it once, on any of their
  * devices (Jamie, 2026-11-23: once per person): the service keeps the day, and a phone and its computer tell each other.
- * Not due until the service has answered. `check` asks the service again, as pairing may just have told it.
+ * Not due until the service has answered, which `known` says. `check` asks the service again, as pairing may just have told it.
  */
-export function useBackupNote(): { readonly due: boolean; accept(): Promise<unknown>; check(): Promise<boolean> } {
+export function useBackupNote(): { readonly due: boolean; readonly known: boolean; accept(): Promise<unknown>; check(): Promise<boolean> } {
   const accepted = useTerms().data?.accepted;
-  return { due: accepted === null, accept: acceptTerms, check: async () => (await termsNow()).accepted !== null };
+  return { due: accepted === null, known: accepted !== undefined, accept: acceptTerms, check: async () => (await termsNow()).accepted !== null };
 }

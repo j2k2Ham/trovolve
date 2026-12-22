@@ -80,6 +80,8 @@
    Should the program never answer, it shows after three seconds all the same, with whatever it can say. */
 /* The launch plays only on the app's first load: a reload never paints it. */
 html[data-launched] [data-launch] { display: none; }
+/* Its animation waits for the page to load, when an iPhone's web view first paints it (LAUNCH_HELD). */
+html[data-held] .tv-layer, html[data-held] .tv-name { animation-play-state: paused; }
 
 html[data-app] { background: #000; }
 html[data-app].light { background: #fff; }

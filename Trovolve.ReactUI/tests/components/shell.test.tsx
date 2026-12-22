@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@te
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import RootLayout, { metadata } from '../../app/layout';
+import { LAUNCH_HELD } from '../../lib/launch';
 import { AppMenu } from '../../components/AppMenu';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorsPanel } from '../../components/ErrorsPanel';
@@ -59,6 +60,19 @@ describe('the page frame', () => {
     expect(document.documentElement.hasAttribute('data-launched')).toBe(true);
     document.documentElement.removeAttribute('data-launched');
     expect(metadata.title).toBe('Trovolve');
+    // The launch's animation is held until the page has loaded, or for LAUNCH_HELD at the most.
+    document.documentElement.removeAttribute('data-held');
+    vi.useFakeTimers();
+    paint();
+    expect(document.documentElement.hasAttribute('data-held')).toBe(true);
+    window.dispatchEvent(new Event('load'));
+    expect(document.documentElement.hasAttribute('data-held')).toBe(false);
+    paint();
+    vi.advanceTimersByTime(LAUNCH_HELD - 1);
+    expect(document.documentElement.hasAttribute('data-held')).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(document.documentElement.hasAttribute('data-held')).toBe(false);
+    vi.useRealTimers();
     // The one icon every program keeps, which the program answering hands out.
     expect(metadata.icons.icon).toBe('http://localhost:7071/api/about/icon');
   });
