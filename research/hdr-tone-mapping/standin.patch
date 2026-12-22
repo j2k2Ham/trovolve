@@ -236,7 +236,7 @@ index 0000000..ea8f22d
 +}
 +#endif
 diff --git a/research/decoder-stand-in-set/score/Program.cs b/research/decoder-stand-in-set/score/Program.cs
-index af873ae..eedb6db 100644
+index af873ae..2e45c6a 100644
 --- a/research/decoder-stand-in-set/score/Program.cs
 +++ b/research/decoder-stand-in-set/score/Program.cs
 @@ -42,6 +42,8 @@ switch (args[0])
@@ -292,7 +292,7 @@ index af873ae..eedb6db 100644
              var t = Stopwatch.StartNew();
              var picture = decoder is not null ? await decoder.DecodeAsync(bytes, format, ct) : External(command!, Path.GetFullPath(Path.Combine(set, rel)), rel, format);
              if (decoderName == "wicc" && format == PictureFormat.Heic)
-@@ -481,6 +490,151 @@ static List<(string A, string B, string Truth, string Kind)> Truth(List<string>
+@@ -481,6 +490,181 @@ static List<(string A, string B, string Truth, string Kind)> Truth(List<string>
      return [.. list.Where(t => have.Contains(t.Item1) && have.Contains(t.Item2))];
  }
  
@@ -397,7 +397,7 @@ index af873ae..eedb6db 100644
 +    var hdr = files.Where(f => f.StartsWith("other/hdr/", StringComparison.Ordinal) || f.StartsWith("other/tm-", StringComparison.Ordinal)).ToList();
 +    Console.WriteLine($"# Issue #92: HDR photos tone-mapped\n\n{hdr.Count} HDR files or renderings; routes: {string.Join(", ", decoders.Keys.Order())}.\n");
 +    Console.WriteLine("Each row: an HDR copy (PQ or HLG) of each stand-in photo with a gain map, read one way. Columns: how many read; same-capture pairs over 0.40 (against the original and against the iPhone JPEG); duplicates found of the original and of the JPEG; the median and largest affLuma to the original and to the JPEG; how many verdicts against every other picture differ from Magick.NET's verdict on the original; sharpness against the original, median and the furthest off.\n");
-+    Console.WriteLine("| Route | Read | Over 0.40 | Duplicate of original | Duplicate of JPEG | affLuma to original (median, max) | affLuma to JPEG (median, max) | Verdicts unlike the original's | Sharpness / original |");
++    Console.WriteLine("| Route | Read | Over 0.40 | Original: duplicate / similar / not matched | Duplicate of JPEG | affLuma to original (median, max) | affLuma to JPEG (median, max) | Verdicts unlike the original's | Sharpness / original |");
 +    Console.WriteLine("|---|---|---|---|---|---|---|---|---|");
 +    var detail = new List<string>();
 +    foreach (var (name, d) in decoders.OrderBy(x => x.Key))
@@ -406,7 +406,7 @@ index af873ae..eedb6db 100644
 +        {
 +            var label = name == "magick" ? g.Key.Replace("hdr ", "as decoded ", StringComparison.Ordinal) : $"{name}: {g.Key}";
 +            if (name != "magick" && g.Key.StartsWith("tm-", StringComparison.Ordinal)) continue;
-+            int read = 0, over = 0, dupO = 0, dupJ = 0, differ = 0, compared = 0;
++            int read = 0, over = 0, dupO = 0, simO = 0, dupJ = 0, differ = 0, compared = 0;
 +            var affO = new List<double>(); var affJ = new List<double>(); var sharp = new List<double>();
 +            foreach (var f in g)
 +            {
@@ -415,7 +415,7 @@ index af873ae..eedb6db 100644
 +                var o = $"originals/{Id(f)}.HEIC"; var j = $"iphone-jpeg/{Id(f)}.JPEG";
 +                // The original as this route reads it; a tone-mapped PNG is read by Magick.NET, as its original is.
 +                var vo = JudgePair(taken, d, f, o); var vj = JudgePair(taken, d, f, j);
-+                if (vo is { } a) { affO.Add(a.Aff); if (a.Kind == MatchKind.SamePicture) dupO++; if (a.Aff > 0.40) over++; }
++                if (vo is { } a) { affO.Add(a.Aff); if (a.Kind == MatchKind.SamePicture) dupO++; else if (a.Kind == MatchKind.Similar) simO++; if (a.Aff > 0.40) over++; }
 +                if (vj is { } b) { affJ.Add(b.Aff); if (b.Kind == MatchKind.SamePicture) dupJ++; if (b.Aff > 0.40) over++; }
 +                if (d.TryGetValue(o, out var or) && or.Error is null && or.Lap > 0) sharp.Add(d[f].Lap / or.Lap);
 +                foreach (var y in bases)
@@ -433,9 +433,39 @@ index af873ae..eedb6db 100644
 +            }
 +            string MM(List<double> x) => x.Count == 0 ? "" : $"{Median(x):0.000}, {x.Max():0.000}";
 +            var sh = sharp.Count == 0 ? "" : $"{Median(sharp):0.000}, {sharp.MaxBy(r => Math.Abs(r - 1)):0.000}";
-+            Console.WriteLine($"| {label} | {read}/{g.Count()} | {over} | {dupO}/{affO.Count} | {dupJ}/{affJ.Count} | {MM(affO)} | {MM(affJ)} | {differ} of {compared} | {sh} |");
++            Console.WriteLine($"| {label} | {read}/{g.Count()} | {over} | {dupO} / {simO} / {affO.Count - dupO - simO} | {dupJ}/{affJ.Count} | {MM(affO)} | {MM(affJ)} | {differ} of {compared} | {sh} |");
 +        }
 +    }
++    // Two HDR copies of one capture, PQ and HLG, through the same route: both made from the same light.
++    Console.WriteLine("\n## PQ and HLG copies of one capture, through one route\n\n| Route | Pairs | affLuma (median, max) | Duplicates |\n|---|---|---|---|");
++    foreach (var (name, d) in decoders.OrderBy(x => x.Key))
++        foreach (var g in hdr.Where(f => d.ContainsKey(f) && Kind(f) == "pq").GroupBy(f => Path.GetDirectoryName(f)!.Replace('\\', '/')[6..]).OrderBy(g => g.Key))
++        {
++            if (name != "magick" && g.Key.StartsWith("tm-", StringComparison.Ordinal)) continue;
++            foreach (var other in new[] { "hlg", "hlgs" })
++            {
++                var js = g.Select(f => JudgePair(taken, d, f, f.Replace(".pq.", $".{other}.", StringComparison.Ordinal))).OfType<(MatchKind? Kind, double Aff, double Grad)>().ToList();
++                if (js.Count == 0) continue;
++                Console.WriteLine($"| {(name == "magick" ? g.Key : $"{name}: {g.Key}")}, pq / {other} | {js.Count} | {Median(js.Select(j => j.Aff)):0.000}, {js.Max(j => j.Aff):0.000} | {js.Count(j => j.Kind == MatchKind.SamePicture)} |");
++            }
++        }
++
++    // Each curve against each system's own rendering of the same HDR file: what an SDR export from that system would hold.
++    var systems = decoders.Where(x => x.Key != "magick").ToList();
++    if (systems.Count > 0)
++    {
++        Console.WriteLine("\n## Each curve against each system's own rendering of the same file\n\naffLuma, median and max, between the curve's picture (through Magick.NET) and the system's reading of the HDR file.\n");
++        Console.WriteLine("| Curve | " + string.Join(" | ", systems.Select(x => x.Key)) + " |\n|---|" + string.Concat(systems.Select(_ => "---|")));
++        foreach (var g in hdr.Where(f => f.StartsWith("other/tm-", StringComparison.Ordinal) && magick.ContainsKey(f)).GroupBy(f => $"{Path.GetDirectoryName(f)!.Replace('\\', '/')[9..]} {Kind(f)}").OrderBy(g => g.Key))
++            Console.WriteLine($"| {g.Key} | " + string.Join(" | ", systems.Select(x =>
++            {
++                var vs = g.Select(f => (f, h: $"other/hdr/{Id(f)}.{(Kind(f) == "hlgs" ? "hlg" : Kind(f))}.heic"))
++                    .Where(p => x.Value.TryGetValue(p.h, out var r) && r.Error is null && magick[p.f].Error is null)
++                    .Select(p => Normalised(magick[p.f].Luma, x.Value[p.h].Luma)).ToList();
++                return vs.Count == 0 ? "" : $"{Median(vs):0.000}, {vs.Max():0.000}";
++            })) + " |");
++    }
++
 +    Console.WriteLine("\n## Details\n");
 +    foreach (var line in detail) Console.WriteLine(line);
 +}
@@ -444,7 +474,7 @@ index af873ae..eedb6db 100644
  sealed class Rec
  {
      public string File, Fmt; public string? Colour, Error, Note; public int W, H; public ulong Hash; public double Lap;
-@@ -505,3 +659,4 @@ sealed class Rec
+@@ -505,3 +689,4 @@ sealed class Rec
          Gradient = [.. g];
      }
  }

@@ -4,7 +4,7 @@
 # At half size (each 2 x 2 block of decoded values averaged first), to keep memory and time in hand: Trovolve measures
 # at 512 pixels, and a copy at half size is still the same picture. Also tm-clip8: the clip curve fed 8-bit values, as Magick.NET-Q8 would hand them over; and tm-hlgsdr: HLG shown as SDR.
 #
-# tonemap92.py <set>
+# tonemap92.py <set> [--scene]     --scene: only the HLG files again, read as scene light (<id>.hlgs.png)
 import sys
 from multiprocessing import Pool
 from pathlib import Path
@@ -27,13 +27,17 @@ def signal_of(path):
 
 
 def one(job):
-    path, set_dir = job
+    path, set_dir, scene = job
     stem, transfer = path.stem.split(".")
+    if scene:
+        if transfer != "hlg":
+            return
+        transfer = "hlgs"  # the same HLG file, read as the camera's scene light
     signal = signal_of(path)
     nits = display_nits(signal, transfer).astype(np.float32)
     outs = {name: lambda f=f: f(nits) for name, f in CURVES.items()}
     outs["clip8"] = lambda: display_nits(np.round(signal * 255) / 255, transfer).astype(np.float32) / 203.0
-    if transfer == "hlg":
+    if transfer in ("hlg", "hlgs"):
         outs["hlgsdr"] = lambda: hlg_as_sdr(signal)
     for name, make in outs.items():
         folder = set_dir / "other" / f"tm-{name}"
@@ -46,4 +50,4 @@ if __name__ == "__main__":
     set_dir = Path(sys.argv[1])
     files = sorted((set_dir / "other" / "hdr").glob("*.heic"))
     with Pool(3) as pool:
-        list(pool.imap_unordered(one, [(f, set_dir) for f in files]))
+        list(pool.imap_unordered(one, [(f, set_dir, "--scene" in sys.argv) for f in files]))

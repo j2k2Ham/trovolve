@@ -29,9 +29,12 @@ def hlg_inverse_oetf(e):
 
 
 def display_nits(signal, transfer):
-    """Display light, cd/m2, BT.2020: PQ as it is; HLG through BT.2100's OOTF for a 1000 cd/m2 display (gamma 1.2)."""
+    """Light in cd/m2, BT.2020: PQ as it is; HLG through BT.2100's OOTF for a 1000 cd/m2 display (gamma 1.2), or, for
+    "hlgs", as the camera's scene light, scaled so that BT.2408's reference signal 0.75 is reference white, no OOTF."""
     if transfer == "pq":
         return pq_eotf(signal)
+    if transfer == "hlgs":
+        return hlg_inverse_oetf(signal) * (REFERENCE_WHITE / hlg_inverse_oetf(np.float32(0.75)))
     es = hlg_inverse_oetf(signal)
     ys = np.maximum(es @ BT2020_Y, 0)[..., None]
     return PEAK * ys ** 0.2 * es
