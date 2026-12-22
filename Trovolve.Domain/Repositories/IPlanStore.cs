@@ -14,6 +14,15 @@ public interface IPlanStore
     /// <summary>Adds <paramref name="count"/> to those removed on <paramref name="day"/>; a negative count takes away, down to none.</summary>
     Task AddRemovedAsync(DateOnly day, int count, CancellationToken ct);
 
+    /// <summary>
+    /// The photos and videos backed up on <paramref name="day"/>, by this device's own calendar, each by the key
+    /// <see cref="AddBackedUpAsync"/> was given, so that one sent to a second location that day is not counted again.
+    /// </summary>
+    Task<IReadOnlySet<string>> BackedUpOnAsync(DateOnly day, CancellationToken ct);
+
+    /// <summary>Adds these photos and videos to those backed up on <paramref name="day"/>; days before it are forgotten.</summary>
+    Task AddBackedUpAsync(DateOnly day, IEnumerable<string> items, CancellationToken ct);
+
     /// <summary>The plan a paired phone last shared with this device, or null when none has.</summary>
     Task<Entitlement?> SharedAsync(CancellationToken ct);
 

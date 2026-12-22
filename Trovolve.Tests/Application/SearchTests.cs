@@ -117,7 +117,7 @@ public class PhotoSearchTests
         var onlyWords = await Search.SearchAsync("dog", ct);
         await Assert.That((onlyWords.ProNeeded, onlyWords.Total)).IsEqualTo((true, 0));
 
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         var pro = await Search.SearchAsync("dogs 2023", ct);
         await Assert.That((pro.ProNeeded, Names(pro).Single())).IsEqualTo((false, "IMG_1.HEIC"));
         await Assert.That(Names(await Search.SearchAsync("dog grass", ct)).Single()).IsEqualTo("IMG_1.HEIC");
@@ -207,7 +207,7 @@ public sealed class ViewerOnAPhoneTests : IDisposable
         // The two pictures of 2024; the sample video was taken in 2023.
         await Assert.That((free.GetProperty("proNeeded").GetBoolean(), free.GetProperty("total").GetInt32(), free.GetProperty("videos").GetInt32())).IsEqualTo((true, 2, 0));
         await Assert.That(free.GetProperty("parts").EnumerateArray().Select(p => p.GetProperty("kind").GetString()!)).IsEquivalentTo(["inPhoto", "year"], CollectionOrdering.Matching);
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         var pro = await PhoneAsync("GET", "search?q=dogs", ct);
         await Assert.That(pro.GetProperty("photos").EnumerateArray().Select(p => p.GetProperty("fileName").GetString()!)).IsEquivalentTo(["IMG_0001.JPG"]);
         await Assert.That((await PhoneAsync("GET", "search", ct)).GetProperty("total").GetInt32()).IsEqualTo(0);

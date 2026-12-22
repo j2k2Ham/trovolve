@@ -7,7 +7,7 @@ import type { BurstDto, CategoryName, CategoryReportDto, PhotoDto } from '../../
 import { plan } from '../fixtures';
 import { photo } from './phone/groups';
 
-const api = vi.hoisted(() => ({ useCategories: vi.fn(), useCategoryPhotos: vi.fn(), useBursts: vi.fn(), deleteChosen: vi.fn(), undoChange: vi.fn() }));
+const api = vi.hoisted(() => ({ useCategories: vi.fn(), useCategoryPhotos: vi.fn(), useBursts: vi.fn(), deleteChosen: vi.fn(), undoChange: vi.fn(), openInViewer: vi.fn() }));
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
 
 const MB = 1024 ** 2;
@@ -150,7 +150,10 @@ describe('Clean up\'s categories on a computer', () => {
     render(<CategoriesView notify={notify} />);
     const video = () => screen.getByRole('button', { name: /^IMG_9\.MOV/ });
     await userEvent.click(video());
+    // A second click on the same file soon after opens it; this one comes later, so it only takes it back.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 });
     await userEvent.click(video());
+    vi.useRealTimers();
     expect(video()).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(video());
     await userEvent.click(screen.getByRole('button', { name: 'Delete 1 file' }));
@@ -238,5 +241,74 @@ describe('bursts on a computer', () => {
     expect(screen.getByText('Nothing left to review.')).toBeInTheDocument();
     expect(screen.getByText(/of 0 bursts/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete 0 extra shots' })).toBeDisabled();
+  });
+});
+
+describe('a file double-clicked in Categories', () => {
+  const seen = (name: string) => screen.getByRole('dialog', { name: `See ${name}` });
+
+  it('opens it with its details, leaving it chosen as it was; opens it in the computer\'s viewer, saying why it could not', async () => {
+    lists.screenshots![1] = photo('IMG_2.PNG', { fileSizeBytes: 2 * MB, latitude: 46.1, longitude: -112.9, cameraModel: 'iPhone 15 Pro' });
+    api.openInViewer.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('No program opens PNG files.')).mockRejectedValueOnce('No answer.');
+    const notify = vi.fn();
+    render(<CategoriesView notify={notify} />);
+    await userEvent.click(categories().getByRole('button', { name: /^Screenshots/ }));
+    await userEvent.dblClick(screen.getByRole('button', { name: /^IMG_2\.PNG: to delete/ }));
+    const window = seen('IMG_2.PNG');
+    expect(window).toHaveTextContent('To delete IMG_2.PNG');
+    expect(window).toHaveTextContent('CameraiPhone 15 Pro');
+    expect(within(window).getByRole('link', { name: 'Show on map' })).toBeInTheDocument();
+    expect(within(window).queryByRole('group', { name: 'View' })).not.toBeInTheDocument();
+    const open = within(window).getByRole('button', { name: 'Open in default viewer' });
+    await userEvent.click(open);
+    expect(api.openInViewer).toHaveBeenLastCalledWith('IMG_2.PNG');
+    await userEvent.click(open);
+    await waitFor(() => expect(notify).toHaveBeenLastCalledWith('No program opens PNG files.', 'error'));
+    await userEvent.click(open);
+    await waitFor(() => expect(notify).toHaveBeenLastCalledWith('No answer.', 'error'));
+    // Space flips nothing with one file.
+    window.focus();
+    await userEvent.keyboard(' ');
+    expect(api.openInViewer).toHaveBeenCalledTimes(3);
+    await userEvent.click(within(window).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: /^See/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^IMG_2\.PNG: to delete/ })).toHaveAttribute('aria-pressed', 'true');
+
+    // Kept first, it is still kept once seen; Escape puts the window away.
+    lists.screenshots![2] = photo('IMG_3.PNG', { fileSizeBytes: MB, placeName: undefined, latitude: 46.1, longitude: -112.9 });
+    await userEvent.click(screen.getByRole('button', { name: /^IMG_3\.PNG: to delete/ }));
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 });
+    await userEvent.dblClick(screen.getByRole('button', { name: /^IMG_3\.PNG: kept/ }));
+    vi.useRealTimers();
+    expect(seen('IMG_3.PNG')).toHaveTextContent('Kept IMG_3.PNG');
+    expect(seen('IMG_3.PNG')).toHaveTextContent('CameraNot recorded');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: /^See/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^IMG_3\.PNG: kept/ })).toBeInTheDocument();
+  });
+
+  it('compares a shot of a burst with the one kept, side by side or one at a time, flipped by Space, the kept shot unchanged', async () => {
+    bursts = [{ keeper: 'B2.JPG', shots: [photo('B1.JPG', { fileSizeBytes: MB }), photo('B2.JPG', { fileSizeBytes: 2 * MB })] }];
+    render(<CategoriesView notify={vi.fn()} />);
+    await userEvent.click(categories().getByRole('button', { name: /^Bursts/ }));
+    await userEvent.dblClick(screen.getByRole('button', { name: /^B1\.JPG: to delete/ }));
+    const window = seen('B1.JPG');
+    const view = within(window).getByRole('group', { name: 'View' });
+    expect(within(view).getAllByRole('button').map(b => b.textContent)).toEqual(['Side by side', 'This shot', 'Kept']);
+    expect(within(view).getByRole('button', { name: 'Side by side' })).toHaveAttribute('aria-pressed', 'true');
+    expect(window.querySelectorAll('figure')).toHaveLength(2);
+    await userEvent.keyboard(' ');
+    expect(within(view).getByRole('button', { name: 'Kept' })).toHaveAttribute('aria-pressed', 'true');
+    expect(window.querySelectorAll('figure')).toHaveLength(1);
+    await userEvent.keyboard(' ');
+    expect(within(view).getByRole('button', { name: 'This shot' })).toHaveAttribute('aria-pressed', 'true');
+    // Space on a button is the button's own.
+    within(view).getByRole('button', { name: 'Side by side' }).focus();
+    await userEvent.keyboard(' ');
+    expect(within(view).getByRole('button', { name: 'Side by side' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(within(view).getByRole('button', { name: 'Kept' }));
+    expect(window).toHaveTextContent('B2.JPG');
+    await userEvent.click(within(window).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: /^B2\.JPG: kept/ })).toBeInTheDocument();
   });
 });

@@ -60,7 +60,7 @@ describe('a category\'s grid (19)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Screenshots' })).toBeInTheDocument();
     expect(screen.getByText('6.0 MB')).toBeInTheDocument();
     expect(screen.getByText('selected from 3 screenshots')).toBeInTheDocument();
-    expect(screen.getByText('Found on this iPhone. Nothing was uploaded. Tap a photo to keep it.')).toBeInTheDocument();
+    expect(screen.getByText('Found on this iPhone. Nothing was uploaded. Tap a photo to keep it, or tap it twice to see it.')).toBeInTheDocument();
     expect(tiles('Screenshots').map(t => t.getAttribute('aria-label'))).toEqual(['IMG_1.PNG: to delete', 'IMG_2.PNG: to delete', 'IMG_3.PNG: to delete']);
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalledOnce();
@@ -103,7 +103,7 @@ describe('a category\'s grid (19)', () => {
     const notify = vi.fn();
     show(<CategoryGrid category="messaging" title="Messaging apps" notify={notify} onBack={vi.fn()} />, { platform: 'android' });
     expect(screen.getByText('selected from 2 photos and videos')).toBeInTheDocument();
-    expect(screen.getByText('Found on this phone. Nothing was uploaded. Tap a photo to keep it.')).toBeInTheDocument();
+    expect(screen.getByText('Found on this phone. Nothing was uploaded. Tap a photo to keep it, or tap it twice to see it.')).toBeInTheDocument();
     expect(screen.getByText('0:47')).toBeInTheDocument();
     api.deleteChosen.mockRejectedValueOnce(new Error('You chose not to delete them.'));
     await userEvent.click(foot('Delete 2 items'));
@@ -134,7 +134,7 @@ describe('Bursts (20)', () => {
     show(<BurstsScreen notify={notify} onBack={onBack} />);
     expect(screen.getByText('from 3 extra shots in 2 bursts')).toBeInTheDocument();
     expect(screen.getByText('3.0 MB')).toBeInTheDocument();
-    expect(screen.getByText('Trovolve keeps the sharpest shot in each burst. Tap another shot to keep it instead.')).toBeInTheDocument();
+    expect(screen.getByText('Trovolve keeps the sharpest shot in each burst. Tap another shot to keep it instead, or tap a shot twice to compare it.')).toBeInTheDocument();
     const first = screen.getByRole('region', { name: 'Dec 27, 2023' });
     expect(within(first).getByText('Anaconda, Montana, US · 3 shots')).toBeInTheDocument();
     expect(within(first).getByRole('button', { name: 'B2: kept' })).toHaveAttribute('aria-pressed', 'true');
@@ -360,5 +360,68 @@ describe('Free up space (24)', () => {
     report = { categories: [], unmeasured: 0, storageTotal: 1000 * MB, storageFree: 500 * MB };
     again(<FreeUpSpace notify={vi.fn()} onBack={vi.fn()} />, frame('android', { tablet: true, form: 'tablet' }));
     expect(screen.getByText('Tablet storage is 50% full')).toBeInTheDocument();
+  });
+});
+
+describe('a file opened by a double tap', () => {
+  const full = (name: string) => screen.getByRole('dialog', { name: `${name}, full screen` });
+
+  it('opens a picture of a grid with its details, leaving it chosen as it was, and closes by its button or Escape', async () => {
+    lists.screenshots = [photo('IMG_1.PNG', { fileSizeBytes: MB }), photo('IMG_2.MOV', { isVideo: true, format: undefined, durationSeconds: 12 })];
+    show(<CategoryGrid category="screenshots" title="Screenshots" notify={vi.fn()} onBack={vi.fn()} />);
+    await userEvent.dblClick(screen.getByRole('button', { name: 'IMG_1.PNG: to delete' }));
+    let shown = full('IMG_1.PNG');
+    expect(shown).toHaveTextContent('To delete');
+    expect(shown).toHaveTextContent('PNG · 1.0 MB');
+    expect(shown).toHaveTextContent('In Photo Library');
+    expect(within(shown).getByRole('table', { name: 'Details' })).toHaveTextContent('NameIMG_1.PNG');
+    expect(within(shown).queryByRole('radiogroup', { name: 'Show' })).not.toBeInTheDocument();
+    expect(shown.querySelectorAll('img')).toHaveLength(2);
+    await userEvent.click(within(shown).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: /full screen/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'IMG_1.PNG: to delete' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Kept first, it is still kept once seen; a video shows its play mark, and a format not known as "?".
+    await userEvent.click(screen.getByRole('button', { name: 'IMG_2.MOV: to delete' }));
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 });
+    await userEvent.dblClick(screen.getByRole('button', { name: 'IMG_2.MOV: kept' }));
+    vi.useRealTimers();
+    shown = full('IMG_2.MOV');
+    await userEvent.keyboard('a');
+    expect(shown).toHaveTextContent('Kept');
+    expect(shown).toHaveTextContent('? · 12.0 MB');
+    expect(shown.querySelector('img')).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: /full screen/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'IMG_2.MOV: kept' })).toBeInTheDocument();
+  });
+
+  it('compares a shot of a burst with the one kept, or the one kept with the next, flipping between them, the kept shot unchanged', async () => {
+    bursts = [
+      { keeper: 'B2', shots: [photo('B1', { fileSizeBytes: MB }), photo('B2', { fileSizeBytes: MB })] },
+      { keeper: 'D1.JPG', shots: [photo('D1.JPG'), photo('D2.HEIC', { fileSizeBytes: MB, takenOn: '2024-01-01T10:00:00', placeName: 'Butte', width: 10, folder: '/Photo Library/Trips', sourcePath: '/Photo Library/Trips/D2.HEIC' })] },
+    ];
+    show(<BurstsScreen notify={vi.fn()} onBack={vi.fn()} />);
+    await userEvent.dblClick(screen.getByRole('button', { name: 'B1: to delete' }));
+    let shown = full('B1');
+    expect(shown).toHaveTextContent('This shot');
+    expect(within(shown).getByRole('table', { name: 'What differs' })).toHaveTextContent('KeptThis shot');
+    expect(within(shown).getByRole('table', { name: 'The same in both' })).toBeInTheDocument();
+    await userEvent.click(within(shown).getByRole('button', { name: 'Show kept' }));
+    shown = full('B2');
+    expect(within(shown).getByRole('radio', { name: 'Kept' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(within(shown).getByRole('button', { name: 'Show this shot' }));
+    await userEvent.click(within(full('B1')).getByRole('radio', { name: 'Kept' }));
+    await userEvent.click(within(full('B2')).getByRole('radio', { name: 'This shot' }));
+    await userEvent.click(within(full('B1')).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: 'B2: kept' })).toBeInTheDocument();
+
+    // The kept shot is compared with the next.
+    await userEvent.dblClick(screen.getByRole('button', { name: 'D1.JPG: kept' }));
+    shown = full('D1.JPG');
+    expect(within(shown).getByRole('radio', { name: 'Next shot' })).toBeInTheDocument();
+    expect(within(shown).queryByRole('table', { name: 'The same in both' })).not.toBeInTheDocument();
+    await userEvent.click(within(shown).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: 'D1.JPG: kept' })).toBeInTheDocument();
   });
 });

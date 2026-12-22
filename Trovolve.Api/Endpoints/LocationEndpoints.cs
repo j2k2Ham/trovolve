@@ -11,7 +11,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>The places a phone backs up to: the computer, the cloud services, and those Connect to server adds. Only a phone has them.</summary>
 internal sealed class LocationEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly BackupLocations? _locations;
 
     /// <summary>The locations, where this program has them.</summary>
@@ -29,7 +29,7 @@ internal sealed class LocationEndpoints
             Activity = state.Activity is { } a ? new LocationActivityDto
             {
                 Task = Camel(a.Task), Stage = Camel(a.Stage),
-                Locations = [.. a.Locations.Select(p => new LocationProgressDto { Id = p.Id, Done = p.Done, Total = p.Total, Bytes = p.Bytes, TotalBytes = p.TotalBytes, Problem = p.Problem })],
+                Locations = [.. a.Locations.Select(p => new LocationProgressDto { Id = p.Id, Done = p.Done, Total = p.Total, Bytes = p.Bytes, TotalBytes = p.TotalBytes, Problem = p.Problem, Held = p.Held })],
                 Sent = a.Sent is { } sent ? new SendResultDto { LocationId = sent.LocationId, Items = sent.Items, Matched = sent.Matched, Bytes = sent.Bytes } : null,
             } : null,
         }, ct);

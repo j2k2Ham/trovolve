@@ -55,7 +55,7 @@ export const GUIDE: GuideTopic[] = [
         text: [
           'Trovolve tidies a folder of pictures and videos. **Clean up** finds the copies of each picture or video and helps you remove all but the best one. **Organize** sorts the files of a folder into folders by where and when they were taken. **Phones** is where phones and tablets with Trovolve back up to this computer.',
           'Everything happens on this computer. Nothing is uploaded.',
-          'The first time Trovolve opens in a browser, it asks you to **Keep a backup of photos you care about**: Trovolve asks before it removes or moves anything, but a mistake can still lose a photo or video. **Read the terms of use** shows them; **Accept and continue** accepts them and carries on. It is asked once for you, not on every device: accepted on a phone paired with this computer, it is not asked here. If you accepted on your phone before pairing it, choose **Pair a phone** on the question, and it goes once the phone is paired.',
+          'The first time Trovolve opens in a browser, it asks you to **Keep a backup of photos you care about**: Trovolve asks before it moves or removes anything, but a mistake can still lose a photo or video. **Read the terms of use** shows them; **Accept and continue** accepts them and carries on. It is asked once for you, not on every device: accepted on a phone paired with this computer, it is not asked here. If you accepted on your phone before pairing it, choose **Pair a phone** on the question, and it goes once the phone is paired.',
           'Nothing you delete is erased there and then. A deleted file is moved to a folder called **_Trovolve_Removed**, where it waits, and can be put back, until you choose **Move to Recycle Bin** (**Move to Trash** on a Mac).',
           'A move, copy or deletion happens in full or not at all. Should one file not go, the files that had gone go back, and the message says which file stopped it. One cut short because Trovolve stopped is put back the next time it starts.',
         ],
@@ -209,6 +209,7 @@ export const GUIDE: GuideTopic[] = [
           '**Blurry** are pictures whose sharpest part is still soft. All are chosen to start with: click one to keep it. A scan measures how sharp each picture is; until one has, Blurry says **Scan again to find blurry shots**.',
           '**Messaging apps** are the files WhatsApp and Telegram saved, in folders named after them. All are chosen to start with.',
           '**Select all** and **Select none** choose every file of the kind shown, or none.',
+          'Double-click a file to see it whole, with its details, without changing whether it is chosen. A shot of a burst opens beside the shot kept (the shot kept beside the next one), **Side by side** or one at a time: press **Space** to flip between the two in the same spot. **Open in default viewer** opens it in the computer’s own viewer or player.',
         ],
       },
       {
@@ -442,7 +443,7 @@ export const GUIDE: GuideTopic[] = [
         ],
         tips: [
           'You can get them back from the Recycle Bin, or the Trash, until it is emptied. Undo in Trovolve can no longer bring them back.',
-          'A folder on a drive with no Recycle Bin, such as a network share or, on Windows, a USB stick or memory card, is named in the first question in red: its files are erased for good, and cannot be got back.',
+          'A folder on a drive with no Recycle Bin, such as a network share or, on Windows, a USB stick or memory card, is named in the first question in red: its files are erased for good, and cannot be restored.',
           'The second question has a switch, **Do not ask me this second time again**. **Settings**, in the menu, turns the question back on.',
           'A file that cannot be moved, one that is open in another program for instance, is left, and the message says so.',
         ],
@@ -454,11 +455,11 @@ export const GUIDE: GuideTopic[] = [
     only: COMPUTER,
     title: 'The free plan and Pro',
     summary: 'How many files the free plan removes each day on this computer, and how Pro reaches it.',
-    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '50', 'premium'],
+    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'premium'],
     sections: [
       {
         text: [
-          'Trovolve is free. The free plan removes **50 photos and videos a day** on this computer, in Clean up and Organize alike. Each one you delete counts, once it has gone to **_Trovolve_Removed**. **Undo** brings it back, and gives back the removal the same day; the count starts again at midnight. Each device has its own 50.',
+          'Trovolve is free. The free plan removes **10 photos and videos a day** on this computer, in Clean up and Organize alike. Each one you delete counts, once it has gone to **_Trovolve_Removed**. **Undo** brings it back, and gives back the removal the same day; the count starts again at midnight. Each device has its own 10.',
           'The plan beside the menu says how many are left today, as in **Trovolve Free · 38 left today**. A question before deleting says it too.',
         ],
       },
@@ -496,7 +497,7 @@ export const GUIDE: GuideTopic[] = [
           '**Settings** has the switch for the second question before moving files to the Recycle Bin, **Continue where you left off**, and **Distances**: miles, or kilometers, for Organize and its map. Settings are kept in this browser.',
           '**Continue where you left off** (on unless you turn it off): when Trovolve opens, Clean up shows your last results and Organize your last folder. Turned off, each time Trovolve opens it forgets the last results, as **Clear results** does, and the folders chosen, and starts on the scan screen; your photos are not touched. A reload of the page carries on where it was either way. After your first scan, or the first folder Organize reads, Trovolve asks which you want, once.',
           '**Help** opens this guide.',
-          '**About Trovolve** shows the version of Trovolve you are running and who makes it, and holds the support document too, with answers to frequently asked questions (press a question to open its answer), the **Privacy policy**, the **Terms of use**, and the **Acknowledgements** of what others made that Trovolve uses.',
+          '**About Trovolve** shows the version of Trovolve you are running and who makes it, and holds the support document too, with answers to frequently asked questions (press a question to open its answer) and **Open Support** to reach the Support page, the **Release notes** (what changed in each version, and what is known not to work yet), the **Privacy policy**, the **Terms of use**, and the **Acknowledgements** of what others made that Trovolve uses.',
         ],
       },
     ],
@@ -574,7 +575,7 @@ export const GUIDE: GuideTopic[] = [
           '**Get started**, on the welcome screen.',
                     '**Continue** asks the phone’s own question of which photos Trovolve may see. Allow them all: with only some, Trovolve checks only those, so most of Clean up and Safe to delete cannot work. If you said no, **Open Settings** goes to where access is turned on; come back, and Trovolve carries on.',
           '**Connect your computer** pairs this device with Trovolve on your Mac or PC, for backups. **Skip for now** leaves it for later, from **Backup** or **Settings**.',
-          '**Keep a backup of photos you care about**: Trovolve asks before it removes or moves anything, but a mistake can still lose a photo or video. **Read the terms of use** shows them; **Accept and continue** accepts them and carries on. It is asked once for you, not on every device: if you accepted it on the computer you just paired with, it is not asked here, and accepting it here means the computer does not ask. On a device that had Trovolve before, it is asked the next time Trovolve opens.',
+          '**Keep a backup of photos you care about**: Trovolve asks before it moves or removes anything, but a mistake can still lose a photo or video. **Read the terms of use** shows them; **Accept and continue** accepts them and carries on. It is asked once for you, not on every device: if you accepted it on the computer you just paired with, it is not asked here, and accepting it here means the computer does not ask. On a device that had Trovolve before, it is asked the next time Trovolve opens.',
           'Trovolve then reads your library, saying how many photos and videos it has read and what it has found so far. **Stop** ends the scan, keeping what it read.',
           '**Scan complete** says how much space could be freed, and from what: duplicates, similar shots and large videos. **Continue**.',
           'On the free plan, with something to free, Trovolve Pro is offered once. **Continue with Free**, or the ×, carries on without it. The first launch ends in **Clean up**.',
@@ -584,7 +585,8 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Finding your way',
         tips: [
           'The tabs, **Library**, **Clean up**, **Organize** and **Backup**, are at the foot of the screen. Each keeps where you were in it; tap the tab you are on to go back to its first screen.',
-          'The gear at the top right of each tab opens **Settings**. On a tablet, **Settings** is at the foot of the sidebar or the rail instead.',
+          'The menu, **☰** at the top right of each tab, has **Theme**, **Scan again** (on Clean up), **Settings**, **Support** (saying how many errors there have been), **Help**, **About Trovolve**, and, while anything still waits in Trovolve Removed from before, **Move to …** to send it where the phone keeps deleted photos. On a tablet, **Menu** is at the foot of the sidebar or the rail instead.',
+          'On a screen opened over another, its header, with the back arrow, slides out of sight as you scroll down, and back as soon as you scroll up. **Help**, **Support** and **About Trovolve** from the menu do the same, and their back arrow closes them.',
           'Messages appear at the bottom of the screen. One that offers **Undo** stays a little longer; an error stays until you press OK, and is listed under **Errors** in Settings.',
         ],
       },
@@ -592,7 +594,7 @@ export const GUIDE: GuideTopic[] = [
         only: IOS,
         tips: [
           'Swipe from the left edge, or tap the back arrow, to go back from a screen opened over another.',
-          'On an iPad the tabs are in a sidebar on the left, with **Trips**, **Needs fixing** and **Hidden** under **Collections**, and **Settings** at its foot; each opens beside the sidebar, in place of the tab. **Hide sidebar** gives the screen its whole width, with the tabs at the top and the gear back on each tab; **Show sidebar** brings it back.',
+          'On an iPad the tabs are in a sidebar on the left, with **Trips**, **Needs fixing** and **Hidden** under **Collections**, and the menu, **☰**, at its foot; each, and **Settings** from the menu, opens beside the sidebar, in place of the tab. **Hide sidebar** gives the screen its whole width, with the tabs, each with its icon, at the top and the menu back on each tab; **Show sidebar** brings it back.',
           'On an iPad the list and what you open from it sit side by side: in **Clean up**, the kinds Find lists beside the one chosen, the largest first; in **Organize**, the suggestions beside the one chosen; in **Trips**, the trips beside a map, the one chosen in a card with **Open trip**; in **Settings**, the list beside **Subscription**; in **Backup**, every location with its switch beside the page of the one chosen, where **Connect to server**, the photos **Choose photos to send** offers and what was sent show too. **Library** shows what is on your computer, **Trips** and **Year in review** in a row above the photos, eight across. While you swipe, a panel beside the photo says what is marked and what it frees, and your streak. Sheets open in the middle of the screen.',
         ],
       },
@@ -600,7 +602,7 @@ export const GUIDE: GuideTopic[] = [
         only: ANDROID,
         tips: [
           'The phone’s Back gesture or button goes back from a screen opened over another, and puts away a sheet.',
-          'On a tablet the tabs are down the left side, with **Trips**, **Needs fixing** and **Hidden** under a line, and **Settings** at the foot; each opens beside them, in place of the tab.',
+          'On a tablet the tabs are down the left side, with **Trips**, **Needs fixing** and **Hidden** under a line, and the menu, **☰**, at the foot; each, and **Settings** from the menu, opens beside them, in place of the tab.',
           'On a tablet the list and what you open from it sit side by side: in **Clean up**, the kinds Find lists beside the one chosen, the largest first; in **Organize**, the suggestions beside the one chosen; in **Trips**, the trips beside a map, the one chosen in a card with **Open trip**; in **Settings**, the list beside **Subscription**; in **Backup**, every location with its switch beside the page of the one chosen, where **Connect to server**, the photos **Choose photos to send** offers and what was sent show too. **Library** shows what is on your computer, **Trips** and **Year in review** in a row above the photos, eight across. While you swipe, a panel beside the photo says what is marked and what it frees, and your streak. Sheets open in the middle of the screen.',
         ],
       },
@@ -871,8 +873,9 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Swipe to clean',
         steps: [
-          'Each day brings a set of up to 50 photos and videos, picked at random from those you have never swiped. The set stays the same all day, and a photo you kept or deleted never comes back in another.',
-          'Tap the **Swipe to clean** card, or its **Start**, or **Continue** where you left off. One photo shows at a time, with when and where it was taken, what it is and its size, and **On** your computer when it is backed up there.',
+          'Each day brings a set of photos and videos, up to 10 on the free plan and up to 50 on a trial or Pro, picked at random from those you have never swiped. The set stays the same all day, and a photo you kept or deleted never comes back in another.',
+          'Turn on **Swipe to clean** under **Notifications** in Settings, and Trovolve reminds you each day at the time you choose (7:00 PM to start with), unless you have already swiped that day or nothing is left to swipe.',
+          'Tap **Start**, or **Continue** where you left off. One photo shows at a time, with when and where it was taken, what it is and its size, and **On** your computer when it is backed up there.',
           'Swipe left, or tap **Delete**, to mark it to delete; swipe right, or tap **Keep**, to keep it. **Undo**, at the top right, takes back the last one. Nothing is deleted while you swipe.',
           'At the foot, what you have marked so far, and how much space it would free.',
           'When the set is through, or you close it with something marked, the summary shows what is marked and how much it frees, your streak, and how many you reviewed, kept and marked. Tap any photo marked to keep it after all.',
@@ -899,9 +902,9 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Large videos, screenshots, bursts and blurry shots',
         tips: [
-          '**Screenshots** and **Blurry** show their pictures in a grid, all chosen to start with: tap one to keep it. **Deselect all** and **Select all** are at the top right. **Messaging apps** works the same way.',
+          '**Screenshots** and **Blurry** show their pictures in a grid, all chosen to start with: tap one to keep it, or tap it twice to see it whole with its details, leaving it chosen as it was. **Deselect all** and **Select all** are at the top right. **Messaging apps** works the same way.',
           '**Blurry** pictures are those whose sharpest part is still soft. A scan measures how sharp each picture is; until one has, Blurry says **Scan again to find blurry shots**.',
-          '**Bursts** shows each burst with its shots, the one kept framed and marked **Keep**: Trovolve keeps the sharpest. Tap another shot to keep it instead. **Delete** and the number of extra shots deletes the rest.',
+          '**Bursts** shows each burst with its shots, the one kept framed and marked **Keep**: Trovolve keeps the sharpest. Tap another shot to keep it instead, or tap a shot twice to compare it with the one kept (the one kept with the next): tap the picture, or **Kept** and **This shot**, to flip between them. Nothing about which is kept changes there. **Delete** and the number of extra shots deletes the rest.',
           '**Large videos** lists the videos over 200 MB, largest first, with where and when each was taken, how sharp its picture is (4K, 1080p, 720p), its size, and about what a smaller copy would take. Tap one to compress it or delete it.',
           'The button at the foot says how many go, and on the free plan how many free removals are left today.',
         ],
@@ -924,8 +927,8 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Low-storage alerts',
         text: [
-          'Turn on **Low-storage alerts**, under **Alerts** in Clean up or under **Clean up** in Settings, and Trovolve sends a notification when less than a tenth of the phone’s storage is free, at most once a week, saying how much **Free up space** would free. Tap it to open Free up space.',
-          'The first time you turn it on, the phone asks whether Trovolve may send notifications. Said no, the switch stays off; turn notifications on for Trovolve in the phone’s settings, then turn the switch on again.',
+          'Turn on **Low-storage alerts** under **Alerts** in Clean up, or **Low storage** under **Notifications** in Settings, and Trovolve sends a notification when less than a tenth of the phone’s storage is free, at most once a week, saying how much **Free up space** would free. Tap it to open Free up space.',
+          'The first time you turn it on, the phone asks whether Trovolve may send notifications. Said no, it stays off; turn notifications on for Trovolve in the phone’s settings, then turn it on again.',
         ],
       },
       {
@@ -1117,6 +1120,7 @@ export const GUIDE: GuideTopic[] = [
           'Each file is checked by its SHA-256 checksum as it arrives, and only a file that arrived whole is kept. Nothing on the computer is replaced: a name already taken there gets a new one.',
           '**Pause** stops a backup part way; **Resume** carries on from there.',
           '**Send now**, **Choose photos to send**, opens Library to choose some; **Send** then backs up just those.',
+          'The free plan backs up **10 photos and videos a day**, a Live Photo as one, however many locations each goes to. Under the card it says how many are left today; once they are used, the rest wait for tomorrow, and **Get Pro** backs up everything at once.',
         ],
       },
       {
@@ -1323,22 +1327,22 @@ export const GUIDE: GuideTopic[] = [
     id: 'phone-plan',
     only: PHONES,
     title: 'The free plan and Pro',
-    summary: 'How many photos the free plan removes each day, what Pro adds, and buying, restoring or cancelling it.',
-    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '50', 'trial', 'cancel', 'restore', 'family', 'lifetime', 'monthly', 'yearly', 'premium', 'reminder'],
+    summary: 'How many photos the free plan removes and backs up each day, what Pro adds, and buying, restoring or cancelling it.',
+    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'backups a day', 'trial', 'cancel', 'restore', 'family', 'monthly', 'yearly', 'premium', 'reminder'],
     sections: [
       {
         text: [
-          'Trovolve is free. The free plan removes **50 photos and videos a day**, in Library, Clean up, Swipe to clean, Organize and Safe to delete alike. **Undo** gives back the removal the same day, and the count starts again at midnight. Each device has its own 50. Every question before deleting says how many are left today.',
+          'Trovolve is free. The free plan removes **10 photos and videos a day**, in Library, Clean up, Swipe to clean, Organize and Safe to delete alike, and backs up **10 a day**, to your computer and any other location. The counts start again at midnight. Each device has its own. Every question before deleting says how many are left today.',
           'Before you delete more than are left, the **Trovolve Pro** sheet says how many you chose and how many are left. **Delete … now** deletes as many as are left, the largest first; **Not now** deletes nothing.',
         ],
       },
       {
         heading: 'Trovolve Pro',
         tips: [
-          'Pro removes as many as you like each day, backs up automatically, and organizes by place and date, with trip folders on your computer. One purchase covers every device signed in to the same store account, and the computers you pair with them; a computer learns of it the next time this device backs up to it.',
-          'The plans: **Yearly**, with a 7-day free trial; **Monthly**; and **Lifetime**, paid once. **Family** covers up to 6 people. Prices are the store’s own, in your currency.',
-          '**Settings** shows your plan at the top; tap it for **Subscription**, with what each plan includes, the free removals left today, and the plans.',
-          'Starting the free trial turns on its reminder, a notification two days before it ends, and the phone asks first whether Trovolve may send one. **Remind me 2 days before it ends**, in Subscription, turns it off or on again.',
+          'Pro removes and backs up as many as you like each day, backs up automatically, and organizes by place and date, with trip folders on your computer. One purchase covers every device signed in to the same store account, and the computers you pair with them; a computer learns of it the next time this device backs up to it.',
+          'The plans: **Yearly**, with a 7-day free trial, and **Monthly**. **Family** covers up to 6 people. Prices are the store’s own, in your currency.',
+          '**Settings** shows your plan at the top; tap it for **Subscription**, with what each plan includes, the free removals left today, and the plans. Every **Get Pro** opens Subscription too, saying why when it was for something only Pro does, and carrying on with it once Pro is on.',
+          'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, 5 days before each renewal of the monthly plan, and 10 days before each renewal of a yearly or Family plan. **Remind me 2 days before it ends** on a trial, or **Remind me … days before it renews** on a paid plan, in Subscription, turns it off or on again, as **Trial ending** and **Plan renewal** do under **Notifications** in Settings.',
           'Compressing large videos is part of Pro.',
         ],
       },
@@ -1360,21 +1364,21 @@ export const GUIDE: GuideTopic[] = [
     id: 'phone-settings',
     only: PHONES,
     title: 'Settings',
-    summary: 'Everything under the gear: your plan, the computer, the theme, photo access and the rest.',
-    keywords: ['preferences', 'options', 'gear', 'dark mode', 'light mode', 'theme', 'permission', 'access', 'version', 'privacy', 'errors', 'kilometers', 'miles', 'notifications', 'location when sharing', 'support', 'contact', 'email', 'report a problem'],
+    summary: 'Settings, from the menu: your plan, the computer, the theme, photo access and the rest.',
+    keywords: ['preferences', 'options', 'menu', 'gear', 'dark mode', 'light mode', 'theme', 'permission', 'access', 'version', 'privacy', 'errors', 'kilometers', 'miles', 'notifications', 'location when sharing', 'support', 'contact', 'email', 'report a problem', 'push', 'reminder', 'reminders', 'text', 'sms', 'alerts'],
     sections: [
       {
         tips: [
           'Your plan, at the top, opens **Subscription**.',
           '**Locations**: your computer (paired, with its backup folder, or **Not paired yet**: tap it to connect one), Google Drive, OneDrive and Dropbox, each with a switch, and **Connect to server…** to add a server of your own. Tap one for its own page. **Safe to delete**: **Checked on** any location, or on 2.',
           '**Theme**: **Auto** follows the phone’s own light or dark setting; **Dark** or **Light** keeps one. **Distances**: miles or kilometers, for Organize.',
-          '**Clean up**: **Low-storage alerts**, a notification when less than a tenth of the storage is free, at most once a week.',
+          '**Notifications**: what Trovolve can remind you of, each with a box for **Push** (a notification on this device, which comes even while Trovolve is closed), and for **Email** and **Text**, which come later with a Trovolve account. **Trial ending**, 2 days before a free trial ends; **Plan renewal**, 5 days before the monthly plan renews and 10 before a yearly one; **Swipe to clean**, each day at the **Reminder time** you choose, unless you swiped that day; **Low storage**, when less than a tenth of the storage is free, at most once a week. The first one you turn on, the phone asks whether Trovolve may send notifications.',
           '**Photo access** says what Trovolve may see, and opens the phone’s own settings for Trovolve to change it. **Scan again** reads your library again.',
           '**Trovolve Removed**, while anything still waits there from before, says how much, and **Move to …** sends it to where the phone keeps deleted photos for 30 days.',
           '**Recently moved** lists what can still be undone.',
           '**Support**: **Errors** lists what went wrong. **Support** opens the support page: the guide, the errors, **Email support** (an email to Trovolve’s support with its version and your phone’s system already in it, and the last three errors, if any), **Copy details**, and answers to common questions.',
           '**Privacy**: **Remove location when sharing** sets whether **Share photo** starts with **Remove location** on.',
-          '**Help** opens this guide. **About Trovolve** shows the version and who makes it, with the support page, the terms and what others made that Trovolve uses. **Privacy policy** opens the privacy policy.',
+          '**Help** opens this guide. **About Trovolve** shows the version and who makes it, with the support page, the **Release notes** (what changed in each version, and what is known not to work yet), the terms and what others made that Trovolve uses. **Privacy policy** opens the privacy policy.',
         ],
       },
       {

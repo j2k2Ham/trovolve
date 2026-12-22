@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { organizeThumbnailUrl, pauseBackup, removeSafe, saveBackupSettings, startBackup, useAbout } from '../../lib/apiClient';
-import { automaticNote, backupButton, backupLine, backupPercent, backupTitle, checkedAt, gigabytes, ofStorage, storageBar, whenSaid } from '../../lib/backup';
+import { automaticNote, backupButton, freeBackupLine, backupLine, backupPercent, backupTitle, checkedAt, gigabytes, ofStorage, storageBar, whenSaid } from '../../lib/backup';
 import { progressLine } from '../../lib/locations';
 import { items } from '../../lib/library';
 import { limitLine } from '../../lib/plan';
@@ -78,6 +78,7 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
   const automatic = (on: boolean) => (on && !pro ? gate.offer('auto', () => save({ automatic: true })) : save({ automatic: on }));
 
   const button = state && backupButton(state);
+  const freeLine = state && freeBackupLine(state);
   const press = () => void act(() => (button === 'Pause' ? pauseBackup() : startBackup()));
   const now = new Date();
   // On a tablet (T6–T9) the locations are listed here, each one's page beside them: the one chosen, or else the first
@@ -146,6 +147,12 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
                     </li>
                   ))}
                 </ul>
+              )}
+              {freeLine && (
+                <div className="flex items-center gap-3">
+                  <p className={`flex-1 text-[13.5px] leading-[1.4] ${freeLine.used ? 'text-amber' : 'text-t2'}`}>{freeLine.text}</p>
+                  {freeLine.used && <PhoneButton kind="secondary" className="!w-auto shrink-0" onClick={() => gate.subscribe('backups')}>Get Pro</PhoneButton>}
+                </div>
               )}
               {button && <PhoneButton kind={button === 'Resume' ? 'primary' : 'secondary'} disabled={busy} onClick={press}>{button}</PhoneButton>}
             </section>

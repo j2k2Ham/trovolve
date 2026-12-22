@@ -76,7 +76,7 @@ export function HiddenScreen({ files, notify, onClose }: { readonly files: reado
     ? (
       <StickyFooter>
         {free
-          ? <PhoneButton disabled={busy} onClick={() => gate.offer('vault', () => void turnOn())}>Get Pro</PhoneButton>
+          ? <PhoneButton disabled={busy} onClick={() => gate.subscribe('vault', () => void turnOn())}>Get Pro</PhoneButton>
           : <>
             <PhoneButton disabled={busy} onClick={() => void turnOn()}>Turn on Hidden</PhoneButton>
             <PhoneButton kind="secondary" onClick={() => setRestoring(true)}>Restore with a recovery key</PhoneButton>

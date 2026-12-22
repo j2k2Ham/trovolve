@@ -3,6 +3,12 @@
  */
 export const LAUNCH_SECONDS = 3;
 
+/**
+ * The longest the launch's animation waits for the page to load, in milliseconds. An iPhone's web view paints nothing of
+ * the page until then, which waits on the app's start-up, so the animation played on unseen (2026-12-21).
+ */
+export const LAUNCH_HELD = 1500;
+
 /** How long the launch takes to fade, in milliseconds, at the end of those seconds. */
 export const LAUNCH_FADE = 300;
 

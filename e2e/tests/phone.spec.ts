@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, message, test } from '../fixtures/app';
 import { noFix, Phone, RECOVERY_KEY, SAFE } from '../fixtures/phone';
-import { leaveSettings, phoneCollection, phoneSettings, phoneTab, question } from '../fixtures/screens';
+import { leaveSettings, phoneCollection, phoneSettings, phoneTab, pressBack, question } from '../fixtures/screens';
 import { PLACES } from '../fixtures/media';
 
 const backupScreen = (page: import('@playwright/test').Page) => page.getByRole('region', { name: 'Backup', exact: true });
@@ -161,7 +161,7 @@ test.describe('on a phone', () => {
     await expect(find).toBeVisible();
   });
 
-  test('Low-storage alerts are turned on in Clean up, after the phone asks; a large video is compressed on Pro, and the message says what it saved @phone', async ({ page }) => {
+  test('Low-storage alerts are turned on in Clean up, after the phone asks, and the reminder to swipe in Settings; a large video is compressed on Pro, and the message says what it saved @phone', async ({ page, isMobile }) => {
     const MB = 1024 ** 2;
     const phone = new Phone();
     phone.videos = [{
@@ -174,7 +174,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Compressing is part of Pro: this phone has it.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'lifetime', started: null, until: null, sharedBy: null, store: 'App Store', removalsPerDay: 50, removedToday: 0, leftToday: null, offers: [] },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] },
     }));
     await page.goto('/');
 
@@ -183,6 +183,20 @@ test.describe('on a phone', () => {
     await page.locator('label').filter({ hasText: 'Low-storage alerts' }).click();
     await expect(alerts).toBeChecked();
     expect(phone.asked).toContain('notices {"lowStorage":true}');
+
+    // Settings' Notifications shows it on, by push; the reminder to swipe is turned on there and its time set.
+    const settings = await phoneSettings(page);
+    const notifications = settings.getByRole('region', { name: 'Notifications' });
+    await expect(notifications.getByRole('checkbox', { name: 'Low storage by push' })).toBeChecked();
+    await expect(notifications.getByRole('checkbox', { name: 'Plan renewal by email, coming with a Trovolve account' })).toBeDisabled();
+    await expect(settings.getByText('Email and text reminders come with a Trovolve account.')).toBeVisible();
+    await notifications.getByRole('checkbox', { name: 'Swipe to clean by push' }).click();
+    await expect(notifications.getByRole('checkbox', { name: 'Swipe to clean by push' })).toBeChecked();
+    await notifications.getByLabel('Reminder time').fill('08:30');
+    await expect(notifications.getByLabel('Reminder time')).toHaveValue('08:30');
+    expect(phone.asked).toContain('notices {"swipeReminder":true}');
+    expect(phone.asked).toContain('notices {"swipeReminderAt":"08:30"}');
+    await leaveSettings(page, settings, isMobile, 'Clean up');
 
     await page.getByRole('region', { name: 'Find' }).getByRole('button', { name: /^Large videos/ }).click();
     await expect(page.getByRole('region', { name: 'Compress all' })).toContainText('Saves about 780.0 MB at Balanced quality');
@@ -298,7 +312,7 @@ test.describe('on a phone', () => {
     phone.towns = [{ ...home, days: 120 }, { ...home, town: 'Butte', days: 12 }];
     await phone.attach(page);
     // Trip folders are part of Pro: this phone has it.
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'lifetime', started: null, until: null, sharedBy: null, store: 'App Store', removalsPerDay: 50, removedToday: 0, leftToday: null, offers: [] } }));
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] } }));
     await page.goto('/');
     await phoneTab(page, 'Library');
     const library = page.getByRole('region', { name: 'Library' });
@@ -339,13 +353,13 @@ test.describe('on a phone', () => {
     expect(phone.asked).toContain(`trips/name ${glacier.id} Glacier with Sam`);
     await expect(layer('Glacier with Sam').getByRole('heading', { name: 'Glacier with Sam', level: 2 })).toBeVisible();
 
-    await layer('Glacier with Sam').getByRole('button', { name: 'Back' }).click();
+    await pressBack(layer('Glacier with Sam'));
     await trips.getByRole('button', { name: 'Change' }).click();
     const sheet = page.getByRole('dialog', { name: 'Home' });
     await sheet.getByRole('button', { name: /^Butte, Montana/ }).click();
     await expect(sheet).toBeHidden();
     expect(phone.asked).toContain('trips/home Butte');
-    if (isMobile) await trips.getByRole('button', { name: 'Back' }).click();
+    if (isMobile) await pressBack(trips);
     else await phoneTab(page, 'Library');
     await expect(trips).toBeHidden();
   });
@@ -359,7 +373,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Pro, as fixing is.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'lifetime', started: null, until: null, sharedBy: null, store: 'App Store', removalsPerDay: 50, removedToday: 0, leftToday: null, offers: [] },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] },
     }));
     await page.goto('/');
     await phoneTab(page, 'Library');
@@ -385,7 +399,7 @@ test.describe('on a phone', () => {
     await files.getByRole('button', { name: 'Rename 6,941 files' }).click();
     await expect(files).toContainText('6,941 files renamed');
     expect(phone.asked).toContain('fixes/names {"kind":"date"}');
-    if (isMobile) await fixes.getByRole('button', { name: 'Back' }).click();
+    if (isMobile) await pressBack(fixes);
     else await phoneTab(page, 'Library');
     await expect(fixes).toBeHidden();
   });
@@ -398,7 +412,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Pro, as turning the vault on is.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'lifetime', started: null, until: null, sharedBy: null, store: 'App Store', removalsPerDay: 50, removedToday: 0, leftToday: null, offers: [] },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] },
     }));
     // Library's ids, which the stand-in vault names what it hides by.
     page.on('response', async answer => {
@@ -450,7 +464,8 @@ test.describe('on a phone', () => {
     await tabs.getByRole('button', { name: /^Needs fixing/ }).click();
     await expect(page.getByRole('region', { name: 'Fix dates and places' })).toBeVisible();
     await expect(tabs.getByRole('button', { name: /^Needs fixing/ })).toHaveAttribute('aria-current', 'page');
-    await tabs.getByRole('button', { name: 'Settings' }).click();
+    await tabs.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
     const settings = page.getByRole('region', { name: 'Settings', exact: true });
     await expect(settings.getByRole('region', { name: 'Subscription' })).toBeVisible();
     await expect(settings.getByRole('button', { name: /\. Subscription$/ })).toHaveAttribute('aria-current', 'true');
@@ -515,7 +530,7 @@ test.describe('on a phone', () => {
     await expect(message(page, 'Renamed Attic NAS.')).toBeVisible();
     const attic = page.getByRole('dialog', { name: 'Attic NAS' });
     await expect(attic.getByText('Files at Attic NAS are not deleted.', { exact: false })).toBeVisible();
-    await attic.getByRole('button', { name: 'Back' }).click();
+    await pressBack(attic);
     await expect(settings.getByRole('switch', { name: 'Attic NAS' })).toBeChecked();
 
     // Backup lists the two, and backs up to both, each copy checked.
@@ -577,11 +592,15 @@ test.describe('on a phone', () => {
     await page.goto('/');
     const panel = page.getByRole('region', { name: 'Swipe to clean' });
     await expect(panel).toContainText('Today\u2019s set of 2 photos is ready');
-    // A touch anywhere on the card starts it, its pictures as much as its Start.
+    // Only its Start starts it: a touch elsewhere on the card does nothing (Jamie, 2026-12-22).
     await panel.click({ position: { x: 40, y: 40 } });
+    const swiping = page.getByRole('dialog', { name: 'Swipe to clean' });
+    // A moment for anything a touch would open to have opened.
+    await page.waitForTimeout(300);
+    await expect(swiping).toBeHidden();
+    await panel.getByRole('button', { name: 'Start' }).click();
 
     // Dragged far enough to the left, the photo is marked to delete; nothing is deleted yet.
-    const swiping = page.getByRole('dialog', { name: 'Swipe to clean' });
     await expect(swiping).toContainText('1 of 2');
     // Under the buttons on a phone; on a tablet, the panel beside them says what is marked.
     await expect(swiping).toContainText(isMobile ? 'Swipe left to delete, right to keep' : '0 items so far · confirmed at the end');
@@ -705,13 +724,40 @@ test.describe('on a phone', () => {
     await expect(settings.getByText('Trovolve Removed')).toHaveCount(0);
   });
 
-  test('About, from Settings, names the phone app, which has no menu @phone', async ({ page }) => {
+  test('About, from Settings or the menu, names the phone app and has its own release notes, its Back below the status bar and sliding away as it scrolls @phone', async ({ page, isMobile }) => {
     await new Phone().attach(page);
     await page.goto('/');
+    // The room an iPhone keeps for its status bar, which the close button was under (Jamie, 2026-12-22).
+    await page.evaluate(() => document.documentElement.style.setProperty('--app-inset-top', '62px'));
     const settings = await phoneSettings(page);
-    await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
+    // The computer's bar is not there: the phone's menu is its own.
+    await expect(page.getByRole('group', { name: 'Area' })).toHaveCount(0);
     await settings.getByRole('button', { name: /^About Trovolve/ }).click();
-    await expect(page.getByRole('dialog', { name: 'About Trovolve' }).getByRole('article')).toContainText(/Version [\d.]+ for iPhone and iPad/);
+    const about = page.getByRole('dialog', { name: 'About Trovolve' });
+    await expect(about.getByRole('article')).toContainText(/Version [\d.]+ for iPhone and iPad/);
+    await page.keyboard.press('Escape');
+    await expect(about).toBeHidden();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Menu' }).first().click();
+    await page.getByRole('menuitem', { name: 'About Trovolve' }).click();
+    await about.getByRole('button', { name: 'Release notes' }).click();
+    // The program standing in for the phone is a computer's, so the notes are the computer's: their place is checked here.
+    await expect(about.getByRole('article', { name: 'Release notes' })).toContainText("What's changed");
+    // No close button or Esc: the phone's own Back, below the status bar, sliding away as the window scrolls down.
+    await expect(about.getByRole('button', { name: 'Close' })).toHaveCount(0);
+    await expect(about.getByText('Esc', { exact: true })).toHaveCount(0);
+    const back = about.getByRole('button', { name: 'Back' });
+    expect((await back.boundingBox())!.y).toBeGreaterThanOrEqual(isMobile ? 62 : 0);
+    if (isMobile) {
+      await about.getByRole('button', { name: 'Terms of use' }).click();
+      const scrolls = about.locator('[data-scrolls]').first();
+      await scrolls.evaluate(box => { box.scrollTop = 600; });
+      await expect(back).not.toBeInViewport();
+      await scrolls.evaluate(box => { box.scrollTop = 400; });
+      await expect(back).toBeInViewport();
+    }
+    await pressBack(about);
+    await expect(about).toBeHidden();
   });
 
   test('Show more in an Organize preview keeps its header whole under an iPhone\'s status bar, its title clear of the words under it @phone', async ({ page, photos, isMobile }) => {
@@ -734,6 +780,9 @@ test.describe('on a phone', () => {
     await expect(words).toBeVisible();
     await preview.getByRole('button', { name: 'Show more' }).click();
     await expect(preview.getByRole('button', { name: 'Show fewer' })).toBeVisible();
+    // Pressing Show more may have scrolled the screen, with the header over what went under it: back at the top it all shows.
+    await words.evaluate(w => w.closest('[data-scrolls]')!.scrollTo(0, 0));
+    await expect(header).not.toHaveClass(/-translate-y-full/);
     // Whole: as tall as what it holds, with nothing of it spilling over the screen below.
     expect(await header.evaluate(h => h.scrollHeight - h.clientHeight)).toBe(0);
     const title = (await preview.getByRole('heading', { name: 'Butte', level: 1 }).boundingBox())!;
@@ -789,7 +838,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Organizing by place and date is part of Pro: this phone has it. The program standing in for the phone is a
     // computer's, on the free plan, so the suggestion goes to it as a move of the person's own.
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'lifetime', started: null, until: null, sharedBy: null, store: 'App Store', removalsPerDay: 50, removedToday: 0, leftToday: null, offers: [] } }));
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] } }));
     await page.route(url => url.pathname.endsWith('/api/organize/apply'), route => route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), suggested: false }) }));
     await page.goto('/');
     await phoneTab(page, 'Organize');

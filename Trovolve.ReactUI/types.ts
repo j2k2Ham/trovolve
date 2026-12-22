@@ -340,8 +340,11 @@ export interface AboutDto {
   downloadUrl: string | null;
 }
 
-/** The documents About shows: the privacy policy, terms of use and support page in Markdown, and the third-party notices. */
-export type AboutDocument = 'privacy' | 'terms' | 'support' | 'notices';
+/**
+ * The documents About shows: the privacy policy, terms of use, support page and this program's release notes in Markdown,
+ * and the third-party notices.
+ */
+export type AboutDocument = 'privacy' | 'terms' | 'support' | 'releases' | 'notices';
 /** How much of a phone's photos Trovolve may see (Trovolve.Contracts.Library.PhotoAccessDto); on a computer, always everything. */
 export interface PhotoAccessDto {
   access: 'everything' | 'selected' | 'nothing';
@@ -401,7 +404,7 @@ export interface ReceiveStateDto {
 /** Which plan someone has. */
 export type PlanTier = 'free' | 'trial' | 'pro' | 'family';
 /** How Pro is paid for. */
-export type PlanKind = 'yearly' | 'monthly' | 'lifetime' | 'family';
+export type PlanKind = 'yearly' | 'monthly' | 'family';
 /** A plan for sale, priced as the store says (Trovolve.Contracts.Plans.PlanOfferDto). */
 export interface PlanOfferDto {
   kind: PlanKind;
@@ -425,6 +428,14 @@ export interface PlanDto {
   /** "App Store" or "Google Play"; null on a computer. */
   store: string | null;
   removalsPerDay: number;
+  /** How many photos and videos the free plan backs up each day, a Live Photo as one. */
+  backupsPerDay: number;
+  /** How many days before a free trial ends its reminder comes, from product.json. */
+  trialReminderDays: number;
+  /** How many days before the monthly plan renews its reminder comes, from product.json. */
+  monthlyReminderDays: number;
+  /** How many days before a yearly plan, Pro or Family, renews its reminder comes, from product.json. */
+  yearlyReminderDays: number;
   removedToday: number;
   /** How many more can be removed today; null when there is no limit. */
   leftToday: number | null;
@@ -433,7 +444,7 @@ export interface PlanDto {
   testPlan: TestPlan | null;
 }
 /** A plan a development build can test as (Trovolve.Domain.Entities.TestPlan): "asBought" is the plan as bought. */
-export type TestPlan = 'asBought' | 'free' | 'trial' | 'monthly' | 'yearly' | 'lifetime';
+export type TestPlan = 'asBought' | 'free' | 'trial' | 'monthly' | 'yearly';
 /** How buying a plan ended, and the plan then (Trovolve.Contracts.Plans.PlanBuyResultDto). */
 export interface PlanBuyResultDto {
   outcome: 'bought' | 'cancelled' | 'pending';
@@ -496,6 +507,12 @@ export interface BackupStateDto {
   strip: { id: string; done: boolean }[];
   problem: string | null;
   settings: BackupSettingsDto;
+  /** How many photos and videos the free plan backs up each day. */
+  freePerDay: number;
+  /** How many more the free plan backs up today; null on Pro, which has no limit. */
+  leftToday: number | null;
+  /** Photos and videos the backup going on, or the last, left waiting for tomorrow, as today's free backups were used. */
+  held: number;
 }
 
 /** Which of the library's pictures and videos are on the computer, and which wait (Trovolve.Contracts.Transfer.LibraryBackupDto). */
@@ -696,9 +713,19 @@ export interface CompressionStateDto {
 /** A phone's notifications: which are on, and whether the phone lets Trovolve send any (Trovolve.Contracts.Cleaning.NoticeStateDto). */
 export interface NoticeStateDto {
   lowStorage: boolean;
+  /** The reminder before a free trial ends. */
   trialReminder: boolean;
+  /** The reminder before a paid plan renews. */
+  renewalReminder: boolean;
+  /** The daily reminder to swipe, skipped on a day already swiped. */
+  swipeReminder: boolean;
+  /** When the daily reminder to swipe comes, by the phone's clock ("19:00"). */
+  swipeReminderAt: string;
   allowed: boolean;
 }
+
+/** What a change to a phone's notifications turns on or off, or the time it sets (Trovolve.Contracts.Cleaning.NoticeChangeRequest). */
+export type NoticeChange = Partial<Omit<NoticeStateDto, 'allowed'>>;
 
 /** What a notification tapped asked to open, once (Trovolve.Contracts.Cleaning.NoticeOpenedDto). */
 export interface NoticeOpenedDto {
@@ -955,6 +982,8 @@ export interface LocationProgressDto {
   bytes: number;
   totalBytes: number;
   problem: string | null;
+  /** Photos and videos left waiting for tomorrow, as today's free backups were used. */
+  held: number;
 }
 
 /** What sending to a location did. */

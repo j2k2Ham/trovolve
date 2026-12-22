@@ -14,7 +14,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>Trips, the map, home, and a trip's folder on the computer: only a phone has them.</summary>
 internal sealed class TripEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly Trips? _trips;
     private readonly PhoneBackup? _backup;
     private readonly PhotoDtoMapper _mapper;

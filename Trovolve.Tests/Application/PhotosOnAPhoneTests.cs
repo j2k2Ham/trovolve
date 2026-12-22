@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Trovolve.Domain.Configuration;
+using Trovolve.Domain.Repositories;
 using Microsoft.Extensions.Options;
 using Trovolve.Api;
 using Trovolve.Api.About;
@@ -112,6 +113,44 @@ public sealed class PhotosOnAPhoneTests : IDisposable
     }
 
     [Test]
+    public async Task A_Scan_Records_A_Video_No_Other_Shares_A_Size_With_From_What_Photos_Keeps_Without_Opening_It(CancellationToken ct)
+    {
+        _library.Add("AAAAAAAA-1", (LibraryFileKind.Photo, "IMG_0001.JPG", MediaSamples.Picture("LIVE-1")), (LibraryFileKind.PairedVideo, "IMG_0001.MOV", MediaSamples.Movie("LIVE-1")));
+        _library.Add("BBBBBBBB-2", (LibraryFileKind.Video, "IMG_0002.MOV", MediaSamples.Movie()));
+        // What Photos keeps, unlike what the video's own file says, so that the record shows where it came from.
+        _library.Kept("BBBBBBBB-2", new DateTime(2025, 6, 1, 12, 0, 0, DateTimeKind.Utc), 46.0038, -112.5348, 3840, 2160, 12.5);
+        _library.Sized("BBBBBBBB-2", 654_000_000);
+        // Opening a file on an iPhone copies it whole out of Photos first, from iCloud where it is kept there.
+        var opened = 0;
+        _library.Fetching = _ =>
+        {
+            Interlocked.Increment(ref opened);
+            return Task.CompletedTask;
+        };
+
+        await ScanAsync(ct);
+
+        // Only the picture is opened, to be hashed and measured.
+        await Assert.That(opened).IsEqualTo(1);
+        var records = (await _services.GetRequiredService<IPhotoRepository>().GetAllAsync(ct)).ToDictionary(p => p.FileName);
+        var video = records["IMG_0002.MOV"];
+        await Assert.That((video.ContentHash, video.Format, video.FileSizeBytes, video.DurationSeconds, video.Width, video.Height)).IsEqualTo(((string?)null, "MOV", 654_000_000L, (double?)12.5, 3840, 2160));
+        await Assert.That((video.Latitude, video.Longitude, video.TakenOn)).IsEqualTo(((double?)46.0038, (double?)-112.5348, (DateTime?)TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2025, 6, 1, 12, 0, 0, DateTimeKind.Utc), TimeZoneInfo.Local)));
+        // The Live Photo's picture, read from its file, and its video, from the library, are paired alike.
+        await Assert.That((records["IMG_0001.JPG"].LivePhotoId, records["IMG_0001.MOV"].LivePhotoId, video.LivePhotoId)).IsEqualTo(("AAAAAAAA-1", "AAAAAAAA-1", (string?)null));
+        await Assert.That(records["IMG_0001.JPG"].PerceptualHash).IsNotNull();
+
+        // Marked keep, then trimmed in Photos: recorded again from the library, as the same record, still marked keep.
+        var repo = _services.GetRequiredService<IPhotoRepository>();
+        video.IsKept = true;
+        await repo.AddOrUpdateAsync(video, ct);
+        _library.Sized("BBBBBBBB-2", 600_000_000);
+        await ScanAsync(ct);
+        var again = (await repo.GetAllAsync(ct)).Single(p => p.FileName == "IMG_0002.MOV");
+        await Assert.That((again.Id, again.IsKept, again.FileSizeBytes, opened)).IsEqualTo((video.Id, true, 600_000_000L, 1));
+    }
+
+    [Test]
     public async Task Delete_Permanently_Sends_The_Removed_Pictures_To_Recently_Deleted_After_One_Question_And_Says_So_When_Refused(CancellationToken ct)
     {
         var picture = MediaSamples.Picture("TWICE-1");
@@ -146,6 +185,17 @@ public sealed class PhotosOnAPhoneTests : IDisposable
         return (answer.Status, Encoding.UTF8.GetString(answer.Body));
     }
 
+    // Scans the whole library as the page does, and waits for the scan to finish.
+    private async Task ScanAsync(CancellationToken ct)
+    {
+        await JsonAsync("POST", "scan/start", ct, new { primaryLocation = _root, recursive = true });
+        for (var waited = 0; (await JsonAsync("GET", "scan/status", ct)).GetProperty("completed").ValueKind == JsonValueKind.Null; waited++)
+        {
+            if (waited == 600) throw new TimeoutException("The scan did not finish.");
+            await Task.Delay(50, ct);
+        }
+    }
+
     private async Task<JsonElement> JsonAsync(string method, string pathAndQuery, CancellationToken ct, object? body = null)
     {
         var (status, text) = await AskAsync(method, pathAndQuery, ct, body);
@@ -166,12 +216,7 @@ public sealed class PhotosOnAPhoneTests : IDisposable
         var places = await JsonAsync("GET", "folders", ct);
         await Assert.That(places.GetProperty("folders").EnumerateArray().Single().GetProperty("path").GetString()).IsEqualTo(_root);
 
-        await JsonAsync("POST", "scan/start", ct, new { primaryLocation = _root, recursive = true });
-        for (var waited = 0; (await JsonAsync("GET", "scan/status", ct)).GetProperty("completed").ValueKind == JsonValueKind.Null; waited++)
-        {
-            if (waited == 600) throw new TimeoutException("The scan did not finish.");
-            await Task.Delay(50, ct);
-        }
+        await ScanAsync(ct);
         var status = await JsonAsync("GET", "scan/status", ct);
         await Assert.That(status.GetProperty("totalPhotos").GetInt32()).IsEqualTo(4);
 
@@ -197,7 +242,7 @@ public sealed class PhotosOnAPhoneTests : IDisposable
         // Named as the review showed it, among two of one name; alone now, the library calls it IMG_0001.JPG.
         await Assert.That(photos.FilesIn(_root).Count).IsEqualTo(2);
         await Assert.That(Path.GetFileName(stays)).StartsWith("IMG_0001 (").And.EndsWith(").JPG");
-        await Assert.That((await JsonAsync("GET", "plan", ct)).GetProperty("leftToday").GetInt32()).IsEqualTo(49);
+        await Assert.That((await JsonAsync("GET", "plan", ct)).GetProperty("leftToday").GetInt32()).IsEqualTo(9);
 
         // What Trovolve records is kept where the phone keeps an app's own files, and the previews where it may clear them.
         await Assert.That((_services.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.ResolveDatabasePath() == Path.Combine(In("Documents"), "trovolve.db"), Directory.EnumerateFiles(Path.Combine(In("Caches"), "thumbnails"), "*", SearchOption.AllDirectories).Any()))

@@ -1,3 +1,4 @@
+import { waitForTomorrow } from './library';
 import { formatBytes } from './format';
 import type { LocationDto, LocationKind, LocationProgressDto } from '../types';
 
@@ -134,8 +135,9 @@ export const masked = (value: string) => (value.length > 8 ? `${value.slice(0, 4
 /** How far a location has got: "84 of 380 · 1.2 GB of 4.0 GB", or why it stopped. */
 export function progressLine(progress: LocationProgressDto): string {
   if (progress.problem) return progress.problem;
-  if (progress.total === 0) return 'Nothing to send';
-  return `${progress.done.toLocaleString()} of ${progress.total.toLocaleString()} · ${formatBytes(progress.bytes)} of ${formatBytes(progress.totalBytes)}`;
+  const held = progress.held > 0 ? ` · ${waitForTomorrow(progress.held)}` : '';
+  if (progress.total === 0) return `Nothing to send${held}`;
+  return `${progress.done.toLocaleString()} of ${progress.total.toLocaleString()} · ${formatBytes(progress.bytes)} of ${formatBytes(progress.totalBytes)}${held}`;
 }
 
 /** The setting each field of a location added is shown by, in its details, with its key masked. */

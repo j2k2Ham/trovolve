@@ -33,7 +33,7 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
             if (found[i] is not PHAsset asset) continue;
             var files = new List<LibraryFile>();
             foreach (var resource in PHAssetResource.GetAssetResources(asset))
-                if (KindOf(resource.ResourceType) is { } kind) files.Add(new LibraryFile(kind, resource.OriginalFilename, SizeOf(resource)));
+                if (KindOf(resource.ResourceType) is { } kind) files.Add(new LibraryFile(kind, FileNameOf(resource), SizeOf(resource)));
             var created = asset.CreationDate is { } taken ? (DateTime)taken : DateTime.UnixEpoch;
             // What Photos keeps of each item, so that listing the library never opens a file: opening one copies it whole.
             var place = asset.Location?.Coordinate;
@@ -54,7 +54,7 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
             : null;
         if (resource is null) throw new FileNotFoundException("The picture or video is no longer in the photo library.", id);
 
-        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + Path.GetExtension(resource.OriginalFilename));
+        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + Path.GetExtension(FileNameOf(resource)));
         var written = new TaskCompletionSource<NSError?>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stalled = CancellationTokenSource.CreateLinkedTokenSource(ct);
         stalled.CancelAfter(CloudSilence);
@@ -76,9 +76,9 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
                     failed = await written.Task;
                 ct.ThrowIfCancellationRequested();
                 if (stalled.IsCancellationRequested)
-                    throw new IOException($"{resource.OriginalFilename} stopped arriving from iCloud. Check the phone's connection and try again.");
+                    throw new IOException($"{FileNameOf(resource)} stopped arriving from iCloud. Check the phone's connection and try again.");
                 if (failed is not null)
-                    throw new IOException($"{resource.OriginalFilename} could not be read from the photo library: {failed.LocalizedDescription}");
+                    throw new IOException($"{FileNameOf(resource)} could not be read from the photo library: {failed.LocalizedDescription}");
             }
             var read = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.DeleteOnClose);
             kept = true;
@@ -326,7 +326,7 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
     public async Task<SharedCopy> CopyForSharingAsync(string id, LibraryFileKind kind, bool removeLocation, bool removeCamera, CancellationToken ct)
     {
         var asset = AssetOf(id);
-        var name = PHAssetResource.GetAssetResources(asset).FirstOrDefault(r => KindOf(r.ResourceType) == kind)?.OriginalFilename ?? "Photo";
+        var name = PHAssetResource.GetAssetResources(asset).FirstOrDefault(r => KindOf(r.ResourceType) == kind) is { } named ? FileNameOf(named) : "Photo";
         var folder = Path.Combine(Path.GetTempPath(), "shared");
         if (Directory.Exists(folder)) Directory.Delete(folder, true);
         Directory.CreateDirectory(folder);
@@ -462,6 +462,16 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
         for (nint i = 0; i < fetched.Count; i++)
             if (fetched[i] is PHAsset asset) found[asset.LocalIdentifier] = asset;
         return found;
+    }
+
+    // A file's name as Photos keeps it. iOS 27 renames what says it; an SDK before iOS 27's, as GitHub's Macs have, knows
+    // only the older name.
+    private static string FileNameOf(PHAssetResource resource)
+    {
+#if IOS27_SDK
+        if (OperatingSystem.IsIOSVersionAtLeast(27)) return resource.Filename ?? "Photo";
+#endif
+        return resource.OriginalFilename;
     }
 
     private static LibraryFileKind? KindOf(PHAssetResourceType type) => type switch

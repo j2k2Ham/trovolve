@@ -9,7 +9,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>The hidden vault: only a phone has one.</summary>
 internal sealed class VaultEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly HiddenVault? _vault;
 
     /// <summary>The hidden vault, where this program has one.</summary>

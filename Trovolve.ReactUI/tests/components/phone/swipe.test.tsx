@@ -34,6 +34,19 @@ describe('the Swipe to clean card on Clean up', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Drawing today\'s set…');
   });
 
+  it('says why when today\'s set could not be had, with Try again, which does nothing when there is no way to ask', async () => {
+    const onRetry = vi.fn();
+    const { again } = inFrame(<SwipePanel library={LIBRARY} failed="The phone is busy." onRetry={onRetry} onOpen={vi.fn()} />);
+    expect(screen.getByText('Trovolve could not draw today\'s set: The phone is busy.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalledOnce();
+    again(<SwipePanel library={LIBRARY} failed="The phone is busy." onOpen={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    // With a set to show, it shows it, whatever went wrong asking again.
+    again(<SwipePanel state={swipeState({ set: [swipeCard('a')] })} library={LIBRARY} failed="The phone is busy." onOpen={vi.fn()} />);
+    expect(screen.queryByText(/could not draw/)).not.toBeInTheDocument();
+  });
+
   it('fans out the next photos, says how far through the set, shows the week and the streak, and starts swiping', async () => {
     const onOpen = vi.fn();
     const week = swipeState().week.map((d, i) => ({ ...d, swiped: i >= 4 }));

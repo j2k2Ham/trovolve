@@ -41,14 +41,17 @@ internal sealed class AboutEndpoints
         return resp;
     }
 
-    /// <summary>GET /api/about/{document}: privacy, terms or support, in Markdown; notices, the third-party notices, as plain text.</summary>
+    /// <summary>
+    /// GET /api/about/{document}: privacy, terms, support, or releases (this program's release notes), in Markdown; notices,
+    /// the third-party notices, as plain text.
+    /// </summary>
     public async Task<ApiResponse> TextAsync(ApiRequest req, string document, CancellationToken ct)
     {
         var notices = document == "notices";
-        if ((notices ? _program.Notices() : AboutDocuments.Text(document, _product)) is not { } text)
+        if ((notices ? _program.Notices() : AboutDocuments.Text(document, _product, _program.Program)) is not { } text)
         {
             var missing = req.CreateResponse(HttpStatusCode.NotFound);
-            await missing.WriteStringAsync($"There is no document called {document}. There are privacy, terms, support and notices.", ct);
+            await missing.WriteStringAsync($"There is no document called {document}. There are privacy, terms, support, releases and notices.", ct);
             return missing;
         }
         var resp = req.CreateResponse();

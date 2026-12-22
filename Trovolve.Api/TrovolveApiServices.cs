@@ -13,6 +13,8 @@ using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 using Trovolve.Application.Removal;
 using Trovolve.Api.About;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Trovolve.Domain.Configuration;
 using Trovolve.Api.Endpoints;
 using Trovolve.Api.Scanning;
 using Trovolve.Application.Scanning;
@@ -30,6 +32,8 @@ public static class TrovolveApiServices
         s.AddSingleton<ScanGroupingFacade>();
         s.AddSingleton<OrganizeListingMapper>();
         s.AddSingleton(ProductInfo.Bundled);
+        // The free plan's limits, from product.json, unless a configuration service was given.
+        s.TryAddSingleton<IProductSettingsSource>(new FixedProductSettings(ProductLimits.Bundled));
         // The program noting uses of its features, as the usage server is told it.
         s.AddSingleton(sp =>
         {
@@ -51,13 +55,13 @@ public static class TrovolveApiServices
         s.AddSingleton<OrganizeEndpoints>();
         s.AddSingleton<RemovedEndpoints>();
         // A phone tells the computer it was paired with when the person accepts the terms; a computer has no phone's backup.
-        s.AddSingleton(sp => new PlanEndpoints(sp.GetRequiredService<Subscription>(), sp.GetRequiredService<DailyRemovals>(), sp.GetRequiredService<TermsAcceptance>(), sp.GetService<PhoneBackup>()));
+        s.AddSingleton(sp => new PlanEndpoints(sp.GetRequiredService<Subscription>(), sp.GetRequiredService<DailyRemovals>(), sp.GetRequiredService<DailyBackups>(), sp.GetRequiredService<TermsAcceptance>(), sp.GetRequiredService<IProductSettingsSource>(), sp.GetService<PhoneBackup>()));
         // A computer pairs by showing a code, a phone by scanning or typing it: each program has the one half.
         s.AddSingleton(sp => new PairingEndpoints(sp.GetService<ComputerPairing>(), sp.GetService<PhonePairing>()));
         // A phone backs up and a computer keeps the backups: each program has the one half.
         s.AddSingleton(sp => new BackupEndpoints(sp.GetService<PhoneBackup>(), sp.GetService<ComputerBackup>(), sp.GetRequiredService<OrganizeLibrary>()));
         // Only a phone has Swipe to clean.
-        s.AddSingleton(sp => new SwipeEndpoints(sp.GetService<SwipeToClean>()));
+        s.AddSingleton(sp => new SwipeEndpoints(sp.GetService<SwipeToClean>(), sp.GetService<PhoneNotices>()));
         s.AddSingleton<CategoryEndpoints>();
         // Only a phone compresses videos and sends notifications.
         s.AddSingleton(sp => new CompressionEndpoints(sp.GetService<VideoCompression>(), sp.GetRequiredService<PhotoDtoMapper>()));

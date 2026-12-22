@@ -6,6 +6,10 @@
   - The page tells the app its theme through the `trovolveBars` message handler, and the status bar's icons follow it (`PreferredStatusBarStyle`).
   - The app does not ask for photos as it starts: the page asks after Welcome (`library/ask`, `PhotoKitAccess.AskAsync`). iOS asks once only; after that only Settings changes it, and iOS restarts the app when it does.
   - The page knows it is in an app before it is drawn, by the `trovolveBars` handler (or Android's `TrovolveBars`), and stays hidden until it has its skin.
+- **Building on a Mac** (2026-12-21):
+  - The page goes in from `-p:TrovolvePage`, or `Trovolve.ReactUI/out` without it. It was always `out` before, whatever was passed, and a stale `out` put a page an hour old on Jamie's iPad.
+  - The build copies a page file only when it is newer than the one in the app, so after building from another folder `touch` the page's files first. Then check that `cmp <app>/wwwroot/index.html <page>/index.html` finds them the same.
+  - Ending `xcrun devicectl device process launch --console` ends the app with it: launch without `--console` to leave it running, as for a scan.
 - **LiteDB compiles expressions while it runs,** which iOS allows only through .NET's interpreter, hence `<MtouchInterpreter>-all</MtouchInterpreter>`.
 - **`PhotoKitLibrary`:**
   - Albums Trovolve made are known by the ids kept in `albums.txt` among the app's files. The person's own albums are never shown or changed.
@@ -18,6 +22,8 @@
 - **Notifications** (`IosNotifier.Shared`, the `UNUserNotificationCenter` delegate set in `FinishedLaunching`): a tap notes what it opens and tells the page (`trovolve-notice`). The low-storage check runs at launch, on `sceneDidBecomeActive:` (a scene app's delegate, not the app's, hears it) and in `BGAppRefreshTask` `com.lostcreekforge.trovolve.storage-check`, which `Info.plist` must list, with the `fetch` background mode, or registering it fails.
 - **Automatic backup with the app closed:** the `BGProcessingTask` `com.lostcreekforge.trovolve.backup` (`processing` background mode), asked for by `AppDelegate.AskForBackupAsync` while automatic backup is on, runs `PhoneApp.BackUpInBackgroundAsync`, as Android's `BackupWorker` does, over Wi-Fi only. Nothing on the simulator starts it by itself; the debugger can (`e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.lostcreekforge.trovolve.backup"]`). Never call that from the app: it is a private API.
 - **The widgets** (`Native/Widgets`) are built by the project with `swiftc`, not Xcode, so they take what Xcode would give an app extension by hand: the entry point `_NSExtensionMain` (`-Xlinker -e -Xlinker _NSExtensionMain`). Linked at Swift's `main`, iOS registers the extension and then it stops at every start (`ExtensionMain`'s type never set; found on iOS 27.3, 2026-12-20).
+- **`BonjourComputerFinder`** browses for `_trovolve-pc._tcp` with the Network framework's `NWBrowser` (1.5 s, the TXT record included) and reads the computer's port and addresses from its text (`Mdns.Computer`), resolving nothing; `NSNetService` is deprecated.
+- **No build warnings** (2026-12-22), and kept so. An API iOS 27 replaced (`BGTaskScheduler.Submit` with a handler, `PHAssetResource.Filename`) is used under `#if IOS27_SDK`, which the project defines when it builds against iOS 27's SDK or later (`TrovolveSdkConstants`), and at run time only on iOS 27, so `iphone.yml`'s Xcode 26 still compiles the old call. `IL2104` from Azure.Core, BouncyCastle and LiteDB is silenced, as `TrimMode` `partial` keeps them whole. The widgets are signed again inside the app with their entitlements (`CodesignEntitlements` on `AdditionalAppExtensions`).
 - **`BonjourAdvertiser`** calls `DNSServiceRegister` from `libSystem` with no callback, and keeps the screen on while the phone offers photos.
 - **`Info.plist`:**
   - `NSPhotoLibraryUsageDescription`

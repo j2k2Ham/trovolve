@@ -89,7 +89,7 @@ public sealed class VaultTests : IDisposable
 
         public PhoneBackup Backup => Services.GetRequiredService<PhoneBackup>();
 
-        public void Pro() => App.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        public void Pro() => App.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
 
         public async Task<(HttpStatusCode Status, string Text)> AskAsync(string method, string path, CancellationToken ct, object? body = null)
         {
@@ -561,7 +561,7 @@ public sealed class VaultTests : IDisposable
             await Assert.That(answer.Status).IsEqualTo(200).Because(Encoding.UTF8.GetString(answer.Body));
             return JsonDocument.Parse(answer.Body).RootElement;
         }
-        app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         store.Add("image/1", "DCIM/Camera/", "IMG_1.JPG", MediaSamples.Picture());
         store.Add("image/2", "Pictures/Mine/", "IMG_2.JPG", MediaSamples.Picture("X"));
         // Not where Android keeps photos: put back in Pictures.

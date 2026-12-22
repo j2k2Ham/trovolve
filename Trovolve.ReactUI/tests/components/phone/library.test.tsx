@@ -7,6 +7,7 @@ import type { Album, Library, LibraryFilter } from '../../../lib/library';
 import type { PhoneFrame, Platform } from '../../../lib/phone';
 import type { LibraryBackupDto, OrganizeApplyDto, OrganizeFileDto, PhotoDto, SafeReviewDto } from '../../../types';
 import { organizeFile, organizePlace, plan, safeReview } from '../../fixtures';
+import { deferred } from '../../deferred';
 import { frame, gate, inFrame } from './frame';
 
 const api = vi.hoisted(() => ({
@@ -397,6 +398,25 @@ describe('the viewer', () => {
     expect(notify).toHaveBeenLastCalledWith('You chose not to let Trovolve change this photo.', 'error');
     api.setFavorite.mockRejectedValue('The phone is busy.');
     await userEvent.click(favorite);
+    expect(notify).toHaveBeenLastCalledWith('The phone is busy.', 'error');
+  });
+
+  it('fills the heart the moment it is tapped, before the phone answers, and empties it again when the phone refuses', async () => {
+    const { notify } = show();
+    await userEvent.click(tile('IMG_9154.HEIC'));
+    const favorite = within(sheet('IMG_9154.HEIC')).getByRole('button', { name: 'Favorite' });
+    const answer = deferred<{ camera: string; favorite: boolean }>();
+    api.setFavorite.mockReturnValue(answer.promise);
+    await userEvent.click(favorite);
+    expect(favorite).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => answer.resolve({ camera: 'iPhone 15 Pro', favorite: true }));
+    expect(favorite).toHaveAttribute('aria-pressed', 'true');
+    const refused = deferred<never>();
+    api.setFavorite.mockReturnValue(refused.promise);
+    await userEvent.click(favorite);
+    expect(favorite).toHaveAttribute('aria-pressed', 'false');
+    await act(async () => refused.reject(new Error('The phone is busy.')));
+    expect(favorite).toHaveAttribute('aria-pressed', 'true');
     expect(notify).toHaveBeenLastCalledWith('The phone is busy.', 'error');
   });
 

@@ -51,22 +51,32 @@ function Week({ state, size }: { readonly state: SwipeStateDto; readonly size: n
 interface PanelProps {
   readonly state?: SwipeStateDto;
   readonly library: Library;
+  /** Why today's set could not be had, while there is none to show. */
+  readonly failed?: string;
+  /** Asks for today's set again. */
+  onRetry?(): void;
   /** Opens swiping, or the summary when the set is through and deletions wait. */
   onOpen(where: 'cards' | 'summary'): void;
 }
 
-/**
- * 12: Swipe to clean on Clean up: three of today's photos fanned out, how far through today's set, the week's streak, and
- * Start, Continue or Review deletions, which a touch anywhere on the card presses.
- */
-export function SwipePanel({ state, library, onOpen }: PanelProps) {
+/** 12: Swipe to clean on Clean up: three of today's photos fanned out, how far through today's set, the week's streak, and Start, Continue or Review deletions. */
+export function SwipePanel({ state, library, failed, onRetry, onOpen }: PanelProps) {
+  // It said it was drawing for ever when the phone could not answer (Jamie, 2026-12-22): it says why, and tries again.
+  if (!state && failed !== undefined) {
+    return (
+      <section aria-label="Swipe to clean" className="flex flex-col items-start gap-3 rounded-[24px] bg-cell p-4">
+        <p className="text-[15px] text-t2">Trovolve could not draw today&apos;s set: {failed}</p>
+        <PhoneButton kind="secondary" onClick={() => onRetry?.()}>Try again</PhoneButton>
+      </section>
+    );
+  }
   if (!state) {
     return <section aria-label="Swipe to clean" className="rounded-[24px] bg-cell p-4"><p role="status" className="text-[15px] text-t2">Drawing today&apos;s set…</p></section>;
   }
   const line = cardLine(state);
   const fan = state.set.filter(c => c.delete === null).slice(0, 3);
   return (
-    <section aria-label="Swipe to clean" className="relative overflow-hidden rounded-[24px] bg-cell">
+    <section aria-label="Swipe to clean" className="overflow-hidden rounded-[24px] bg-cell">
       <div aria-hidden className="relative grid h-[118px] place-items-center overflow-hidden bg-fill">
         {[-14, 0, 14].map((turn, i) => (
           <span key={turn} className="absolute h-[92px] w-[70px] overflow-hidden rounded-[12px] border-2 border-cell bg-fill2"
@@ -84,8 +94,7 @@ export function SwipePanel({ state, library, onOpen }: PanelProps) {
           <Week state={state} size={24} />
           <span className="text-[14px] font-semibold">{streakLine(state.streak)}</span>
         </div>
-        {/* The button reaches over the whole card, so the card is pressed as one, and is still one button to a screen reader. */}
-        {line.button && <PhoneButton className="after:absolute after:inset-0" onClick={() => onOpen(line.button === 'Review deletions' ? 'summary' : 'cards')}>{line.button}</PhoneButton>}
+        {line.button && <PhoneButton onClick={() => onOpen(line.button === 'Review deletions' ? 'summary' : 'cards')}>{line.button}</PhoneButton>}
       </div>
     </section>
   );

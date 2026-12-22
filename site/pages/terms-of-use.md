@@ -4,7 +4,7 @@ Last updated: October 28, 2026
 
 These terms are an agreement between you and {{publisher}} ("we", "us"), who makes {{name}}. By installing or using {{name}}, you agree to them. If you do not agree, do not use {{name}}.
 
-## If you got {{name}} from Apple's App Store
+## If you downloaded {{name}} from Apple's App Store
 
 Your licence to use {{name}} is Apple's Licensed Application End User License Agreement, at https://www.apple.com/legal/internet-services/itunes/dev/stdeula/, and these terms add to it. Where the two differ, Apple's agreement applies. Apple is not responsible for {{name}} or for supporting it; we are.
 
@@ -38,7 +38,7 @@ Where {{name}} shows a map, it uses Google Maps, and by using the map you agree 
 
 ## Purchases
 
-If {{name}} offers anything for sale, it is sold through the store you got {{name}} from, under that store's terms. On the App Store, Apple handles payment and refunds, and a subscription can be managed or cancelled in your Apple account's settings.
+If {{name}} offers anything for sale, it is sold through the store you downloaded {{name}} from, under that store's terms. On the App Store, Apple handles payment and refunds, and a subscription can be managed or cancelled in your Apple account's settings.
 
 ## Updates and ending
 
@@ -50,4 +50,4 @@ These terms are governed by the laws of {{governingLaw}}, apart from their rules
 
 ## Contact
 
-{{publisher}}, {{supportEmail}}
+{{name}} is made by {{publisher}}. If you have a question about these terms or about {{name}}, please reach us at {{supportEmail}}.

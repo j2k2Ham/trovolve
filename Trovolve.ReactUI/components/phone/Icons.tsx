@@ -91,6 +91,9 @@ export const TrashIcon = (p: IconProps) => (
   <Line {...p}><path d="M4.5 7h15M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2M6.5 7l.8 11.6A2 2 0 0 0 9.3 20.5h5.4a2 2 0 0 0 2-1.9L17.5 7" /></Line>
 );
 
+/** The menu: three lines across, on every phone and tablet (Jamie, 2026-12-22). */
+export const MenuIcon = (p: IconProps) => <Line size={22} stroke={2} {...p}><path d="M4 6.5h16M4 12h16M4 17.5h16" /></Line>;
+
 /** Settings: a gear. */
 export const GearIcon = (p: IconProps) => (
   <Line stroke={1.7} {...p}>

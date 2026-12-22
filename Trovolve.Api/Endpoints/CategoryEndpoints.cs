@@ -13,7 +13,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>Clean up's categories: what each holds, its pictures and videos, the bursts, and deleting those chosen.</summary>
 internal sealed class CategoryEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private static readonly Dictionary<string, CleanUpCategory> Named = Enum.GetValues<CleanUpCategory>().ToDictionary(Name, StringComparer.Ordinal);
     private readonly CleanUpCategories _categories;
     private readonly PhotoDtoMapper _mapper;

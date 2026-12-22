@@ -109,7 +109,7 @@ describe('Clean up\'s first screen', () => {
     expect(screen.getByText('21.0 MB can be freed')).toBeInTheDocument();
     expect(screen.getByText('38 of 50 free removals left today')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Get Pro' }));
-    expect(planGate.offer).toHaveBeenCalledWith('none');
+    expect(planGate.subscribe).toHaveBeenCalledWith();
     // Swipe to clean says so while today's set is being drawn.
     expect(screen.getByRole('region', { name: 'Swipe to clean' })).toHaveTextContent('Drawing today\'s set…');
     const find = within(screen.getByRole('region', { name: 'Find' })).getAllByRole('button').map(b => b.textContent);

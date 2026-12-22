@@ -11,7 +11,8 @@ test.describe('the note asking for a backup', () => {
   test('on a computer, reads the terms of use over it, goes only once accepted, and is not asked again', async ({ page, service }) => {
     await page.goto('/');
     const note = page.getByRole('alertdialog', { name: NOTE });
-    await expect(note).toContainText('Before you use Trovolve, keep a backup of the photos and videos you care about, and keep it up to date.');
+    await expect(note).toContainText('Trovolve asks before it moves or removes anything, and what it removes can be restored for a while.');
+    await expect(note).not.toContainText('Before you use Trovolve');
     await expect(note).toContainText('Accepted it on your phone already? Pair the phone with this computer, and Trovolve does not ask here.');
     await expect(service.get<{ accepted: string | null }>('terms')).resolves.toEqual({ accepted: null });
     await page.keyboard.press('Escape');

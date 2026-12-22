@@ -1,3 +1,4 @@
+using Trovolve.Domain.Configuration;
 using Trovolve.Application.Plans;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Services;
@@ -29,7 +30,7 @@ public class SubscriptionTests
         var parts = new PlanParts { App = _app, Clock = _clock };
         var subscription = TestPlans.Subscription(parts);
         // Even one kept from a development build before is not used.
-        await parts.Store.KeepTestPlanAsync(TestPlan.Lifetime, ct);
+        await parts.Store.KeepTestPlanAsync(TestPlan.Monthly, ct);
 
         await Assert.That(await subscription.TestPlanAsync(ct)).IsNull();
         await Assert.That(await subscription.CurrentAsync(ct)).IsEqualTo(Entitlement.Free);
@@ -55,7 +56,6 @@ public class SubscriptionTests
             (TestPlan.Trial, new Entitlement(PlanTier.Trial, PlanKind.Yearly, now.AddDays(-2), now.AddDays(5))),
             (TestPlan.Monthly, new Entitlement(PlanTier.Pro, PlanKind.Monthly, now.AddDays(-10), now.AddDays(20))),
             (TestPlan.Yearly, new Entitlement(PlanTier.Pro, PlanKind.Yearly, now.AddDays(-30), now.AddDays(335))),
-            (TestPlan.Lifetime, new Entitlement(PlanTier.Pro, PlanKind.Lifetime, now.AddDays(-30))),
         };
         foreach (var (plan, its) in expected)
         {
@@ -176,7 +176,7 @@ public class SubscriptionTests
         _app.Products.RemoveAll(p => p.Id == PlanProducts.Family);
         var offers = await TestPlans.Subscription(_phone).OffersAsync(ct);
 
-        await Assert.That(offers.Select(o => $"{o.Kind} {o.Product.Price}")).IsEquivalentTo(["Yearly $19.99", "Monthly $2.99", "Lifetime $39.00"], CollectionOrdering.Matching);
+        await Assert.That(offers.Select(o => $"{o.Kind} {o.Product.Price}")).IsEquivalentTo(["Yearly $19.99", "Monthly $2.99"], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -192,9 +192,9 @@ public class SubscriptionTests
     {
         var subscription = TestPlans.Subscription(_phone);
 
-        await Assert.That(await subscription.BuyAsync(PlanKind.Lifetime, ct)).IsEqualTo(StoreAnswer.Bought);
-        await Assert.That(_app.Bought).IsEquivalentTo([PlanProducts.Lifetime]);
-        await Assert.That((await subscription.CurrentAsync(ct)).Kind).IsEqualTo(PlanKind.Lifetime);
+        await Assert.That(await subscription.BuyAsync(PlanKind.Monthly, ct)).IsEqualTo(StoreAnswer.Bought);
+        await Assert.That(_app.Bought).IsEquivalentTo([PlanProducts.Monthly]);
+        await Assert.That((await subscription.CurrentAsync(ct)).Kind).IsEqualTo(PlanKind.Monthly);
     }
 
     [Test]
@@ -235,36 +235,37 @@ public class SubscriptionTests
     // ---- the free plan's removals each day
 
     [Test]
-    public async Task The_Free_Plan_Removes_Fifty_A_Day_As_The_Code_Sets_It(CancellationToken ct)
+    public async Task The_Settings_Given_Are_The_Settings_Read(CancellationToken ct)
     {
-        await Assert.That((await new CodedProductSettings().GetAsync(ct)).FreeRemovalsPerDay).IsEqualTo(50);
-        await Assert.ThrowsAsync<OperationCanceledException>(async () => await new CodedProductSettings().GetAsync(new CancellationToken(canceled: true)));
+        var settings = new FixedProductSettings(new ProductSettings(10, 12, 2, 5, 10, 10, 50));
+        await Assert.That(await settings.GetAsync(ct)).IsEqualTo(new ProductSettings(10, 12, 2, 5, 10, 10, 50));
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await settings.GetAsync(new CancellationToken(canceled: true)));
     }
 
     [Test]
-    public async Task Removals_Count_Down_From_Fifty_And_Start_Again_The_Next_Day(CancellationToken ct)
+    public async Task Removals_Count_Down_From_Ten_As_Product_Json_Sets_It_And_Start_Again_The_Next_Day(CancellationToken ct)
     {
         var removals = TestPlans.Removals(_computer);
         var today = await removals.TodayAsync(ct);
-        await Assert.That((today.PerDay, today.Used, today.Left, today.Unlimited)).IsEqualTo((50, 0, (int?)50, false));
+        await Assert.That((today.PerDay, today.Used, today.Left, today.Unlimited)).IsEqualTo((10, 0, (int?)10, false));
 
-        await removals.RecordAsync(38, 0, today, ct);
+        await removals.RecordAsync(4, 0, today, ct);
         today = await removals.TodayAsync(ct);
-        await Assert.That(today.Left).IsEqualTo(12);
-        await Assert.That(today.Allows(12)).IsTrue();
-        await Assert.That(today.Allows(13)).IsFalse();
+        await Assert.That(today.Left).IsEqualTo(6);
+        await Assert.That(today.Allows(6)).IsTrue();
+        await Assert.That(today.Allows(7)).IsFalse();
 
         await removals.RecordAsync(20, 0, today, ct);
         await Assert.That((await removals.TodayAsync(ct)).Left).IsEqualTo(0);
 
         _clock.Now = TestClock.Day.AddDays(1);
-        await Assert.That((await removals.TodayAsync(ct)).Left).IsEqualTo(50);
+        await Assert.That((await removals.TodayAsync(ct)).Left).IsEqualTo(10);
     }
 
     [Test]
     public async Task Pro_Has_No_Limit_And_Its_Removals_Leave_The_Free_Ones_Whole(CancellationToken ct)
     {
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         var removals = TestPlans.Removals(_phone);
         var today = await removals.TodayAsync(ct);
 

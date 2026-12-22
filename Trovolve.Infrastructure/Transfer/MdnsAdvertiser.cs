@@ -193,13 +193,15 @@ public sealed class MdnsAdvertiser : ITransferAdvertiser
     /// </summary>
     public static byte[] Answer(string id, string name, int port, IReadOnlyList<IPAddress> addresses)
     {
+        var ipv4 = addresses.Where(a => a.AddressFamily == AddressFamily.InterNetwork).ToList();
         var records = new List<byte[]>
         {
             Record(MdnsComputerFinder.Service, 12, Mdns.Name(Instance(id))),
             Record(Instance(id), 33, [0, 0, 0, 0, (byte)(port >> 8), (byte)port, .. Mdns.Name(Host(id))]),
-            Record(Instance(id), 16, [.. Text($"id={id}"), .. Text($"name={name}")]),
+            // Where it waits is in its text too, as an iPhone's own Bonjour gives the text as it browses, without resolving.
+            Record(Instance(id), 16, [.. Text($"id={id}"), .. Text($"name={name}"), .. Text($"port={port}"), .. Text($"hosts={string.Join(',', ipv4)}")]),
         };
-        records.AddRange(addresses.Where(a => a.AddressFamily == AddressFamily.InterNetwork).Select(a => Record(Host(id), 1, a.GetAddressBytes())));
+        records.AddRange(ipv4.Select(a => Record(Host(id), 1, a.GetAddressBytes())));
         var count = (ushort)records.Count;
         return [0, 0, 0x84, 0, 0, 0, (byte)(count >> 8), (byte)count, 0, 0, 0, 0, .. records.SelectMany(r => r)];
     }

@@ -21,6 +21,7 @@ import { usePlanGate } from './ProSheet';
 import { Viewer } from './Viewer';
 import { Sheet } from './Sheet';
 import { limitLine } from '../../lib/plan';
+import { DOUBLE_TAP_MS } from '../../lib/doubleTap';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -366,9 +367,6 @@ interface PreviewProps {
 
 /** Rows of tiles a section shows at first, and how many more each Show more adds. */
 const FIRST_ROWS = 2, MORE_ROWS = 5;
-
-/** How soon a second tap on the same file must come to open it in the viewer, in milliseconds. */
-export const DOUBLE_TAP_MS = 350;
 
 /**
  * A suggestion before anything moves: its name, where it is made and what it holds inside, any names already taken

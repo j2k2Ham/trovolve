@@ -1,0 +1,24 @@
+# Release notes for Android
+
+Each release of {{name}} for Android: what changed in it, and what is known not to work yet. The newest is first.
+
+## Version 0.1 (not yet released)
+
+The first release of {{name}} for Android.
+
+### What's changed
+
+- **Library** shows every photo and video by month, with search, Trips, Fix dates and places, Hidden and Year in review.
+- **Clean up** finds duplicates, similar shots, large videos, screenshots, bursts, blurry shots and what messaging apps saved, with Swipe to clean and Free up space. What you delete goes to the bin, where it waits for 30 days.
+- **Organize** suggests folders by place and date, with a preview before anything moves.
+- **Backup** sends your photos and videos to your computer over Wi-Fi, each checked as it arrives, and to the cloud storage and servers you connect. Safe to delete then frees space on this phone or tablet.
+- Widgets for the home screen, and Search, Swipe and Back up now from the app icon's menu.
+- The free plan removes 10 photos and videos a day, and backs up 10 a day.
+- The menu, at the top of each tab, has the theme, Settings, Support, Help, About and these release notes.
+
+### Known issues
+
+- Videos do not play inside {{name}}.
+- Signing in to Google Drive, OneDrive and Dropbox is not available in this version yet.
+- Android asks before each batch of photos is moved or deleted.
+- Folders can be made only inside DCIM, Pictures or Movies, as Android requires.

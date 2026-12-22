@@ -103,6 +103,9 @@ export const monthName = (month: string) => `${MONTHS[Number(month.slice(5, 7)) 
 /** "1 item", "15 items". */
 export const items = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'item' : 'items'}`;
 
+/** "1 item waits for tomorrow", "3 items wait for tomorrow": what the free plan's daily backups left for the next day. */
+export const waitForTomorrow = (n: number) => `${items(n)} ${n === 1 ? 'waits' : 'wait'} for tomorrow`;
+
 /** "Dec 27, 2023, 11:34 PM": when a file was taken, as the camera's clock had it. */
 export function takenAt(date: string): string {
   return `${shortDate(date)}, ${clockTime(date)}`;

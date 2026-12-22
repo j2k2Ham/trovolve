@@ -1,17 +1,18 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PhoneApp } from '../../../components/phone/PhoneApp';
 import { PhoneShell } from '../../../components/phone/PhoneShell';
 import { LayerScreen, PlaceContext, PushedHeader, PushedScreen, RootHeader, Screen, SplitView } from '../../../components/phone/Screens';
+import { BY_ACCOUNT, timeSaid } from '../../../components/phone/Notifications';
 import { MoveRemoved, SettingsSheet } from '../../../components/phone/SettingsSheet';
 import type { Place, Platform, TabId } from '../../../lib/phone';
 import type { AppSettings } from '../../../lib/settings';
 import { frame, inFrame, width } from './frame';
 import { group, groupsPage, photo } from './groups';
 import { backupState, location, locations, plan, safeReview, swipeCard, swipeState } from '../../fixtures';
-import type { PlanDto, SwipeStateDto } from '../../../types';
+import type { NoticeStateDto, PlanDto, SwipeStateDto } from '../../../types';
 
 // The phone has said Trovolve may see everything; what comes before that is tested with the first run. Clean up,
 // tested on its own, has one group of duplicates.
@@ -40,6 +41,13 @@ vi.mock('../../../lib/library', async importOriginal => {
   return { ...real, useLibrary: () => ({ root: '/Photo Library', files, listing: { root: '/Photo Library', fromScan: true, places, files } }) };
 });
 
+
+/** Opens the menu, from its first button or the one given, and chooses one of its items. */
+async function viaMenu(item: string, button = screen.getAllByRole('button', { name: 'Menu' })[0]) {
+  await userEvent.click(button);
+  await userEvent.click(screen.getByRole('menuitem', { name: item }));
+}
+
 describe('a screen\'s header', () => {
   it('on an iPhone: round glass buttons over a large title, and the gear opens Settings', async () => {
     const given = frame();
@@ -49,15 +57,15 @@ describe('a screen\'s header', () => {
     expect(screen.getByText('6,941 photos and videos')).toBeInTheDocument();
     expect(screen.getByRole('banner')).toHaveClass('pt-[var(--safe-t)]');
     await userEvent.click(screen.getByRole('button', { name: 'Select' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    expect([select.mock.calls.length, (given.openSettings as ReturnType<typeof vi.fn>).mock.calls.length]).toEqual([1, 1]);
+    await userEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect([select.mock.calls.length, (given.openMenu as ReturnType<typeof vi.fn>).mock.calls.length]).toEqual([1, 1]);
     expect(screen.getByText('map')).toBeInTheDocument();
   });
 
   it('on an iPad with its sidebar hidden starts lower, under the floating tabs; on a tablet\'s list it has no gear', () => {
     inFrame(<RootHeader title="Clean up" noGear />, frame('ios', { tablet: true, sidebarHidden: true }));
     expect(screen.getByRole('banner')).toHaveClass('pt-[calc(var(--safe-t)+62px)]');
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
   it('on Android: a bar with the title on the left, a cross to stop selecting, and the subtitle under it', async () => {
@@ -68,7 +76,7 @@ describe('a screen\'s header', () => {
     expect(screen.queryByText('6,941 photos and videos')).not.toBeInTheDocument();
     again(<RootHeader title="Library" subtitle="6,941 photos and videos" textAction={{ label: 'Select', run: vi.fn() }} noGear />, frame('android'));
     expect(screen.getByText('6,941 photos and videos')).toHaveClass('px-4');
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
   it('of a pushed screen: back, and the title in the middle on an iPhone or beside the arrow on Android', async () => {
@@ -90,11 +98,11 @@ describe('a screen\'s header', () => {
     const { again } = inFrame(<PushedHeader title="IMG_4299.JPG" gear />, frame('ios', { tablet: true }));
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'IMG_4299.JPG' })).toHaveClass('text-[22px]', 'font-bold');
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
     again(<PushedHeader title="IMG_4299.JPG" onBack={vi.fn()} gear />, frame('ios', { tablet: true, sidebarHidden: true }));
     expect(screen.getAllByRole('button')).toHaveLength(2);
     again(<PushedHeader title="Anaconda" gear />, frame('android', { tablet: true }));
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
   it('of a tablet\'s first screen: what stands beside the title, such as the search field', () => {
@@ -103,6 +111,44 @@ describe('a screen\'s header', () => {
     expect(screen.getByText('16 photos and videos')).toBeInTheDocument();
     again(<RootHeader title="Library" side={<p>the search field</p>} />, frame('android', { tablet: true }));
     expect(screen.getByText('the search field').parentElement).toHaveClass('pr-3');
+  });
+});
+
+describe("a pushed screen's header", () => {
+  /** Scrolls the screen the header is in to the place given. */
+  const scrollTo = (top: number) => {
+    const box = screen.getByRole('banner').closest<HTMLElement>('[data-scrolls]')!;
+    box.scrollTop = top;
+    act(() => { box.dispatchEvent(new Event('scroll')); });
+  };
+  const header = () => screen.getByRole('banner');
+
+  for (const platform of ['ios', 'android'] as const) {
+    it(`slides out of sight as its screen scrolls down, and back as it scrolls up, on ${platform}`, () => {
+      inFrame(<LayerScreen label="Anaconda" onBack={vi.fn()}><PushedHeader title="Anaconda" onBack={vi.fn()} /><p>the preview</p></LayerScreen>, frame(platform));
+      expect(header()).toHaveClass('sticky');
+      expect(header()).not.toHaveClass('-translate-y-full');
+      scrollTo(100);
+      expect(header()).toHaveClass('-translate-y-full');
+      expect(header()).toHaveAttribute('inert');
+      // A jitter moves nothing.
+      scrollTo(98);
+      expect(header()).toHaveClass('-translate-y-full');
+      scrollTo(60);
+      expect(header()).not.toHaveClass('-translate-y-full');
+      scrollTo(200);
+      expect(header()).toHaveClass('-translate-y-full');
+      // Near the top it always shows.
+      scrollTo(0);
+      expect(header()).not.toHaveClass('-translate-y-full');
+    });
+  }
+
+  it('stays where it is with no back button, and shows on a screen that does not scroll', () => {
+    const { again } = inFrame(<PushedHeader title="Anaconda" onBack={vi.fn()} />);
+    expect(header()).not.toHaveClass('-translate-y-full');
+    again(<LayerScreen label="Anaconda" onBack={vi.fn()}><PushedHeader title="Anaconda" /></LayerScreen>);
+    expect(header()).not.toHaveClass('sticky');
   });
 });
 
@@ -147,7 +193,7 @@ describe('the shell', () => {
   function Shell({ platform = 'ios', start = 'library', foot = 'tabs' as const }: { platform?: Platform; start?: TabId; foot?: 'tabs' | 'selection' | 'none' }) {
     const [tab, setTab] = React.useState<TabId>(start);
     const [place, setPlace] = React.useState<Place>();
-    return <PhoneShell platform={platform} tab={tab} foot={foot} counts={{ cleanup: '264', trips: '6' }} screens={screens} toasts={[]} onTab={t => { setPlace(undefined); setTab(t); }} onSettings={vi.fn()} removeToast={vi.fn()}
+    return <PhoneShell platform={platform} tab={tab} foot={foot} counts={{ cleanup: '264', trips: '6' }} screens={screens} toasts={[]} onTab={t => { setPlace(undefined); setTab(t); }} onMenu={() => setPlace('settings')} removeToast={vi.fn()}
       place={place} onPlace={setPlace} placeScreen={<p>the settings</p>} notice={<p>the notice</p>} sheet={<p>the sheet</p>} />;
   }
 
@@ -192,7 +238,8 @@ describe('the shell', () => {
     expect(screen.getByText('cleanup screen').parentElement).toHaveClass('hidden');
     // Library draws the collections, so it is drawn out of sight.
     expect(screen.getByText('library screen').parentElement).toHaveClass('hidden');
-    await userEvent.click(within(side).getByRole('button', { name: 'Settings' }));
+    await userEvent.click(within(side).getByRole('button', { name: 'Menu' }));
+    expect(within(side).getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('the settings')).toBeInTheDocument();
     await userEvent.click(within(side).getByRole('button', { name: 'Needs fixing' }));
     expect(screen.queryByText('the settings')).not.toBeInTheDocument();
@@ -221,8 +268,8 @@ describe('the shell', () => {
     // Library's collections under a line, and Settings at the foot.
     await userEvent.click(within(rail).getByRole('button', { name: 'Hidden' }));
     expect(within(rail).getByRole('button', { name: 'Hidden' })).toHaveAttribute('aria-current', 'page');
-    await userEvent.click(within(rail).getByRole('button', { name: 'Settings' }));
-    expect(within(rail).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(within(rail).getByRole('button', { name: 'Menu' }));
+    expect(within(rail).getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('the settings')).toBeInTheDocument();
     await userEvent.click(within(rail).getByRole('button', { name: 'Organize' }));
     expect(screen.queryByText('the settings')).not.toBeInTheDocument();
@@ -238,7 +285,7 @@ describe('Settings on a tablet (T5)', () => {
       <PlaceContext.Provider value>
         <SettingsSheet theme="auto" unit="miles" errorCount={0} plan={plan()} beside={<p>the subscription</p>} onClose={onClose} onRecent={onRecent}
           onTheme={none} onUnit={none} onPhotoAccess={none} onScanAgain={none} onMoveRemoved={none} onErrors={none} onSupport={none} onHelp={none} onAbout={none} onPrivacy={none}
-          onSubscription={none} onLowStorage={none} />
+          onSubscription={none} onNotices={none} />
       </PlaceContext.Provider>, frame('ios', { tablet: true }));
     expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
@@ -256,18 +303,56 @@ describe('Settings', () => {
   function show(platform: Platform = 'ios', more = {}) {
     const calls = {
       onTheme: vi.fn(), onUnit: vi.fn(), onPhotoAccess: vi.fn(), onScanAgain: vi.fn(), onMoveRemoved: vi.fn(), onRecent: vi.fn(), onErrors: vi.fn(), onSupport: vi.fn(), onHelp: vi.fn(),
-      onAbout: vi.fn(), onPrivacy: vi.fn(), onClose: vi.fn(), onSubscription: vi.fn(), onLowStorage: vi.fn(),
+      onAbout: vi.fn(), onPrivacy: vi.fn(), onClose: vi.fn(), onSubscription: vi.fn(), onNotices: vi.fn(),
     };
     const view = inFrame(<SettingsSheet theme="auto" unit="miles" version="1.4.0" errorCount={0} access="everything" removed={removed(37)} moves={1} {...calls} {...more} />, frame(platform));
     return { calls, view };
   }
 
-  it('turns low-storage alerts on or off under Clean up, once the phone has said whether they are', async () => {
+  const notices = (more: Partial<NoticeStateDto> = {}): NoticeStateDto =>
+    ({ lowStorage: false, trialReminder: true, renewalReminder: false, swipeReminder: false, swipeReminderAt: '19:00', allowed: true, ...more });
+
+  it('lists the notifications under Notifications once the phone has said, each by push, with email and text to come', async () => {
     const { calls, view } = show();
-    expect(screen.queryByRole('switch', { name: /^Low-storage alerts/ })).not.toBeInTheDocument();
-    view.again(<SettingsSheet theme="auto" unit="miles" errorCount={0} lowStorage={false} {...calls} />);
-    await userEvent.click(screen.getByRole('switch', { name: 'Low-storage alerts When less than 10% is free, at most once a week' }));
-    expect(calls.onLowStorage).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument();
+    view.again(<SettingsSheet theme="auto" unit="miles" errorCount={0} notices={notices()} {...calls} />);
+    const group = within(screen.getByRole('region', { name: 'Notifications' }));
+    expect(group.getByText('2 days before a free trial ends')).toBeInTheDocument();
+    expect(group.getByText('5 days before the monthly plan renews, 10 days before a yearly one')).toBeInTheDocument();
+    expect(group.getByText(`Each day at ${timeSaid('19:00')}, unless you swiped that day`)).toBeInTheDocument();
+    expect(group.getByText('When less than 10% is free, at most once a week')).toBeInTheDocument();
+    expect(screen.getByText(BY_ACCOUNT)).toBeInTheDocument();
+    expect(group.getByRole('checkbox', { name: 'Trial ending by push' })).toBeChecked();
+    for (const name of ['Trial ending', 'Plan renewal', 'Swipe to clean', 'Low storage']) {
+      expect(group.getByRole('checkbox', { name: `${name} by email, coming with a Trovolve account` })).toBeDisabled();
+      expect(group.getByRole('checkbox', { name: `${name} by text, coming with a Trovolve account` })).not.toBeChecked();
+    }
+    await userEvent.click(group.getByRole('checkbox', { name: 'Trial ending by push' }));
+    expect(calls.onNotices).toHaveBeenLastCalledWith({ trialReminder: false });
+    await userEvent.click(group.getByRole('checkbox', { name: 'Plan renewal by push' }));
+    expect(calls.onNotices).toHaveBeenLastCalledWith({ renewalReminder: true });
+    await userEvent.click(group.getByRole('checkbox', { name: 'Low storage by push' }));
+    expect(calls.onNotices).toHaveBeenLastCalledWith({ lowStorage: true });
+    // The time is asked only once the reminder to swipe is on.
+    expect(group.queryByLabelText('Reminder time')).not.toBeInTheDocument();
+    await userEvent.click(group.getByRole('checkbox', { name: 'Swipe to clean by push' }));
+    expect(calls.onNotices).toHaveBeenLastCalledWith({ swipeReminder: true });
+  });
+
+  it('takes the days before each reminder from the plan, and sets the time the reminder to swipe comes', () => {
+    const { calls, view } = show();
+    view.again(<SettingsSheet theme="auto" unit="miles" errorCount={0} plan={plan({ trialReminderDays: 1, monthlyReminderDays: 3, yearlyReminderDays: 7 })}
+      notices={notices({ swipeReminder: true, swipeReminderAt: '08:15' })} {...calls} />);
+    const group = within(screen.getByRole('region', { name: 'Notifications' }));
+    expect(group.getByText('1 day before a free trial ends')).toBeInTheDocument();
+    expect(group.getByText('3 days before the monthly plan renews, 7 days before a yearly one')).toBeInTheDocument();
+    const time = group.getByLabelText('Reminder time');
+    expect(time).toHaveValue('08:15');
+    fireEvent.change(time, { target: { value: '21:30' } });
+    expect(calls.onNotices).toHaveBeenLastCalledWith({ swipeReminderAt: '21:30' });
+    // A time half typed, which the field gives as nothing, is not said.
+    fireEvent.change(time, { target: { value: '' } });
+    expect(calls.onNotices).toHaveBeenCalledTimes(1);
   });
 
   it('turns Remove location when sharing off or on under Privacy, on to start with', async () => {
@@ -363,7 +448,7 @@ describe('Settings', () => {
 function noCalls() {
   return {
     onTheme: vi.fn(), onUnit: vi.fn(), onPhotoAccess: vi.fn(), onScanAgain: vi.fn(), onMoveRemoved: vi.fn(), onRecent: vi.fn(), onErrors: vi.fn(), onSupport: vi.fn(), onHelp: vi.fn(),
-    onAbout: vi.fn(), onPrivacy: vi.fn(), onClose: vi.fn(), onSubscription: vi.fn(), onLowStorage: vi.fn(),
+    onAbout: vi.fn(), onPrivacy: vi.fn(), onClose: vi.fn(), onSubscription: vi.fn(), onNotices: vi.fn(),
   };
 }
 
@@ -424,7 +509,7 @@ describe('Trovolve on a phone', () => {
     render(<App start="library" />);
     const side = screen.getByRole('navigation', { name: 'Tabs' });
     expect(within(side).getByRole('button', { name: 'Needs fixing 374' })).toBeInTheDocument();
-    await userEvent.click(within(side).getByRole('button', { name: 'Settings' }));
+    await viaMenu('Settings', within(side).getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Subscription' })).toBeInTheDocument();
     // The plan is beside it already.
@@ -436,15 +521,32 @@ describe('Trovolve on a phone', () => {
     expect(await screen.findByRole('region', { name: 'Glacier National Park' })).toBeInTheDocument();
     await userEvent.click(within(side).getByRole('button', { name: /^Organize/ }));
     expect(screen.queryByRole('region', { name: 'Glacier National Park' })).not.toBeInTheDocument();
+    // Get Pro shows Subscription beside the list too.
+    await userEvent.click(within(side).getByRole('button', { name: /^Clean up/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Get Pro' }));
+    expect(screen.getByRole('region', { name: 'Subscription' })).toBeInTheDocument();
+    await userEvent.click(within(side).getByRole('button', { name: /^Organize/ }));
     api.openedNotice.mockResolvedValueOnce({ opens: 'subscription' });
     await act(async () => { window.dispatchEvent(new Event('trovolve-notice')); });
     expect(await screen.findByRole('region', { name: 'Settings' })).toBeInTheDocument();
     // With the sidebar hidden, the gear opens Settings in its place.
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Tabs' })).getByRole('button', { name: /^Library/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await viaMenu('Settings');
     expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
     for (const f of [api.usePlan, api.useTrips, api.useFixes]) f.mockReturnValue({});
+  });
+
+  it('says on Clean up why today\'s swipe set could not be had, and asks for it again', async () => {
+    width(false);
+    const mutate = vi.fn();
+    api.useSwipe.mockReturnValue({ error: new Error('An item with the same key has already been added.'), mutate } as never);
+    render(<App />);
+    expect(screen.getByText('Trovolve could not draw today\'s set: An item with the same key has already been added.')).toBeInTheDocument();
+    expect(screen.queryByText('Drawing today\'s set…')).not.toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('region', { name: 'Swipe to clean' })).getByRole('button', { name: 'Try again' }));
+    expect(mutate).toHaveBeenCalledOnce();
+    api.useSwipe.mockReturnValue({});
   });
 
   it('opens Swipe to clean from Clean up over everything, and its summary when the set is through, or when it is closed with something marked', async () => {
@@ -486,7 +588,7 @@ describe('Trovolve on a phone', () => {
     await userEvent.click(within(tabs).getByRole('button', { name: 'Library' }));
     expect(screen.getByRole('heading', { name: 'Library' })).toBeInTheDocument();
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await viaMenu('Settings');
     const settings = screen.getByRole('dialog', { name: 'Settings' });
     await userEvent.click(within(settings).getByRole('radio', { name: 'Dark' }));
     expect(within(settings).getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
@@ -600,7 +702,7 @@ describe('Trovolve on a phone', () => {
     for (const f of [api.useBackup, api.useLibraryBackup, api.useSafeReview]) f.mockReturnValue({});
   });
 
-  it('after the free plan let only some go, Get Pro opens the Pro sheet; with no computer named, the copies are on the computer', async () => {
+  it('after the free plan let only some go, Get Pro opens Subscription; with no computer named, the copies are on the computer', async () => {
     width(false);
     api.usePlan.mockReturnValue({ data: plan() });
     api.useSafeReview.mockReturnValue({ data: safeReview() });
@@ -614,7 +716,11 @@ describe('Trovolve on a phone', () => {
     const freed = await screen.findByRole('dialog', { name: 'Space freed' });
     api.useBackup.mockReturnValue({});
     await userEvent.click(within(freed).getByRole('button', { name: 'Get Pro' }));
-    expect(screen.getByRole('dialog', { name: 'Trovolve Pro' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Subscription' })).toBeInTheDocument();
+    // Back goes back to where Get Pro was, not to Settings.
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Subscription' })).getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog', { name: 'Subscription' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument();
     for (const f of [api.useBackup, api.useLibraryBackup, api.useSafeReview, api.usePlan]) f.mockReturnValue({});
   });
 
@@ -622,12 +728,12 @@ describe('Trovolve on a phone', () => {
     width(false);
     api.useLocations.mockReturnValue({ data: locations() });
     const { unmount } = render(<App />);
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await viaMenu('Settings');
     expect(within(screen.getByRole('region', { name: 'Locations' })).getByRole('button', { name: /^Studio iMac/ })).toHaveTextContent('Studio iMacPaired · Pictures/Trovolve');
     unmount();
     api.useLocations.mockReturnValue({ data: locations({ locations: [location({ id: 'computer', kind: 'computer', name: 'Computer' })] }) });
     render(<App />);
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await viaMenu('Settings');
     await userEvent.click(screen.getByRole('button', { name: /^Computer\s*Not paired yet\. Tap to connect your computer\.$/ }));
     expect(screen.getByRole('region', { name: 'Connect your computer' })).toBeInTheDocument();
     api.useLocations.mockReturnValue({});
@@ -652,7 +758,7 @@ describe('Trovolve on a phone', () => {
   describe('from Settings', () => {
     const MB = 1024 ** 2;
     const waiting = { files: 37, bytes: 212 * MB, folders: [{ path: '/Photo Library/_Trovolve_Removed', files: 30, bytes: 200 * MB, recyclable: true }, { path: '/Photo Library/Trips/_Trovolve_Removed', files: 7, bytes: 12 * MB, recyclable: true }] };
-    const gear = async () => { await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]); return screen.getByRole('dialog', { name: 'Settings' }); };
+    const gear = async () => { await viaMenu('Settings'); return screen.getByRole('dialog', { name: 'Settings' }); };
     const question = () => screen.getByRole('dialog');
     beforeEach(() => {
       width(false);
@@ -681,6 +787,35 @@ describe('Trovolve on a phone', () => {
       act(() => history.back());
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       api.usePlan.mockReturnValue({});
+    });
+
+    it('turns the renewal\'s reminder, not the trial\'s, on or off from a paid plan\'s Subscription', async () => {
+      api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'monthly', started: '2098-12-01T00:00:00Z', until: '2099-01-01T00:00:00Z', leftToday: null }) });
+      api.useNotices.mockReturnValue({ data: { lowStorage: false, trialReminder: false, renewalReminder: true, swipeReminder: false, swipeReminderAt: '19:00', allowed: true } });
+      render(<App />);
+      await userEvent.click(within(await gear()).getByRole('button', { name: /\. Subscription$/ }));
+      const reminder = within(screen.getByRole('dialog', { name: 'Subscription' })).getByRole('switch', { name: /^Remind me 5 days before it renews/ });
+      expect(reminder).toBeChecked();
+      await userEvent.click(reminder);
+      expect(api.changeNotices).toHaveBeenLastCalledWith({ renewalReminder: false });
+      api.usePlan.mockReturnValue({});
+      api.useNotices.mockReturnValue({});
+    });
+
+    it('offers from the menu Scan again on Clean up only, About, and Move to Recently Deleted while something waits', async () => {
+      api.libraryRoot.mockResolvedValue('/Photo Library');
+      api.startScan.mockResolvedValue({ instanceId: 'scan-2' });
+      render(<App />);
+      await viaMenu('Scan again');
+      expect(api.startScan).toHaveBeenCalledWith({ primaryLocation: '/Photo Library', recursive: true });
+      await viaMenu('About Trovolve');
+      expect(onAbout).toHaveBeenCalledExactlyOnceWith();
+      await viaMenu('Move to Recently Deleted…');
+      expect(question()).toHaveTextContent('37 items');
+      await userEvent.click(within(question()).getByRole('button', { name: 'Not now' }));
+      await userEvent.click(within(screen.getByRole('navigation', { name: 'Tabs' })).getByRole('button', { name: 'Library' }));
+      await userEvent.click(screen.getAllByRole('button', { name: 'Menu' })[0]);
+      expect(screen.queryByRole('menuitem', { name: 'Scan again' })).not.toBeInTheDocument();
     });
 
     it('keeps Remove location when sharing in the page\'s settings', async () => {
@@ -936,17 +1071,21 @@ describe('Trovolve on a phone', () => {
     api.useCompression.mockReturnValue({});
   });
 
-  it('turns low-storage alerts on from Clean up and off from Settings', async () => {
+  it('turns low-storage alerts on from Clean up and off from Settings\' Notifications, where the reminder to swipe is turned on too', async () => {
     width(false);
-    api.useNotices.mockReturnValue({ data: { lowStorage: false, trialReminder: false, allowed: true } });
-    api.changeNotices.mockResolvedValue({ lowStorage: true, trialReminder: false, allowed: true });
+    const off = { lowStorage: false, trialReminder: false, renewalReminder: false, swipeReminder: false, swipeReminderAt: '19:00', allowed: true };
+    api.useNotices.mockReturnValue({ data: off });
+    api.changeNotices.mockResolvedValue({ ...off, lowStorage: true });
     render(<App start="cleanup" />);
     await userEvent.click(screen.getByRole('switch', { name: /^Low-storage alerts/ }));
     expect(api.changeNotices).toHaveBeenLastCalledWith({ lowStorage: true });
-    api.useNotices.mockReturnValue({ data: { lowStorage: true, trialReminder: false, allowed: true } });
-    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('switch', { name: /^Low-storage alerts/ }));
+    api.useNotices.mockReturnValue({ data: { ...off, lowStorage: true } });
+    await viaMenu('Settings');
+    const settings = within(screen.getByRole('dialog', { name: 'Settings' }));
+    await userEvent.click(settings.getByRole('checkbox', { name: 'Low storage by push' }));
     expect(api.changeNotices).toHaveBeenLastCalledWith({ lowStorage: false });
+    await userEvent.click(settings.getByRole('checkbox', { name: 'Swipe to clean by push' }));
+    expect(api.changeNotices).toHaveBeenLastCalledWith({ swipeReminder: true });
     api.useNotices.mockReturnValue({});
   });
 

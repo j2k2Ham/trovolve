@@ -59,6 +59,12 @@ public sealed class BackupStateDto
     [JsonPropertyName("problem")] public string? Problem { get; init; }
     /// <summary>How the phone backs up by itself.</summary>
     [JsonPropertyName("settings")] public BackupSettingsDto Settings { get; init; } = new();
+    /// <summary>How many photos and videos the free plan backs up each day.</summary>
+    [JsonPropertyName("freePerDay")] public int FreePerDay { get; init; }
+    /// <summary>How many more the free plan backs up today; null on Pro, which has no limit.</summary>
+    [JsonPropertyName("leftToday")] public int? LeftToday { get; init; }
+    /// <summary>Photos and videos the backup going on, or the last, left waiting for tomorrow, as today's free backups were used.</summary>
+    [JsonPropertyName("held")] public int Held { get; init; }
 }
 
 /// <summary>Which of the library's pictures and videos are on the computer, and which wait, by their ids.</summary>

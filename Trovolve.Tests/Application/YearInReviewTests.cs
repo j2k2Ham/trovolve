@@ -132,7 +132,7 @@ public class YearInReviewTests
 
         // Pro's are noted too, though they do not count toward the limit.
         var app = new FakeAppStore();
-        app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         var pro = TestPlans.Removals(new PlanParts { Clock = _clock, Store = _plans, App = app });
         await pro.RecordAsync(2, 0, await pro.TodayAsync(ct), ct);
         await Assert.That(((await _plans.CleanedInAsync(2026, ct)).Single().Removed, await _plans.RemovedOnAsync(today, ct))).IsEqualTo((5, 3));

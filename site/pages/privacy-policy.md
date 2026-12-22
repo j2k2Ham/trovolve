@@ -41,11 +41,11 @@ If you choose to open a photo's place in OpenStreetMap, your browser goes to ope
 
 We do not receive your photos, their details, the record {{name}} keeps, or anything about how you use it. {{name}} does not use cookies or any similar way of recognising you. Its settings are kept in its own storage on your device.
 
-If you got {{name}} from Apple's App Store, Apple may share with us statistics about downloads and sales, and crash reports and usage statistics if you have chosen to share them with app developers in your device's settings. Apple gives us these without your name or contact details, and handles them under its own privacy policy, at https://www.apple.com/legal/privacy/.
+If you downloaded {{name}} from Apple's App Store, Apple may share with us statistics about downloads and sales, and crash reports and usage statistics if you have chosen to share them with app developers in your device's settings. Apple gives us these without your name or contact details, and handles them under its own privacy policy, at https://www.apple.com/legal/privacy/.
 
 ## Purchases
 
-If {{name}} offers anything for sale, it is sold through the store you got {{name}} from, which takes the payment. We do not receive your payment details. On the App Store, Apple handles purchases under its own terms and privacy policy, and tells the app only what has been bought, so that it can be unlocked.
+If {{name}} offers anything for sale, it is sold through the store you downloaded {{name}} from, which takes the payment. We do not receive your payment details. On the App Store, Apple handles purchases under its own terms and privacy policy, and tells the app only what has been bought, so that it can be unlocked.
 
 ## When you write to us
 
@@ -69,4 +69,4 @@ If this policy changes, the new version will be posted where you found this one,
 
 ## Contact
 
-{{publisher}}, {{supportEmail}}
+{{name}} is made by {{publisher}}. If you have a question about this policy or about your information, please reach us at {{supportEmail}}.

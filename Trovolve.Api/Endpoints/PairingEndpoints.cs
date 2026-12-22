@@ -13,7 +13,7 @@ namespace Trovolve.Api.Endpoints;
 /// </summary>
 internal sealed class PairingEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private const string OnlyAComputer = "Only a computer shows a code to pair with.";
     private const string OnlyAPhone = "Only a phone scans or types a computer's code.";
     private readonly ComputerPairing? _computer;

@@ -87,7 +87,7 @@ const bin = (name: string) => within(clashWindow()).getByRole('button', { name }
 describe('the preview', () => {
   it('shows every file that would go, where to, and what it adds up to', async () => {
     open({ merge: 'Includes Opportunity (6 mi away)' });
-    expect(preview()).toHaveTextContent(/^PreviewSuggested folderNothing has moved yetEsc×4 files will move/);
+    expect(preview()).toHaveTextContent(/^PreviewSuggested folderNothing has moved yet4 files will move/);
     expect(moveButton()).toBeDisabled();
     await ready();
     expect(api.planOrganize).toHaveBeenCalledExactlyOnceWith({ basePath: ROOT, folderName: 'Anaconda', direct: false }, asked('a', 'b', 'c', 'd'));
@@ -156,7 +156,6 @@ describe('the preview', () => {
     expect(button('Cancel')).toBeDisabled();
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.mouseDown(container.firstElementChild!);
-    await userEvent.click(button('Close'));
     expect(onClose).not.toHaveBeenCalled();
     rerender(<Harness busy mode="copy" onClose={onClose} />);
     expect(moveButton()).toHaveTextContent('Copying…');

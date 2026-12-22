@@ -18,7 +18,7 @@ internal sealed class FixEndpoints
     /// <summary>How many photos each kind of fix shows.</summary>
     public const int Shown = 6;
 
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly PhotoFixes? _fixes;
     private readonly PhoneBackup? _backup;
     private readonly IPhotoRepository _repo;

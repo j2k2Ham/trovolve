@@ -39,7 +39,7 @@ const FILES = [organizeFile({ id: 'o1', name: 'IMG_1.JPG' }), organizeFile({ id:
 
 function show(platform: Platform = 'ios', tier: 'free' | 'pro' = 'pro', leftToday: number | null = null) {
   const notify = vi.fn(), onClose = vi.fn();
-  const offered = gate({ plan: plan({ tier, leftToday }), offer: vi.fn((_reason: string, then?: () => void) => then?.()) });
+  const offered = gate({ plan: plan({ tier, leftToday }), offer: vi.fn((_reason: string, then?: () => void) => then?.()), subscribe: vi.fn((_reason?: string, then?: () => void) => then?.()) });
   const view = inFrame(<HiddenScreen files={FILES} notify={notify} onClose={onClose} />, frame(platform), offered);
   return { notify, onClose, offered, again: () => view.again(<HiddenScreen files={FILES} notify={notify} onClose={onClose} />), layer: () => screen.getByRole('dialog', { name: 'Hidden' }) };
 }
@@ -79,7 +79,7 @@ describe('the hidden vault (33–34)', () => {
     expect(layer()).toHaveTextContent('Hidden vaultKeep private photos behind Face ID. They are encrypted inside Trovolve and removed from your Photos library.');
     expect(layer()).toHaveTextContent('The hidden vault is part of Pro.');
     await userEvent.click(within(layer()).getByRole('button', { name: 'Get Pro' }));
-    expect(offered.offer).toHaveBeenCalledWith('vault', expect.any(Function));
+    expect(offered.subscribe).toHaveBeenCalledWith('vault', expect.any(Function));
     expect(api.turnOnVault).toHaveBeenCalledOnce();
     const sheet = await screen.findByRole('dialog', { name: 'Recovery key' });
     expect(within(sheet).getByLabelText('Your recovery key')).toHaveTextContent(KEY);

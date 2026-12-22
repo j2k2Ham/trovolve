@@ -741,12 +741,12 @@ describe("compressing and the phone's notifications", () => {
     expect(lastRequest().url).toBe(`${API}/notices/opened`);
   });
 
-  it("turns the trial's reminder on when a trial starts, as its terms promise", async () => {
+  it("turns the plan's reminder on when a trial starts or a plan is bought, as their terms promise", async () => {
     const plan = { tier: 'trial', kind: 'yearly' };
     fetchMock.mockImplementationOnce(async () => reply({ outcome: 'bought', plan })).mockImplementationOnce(async () => reply({ lowStorage: false, trialReminder: true, allowed: true }));
     const api = await load();
     await api.buyPlan('yearly');
-    expect(lastRequest()).toEqual({ url: `${API}/notices`, init: { method: 'POST', body: JSON.stringify({ trialReminder: true }), headers: json } });
+    expect(lastRequest()).toEqual({ url: `${API}/notices`, init: { method: 'POST', body: JSON.stringify({ trialReminder: true, renewalReminder: true }), headers: json } });
     fetchMock.mockClear();
     answering({ outcome: 'cancelled', plan });
     await api.buyPlan('yearly');
@@ -957,15 +957,18 @@ describe('the plan', () => {
 
   it('is bought, restored and managed through the store, and the plan after is kept at once', async () => {
     const api = await load();
-    answering({ outcome: 'bought', plan });
+    fetchMock.mockImplementationOnce(async () => reply({ outcome: 'bought', plan })).mockImplementationOnce(async () => reply({ lowStorage: false, trialReminder: true, allowed: true }));
     await expect(api.buyPlan('monthly')).resolves.toEqual({ outcome: 'bought', plan });
-    expect(lastRequest()).toEqual({ url: `${API}/plan/buy`, init: { method: 'POST', body: JSON.stringify({ kind: 'monthly' }), headers: json } });
-    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/plan`, plan, { revalidate: false });
+    expect(fetchMock.mock.calls.at(-2)).toEqual([`${API}/plan/buy`, { method: 'POST', body: JSON.stringify({ kind: 'monthly' }), headers: json }]);
+    expect(lastRequest()).toEqual({ url: `${API}/notices`, init: { method: 'POST', body: JSON.stringify({ trialReminder: true, renewalReminder: true }), headers: json } });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/plan`, plan, { revalidate: false });
 
     answering(plan);
     await expect(api.restorePurchases()).resolves.toEqual(plan);
     expect(lastRequest()).toEqual({ url: `${API}/plan/restore`, init: { method: 'POST', headers: json } });
-    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/plan`, plan, { revalidate: false });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/plan`, plan, { revalidate: false });
+    // Today's set to swipe holds as many as the plan allows, so it is asked again.
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/swipe`);
 
     answering(undefined, 204);
     await api.manageSubscription();
@@ -978,7 +981,8 @@ describe('the plan', () => {
     answering(testing);
     await expect(api.chooseTestPlan('monthly')).resolves.toEqual(testing);
     expect(lastRequest()).toEqual({ url: `${API}/plan/test`, init: { method: 'POST', body: JSON.stringify({ plan: 'monthly' }), headers: json } });
-    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/plan`, testing, { revalidate: false });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/plan`, testing, { revalidate: false });
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/swipe`);
   });
 });
 

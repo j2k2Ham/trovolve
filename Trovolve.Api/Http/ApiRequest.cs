@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Trovolve.Api.Http;
 
@@ -49,7 +50,7 @@ public sealed class ApiRequest
     /// <param name="options">How the JSON is read.</param>
     public static T? FromJson<T>(string text, JsonSerializerOptions options) where T : class
     {
-        try { return JsonSerializer.Deserialize<T>(text, options); }
+        try { return JsonSerializer.Deserialize(text, (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T))); }
         // Text that is not JSON of that shape asks for nothing; whoever asked is told what was wrong with it.
         catch (JsonException) { return null; }
     }
@@ -58,8 +59,6 @@ public sealed class ApiRequest
 /// <summary>An answer, held whole until the program that received the request sends it.</summary>
 public sealed class ApiResponse
 {
-    // Property names go out as they are written, as they always have: the page reads them that way.
-    private static readonly JsonSerializerOptions Json = new();
     private readonly MemoryStream _body = new();
 
     /// <summary>The status sent; it stays as set, before or after anything is written.</summary>
@@ -80,7 +79,6 @@ public sealed class ApiResponse
     public async Task WriteAsJsonAsync<T>(T value, CancellationToken ct)
     {
         if (!Headers.Contains("Content-Type")) Headers.Add("Content-Type", "application/json; charset=utf-8");
-        // As what it is rather than as what it was declared: a list of objects keeps each object's fields.
-        await JsonSerializer.SerializeAsync<object?>(_body, value, Json, ct);
+        await JsonSerializer.SerializeAsync(_body, value, ApiJson.For(value), ct);
     }
 }

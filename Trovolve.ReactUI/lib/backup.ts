@@ -1,7 +1,7 @@
 import type { BackupStateDto, SafeReviewDto } from '../types';
 import type { Platform } from './phone';
 import { formatBytes } from './format';
-import { items } from './library';
+import { items, waitForTomorrow } from './library';
 
 /** "Today, 9:41", "Yesterday, 18:02" or "Nov 10, 9:41": when something happened, as the backup screens say it. */
 export function whenSaid(iso: string, now: Date): string {
@@ -81,3 +81,13 @@ export function gigabytes(bytes: number): string {
 
 /** "112 of 128 GB", "83.9 of 128 GB": how much of the phone's storage is taken, to a tenth of a gigabyte. */
 export const ofStorage = (used: number, total: number) => `${Number((used / 1e9).toFixed(1))} of ${Math.round(total / 1e9)} GB`;
+
+/**
+ * What the free plan's daily backups leave, under the backup card: how many are left today, or, once they are used
+ * with photos still waiting, that the rest wait for tomorrow. Nothing on Pro, or with nothing waiting.
+ */
+export function freeBackupLine(s: Pick<BackupStateDto, 'leftToday' | 'freePerDay' | 'waiting' | 'held'>): { readonly text: string; readonly used: boolean } | undefined {
+  if (s.leftToday === null || (s.waiting === 0 && s.held === 0)) return undefined;
+  if (s.leftToday > 0) return { text: `The free plan backs up ${s.freePerDay.toLocaleString()} photos and videos a day: ${s.leftToday.toLocaleString()} left today.`, used: false };
+  return { text: `Today's ${s.freePerDay.toLocaleString()} free backups are used. ${waitForTomorrow(Math.max(s.held, s.waiting))}.`, used: true };
+}

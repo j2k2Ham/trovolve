@@ -48,6 +48,7 @@ npm run typecheck
 - **`--project phone tests/x.spec.ts`** takes the file for a second project's name since Playwright 1.64: write `--project=phone`.
 - **At a phone's size** Clean up shows the groups or one group's review, and Organize its files or its folders, one at a time; the bar leaves the scanned folders and the note that nothing is uploaded to the menu. A test marked `@phone` steps through them as a person would: open the group, `allGroups(page, isMobile)`, `pane(page, 'Folders')`, and close a window before touching what it covers.
 
+- **A pushed screen's Back** slides out of sight with its header once the screen is scrolled down (a click on a control lower down scrolls it), and a click on it then waits for ever: press it with `pressBack(screen)` (`fixtures/screens.ts`), which scrolls back to the top first. The phone's Settings is in its menu (`phoneSettings`).
 - **Which copy is kept** is Trovolve's choice, not the order the test made the files in. Check that one whole set stays, not which folder it is in.
 - **Messages** go after 4.5 s. Check one straight after the action that shows it.
 - **Switches and boxes drawn over a hidden input** (`sr-only`) are clicked by their label, as a person does.

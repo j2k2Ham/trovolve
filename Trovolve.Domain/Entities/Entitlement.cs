@@ -22,8 +22,6 @@ public enum PlanKind
     Yearly,
     /// <summary>Pro, paid every month.</summary>
     Monthly,
-    /// <summary>Pro, paid once.</summary>
-    Lifetime,
     /// <summary>Pro for up to six people, paid every year.</summary>
     Family,
 }
@@ -32,7 +30,7 @@ public enum PlanKind
 /// <param name="Tier">Which plan.</param>
 /// <param name="Kind">How it is paid for; <see cref="PlanKind.None"/> on the free plan.</param>
 /// <param name="Started">When the plan, or its trial, began, when the store says.</param>
-/// <param name="Until">When it renews, or a trial ends; null when it never does (the free plan, or Pro paid once).</param>
+/// <param name="Until">When it renews, or a trial ends; null when it never does (the free plan).</param>
 /// <param name="SharedBy">The phone that told this computer of the plan; null on the device that bought it.</param>
 public sealed record Entitlement(PlanTier Tier, PlanKind Kind, DateTimeOffset? Started = null, DateTimeOffset? Until = null, string? SharedBy = null)
 {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { appIconUrl } from '../../lib/apiBase';
 import { BACKUP_NOTE, useBackupNote } from '../../lib/backupNote';
 import {
@@ -6,7 +6,7 @@ import {
 } from '../../lib/apiClient';
 import { formatBytes } from '../../lib/format';
 import { saveLastScan } from '../../lib/lastScan';
-import { offeredPlans } from '../../lib/plan';
+import { forSale, NOT_FOR_SALE, offeredPlans } from '../../lib/plan';
 import { downloadLine, usePhone } from '../../lib/phone';
 import type { FindingsDto, PlanKind, ScanProgressSnapshotDto } from '../../types';
 import type { ToastKind } from '../Toaster';
@@ -45,7 +45,11 @@ function saveStage(stage: FirstRunStage) {
 /** Scanning a phone: the whole of its library, the one folder it has; with whether a scan is being started. */
 export function usePhoneScan(onStarted: (instanceId: string) => void, notify: Notify) {
   const [starting, setStarting] = useState(false);
+  // Asked twice at once, as when the note is accepted just as a first scan cut short starts again, it starts one.
+  const asked = useRef(false);
   const scan = useCallback(async () => {
+    if (asked.current) return;
+    asked.current = true;
     setStarting(true);
     try {
       const root = await libraryRoot();
@@ -55,6 +59,7 @@ export function usePhoneScan(onStarted: (instanceId: string) => void, notify: No
     } catch (e) {
       notify(`The scan could not start: ${said(e)}`, 'error');
     } finally {
+      asked.current = false;
       setStarting(false);
     }
   }, [onStarted, notify]);
@@ -64,6 +69,8 @@ export function usePhoneScan(onStarted: (instanceId: string) => void, notify: No
 interface FirstRunProps {
   /** A scan is under way. */
   readonly scanning: boolean;
+  /** The service has said no scan is running. */
+  readonly idle: boolean;
   readonly progress?: ScanProgressSnapshotDto;
   /** A scan is being started. */
   readonly starting: boolean;
@@ -87,7 +94,7 @@ interface FirstRunProps {
  * that, Scanning whenever a scan runs. The note comes at the next launch too on a phone past its first launch that has
  * not accepted it, nor heard from its computer that it was.
  */
-export function useFirstRun({ scanning, progress, starting, scan, onStop, onCleanUp, notify, reading, onTerms }: FirstRunProps): React.ReactElement | null {
+export function useFirstRun({ scanning, idle, progress, starting, scan, onStop, onCleanUp, notify, reading, onTerms }: FirstRunProps): React.ReactElement | null {
   const access = usePhotoAccess().data?.access;
   const note = useBackupNote();
   const [stage, go] = useState(loadStage);
@@ -103,6 +110,10 @@ export function useFirstRun({ scanning, progress, starting, scan, onStop, onClea
   // Refused before and allowed now: the person turned access on in Settings and came back, as iOS restarts an app for.
   if (stage === 'refused' && allowed) go('pair');
   useEffect(() => saveStage(stage), [stage]);
+  // A first scan cut short, as when the app was closed or updated part way, starts again, carrying on from what it read:
+  // nothing else would end it, and Scanning would wait at nought with nothing to press. Starting marks it begun.
+  const resume = stage === 'scan' && !begun && idle && !scanning && !starting && note.known && !note.due;
+  useEffect(() => { if (resume) void scan(); }, [resume, scan]);
 
   async function ask() {
     setAsking(true);
@@ -167,8 +178,9 @@ export function useFirstRun({ scanning, progress, starting, scan, onStop, onClea
 /** A screen of its own over the tabs: progress dots at the top, its content, and its buttons at the foot. */
 function Cover({ label, step, hidden, children, foot }: { readonly label: string; readonly step?: number; readonly hidden?: boolean; readonly children: React.ReactNode; readonly foot: React.ReactNode }) {
   return (
+    // Hidden by its class as well: the attribute alone gives way to the class's own display, which kept it over the terms.
     <section aria-label={label} hidden={hidden}
-      className="fixed inset-0 z-40 flex animate-fade-in justify-center overflow-y-auto bg-bg px-6 pb-[calc(var(--safe-b)+16px)] pt-[calc(var(--safe-t)+16px)] font-ui text-t1">
+      className={`fixed inset-0 z-40 ${hidden ? 'hidden' : 'flex'} animate-fade-in justify-center overflow-y-auto bg-bg px-6 pb-[calc(var(--safe-b)+16px)] pt-[calc(var(--safe-t)+16px)] font-ui text-t1`}>
       <div className="flex w-full max-w-[440px] flex-col">
         {step !== undefined && (
           <div role="progressbar" aria-label="First steps" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step + 1} className="flex gap-1.5 pb-4">
@@ -405,12 +417,12 @@ function Result({ onOffer, onDone }: { onOffer(): void; onDone(): void }) {
   );
 }
 
-/** 07, shown once after the first scan: freeing all of it with Pro, the plans at the store's prices, and Continue with Free. */
+/** 07, shown once after the first scan: freeing all of it with Pro, the plans at the store's prices (the design's until it has priced them), and Continue with Free. */
 function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) {
   const plan = usePlan().data;
   const found = useFound(true, false).data;
   const paired = usePairing(true).data;
-  const plans = offeredPlans(plan?.offers ?? [], false);
+  const plans = offeredPlans(plan?.offers ?? [], false, plan);
   const [chosen, setChosen] = useState<PlanKind>('yearly');
   const [busy, setBusy] = useState(false);
   const selected = plans.find(p => p.kind === chosen) ?? plans[0];
@@ -418,10 +430,11 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
   const computer = paired?.stage === 'paired' && paired.other ? paired.other : 'your computer';
 
   async function buy() {
+    if (!plan || !forSale(plan)) { notify(NOT_FOR_SALE, 'info'); return; }
     setBusy(true);
     try {
-      const result = await buyPlan(selected!.kind);
-      if (result.outcome === 'bought') { notify(boughtSaid(selected!.kind), 'ok'); onDone(); }
+      const result = await buyPlan(selected.kind);
+      if (result.outcome === 'bought') { notify(boughtSaid(selected.kind), 'ok'); onDone(); }
       else if (result.outcome === 'pending') { notify('The purchase is waiting for approval. Pro turns on once it is approved.', 'info'); onDone(); }
     } catch (e) {
       notify(said(e), 'error');
@@ -432,9 +445,9 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
 
   return (
     <Cover label="Trovolve Pro" foot={<>
-      {selected && <PhoneButton disabled={busy} onClick={() => void buy()}>{selected.button}</PhoneButton>}
+      <PhoneButton disabled={busy} onClick={() => void buy()}>{selected.button}</PhoneButton>
       <PhoneButton kind="text" disabled={busy} onClick={onDone}>Continue with Free</PhoneButton>
-      {selected && <p className="px-2 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>}
+      <p className="px-2 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>
     </>}>
       <div className="flex flex-col gap-4">
         <div className="flex justify-end">
@@ -448,7 +461,7 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
           ))}
         </ul>
         <div role="radiogroup" aria-label="Plans" className="flex flex-col gap-2">
-          {plans.map(p => <PlanCard key={p.kind} plan={p} on={p.kind === selected!.kind} onChoose={() => setChosen(p.kind)} />)}
+          {plans.map(p => <PlanCard key={p.kind} plan={p} on={p.kind === selected.kind} onChoose={() => setChosen(p.kind)} />)}
         </div>
       </div>
     </Cover>

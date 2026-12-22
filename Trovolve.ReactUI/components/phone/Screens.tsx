@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import { useBackLayer } from '../../lib/backStack';
+import { useHidingHeader } from '../../lib/hidingHeader';
 import { usePhone } from '../../lib/phone';
 import { HeaderTextButton, IconButton } from './Controls';
-import { ArrowBackIcon, ChevronBackIcon, CloseIcon, GearIcon } from './Icons';
+import { ArrowBackIcon, ChevronBackIcon, CloseIcon, MenuIcon } from './Icons';
 
 // On an iPhone or iPad the screen runs under the status bar, so a header starts below it, and lower still on an iPad
 // whose sidebar is hidden, where the floating bar of tabs takes the top. On Android the page starts below the bar.
@@ -22,13 +23,13 @@ export const PlaceContext = createContext(false);
 export const useInPlace = () => useContext(PlaceContext);
 
 /**
- * The gear that opens Settings, at the top right of every tab's first screen; not on a tablet whose sidebar or rail
- * shows, as Settings is at its foot.
+ * The button that opens the menu, at the top right of every tab's first screen (Jamie, 2026-12-22: in place of the gear,
+ * Settings being in the menu); not on a tablet whose sidebar or rail shows, as the menu is at its foot.
  */
 export function GearButton() {
-  const { openSettings, ios, tablet, sidebarHidden } = usePhone();
+  const { openMenu, tablet, sidebarHidden } = usePhone();
   if (tablet && !sidebarHidden) return null;
-  return <IconButton label="Settings" onClick={openSettings}><GearIcon size={ios ? 21 : 22} /></IconButton>;
+  return <IconButton label="Menu" onClick={e => openMenu(e.currentTarget)}><MenuIcon /></IconButton>;
 }
 
 interface RootHeaderProps {
@@ -97,11 +98,12 @@ interface PushedHeaderProps {
 export function PushedHeader({ title, subtitle, onBack, gear, trailing }: PushedHeaderProps) {
   const { ios } = usePhone();
   const top = useHeaderTop();
+  const { headerRef, hidden, sliding } = useHidingHeader(!!onBack, 'bg-bg');
   // A screen's column gives way where it is too tall, and a header with a height of its own would give way first: on
   // an iPhone, under the status bar, its title then lay over the screen's words (Jamie, 2026-12-21, Organize's Show more).
   if (ios) {
     return (
-      <header className={`flex min-h-[50px] shrink-0 items-center gap-[10px] pb-2 pl-4 pr-3 ${top}`}>
+      <header ref={headerRef} inert={hidden} className={`flex min-h-[50px] shrink-0 items-center gap-[10px] pb-2 pl-4 pr-3 ${top} ${sliding}`}>
         {onBack && <span className="-ml-1"><IconButton label="Back" onClick={onBack}><ChevronBackIcon /></IconButton></span>}
         <div className={`min-w-0 flex-1 ${onBack ? 'text-center' : ''}`}>
           <h1 className={`truncate font-title ${onBack ? 'text-[17px] font-semibold' : 'text-[22px] font-bold'}`}>{title}</h1>
@@ -115,7 +117,7 @@ export function PushedHeader({ title, subtitle, onBack, gear, trailing }: Pushed
     );
   }
   return (
-    <header className="shrink-0">
+    <header ref={headerRef} inert={hidden} className={`shrink-0 ${sliding}`}>
       <div className="flex h-16 items-center gap-1 pl-4 pr-1">
         {onBack && <span className="-ml-3"><IconButton label="Back" onClick={onBack}><ArrowBackIcon /></IconButton></span>}
         <h1 className="min-w-0 flex-1 truncate font-title text-[22px] font-normal">{title}</h1>
@@ -139,12 +141,12 @@ interface ScreenProps {
 export function Screen({ children, label, fixed }: ScreenProps) {
   const { ios, tablet, foot } = usePhone();
   const room = tablet ? 'pb-10' : foot === 'none' ? '' : ios ? 'pb-[120px]' : 'pb-[104px]';
-  return <section aria-label={label} className={`flex min-h-0 min-w-0 flex-1 flex-col ${fixed ? 'overflow-hidden' : 'overflow-y-auto'} ${room}`}>{children}</section>;
+  return <section aria-label={label} data-scrolls={fixed ? undefined : ''} className={`flex min-h-0 min-w-0 flex-1 flex-col ${fixed ? 'overflow-hidden' : 'overflow-y-auto'} ${room}`}>{children}</section>;
 }
 
 /** A screen pushed over a tab's first one on a phone: it slides in from the right, and the tab bar goes while it shows. */
 export function PushedScreen({ children, label }: { readonly children: React.ReactNode; readonly label: string }) {
-  return <section aria-label={label} className="flex min-h-0 min-w-0 flex-1 animate-push-in flex-col overflow-y-auto">{children}</section>;
+  return <section aria-label={label} data-scrolls="" className="flex min-h-0 min-w-0 flex-1 animate-push-in flex-col overflow-y-auto">{children}</section>;
 }
 
 /**
@@ -157,7 +159,7 @@ export function SplitView({ list, detail, narrow }: { readonly list: React.React
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       <div className={`flex min-h-0 shrink-0 flex-col overflow-y-auto border-r border-sep ${width}`}>{list}</div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">{detail}</div>
+      <div data-scrolls="" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">{detail}</div>
     </div>
   );
 }
@@ -194,14 +196,14 @@ export function LayerScreen({ label, children, footer, frozen = false, onBack }:
     return (
       <section aria-label={label} className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* What it opens, such as a picker, goes over everything again. */}
-        <PlaceContext.Provider value={false}><div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div></PlaceContext.Provider>
+        <PlaceContext.Provider value={false}><div data-scrolls className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div></PlaceContext.Provider>
         {footer && <div className="flex shrink-0 flex-col gap-2 border-t border-sep px-4 pb-4 pt-3">{footer}</div>}
       </section>
     );
   }
   return (
     <section role="dialog" aria-modal aria-label={label} className={`fixed inset-x-0 z-40 flex animate-push-in flex-col bg-bg font-ui text-t1 ${ios ? 'inset-y-0' : 'bottom-[var(--safe-b)] top-[var(--safe-t)]'}`}>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+      <div data-scrolls="" className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
       {footer && (
         <div className={`flex shrink-0 flex-col gap-2 border-t border-sep px-4 pt-3 ${ios ? 'pb-[calc(var(--safe-b)+12px)]' : 'pb-4'}`}>{footer}</div>
       )}

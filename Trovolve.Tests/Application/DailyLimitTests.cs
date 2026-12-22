@@ -46,27 +46,27 @@ public sealed class DailyLimitTests : IDisposable
     [Test]
     public async Task A_Removal_Of_More_Than_Are_Left_Is_Refused_Before_Anything_Is_Written_Down_Or_Moved(CancellationToken ct)
     {
-        await _f.Plan.Store.AddRemovedAsync(Today, 49, ct);
+        await _f.Plan.Store.AddRemovedAsync(Today, 9, ct);
         var batch = Removal("IMG_1.JPG", "IMG_2.JPG");
 
         var result = await _f.Changes.CarryOutAsync(batch, null, ct);
 
         await Assert.That(result.Done).IsFalse();
-        await Assert.That(result.Problem).IsEqualTo("You chose 2 items. The free plan deletes 50 items a day, and you have 1 left today. Nothing was removed.");
+        await Assert.That(result.Problem).IsEqualTo("You chose 2 items. The free plan deletes 10 items a day, and you have 1 left today. Nothing was removed.");
         await Assert.That(_f.Stored(batch.Id)).IsNull();
         await Assert.That(_f.Files()).IsEquivalentTo(["IMG_1.JPG", "IMG_2.JPG"], CollectionOrdering.Matching);
-        await Assert.That(await _f.Plan.Store.RemovedOnAsync(Today, ct)).IsEqualTo(49);
+        await Assert.That(await _f.Plan.Store.RemovedOnAsync(Today, ct)).IsEqualTo(9);
     }
 
     [Test]
     public async Task What_Is_Left_Can_Still_Be_Removed_And_Then_Nothing_More_Today(CancellationToken ct)
     {
-        await _f.Plan.Store.AddRemovedAsync(Today, 49, ct);
+        await _f.Plan.Store.AddRemovedAsync(Today, 9, ct);
 
         await Assert.That((await _f.Changes.CarryOutAsync(Removal("IMG_1.JPG"), null, ct)).Done).IsTrue();
         var refused = await _f.Changes.CarryOutAsync(Removal("IMG_2.JPG"), null, ct);
 
-        await Assert.That(refused.Problem).IsEqualTo("You have used today's 50 free removals. More are available tomorrow. Nothing was removed.");
+        await Assert.That(refused.Problem).IsEqualTo("You have used today's 10 free removals. More are available tomorrow. Nothing was removed.");
     }
 
     [Test]
@@ -96,7 +96,7 @@ public sealed class DailyLimitTests : IDisposable
     [Test]
     public async Task A_Removal_On_Pro_Counted_Nothing_And_Its_Undo_Gives_Nothing_Back(CancellationToken ct)
     {
-        await _f.Plan.Store.KeepSharedAsync(new Entitlement(PlanTier.Pro, PlanKind.Lifetime, SharedBy: "Jamie's iPhone"), ct);
+        await _f.Plan.Store.KeepSharedAsync(new Entitlement(PlanTier.Pro, PlanKind.Yearly, SharedBy: "Jamie's iPhone"), ct);
         var batch = Removal("IMG_1.JPG");
         await _f.Changes.CarryOutAsync(batch, null, ct);
         await _f.Plan.Store.KeepSharedAsync(null, ct);
@@ -111,7 +111,7 @@ public sealed class DailyLimitTests : IDisposable
     public async Task Pro_Removes_Any_Number(CancellationToken ct)
     {
         await _f.Plan.Store.AddRemovedAsync(Today, 50, ct);
-        await _f.Plan.Store.KeepSharedAsync(new Entitlement(PlanTier.Pro, PlanKind.Lifetime, SharedBy: "Jamie's iPhone"), ct);
+        await _f.Plan.Store.KeepSharedAsync(new Entitlement(PlanTier.Pro, PlanKind.Yearly, SharedBy: "Jamie's iPhone"), ct);
 
         await Assert.That((await _f.Changes.CarryOutAsync(Removal("IMG_1.JPG", "IMG_2.JPG"), null, ct)).Done).IsTrue();
         await Assert.That(await _f.Plan.Store.RemovedOnAsync(Today, ct)).IsEqualTo(50);

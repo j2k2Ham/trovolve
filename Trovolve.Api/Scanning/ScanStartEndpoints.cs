@@ -33,18 +33,18 @@ internal sealed class ScanStartEndpoints
         if (string.IsNullOrWhiteSpace(request.PrimaryPath) || missing is not null)
         {
             var bad = req.CreateResponse(HttpStatusCode.BadRequest);
-            await bad.WriteAsJsonAsync(new { error = missing is null ? "A folder to scan is required." : $"Folder not found on the server: {missing}" }, ct);
+            await bad.WriteAsJsonAsync(new ErrorAnswer(missing is null ? "A folder to scan is required." : $"Folder not found on the server: {missing}"), ct);
             return bad;
         }
 
         if (_runner.Start(request) is not { } instanceId)
         {
             var busy = req.CreateResponse(HttpStatusCode.Conflict);
-            await busy.WriteAsJsonAsync(new { error = "A scan is already running. Wait for it to finish." }, ct);
+            await busy.WriteAsJsonAsync(new ErrorAnswer("A scan is already running. Wait for it to finish."), ct);
             return busy;
         }
         var response = req.CreateResponse(HttpStatusCode.Accepted);
-        await response.WriteAsJsonAsync(new { instanceId }, ct);
+        await response.WriteAsJsonAsync(new ScanStartedAnswer(instanceId), ct);
         return response;
     }
 
@@ -54,7 +54,7 @@ internal sealed class ScanStartEndpoints
         if (!RequestGuard.Allows(req.Headers)) return req.CreateResponse(HttpStatusCode.Unauthorized);
         if (_runner.Stop(instanceId)) return req.CreateResponse(HttpStatusCode.NoContent);
         var gone = req.CreateResponse(HttpStatusCode.NotFound);
-        await gone.WriteAsJsonAsync(new { error = "That scan is not running." }, ct);
+        await gone.WriteAsJsonAsync(new ErrorAnswer("That scan is not running."), ct);
         return gone;
     }
 
@@ -65,7 +65,7 @@ internal sealed class ScanStartEndpoints
     {
         string? primary = null, secondary = null;
         bool recursive = true, startOver = false;
-        using var doc = ApiRequest.FromJson<JsonDocument>(body, JsonSerializerOptions.Default);
+        using var doc = Parse(body);
         if (doc?.RootElement is { ValueKind: JsonValueKind.Object } root)
         {
             primary = Text(root, "primaryLocation") ?? Text(root, "primary");
@@ -79,6 +79,13 @@ internal sealed class ScanStartEndpoints
             string.IsNullOrWhiteSpace(secondary) ? NullIfBlank(defaults.SecondaryPath) : secondary.Trim(),
             recursive,
             startOver);
+    }
+
+    // A body that is not JSON at all names no folder.
+    private static JsonDocument? Parse(string body)
+    {
+        try { return JsonDocument.Parse(body); }
+        catch (JsonException) { return null; }
     }
 
     private static string? Text(JsonElement root, string name)

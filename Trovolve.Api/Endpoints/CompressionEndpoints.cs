@@ -12,7 +12,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>Compressing large videos, which only a phone does: the videos with about what each copy takes, starting, how it stands, and cancelling.</summary>
 internal sealed class CompressionEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private const string OnlyAPhone = "Only a phone compresses videos.";
     private readonly VideoCompression? _compression;
     private readonly PhotoDtoMapper _mapper;

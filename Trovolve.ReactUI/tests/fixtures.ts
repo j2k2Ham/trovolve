@@ -63,13 +63,12 @@ export function organizePlace(overrides: Partial<OrganizePlaceDto> = {}): Organi
 export const OFFERS: PlanOfferDto[] = [
   { kind: 'yearly', price: '$19.99', amount: 19.99, currency: 'USD' },
   { kind: 'monthly', price: '$2.99', amount: 2.99, currency: 'USD' },
-  { kind: 'lifetime', price: '$39.00', amount: 39, currency: 'USD' },
   { kind: 'family', price: '$29.99', amount: 29.99, currency: 'USD' },
 ];
 
 /** A plan as the service says it: the free plan with 38 of 50 left today, on an iPhone, unless the test says otherwise. */
 export function plan(overrides: Partial<PlanDto> = {}): PlanDto {
-  return { tier: 'free', kind: null, started: null, until: null, sharedBy: null, store: 'App Store', removalsPerDay: 50, removedToday: 12, leftToday: 38, offers: OFFERS, testPlan: null, ...overrides };
+  return { tier: 'free', kind: null, started: null, until: null, sharedBy: null, store: 'App Store', removalsPerDay: 50, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 12, leftToday: 38, offers: OFFERS, testPlan: null, ...overrides };
 }
 
 /** How a phone backs up as it starts: by hand, with videos, keeping favorites and the last 30 days. */
@@ -79,7 +78,7 @@ export const BACKUP_SETTINGS: BackupSettingsDto = { automatic: false, onlyWhileC
 export function backupState(overrides: Partial<BackupStateDto> = {}): BackupStateDto {
   return {
     stage: 'ready', computer: 'Studio iMac', folder: "Pictures/Trovolve/Alex's iPhone", waiting: 380, waitingBytes: 2.1e9, onComputer: 6561, done: 0, total: 0, bytes: 0, totalBytes: 0,
-    lastChecked: null, lastBackup: null, strip: [], problem: null, settings: BACKUP_SETTINGS, ...overrides,
+    lastChecked: null, lastBackup: null, strip: [], problem: null, settings: BACKUP_SETTINGS, freePerDay: 10, leftToday: null, held: 0, ...overrides,
   };
 }
 

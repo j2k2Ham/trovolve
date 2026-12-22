@@ -36,13 +36,13 @@ public class LiteDbPlanStoreTests
         using var db = new LiteDatabase(new MemoryStream());
         var plan = db.Plan();
         var trial = new Entitlement(PlanTier.Trial, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddDays(7), "Jamie's iPhone");
-        var lifetime = new Entitlement(PlanTier.Pro, PlanKind.Lifetime, SharedBy: "Sam's Pixel");
+        var monthly = new Entitlement(PlanTier.Pro, PlanKind.Monthly, SharedBy: "Sam's Pixel");
         await Assert.That(await plan.SharedAsync(ct)).IsNull();
 
         await plan.KeepSharedAsync(trial, ct);
         await Assert.That(await db.Plan().SharedAsync(ct)).IsEqualTo(trial);
-        await plan.KeepSharedAsync(lifetime, ct);
-        await Assert.That(await db.Plan().SharedAsync(ct)).IsEqualTo(lifetime);
+        await plan.KeepSharedAsync(monthly, ct);
+        await Assert.That(await db.Plan().SharedAsync(ct)).IsEqualTo(monthly);
 
         await plan.KeepSharedAsync(null, ct);
         await Assert.That(await plan.SharedAsync(ct)).IsNull();
@@ -92,5 +92,38 @@ public class LiteDbPlanStoreTests
         await Assert.ThrowsAsync<OperationCanceledException>(() => plan.TestPlanAsync(gone));
         await Assert.ThrowsAsync<OperationCanceledException>(() => plan.KeepTestPlanAsync(TestPlan.Free, gone));
         await Assert.That(await plan.RemovedOnAsync(Day, ct)).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task What_Was_Backed_Up_Today_Is_Kept_Each_Once_And_Days_Before_Are_Forgotten(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        var plan = db.Plan();
+        await Assert.That(await plan.BackedUpOnAsync(Day, ct)).IsEmpty();
+
+        await plan.AddBackedUpAsync(Day, ["a", "b"], ct);
+        await plan.AddBackedUpAsync(Day, ["b", "c"], ct);
+        await Assert.That(await db.Plan().BackedUpOnAsync(Day, ct)).IsEquivalentTo(["a", "b", "c"]);
+
+        await plan.AddBackedUpAsync(Day.AddDays(1), ["d"], ct);
+        await Assert.That(await plan.BackedUpOnAsync(Day, ct)).IsEmpty();
+        await Assert.That(await plan.BackedUpOnAsync(Day.AddDays(1), ct)).IsEquivalentTo(["d"]);
+
+        using var gone = new CancellationTokenSource();
+        await gone.CancelAsync();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => plan.BackedUpOnAsync(Day, gone.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => plan.AddBackedUpAsync(Day, ["e"], gone.Token));
+    }
+
+    [Test]
+    public async Task A_Plan_No_Longer_Sold_Kept_Before_Reads_As_None(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        // Pro paid once, kept by a build before 2026-12-22, when it stopped being sold.
+        db.GetCollection("test_plan").Upsert(new BsonDocument { ["_id"] = "test", ["Plan"] = "Lifetime" });
+        db.GetCollection("shared_plan").Upsert(new BsonDocument { ["_id"] = "shared", ["Tier"] = "Pro", ["Kind"] = "Lifetime", ["SharedBy"] = "Sam's Pixel" });
+
+        await Assert.That(await db.Plan().TestPlanAsync(ct)).IsEqualTo(TestPlan.AsBought);
+        await Assert.That(await db.Plan().SharedAsync(ct)).IsNull();
     }
 }

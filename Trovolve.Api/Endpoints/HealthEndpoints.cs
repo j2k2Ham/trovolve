@@ -17,11 +17,10 @@ internal sealed class HealthEndpoints
     public async Task<ApiResponse> GetAsync(ApiRequest req, CancellationToken ct)
     {
         var resp = req.CreateResponse(HttpStatusCode.OK);
-        await resp.WriteAsJsonAsync(new {
-            status = "ok",
-            storagePrimaryConfigured = !string.IsNullOrWhiteSpace(_storage.Value.PrimaryPath),
-            storageSecondaryConfigured = !string.IsNullOrWhiteSpace(_storage.Value.SecondaryPath)
-        }, ct);
+        await resp.WriteAsJsonAsync(new HealthAnswer(
+            "ok",
+            !string.IsNullOrWhiteSpace(_storage.Value.PrimaryPath),
+            !string.IsNullOrWhiteSpace(_storage.Value.SecondaryPath)), ct);
         return resp;
     }
 }

@@ -1,5 +1,5 @@
 import useSWR, { mutate } from 'swr';
-import type { AboutDocument, AboutDto, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
+import type { AboutDocument, AboutDto, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
 
 import { API_BASE } from './apiBase';
 
@@ -321,26 +321,31 @@ export function usePlan() {
   return useSWR<PlanDto>(planUrl, json);
 }
 
+// The plan the service now says, and what follows it: today's set to swipe holds as many as the plan allows, so it is asked again.
+async function planIs(plan: PlanDto) {
+  await Promise.all([mutate(planUrl, plan, { revalidate: false }), mutate(swipeUrl)]);
+}
+
 /** Puts the store's own sheet for buying a plan in front of the person, and answers how it ended, with the plan then. */
 export async function buyPlan(kind: PlanKind): Promise<PlanBuyResultDto> {
   const result = await json<PlanBuyResultDto>(`${planUrl}/buy`, { method: 'POST', body: JSON.stringify({ kind }) });
-  await mutate(planUrl, result.plan, { revalidate: false });
-  // The trial's terms promise a reminder two days before it ends: starting it turns the reminder on, which asks the phone first.
-  if (result.outcome === 'bought' && kind === 'yearly') await changeNotices({ trialReminder: true });
+  await planIs(result.plan);
+  // The trial's terms promise a reminder before it ends, and a paid plan's before it renews: buying turns it on, which asks the phone first.
+  if (result.outcome === 'bought') await changeNotices({ trialReminder: true, renewalReminder: true });
   return result;
 }
 
 /** Asks the store again for what was bought with the same account, and answers with the plan then. */
 export async function restorePurchases(): Promise<PlanDto> {
   const plan = await json<PlanDto>(`${planUrl}/restore`, { method: 'POST' });
-  await mutate(planUrl, plan, { revalidate: false });
+  await planIs(plan);
   return plan;
 }
 
 /** In a development build, tests as <plan> until another is chosen; "asBought" goes back to the plan as bought. Answers with the plan then. */
 export async function chooseTestPlan(plan: TestPlan): Promise<PlanDto> {
   const now = await json<PlanDto>(`${planUrl}/test`, { method: 'POST', body: JSON.stringify({ plan }) });
-  await mutate(planUrl, now, { revalidate: false });
+  await planIs(now);
   return now;
 }
 
@@ -629,8 +634,8 @@ export function useNotices(on: boolean) {
   return useSWR<NoticeStateDto>(on ? noticesUrl : null, json);
 }
 
-/** Turns low-storage alerts or the trial's reminder on or off; turning one on may ask the phone's own question first. */
-export async function changeNotices(change: Partial<Pick<NoticeStateDto, 'lowStorage' | 'trialReminder'>>): Promise<NoticeStateDto> {
+/** Turns a phone's notifications on or off, or sets when the swipe's comes; turning one on may ask the phone's own question first. */
+export async function changeNotices(change: NoticeChange): Promise<NoticeStateDto> {
   const state = await json<NoticeStateDto>(noticesUrl, { method: 'POST', body: JSON.stringify(change) });
   await mutate(noticesUrl, state, { revalidate: false });
   return state;
