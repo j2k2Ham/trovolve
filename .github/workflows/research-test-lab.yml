@@ -4,8 +4,8 @@
 #   build      the probe app, with the emulator's own probes copied into its test (m83/copy-probes.sh)
 #   pack       the one zip each phone gets (m83/pack.sh): the stand-in set's 179 pictures, a 48-megapixel HEIC
 #              (m83/make48.py) and issue #84's tiles
-#   yardstick  Magick.NET's measures of the same pictures and the nclx twins, with Trovolve's code at the commit the
-#              emulator's measures used
+#   yardstick  Magick.NET's measures of the same pictures and the nclx twins (from the pre-release; the 48-megapixel
+#              HEIC measured here), with Trovolve's code at the commit the emulator's measures used
 #   test-lab   Measure83 on each phone (or the smoke test of the way there and back), and what the phones wrote
 #   score      the phones' pictures measured and scored (m83/score83.py): report.md, also on the run's summary
 #
@@ -34,6 +34,10 @@ on:
         description: 'Measure83 starts no new picture after this many minutes (Test Lab stops a real phone at 45)'
         required: false
         default: '36'
+      results_from:
+        description: 'Score the Test Lab results of this earlier run instead of running Test Lab again (a run id)'
+        required: false
+        default: ''
 permissions:
   contents: read
 env:
@@ -112,28 +116,32 @@ jobs:
         with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
       - uses: actions/download-artifact@v8
         with: { name: pack83, path: pack }
-      - name: The set and its nclx twins, and the measuring tool
+      - name: The measuring tool
         run: |
           git fetch -q --depth=1 origin research/decoder-stand-in-set:refs/remotes/origin/research/decoder-stand-in-set
           git archive origin/research/decoder-stand-in-set research/decoder-stand-in-set | tar -x
-          mkdir -p "$RUNNER_TEMP/set" && unzip -q pack/trovolve-83.zip -d "$RUNNER_TEMP/set"
-          python3 -I research/decoder-stand-in-set/nclx/make_nclx.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/set/nclx"
-          diff "$RUNNER_TEMP/set/NCLX-SHA256SUMS" "$RUNNER_TEMP/set/nclx/NCLX-SHA256SUMS" && rm "$RUNNER_TEMP/set/nclx/NCLX-SHA256SUMS"
           dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+      # Magick.NET over the whole set again stopped the runner (2026-12-22, run 51148911394: its temporary files, as on
+      # Jamie's PC). Its measures of the set are on the pre-release already, taken with the same code (6eb3e31): issue
+      # #70's of the originals, iPhone JPEGs and nclx twins, issue #61's of the made copies (the 143 files both have are
+      # the same in each). Only the 48-megapixel HEIC is new.
       - name: Magick.NET's measures
         run: |
-          tool=research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn
-          mkdir -p yardstick "$RUNNER_TEMP/big/made"
-          $tool measure magick "$RUNNER_TEMP/set" yardstick/magick.jsonl | tail -1
-          ln -s "$RUNNER_TEMP/set/big/IMG_3043.48mp.heic" "$RUNNER_TEMP/big/made/IMG_3043.48mp.heic"
-          $tool measure magick "$RUNNER_TEMP/big" yardstick/magick-big.jsonl | tail -1
+          mkdir -p yardstick "$RUNNER_TEMP/m" "$RUNNER_TEMP/big/made"
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p measures-61.zip -p measures-70.zip -D "$RUNNER_TEMP/m"
+          unzip -q -o -j "$RUNNER_TEMP/m/measures-61.zip" magick.jsonl -d "$RUNNER_TEMP/m/61"
+          unzip -q -o -j "$RUNNER_TEMP/m/measures-70.zip" magick.jsonl -d "$RUNNER_TEMP/m/70"
+          { cat "$RUNNER_TEMP/m/70/magick.jsonl"; grep '"file": *"made/' "$RUNNER_TEMP/m/61/magick.jsonl"; } > yardstick/magick.jsonl
+          wc -l yardstick/magick.jsonl
+          unzip -q -o -j pack/trovolve-83.zip big/IMG_3043.48mp.heic -d "$RUNNER_TEMP/big/made"
+          research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn measure magick "$RUNNER_TEMP/big" yardstick/magick-big.jsonl | tail -1
       - uses: actions/upload-artifact@v7
         with: { name: yardstick83, path: yardstick }
 
   test-lab:
     needs: [build, pack]
     # Until setup-test-lab.ps1 has run there is no project to sign in to. The smoke test needs no pack.
-    if: always() && needs.build.result == 'success' && (needs.pack.result == 'success' || inputs.test == 'smoke') && vars.TEST_LAB_PROJECT != ''
+    if: always() && needs.build.result == 'success' && (needs.pack.result == 'success' || inputs.test == 'smoke') && vars.TEST_LAB_PROJECT != '' && !inputs.results_from
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -203,9 +211,13 @@ jobs:
 
   score:
     needs: [test-lab, yardstick]
-    if: always() && inputs.test != 'smoke' && needs.yardstick.result == 'success' && needs.test-lab.result != 'skipped'
+    if: always() && inputs.test != 'smoke' && needs.yardstick.result == 'success' && (needs.test-lab.result != 'skipped' || inputs.results_from)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # To download an earlier run's results (results_from).
+      actions: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -217,7 +229,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: yardstick83, path: yardstick }
       - uses: actions/download-artifact@v8
-        with: { name: test-lab-results, path: results }
+        with: { name: test-lab-results, path: results, run-id: '${{ inputs.results_from || github.run_id }}', github-token: '${{ github.token }}' }
       - name: The set and its twins, the emulator's measures, and the measuring tool
         run: |
           git fetch -q --depth=1 origin research/decoder-stand-in-set:refs/remotes/origin/research/decoder-stand-in-set
