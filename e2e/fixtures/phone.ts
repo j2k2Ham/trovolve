@@ -165,6 +165,8 @@ export class Phone {
       }
       if (what === 'unlock') { this.vault = { ...v, stage: 'open' }; return json(route, { unlocked: true }); }
       if (what === 'lock') { this.vault = { ...v, stage: 'locked', items: [] }; return route.fulfill({ status: 204 }); }
+      if (what === 'off') { this.vault = { ...v, stage: 'off', count: 0, notBackedUp: 0, items: [] }; return json(route, { returned: v.count }); }
+      if (what === 'end') return json(route, { returned: null });
       const ids = (JSON.parse(body) as { ids: string[] }).ids;
       if (what === 'hide') {
         const added = ids.map((id, i) => ({ id: `h${v.items.length + i + 1}`, name: this.names[id] ?? id, taken: null, isVideo: false, bytes: 1000, onComputer: false }));

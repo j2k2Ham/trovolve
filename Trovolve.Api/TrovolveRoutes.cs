@@ -94,6 +94,8 @@ public sealed class TrovolveRoutes
             .Post("vault/on", (r, _, ct) => vault.TurnOnAsync(r, ct))
             .Post("vault/recover", (r, _, ct) => vault.RecoverAsync(r, ct))
             .Post("vault/unlock", (r, _, ct) => vault.UnlockAsync(r, ct))
+            .Post("vault/off", (r, _, ct) => vault.TurnOffAsync(r, ct))
+            .Post("vault/end", (r, _, ct) => vault.EndAsync(r, ct))
             .Post("vault/lock", (r, _, ct) => vault.LockAsync(r, ct))
             .Get("vault/key", (r, _, ct) => vault.KeyAsync(r, ct))
             .Post("vault/hide", (r, _, ct) => vault.HideAsync(r, ct))

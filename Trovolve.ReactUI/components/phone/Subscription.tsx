@@ -241,14 +241,14 @@ function TrialPlan({ plan, remind, onRemind }: { readonly plan: PlanDto; readonl
   if (plan.started) steps.push({ date: planDay(plan.started), what: 'Trial started', done: true });
   if (until) {
     if (reminder) steps.push({ date: planDay(reminder), what: 'We remind you', done: false });
-    steps.push({ date: planDay(until), what: yearly ? `Renews at ${yearly} a year` : 'Renews', done: false });
+    steps.push({ date: planDay(until), what: !plan.renews ? 'Ends, then the free plan' : yearly ? `Renews at ${yearly} a year` : 'Renews', done: false });
   }
   return (
     <>
       <div className="flex flex-col gap-1">
         <p className="text-[14px] font-semibold text-t2">Trovolve Pro trial</p>
         {days !== undefined && <p className="font-title text-[34px] font-bold leading-tight">{days} {days === 1 ? 'day' : 'days'} left</p>}
-        {yearly && <p className="text-[15px] text-t2">Then {yearly} a year, unless you cancel</p>}
+        {plan.renews ? yearly && <p className="text-[15px] text-t2">Then {yearly} a year, unless you cancel</p> : <p className="text-[15px] text-t2">Cancelled: then the free plan</p>}
       </div>
       {steps.length > 0 && (
         <ol aria-label="Your trial" className="flex flex-col rounded-cell bg-cell px-4 py-3">
@@ -289,7 +289,7 @@ function PaidPlan({ plan, store, plans, current, chosen, onChoose, remind, onRem
   const remindDays = kind === 'monthly' ? plan.monthlyReminderDays : plan.yearlyReminderDays;
   const reminder = reminderAt(plan.until, remindDays);
   const rows: [string, string][] = [
-    ...(plan.until ? [['Renews', planDate(plan.until)] as [string, string]] : []),
+    ...(plan.until ? [[plan.renews ? 'Renews' : 'Ends', planDate(plan.until)] as [string, string]] : []),
     ...(price ? [['Price', `${price} ${kind === 'monthly' ? 'a month' : 'a year'}`] as [string, string]] : []),
     ['Billed through', store], ['Covers', covers],
   ];
@@ -310,7 +310,7 @@ function PaidPlan({ plan, store, plans, current, chosen, onChoose, remind, onRem
           </div>
         ))}
       </dl>
-      <PhoneSwitch label={`Remind me ${daysBefore(remindDays)} before it renews`} detail={reminder ? `A notification on ${planDay(reminder)}` : undefined} on={remind} onChange={onRemind} />
+      <PhoneSwitch label={`Remind me ${daysBefore(remindDays)} before it ${plan.renews ? 'renews' : 'ends'}`} detail={reminder ? `A notification on ${planDay(reminder)}` : undefined} on={remind} onChange={onRemind} />
       <PlanList header="Change plan" plans={plans} chosen={chosen} current={current} onChoose={onChoose} />
     </>
   );

@@ -101,7 +101,7 @@ internal sealed class PlanEndpoints
         if (await _subscription.TestPlanAsync(ct) is null) return await RefuseAsync(req, HttpStatusCode.NotFound, "Plans for testing are only in a development build.", ct);
         var request = await req.ReadJsonAsync<PlanTestRequest>(Json, ct);
         if (request is null || !Enum.TryParse<TestPlan>(request.Plan, ignoreCase: true, out var plan) || !string.Equals(plan.ToString(), request.Plan, StringComparison.OrdinalIgnoreCase))
-            return await RefuseAsync(req, HttpStatusCode.BadRequest, "Choose a plan to test as: asBought, free, trial, monthly or yearly.", ct);
+            return await RefuseAsync(req, HttpStatusCode.BadRequest, "Choose a plan to test as: asBought, free, trial, monthly, yearly, trialCancelled or monthlyCancelled.", ct);
         await _subscription.ChooseTestPlanAsync(plan, ct);
         return await PlanAsync(req, ct);
     }
@@ -135,6 +135,7 @@ internal sealed class PlanEndpoints
             Kind = plan.Kind == PlanKind.None ? null : plan.Kind.ToString().ToLowerInvariant(),
             Started = plan.Started?.ToString("O", CultureInfo.InvariantCulture),
             Until = plan.Until?.ToString("O", CultureInfo.InvariantCulture),
+            Renews = plan.Renews,
             SharedBy = plan.SharedBy,
             Store = _subscription.StoreName,
             RemovalsPerDay = today.PerDay,

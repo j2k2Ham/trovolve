@@ -1,5 +1,6 @@
 using Trovolve.Application.Organizing;
 using Trovolve.Application.Removal;
+using Trovolve.Application.Vault;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
@@ -30,7 +31,9 @@ public sealed record NoticeChange(bool? LowStorage = null, bool? TrialReminder =
 /// week, saying what Free up space would free; the reminders before a free trial ends and before a paid plan renews, as many
 /// days before as product.json says for each; and a reminder to swipe each day at the time chosen, unless something was
 /// swiped that day. Each is set ahead on the phone, so it comes while Trovolve is closed. All are off until the person
-/// turns them on, which asks the phone's own question the first time.
+/// turns them on, which asks the phone's own question the first time. While Hidden holds items and Pro will not renew,
+/// the person is warned that Hidden then turns off, once Trovolve learns it and again as many days before as the plan's
+/// reminder, whatever the switches, whenever the phone lets Trovolve send notifications.
 /// </summary>
 public sealed class PhoneNotices
 {
@@ -48,6 +51,7 @@ public sealed class PhoneNotices
     private readonly IProductSettingsSource _settings;
     private readonly SwipeToClean _swipe;
     private readonly TimeProvider _time;
+    private readonly HiddenVault _vault;
 
     /// <summary>The phone's notifications, sent through <paramref name="notifier"/>.</summary>
     /// <param name="store">Which are on, and when the last alert went.</param>
@@ -58,8 +62,11 @@ public sealed class PhoneNotices
     /// <param name="settings">The product's settings, for how many days before a trial ends, or a plan renews, its reminder comes.</param>
     /// <param name="swipe">Swipe to clean, for whether today's set was swiped.</param>
     /// <param name="time">The clock, and the phone's time zone.</param>
-    public PhoneNotices(INoticeStore store, INotifier notifier, IDeviceStatus device, CleanUpCategories categories, Subscription subscription, IProductSettingsSource settings, SwipeToClean swipe, TimeProvider time)
+    /// <param name="vault">The hidden vault, for how many items it holds.</param>
+    public PhoneNotices(INoticeStore store, INotifier notifier, IDeviceStatus device, CleanUpCategories categories, Subscription subscription, IProductSettingsSource settings, SwipeToClean swipe, TimeProvider time,
+        HiddenVault vault)
     {
+        _vault = vault;
         _store = store;
         _notifier = notifier;
         _device = device;
@@ -164,6 +171,7 @@ public sealed class PhoneNotices
 
     // A trial is reminded of before it ends, a paid plan before each renewal, each as many days before as product.json says
     // (Jamie, 2026-12-22: 2 for a trial, 5 for the monthly plan, 10 for a yearly one); a reminder whose time has passed is not sent.
+    // A plan cancelled is reminded of as ending, not renewing; while Hidden holds items, the warning about Hidden takes its place.
     private async Task RemindAsync(NoticeSettings settings, CancellationToken ct)
     {
         var plan = await _subscription.CurrentAsync(ct);
@@ -171,19 +179,48 @@ public sealed class PhoneNotices
         var trial = plan.Tier == PlanTier.Trial;
         var days = trial ? product.TrialReminderDays : product.RenewalReminderDays(plan.Kind);
         var at = plan.Until - TimeSpan.FromDays(days);
-        var due = (trial ? settings.TrialReminder : settings.RenewalReminder) && plan.Pro && at > _time.GetUtcNow();
+        var hidden = plan.Ending ? _vault.Held : 0;
+        if (hidden > 0) await WarnOfHiddenAsync(settings, plan, plan.Until!.Value, hidden, days, ct);
+        else _notifier.Cancel(Notices.HiddenEnding);
+        var due = (trial ? settings.TrialReminder : settings.RenewalReminder) && plan.Pro && hidden == 0 && at > _time.GetUtcNow();
         if (!due || !trial) _notifier.Cancel(Notices.TrialReminder);
         if (!due || trial) _notifier.Cancel(Notices.RenewalReminder);
         if (!due) return;
         var kind = trial ? PlanKind.Yearly : plan.Kind;
         var price = (await _subscription.OffersAsync(ct)).FirstOrDefault(o => o.Kind == kind)?.Product.Price;
         var every = kind == PlanKind.Monthly ? "a month" : "a year";
-        var inDays = $"{days} day{(days == 1 ? "" : "s")}";
-        var notice = trial
-            ? new Notice(Notices.TrialReminder, $"Your free trial ends in {inDays}", $"{(price is null ? "Then it renews as the yearly plan" : $"Then {price} a year")}, unless you cancel. Cancel any time in Settings.", Notices.Subscription)
-            : new Notice(Notices.RenewalReminder, $"{(plan.Tier == PlanTier.Family ? "Trovolve Family" : "Trovolve Pro")} renews in {inDays}", $"{(price is null ? "It renews" : $"It renews at {price} {every}")}, unless you cancel. Cancel any time in Settings.", Notices.Subscription);
+        var inDays = InDays(days);
+        var notice = (trial, plan.Renews) switch
+        {
+            (true, true) => new Notice(Notices.TrialReminder, $"Your free trial ends in {inDays}", $"{(price is null ? "Then it renews as the yearly plan" : $"Then {price} a year")}, unless you cancel. Cancel any time in Settings.", Notices.Subscription),
+            (true, false) => new Notice(Notices.TrialReminder, $"Your free trial ends in {inDays}", "Then you are on the free plan. Subscribe any time in Settings.", Notices.Subscription),
+            (false, true) => new Notice(Notices.RenewalReminder, $"{PlanName(plan)} renews in {inDays}", $"{(price is null ? "It renews" : $"It renews at {price} {every}")}, unless you cancel. Cancel any time in Settings.", Notices.Subscription),
+            _ => new Notice(Notices.RenewalReminder, $"{PlanName(plan)} ends in {inDays}", "Then you are on the free plan. Keep Pro in Settings.", Notices.Subscription),
+        };
         _notifier.Schedule(notice, at!.Value);
     }
+
+    // While Hidden holds items and Pro will not renew (Jamie, 2026-12-22): told once as soon as Trovolve learns it, and again
+    // as many days before the end as the plan's reminder, whatever the switches say, as the items leave Hidden then.
+    private async Task WarnOfHiddenAsync(NoticeSettings settings, Entitlement plan, DateTimeOffset end, int hidden, int days, CancellationToken ct)
+    {
+        var at = end - TimeSpan.FromDays(days);
+        var items = hidden == 1 ? "its 1 item goes" : $"its {hidden:N0} items go";
+        var them = hidden == 1 ? "it" : "them";
+        var ends = plan.Tier == PlanTier.Trial ? "Your free trial" : PlanName(plan);
+        if (at > _time.GetUtcNow())
+            _notifier.Schedule(new Notice(Notices.HiddenEnding, $"{ends} ends in {InDays(days)}", $"Hidden then turns off, and {items} back to your library. Keep Pro in Settings to keep {them} hidden.", Notices.Hidden), at);
+        else _notifier.Cancel(Notices.HiddenEnding);
+        if (settings.HiddenWarnedFor.Equals(end) || !await _notifier.AllowedAsync(ct)) return;
+        var day = TimeZoneInfo.ConvertTime(end, _time.LocalTimeZone).ToString("MMMM d", System.Globalization.CultureInfo.InvariantCulture);
+        _notifier.Show(new Notice(Notices.HiddenCancelled, $"{ends} will not renew", $"When it ends on {day}, Hidden turns off, and {items} back to your library.", Notices.Hidden));
+        // Sent: noted whatever happens now, so that it is not sent again for the same end.
+        await _store.SaveAsync(settings with { HiddenWarnedFor = end }, CancellationToken.None);
+    }
+
+    private static string PlanName(Entitlement plan) => plan.Tier == PlanTier.Family ? "Trovolve Family" : "Trovolve Pro";
+
+    private static string InDays(int days) => $"{days} day{(days == 1 ? "" : "s")}";
 
     // "iPhone" and "iPad" as Apple writes them; an Android "phone" or "tablet" starts the sentence.
     private static string DeviceWord(string kind)

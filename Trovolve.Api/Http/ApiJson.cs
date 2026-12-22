@@ -244,6 +244,7 @@ internal sealed record RemovedAnswer(
 [JsonSerializable(typeof(Trovolve.Contracts.Organize.RecoveryKeyDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Organize.VaultIdsRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Organize.VaultUnlockDto))]
+[JsonSerializable(typeof(Trovolve.Contracts.Organize.VaultOffDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Cleaning.YearPlaceDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Cleaning.YearTripDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Cleaning.YearReviewDto))]

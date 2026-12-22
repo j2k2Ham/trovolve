@@ -639,7 +639,7 @@ export const GUIDE: GuideTopic[] = [
       'year in review', 'recap', 'wrapped', 'stats', 'share card', 'brag', 'story', 'search', 'find', 'look for', 'favorite', 'heart', 'info', 'camera',
       'share', 'location', 'gps', 'privacy', 'metadata', 'exif', 'trips', 'travel', 'vacation', 'holiday', 'map', 'home', 'journey', 'trip folder',
       'wrong date', 'fix date', 'missing location', 'needs fixing', '1970', '2000', 'rename', 'file names', 'hidden', 'hide', 'vault', 'private', 'secret',
-      'lock', 'face id', 'fingerprint', 'encrypted', 'recovery key', 'unhide'],
+      'lock', 'face id', 'fingerprint', 'encrypted', 'recovery key', 'copy key', 'unhide', 'turn off hidden', 'pro ends'],
     sections: [
       {
         text: [
@@ -712,12 +712,14 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Hidden',
         text: [
           'The **Hidden** tile, beside **Needs fixing**, opens the hidden vault: photos and videos you keep out of your library, encrypted inside Trovolve and opened only after your phone checks it is you. The hidden vault is part of Pro.',
-          '**Turn on Hidden** shows your **recovery key**: 32 letters and digits in groups of four. Write it down and keep it away from your phone. With it, a new phone paired with your computer brings your hidden items back; without it, nobody can open them, Trovolve included. **Show recovery key**, while Hidden is open, shows it again.',
+          '**Turn on Hidden** shows your **recovery key**: 32 letters and digits in groups of four. Write it down and keep it away from your phone; the copy button beside it puts it on the clipboard, to paste into a password manager. With it, a new phone paired with your computer brings your hidden items back; without it, nobody can open them, Trovolve included. **Show recovery key**, while Hidden is open, shows it again.',
           '**Add photos** opens your library to choose from. **Hide** encrypts each one into Hidden and checks the copy before anything leaves the library; then your phone asks before they leave it. They wait where your phone keeps what is deleted, for 30 days, as anything deleted does, and do not count toward the free plan’s daily removals.',
           'Hidden locks when you choose **Lock** and whenever Trovolve goes to the background. Locked, it shows only how many items it holds.',
           'Tap an item to see it. **Unhide** puts it back in your library with its date and place. **Delete** puts it back, then deletes it after your phone asks, where it can still be found for 30 days; on the free plan it counts toward the day’s removals.',
           'Backups carry hidden items to your computer still encrypted: the computer keeps them in a **Hidden** folder beside your phone’s photos and cannot open them. If you delete Trovolve, hidden items that are not backed up are deleted too, and Hidden says how many that would be.',
           'On a new phone, pair your computer first, then open Hidden and choose **Restore with a recovery key**. Type the key, and **Restore** brings your hidden items back from the computer after a backup.',
+          '**Turn off Hidden**, under the recovery key while Hidden is open, asks first, then puts every hidden item back in your library and forgets the recovery key on this phone. Backups of Hidden on your computer stay there, encrypted: turn Hidden on again and **Restore with a recovery key** to bring them back with the key you wrote down.',
+          'When Pro ends, Hidden turns off by itself the next time Trovolve opens, and every hidden item goes back to your library, where anyone using your phone can see it. Once you cancel, Trovolve sends a notification at once saying when Hidden will turn off, and another before Pro ends; Hidden shows the date, with **Keep Pro**. To choose what happens to each item, unhide or delete it before then.',
         ],
       },
       {
@@ -1328,7 +1330,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'The free plan and Pro',
     summary: 'How many photos the free plan removes and backs up each day, what Pro adds, and buying, restoring or cancelling it.',
-    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'backups a day', 'trial', 'cancel', 'restore', 'family', 'monthly', 'yearly', 'premium', 'reminder'],
+    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'backups a day', 'trial', 'cancel', 'restore', 'family', 'monthly', 'yearly', 'premium', 'reminder', 'ends', 'expire'],
     sections: [
       {
         text: [
@@ -1344,6 +1346,7 @@ export const GUIDE: GuideTopic[] = [
           '**Settings** shows your plan at the top; tap it for **Subscription**, with what each plan includes, the free removals left today, and the plans. Every **Get Pro** opens Subscription too, saying why when it was for something only Pro does, and carrying on with it once Pro is on.',
           'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, 5 days before each renewal of the monthly plan, and 10 days before each renewal of a yearly or Family plan. **Remind me 2 days before it ends** on a trial, or **Remind me … days before it renews** on a paid plan, in Subscription, turns it off or on again, as **Trial ending** and **Plan renewal** do under **Notifications** in Settings.',
           'Compressing large videos is part of Pro.',
+          'Once a trial or subscription is cancelled, Subscription says when it **Ends** rather than renews, and its reminder comes as many days before the end. In those last days, each day Trovolve first opens it says when Pro ends and what the free plan then allows, and how many items Hidden then puts back in your library, with **Keep Pro**, which opens Subscription.',
         ],
       },
       {

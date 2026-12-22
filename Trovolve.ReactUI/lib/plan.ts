@@ -166,6 +166,32 @@ export function daysLeft(iso: string, now: Date): number {
   return ms > 0 ? Math.max(1, Math.floor(ms / 86_400_000)) : 0;
 }
 
+/** A trial or plan cancelled, ending without renewing: when, how many days are left, and whether its reminder's days have come. */
+export interface PlanEnding {
+  /** When Pro ends (ISO 8601). */
+  readonly until: string;
+  /** Whole days left, as `daysLeft` counts them. */
+  readonly days: number;
+  /** Within as many days of the end as the plan's reminder comes (product.json). */
+  readonly soon: boolean;
+  /** "Your free trial", "Trovolve Pro" or "Trovolve Family": what ends. */
+  readonly what: string;
+}
+
+/** How a cancelled trial or plan ends, or null while it renews, or on the free plan. */
+export function planEnding(plan: PlanDto | undefined, now: Date): PlanEnding | null {
+  if (!plan || plan.tier === 'free' || plan.renews || !plan.until) return null;
+  const days = daysLeft(plan.until, now);
+  const within = plan.tier === 'trial' ? plan.trialReminderDays : plan.kind === 'monthly' ? plan.monthlyReminderDays : plan.yearlyReminderDays;
+  const what = plan.tier === 'trial' ? 'Your free trial' : plan.tier === 'family' ? 'Trovolve Family' : 'Trovolve Pro';
+  return { until: plan.until, days, soon: days <= within, what };
+}
+
+/** What Hidden does when Pro ends, holding `count` items: "Hidden then turns off, and its 12 items go back to your library." */
+export const hiddenEndsLine = (count: number) => (count === 0
+  ? 'Hidden then turns off.'
+  : `Hidden then turns off, and its ${count === 1 ? '1 item goes' : `${count.toLocaleString()} items go`} back to your library.`);
+
 /** The plan's title: "Trovolve Free", "Trovolve Pro trial", "Trovolve Pro" or "Trovolve Family". */
 export function planTitle(plan: PlanDto): string {
   if (plan.tier === 'family') return 'Trovolve Family';
@@ -189,10 +215,11 @@ export function planLine(plan: PlanDto, now: Date): string {
       parts.push(`${days} ${days === 1 ? 'day' : 'days'} left`);
     }
     const yearly = priceOf(plan, 'yearly');
-    if (yearly) parts.push(`then ${yearly} a year`);
+    if (!plan.renews) parts.push('then the free plan');
+    else if (yearly) parts.push(`then ${yearly} a year`);
   } else {
     parts.push(plan.tier === 'family' ? 'Up to 6 people' : `${planName(plan.kind ?? 'yearly')} plan`);
-    if (plan.until) parts.push(`renews ${planDate(plan.until)}`);
+    if (plan.until) parts.push(`${plan.renews ? 'renews' : 'ends'} ${planDate(plan.until)}`);
   }
   if (plan.sharedBy) parts.push(`from ${plan.sharedBy}`);
   return parts.join(' · ');

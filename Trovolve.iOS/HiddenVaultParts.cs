@@ -35,6 +35,15 @@ internal sealed class KeychainVaultKeys : IVaultKeyStore
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc />
+    public Task ForgetRecoveryKeyAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var status = SecKeyChain.Remove(Query());
+        if (status is not (SecStatusCode.Success or SecStatusCode.ItemNotFound)) throw new IOException($"The iPhone's Keychain would not forget the recovery key ({status}).");
+        return Task.CompletedTask;
+    }
+
     private static SecRecord Query() => new(SecKind.GenericPassword) { Service = Service, Account = Account };
 }
 

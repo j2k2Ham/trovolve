@@ -207,7 +207,7 @@ public class PlanEndpointsTests
         {
             var bad = await dev.TestAsync(Http.Post("plan/test", body).FromClient(), ct);
             await Assert.That(bad.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-            await Assert.That(bad.Text()).IsEqualTo("Choose a plan to test as: asBought, free, trial, monthly or yearly.");
+            await Assert.That(bad.Text()).IsEqualTo("Choose a plan to test as: asBought, free, trial, monthly, yearly, trialCancelled or monthlyCancelled.");
         }
     }
 }

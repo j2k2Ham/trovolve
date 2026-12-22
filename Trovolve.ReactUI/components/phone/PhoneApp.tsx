@@ -26,6 +26,7 @@ import { useOrganize } from '../../lib/phoneOrganize';
 import { OrganizeScreen, RecentSheet, undoMove } from './Organize';
 import { PhoneShell } from './PhoneShell';
 import { PhoneMenu } from './PhoneMenu';
+import { usePlanEnding } from './PlanEnding';
 import { items, MoveRemoved, SettingsSheet } from './SettingsSheet';
 import { PlanProvider, usePlanSheet, type SubscribeAsk } from './ProSheet';
 import { SubscriptionScreen } from './Subscription';
@@ -203,10 +204,15 @@ export function PhoneApp(props: Props) {
   // The plan: every removal asks it first, and the Pro sheet opens when the free plan has too few left today.
   // Every Get Pro opens Subscription, saying why when it is for a Pro feature, and carrying on once Pro is bought.
   const [subscribing, setSubscribing] = useState<SubscribeAsk>();
+  const openSubscription = () => { if (tablet) setPlace('settings'); else setSheet('subscription'); };
+  // Hidden is drawn by Library, which a phone draws only once its tab has shown.
+  const openHidden = () => { props.onTab('library'); setPlace('hidden'); };
   const { gate, sheet: proSheet } = usePlanSheet(notify, ask => {
     setSubscribing(ask);
-    if (tablet) setPlace('settings'); else setSheet('subscription');
+    openSubscription();
   });
+  // A cancelled plan's end said at launch, and Hidden turned off once Pro has ended.
+  const ending = usePlanEnding({ ready, plan: gate.plan, notify, onSubscription: openSubscription, onHidden: openHidden });
   // The notifications' switches; what compressing saved, said wherever the person is when it ends.
   const notices = useNoticeSwitches(ready, notify);
   // The share card, over whichever result screen opened it; what compressing saved can be shared from its message.
@@ -220,10 +226,11 @@ export function PhoneApp(props: Props) {
   // Search, asked for from the app icon's menu, opens over Library.
   const [searchAsked, setSearchAsked] = useState(0);
   // A notification, a widget or the app icon's menu tapped opens what it is about: Free up space, the subscription,
-  // a backup started (Backup's pairing when there is no computer yet), today's swipe set, or Search.
+  // a backup started (Backup's pairing when there is no computer yet), today's swipe set, Search, or Hidden.
   const opened = useEffectEvent(() => void openedNotice().then(o => {
     if (o.opens === 'free-up-space') { setPlace(undefined); props.onTab('cleanup'); cleanUp.open('free'); }
-    else if (o.opens === 'subscription') { if (tablet) setPlace('settings'); else setSheet('subscription'); }
+    else if (o.opens === 'subscription') openSubscription();
+    else if (o.opens === 'hidden') openHidden();
     else if (o.opens === 'backup') {
       props.onTab('backup');
       if (paired) void startBackup().catch(e => notify(said(e), 'error'));
@@ -310,6 +317,7 @@ export function PhoneApp(props: Props) {
       sheet={<>
         {sheet === 'settings' && settings}
         {sheet === 'subscription' && subscription}
+        {!offering && !sheet && ending}
         {(sheet === 'erase' || offering) && removed && <MoveRemoved removed={removed} busy={busy} onMove={() => void erase()} onLater={() => { setOffered(() => 'later'); closeSheet(); }} />}
         {sheet === 'recent' && <RecentSheet batches={batches ?? []} root={library.root} busy={busy} onUndo={b => void undo(b.id)} onClose={closeSheet} />}
         {sheet === 'safe' && (

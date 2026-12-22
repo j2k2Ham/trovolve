@@ -423,6 +423,8 @@ export interface PlanDto {
   started: string | null;
   /** When it renews or a trial ends (ISO 8601); null when it never does. */
   until: string | null;
+  /** It renews at `until`; false once the trial or subscription was cancelled, so that Pro ends then. */
+  renews: boolean;
   /** The phone that told this computer of the plan. */
   sharedBy: string | null;
   /** "App Store" or "Google Play"; null on a computer. */
@@ -444,7 +446,7 @@ export interface PlanDto {
   testPlan: TestPlan | null;
 }
 /** A plan a development build can test as (Trovolve.Domain.Entities.TestPlan): "asBought" is the plan as bought. */
-export type TestPlan = 'asBought' | 'free' | 'trial' | 'monthly' | 'yearly';
+export type TestPlan = 'asBought' | 'free' | 'trial' | 'monthly' | 'yearly' | 'trialCancelled' | 'monthlyCancelled';
 /** How buying a plan ended, and the plan then (Trovolve.Contracts.Plans.PlanBuyResultDto). */
 export interface PlanBuyResultDto {
   outcome: 'bought' | 'cancelled' | 'pending';
@@ -729,7 +731,7 @@ export type NoticeChange = Partial<Omit<NoticeStateDto, 'allowed'>>;
 
 /** What a notification tapped asked to open, once (Trovolve.Contracts.Cleaning.NoticeOpenedDto). */
 export interface NoticeOpenedDto {
-  opens: 'free-up-space' | 'subscription' | 'backup' | 'swipe' | 'search' | null;
+  opens: 'free-up-space' | 'subscription' | 'backup' | 'swipe' | 'search' | 'hidden' | null;
 }
 
 /** A town photos were taken in during the year, with how many (Trovolve.Contracts.Cleaning.YearPlaceDto). */

@@ -53,3 +53,19 @@ export function restoreLine(vault: VaultDto | undefined): string | null {
   if (!restore || restore.stage !== 'running') return null;
   return `Bringing your hidden items back from ${vault!.computer ?? 'your computer'}…`;
 }
+
+/** The question before Hidden is turned off: its items back in the library, the recovery key forgotten here, the computer's sealed copies kept. */
+export function turnOffQuestion(platform: Platform, device: string, count: number, computer: string | null): { title: string; lines: string[] } {
+  const back = count === 0
+    ? 'Hidden is empty, so nothing goes back to your library.'
+    : `${count === 1 ? 'Its 1 item goes' : `Its ${count.toLocaleString()} items go`} back to your ${libraryName(platform)}, where anyone using this ${device} can see ${count === 1 ? 'it' : 'them'}.`;
+  const key = computer
+    ? `The recovery key is forgotten on this ${device}. Hidden's backups on ${computer} stay there, encrypted; you can turn Hidden on again and restore them with the key you wrote down.`
+    : `The recovery key is forgotten on this ${device}.`;
+  return { title: 'Turn off Hidden?', lines: [back, key] };
+}
+
+/** What is said once Hidden was turned off, `returned` items back in the library. */
+export const turnedOffLine = (returned: number) => (returned === 0
+  ? 'Hidden is off.'
+  : `Hidden is off. ${returned === 1 ? '1 item is' : `${returned.toLocaleString()} items are`} back in your library.`);

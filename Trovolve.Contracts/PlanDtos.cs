@@ -13,6 +13,8 @@ public sealed class PlanDto
     [JsonPropertyName("started")] public string? Started { get; init; }
     /// <summary>When it renews or a trial ends (ISO 8601); null when it never does.</summary>
     [JsonPropertyName("until")] public string? Until { get; init; }
+    /// <summary>It renews at <see cref="Until"/>; false once the trial or subscription was cancelled, so that Pro ends then.</summary>
+    [JsonPropertyName("renews")] public bool Renews { get; init; } = true;
     /// <summary>The phone that told this computer of the plan; null on the device that bought it, and on the free plan.</summary>
     [JsonPropertyName("sharedBy")] public string? SharedBy { get; init; }
     /// <summary>The store plans are bought in: "App Store" or "Google Play"; null on a computer, which has none.</summary>
@@ -34,7 +36,7 @@ public sealed class PlanDto
     /// <summary>The plans for sale, with the store's prices; empty on a computer, or when the store has not answered.</summary>
     [JsonPropertyName("offers")] public IReadOnlyList<PlanOfferDto> Offers { get; init; } = [];
     /// <summary>
-    /// In a development build, the plan chosen for testing: "asBought", "free", "trial", "monthly" or "yearly".
+    /// In a development build, the plan chosen for testing: "asBought", "free", "trial", "monthly", "yearly", "trialCancelled" or "monthlyCancelled".
     /// Null in any other build, which offers none.
     /// </summary>
     [JsonPropertyName("testPlan")] public string? TestPlan { get; init; }
@@ -56,7 +58,7 @@ public sealed class PlanOfferDto
 /// <summary>A plan to test as, in a development build.</summary>
 public sealed class PlanTestRequest
 {
-    /// <summary>The plan: "asBought", "free", "trial", "monthly" or "yearly".</summary>
+    /// <summary>The plan: "asBought", "free", "trial", "monthly", "yearly", "trialCancelled" or "monthlyCancelled".</summary>
     [JsonPropertyName("plan")] public string Plan { get; init; } = string.Empty;
 }
 

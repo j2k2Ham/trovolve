@@ -32,7 +32,8 @@ public enum PlanKind
 /// <param name="Started">When the plan, or its trial, began, when the store says.</param>
 /// <param name="Until">When it renews, or a trial ends; null when it never does (the free plan).</param>
 /// <param name="SharedBy">The phone that told this computer of the plan; null on the device that bought it.</param>
-public sealed record Entitlement(PlanTier Tier, PlanKind Kind, DateTimeOffset? Started = null, DateTimeOffset? Until = null, string? SharedBy = null)
+/// <param name="Renews">It renews at <paramref name="Until"/>; false once cancelled, so that Pro ends then.</param>
+public sealed record Entitlement(PlanTier Tier, PlanKind Kind, DateTimeOffset? Started = null, DateTimeOffset? Until = null, string? SharedBy = null, bool Renews = true)
 {
     /// <summary>The free plan.</summary>
     public static Entitlement Free { get; } = new(PlanTier.Free, PlanKind.None);
@@ -42,4 +43,7 @@ public sealed record Entitlement(PlanTier Tier, PlanKind Kind, DateTimeOffset? S
 
     /// <summary>The plan still stands at <paramref name="now"/>: it is free, or it has no end, or its end has not come.</summary>
     public bool StandsAt(DateTimeOffset now) => Until is not { } end || end > now;
+
+    /// <summary>Pro that ends at <see cref="Until"/> rather than renewing: a trial or subscription the person cancelled.</summary>
+    public bool Ending => Pro && !Renews && Until is not null;
 }

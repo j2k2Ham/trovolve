@@ -61,6 +61,17 @@ public class PlanProductsTests
     }
 
     [Test]
+    public async Task A_Plan_Cancelled_Ends_Rather_Than_Renewing_As_The_Store_Says(CancellationToken ct)
+    {
+        var cancelled = PlanProducts.PlanFrom([new StorePurchase(PlanProducts.Monthly, Now, Now.AddDays(3), Trial: false, Renews: false)], Now);
+        await Assert.That((cancelled.Renews, cancelled.Ending)).IsEqualTo((false, true));
+        // Renewing, free, or with no end the store gives, nothing ends.
+        await Assert.That(PlanProducts.PlanFrom([new StorePurchase(PlanProducts.Monthly, Now, Now.AddDays(3), Trial: false)], Now).Ending).IsFalse();
+        await Assert.That((Entitlement.Free with { Renews = false }).Ending).IsFalse();
+        await Assert.That(PlanProducts.PlanFrom([new StorePurchase(PlanProducts.Monthly, Now, null, Trial: false, Renews: false)], Now).Ending).IsFalse();
+    }
+
+    [Test]
     public async Task A_Plan_That_Has_Run_Out_Or_Another_Apps_Purchase_Counts_For_Nothing(CancellationToken ct)
     {
         var ended = new StorePurchase(PlanProducts.Yearly, Now.AddYears(-1), Now, Trial: false);

@@ -104,7 +104,7 @@ public sealed class PlayBillingStore : Java.Lang.Object, IAppStore, IPurchasesUp
             foreach (var id in purchase.Products)
             {
                 var trial = id == PlanProducts.Yearly && now - at < TimeSpan.FromDays(7);
-                bought.Add(new StorePurchase(id, at, Renewal(id, at, trial, now), trial));
+                bought.Add(new StorePurchase(id, at, Renewal(id, at, trial, now), trial, purchase.IsAutoRenewing));
             }
         }
         return bought;

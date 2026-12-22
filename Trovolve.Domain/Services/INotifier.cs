@@ -33,6 +33,15 @@ public static class Notices
 
     /// <summary>What the trial's and the renewal's reminders open: the subscription.</summary>
     public const string Subscription = "subscription";
+
+    /// <summary>The warning, before a cancelled Pro ends, that Hidden then turns off and its items go back to the library.</summary>
+    public const string HiddenEnding = "hidden-ending";
+
+    /// <summary>The warning sent once Trovolve learns Pro will not renew, while Hidden holds items.</summary>
+    public const string HiddenCancelled = "hidden-cancelled";
+
+    /// <summary>What the warnings about Hidden open: Hidden.</summary>
+    public const string Hidden = "hidden";
 }
 
 /// <summary>A phone's own notifications: asking to send them, sending one now or later, and what one tapped asked to open.</summary>
