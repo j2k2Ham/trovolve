@@ -63,7 +63,7 @@ if (-not (Test-Gcloud iam workload-identity-pools providers describe $Provider -
 --issuer-uri: https://token.actions.githubusercontent.com
 --attribute-mapping: google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.repository_owner_id=assertion.repository_owner_id,attribute.ref=assertion.ref
 --attribute-condition: assertion.repository_id == '$RepoId' && assertion.repository_owner_id == '$OwnerId' && assertion.ref.startsWith('refs/heads/research/')
---display-name: $Repo research branches
+--display-name: Trovolve research branches
 "@ | Set-Content -Path $flags -Encoding utf8
         Invoke-Gcloud iam workload-identity-pools providers create-oidc $Provider --location global `
             --workload-identity-pool $Pool --flags-file $flags

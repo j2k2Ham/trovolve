@@ -34,6 +34,12 @@ virtual ones, each phone a run (Firebase's page on Test Lab's quotas has today's
 the next day, or for a billing account (Blaze: 30 free minutes a day on real phones, then $5 a phone-hour), which is
 Jamie's decision.
 
+## Until when
+
+Google shuts Firebase Test Lab down on September 30, 2027 (gcloud's warning, 2026-12-22), for the Developer Device
+Platform on Google Cloud. Issue #83's measures come well before; measuring again later, as ADR 0003 has a real iPhone
+measured before each release, would need moving there.
+
 ## Why the service account is an Editor
 
 Test Lab writes each run's results into a bucket of its own, and only an Editor of the project may start a run that
