@@ -51,6 +51,12 @@ Passed on a virtual phone (Android 14, run 51124166583), and on a real Pixel 5 (
 - The app can write into its own folder on shared storage (`/sdcard/Android/data/<package>/files`) and into
   `Download`, and Test Lab brings both back. Its log and a video of the screen come back too.
 
+## What issue #83 found (2026-12-22)
+
+In [scores83.md](scores83.md): on a Pixel 5 (Android 11), a Galaxy S24 (Android 16) and a Galaxy A03s (Android 13, 2.7 GB),
+ADR 0003's route meets its bar against Magick.NET, the reader gives the emulator's very measures, and a 48-megapixel
+HEIC fits.
+
 ## What it costs
 
 The project is on Firebase's free plan (Spark) with no billing account: a few runs a day on real phones and more on
