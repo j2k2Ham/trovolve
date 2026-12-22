@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  comparison, contextLine, daysBefore, daysLeft, forSale, largest, limitLine, NOT_FOR_SALE, offeredPlans, overLimit, planDate, planDay, planLine, planName, planTitle, priceOf, theStore,
+  comparison, contextLine, daysBefore, daysLeft, forSale, hiddenEndsLine, largest, limitLine, NOT_FOR_SALE, offeredPlans, overLimit, planDate, planDay, planEnding, planLine, planName, planTitle, priceOf, theStore,
 } from '../../lib/plan';
 import { OFFERS, plan } from '../fixtures';
 
@@ -118,6 +118,30 @@ describe('the plan in Settings', () => {
     expect(planLine(plan({ tier: 'pro', kind: 'yearly', until: '2027-11-17T12:00:00Z' }), now)).toBe('Yearly plan · renews Nov 17, 2027');
     expect(planLine(plan({ tier: 'pro', kind: null }), now)).toBe('Yearly plan');
     expect(planLine(plan({ tier: 'family', kind: 'family', until: '2027-11-17T12:00:00Z', sharedBy: "Jamie's iPhone" }), now)).toBe("Up to 6 people · renews Nov 17, 2027 · from Jamie's iPhone");
+  });
+
+  it('says a cancelled trial or plan ends, rather than what follows it', () => {
+    expect(planLine(plan({ tier: 'trial', kind: 'yearly', until: '2026-11-17T12:00:00Z', renews: false }), now)).toBe('5 days left · then the free plan');
+    expect(planLine(plan({ tier: 'pro', kind: 'monthly', until: '2026-12-01T12:00:00Z', renews: false }), now)).toBe('Monthly plan · ends Dec 1, 2026');
+  });
+
+  it('says how a cancelled plan ends, and whether its reminder days have come, by its kind', () => {
+    expect(planEnding(undefined, now)).toBeNull();
+    expect(planEnding(plan({ renews: false, until: '2026-11-13T12:00:00Z' }), now)).toBeNull();
+    expect(planEnding(plan({ tier: 'pro', kind: 'monthly', until: '2026-11-13T12:00:00Z' }), now)).toBeNull();
+    expect(planEnding(plan({ tier: 'pro', kind: 'monthly', renews: false }), now)).toBeNull();
+    expect(planEnding(plan({ tier: 'trial', kind: 'yearly', until: '2026-11-14T10:00:00Z', renews: false }), now))
+      .toEqual({ until: '2026-11-14T10:00:00Z', days: 2, soon: true, what: 'Your free trial' });
+    expect(planEnding(plan({ tier: 'trial', kind: 'yearly', until: '2026-11-15T10:00:00Z', renews: false }), now)?.soon).toBe(false);
+    expect(planEnding(plan({ tier: 'pro', kind: 'monthly', until: '2026-11-17T10:00:00Z', renews: false }), now)).toMatchObject({ days: 5, soon: true, what: 'Trovolve Pro' });
+    expect(planEnding(plan({ tier: 'pro', kind: 'yearly', until: '2026-11-22T10:00:00Z', renews: false }), now)).toMatchObject({ days: 10, soon: true });
+    expect(planEnding(plan({ tier: 'family', kind: 'family', until: '2026-11-23T10:00:00Z', renews: false }), now)).toMatchObject({ soon: false, what: 'Trovolve Family' });
+  });
+
+  it("says what Hidden does when Pro ends by how many it holds", () => {
+    expect([0, 1, 1200].map(hiddenEndsLine)).toEqual([
+      'Hidden then turns off.', 'Hidden then turns off, and its 1 item goes back to your library.', 'Hidden then turns off, and its 1,200 items go back to your library.',
+    ]);
   });
 
   it('writes dates and counts days as the design does', () => {

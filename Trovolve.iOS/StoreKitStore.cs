@@ -45,7 +45,8 @@ public sealed class StoreKitStore : IAppStore
         static DateTimeOffset At(JsonElement seconds) => DateTimeOffset.FromUnixTimeMilliseconds((long)(seconds.GetDouble() * 1000));
         return [.. answer.GetProperty("purchases").EnumerateArray().Select(p => new StorePurchase(
             p.GetProperty("id").GetString()!, At(p.GetProperty("bought")),
-            p.TryGetProperty("expires", out var expires) ? At(expires) : null, p.GetProperty("trial").GetBoolean()))];
+            p.TryGetProperty("expires", out var expires) ? At(expires) : null, p.GetProperty("trial").GetBoolean(),
+            !p.TryGetProperty("renews", out var renews) || renews.GetBoolean()))];
     }
 
     /// <inheritdoc />

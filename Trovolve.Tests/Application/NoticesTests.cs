@@ -293,6 +293,90 @@ public sealed class NoticesTests : IDisposable
         await Assert.That(_notifier.Scheduled.Keys.ToList()).IsEquivalentTo([Trovolve.Domain.Services.Notices.RenewalReminder]);
     }
 
+    /// <summary>Pictures hidden in the vault, turned on with Pro.</summary>
+    private async Task HiddenAsync(CancellationToken ct, params string[] names)
+    {
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
+        foreach (var name in names) _library.Add(name.ToUpperInvariant() + "-ID", (LibraryFileKind.Photo, name, MediaSamples.Picture(name)));
+        await PhoneAsync("POST", "vault/on", ct);
+        var files = await _phone.GetRequiredService<Trovolve.Application.Organizing.OrganizeLibrary>().ListAsync(_root, ct);
+        await PhoneAsync("POST", "vault/hide", ct, new { ids = files.Where(f => names.Contains(f.Name)).Select(f => f.Id).ToArray() });
+        _app.Purchases.Clear();
+    }
+
+    private static string Day(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, TimeZoneInfo.Local).ToString("MMMM d", System.Globalization.CultureInfo.InvariantCulture);
+
+    [Test]
+    public async Task A_Cancelled_Plan_Is_Reminded_Of_As_Ending_Not_Renewing(CancellationToken ct)
+    {
+        var end = TestClock.Day.AddDays(7);
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, end, Trial: true, Renews: false));
+        await PhoneAsync("POST", "notices", ct, new { trialReminder = true, renewalReminder = true });
+        var notice = _notifier.Scheduled[Trovolve.Domain.Services.Notices.TrialReminder].Notice;
+        await Assert.That((notice.Title, notice.Body)).IsEqualTo(("Your free trial ends in 2 days", "Then you are on the free plan. Subscribe any time in Settings."));
+
+        _app.Purchases.Clear();
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Monthly, TestClock.Day, end, Trial: false, Renews: false));
+        await Notices.RemindAsync(ct);
+        notice = _notifier.Scheduled[Trovolve.Domain.Services.Notices.RenewalReminder].Notice;
+        await Assert.That((notice.Title, notice.Body)).IsEqualTo(("Trovolve Pro ends in 5 days", "Then you are on the free plan. Keep Pro in Settings."));
+        // Nothing hidden: no word of Hidden.
+        await Assert.That((_notifier.Scheduled.ContainsKey(Trovolve.Domain.Services.Notices.HiddenEnding), _notifier.Shown.Count)).IsEqualTo((false, 0));
+    }
+
+    [Test]
+    public async Task While_Hidden_Holds_Items_A_Cancelled_Plan_Warns_Once_At_Once_And_Again_Before_It_Ends_Whatever_The_Switches(CancellationToken ct)
+    {
+        await HiddenAsync(ct, "IMG_0001.JPG");
+        var end = TestClock.Day.AddMonths(1);
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Monthly, TestClock.Day, end, Trial: false, Renews: false));
+
+        // The phone not letting Trovolve send notifications: only the one set ahead.
+        await Notices.RemindAsync(ct);
+        var (notice, at) = _notifier.Scheduled[Trovolve.Domain.Services.Notices.HiddenEnding];
+        await Assert.That((notice.Title, notice.Body, notice.Opens, at)).IsEqualTo(("Trovolve Pro ends in 5 days",
+            "Hidden then turns off, and its 1 item goes back to your library. Keep Pro in Settings to keep it hidden.", Trovolve.Domain.Services.Notices.Hidden, end.AddDays(-5)));
+        await Assert.That(_notifier.Shown).IsEmpty();
+
+        // Let to, it is said at once, once for each end; the renewal's reminder gives way to it.
+        _notifier.Allowed = true;
+        await PhoneAsync("POST", "notices", ct, new { renewalReminder = true });
+        await Notices.RemindAsync(ct);
+        await Assert.That(_notifier.Shown.Count).IsEqualTo(1);
+        var said = _notifier.Shown[0];
+        await Assert.That((said.Id, said.Title, said.Body, said.Opens)).IsEqualTo((Trovolve.Domain.Services.Notices.HiddenCancelled, "Trovolve Pro will not renew",
+            $"When it ends on {Day(end)}, Hidden turns off, and its 1 item goes back to your library.", (string?)Trovolve.Domain.Services.Notices.Hidden));
+        await Assert.That(_notifier.Scheduled.ContainsKey(Trovolve.Domain.Services.Notices.RenewalReminder)).IsFalse();
+
+        // Within the days, nothing is set ahead any more.
+        _clock.Now = end.AddDays(-4);
+        await Notices.RemindAsync(ct);
+        await Assert.That(_notifier.Scheduled.ContainsKey(Trovolve.Domain.Services.Notices.HiddenEnding)).IsFalse();
+
+        // A trial cancelled, with two hidden: told again, of its own end.
+        _clock.Now = TestClock.Day;
+        _library.Add("IMG_0002.JPG-ID", (LibraryFileKind.Photo, "IMG_0002.JPG", MediaSamples.Picture("TWO")));
+        _app.Purchases.Clear();
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
+        var files = await _phone.GetRequiredService<Trovolve.Application.Organizing.OrganizeLibrary>().ListAsync(_root, ct);
+        await PhoneAsync("POST", "vault/hide", ct, new { ids = files.Where(f => f.Name == "IMG_0002.JPG").Select(f => f.Id).ToArray() });
+        var trialEnd = TestClock.Day.AddDays(7);
+        _app.Purchases.Clear();
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, trialEnd, Trial: true, Renews: false));
+        await Notices.RemindAsync(ct);
+        (notice, at) = _notifier.Scheduled[Trovolve.Domain.Services.Notices.HiddenEnding];
+        await Assert.That((notice.Title, notice.Body, at)).IsEqualTo(("Your free trial ends in 2 days",
+            "Hidden then turns off, and its 2 items go back to your library. Keep Pro in Settings to keep them hidden.", trialEnd.AddDays(-2)));
+        await Assert.That(_notifier.Shown[^1].Title).IsEqualTo("Your free trial will not renew");
+
+        // Renewing again: the warnings are taken back, the plan's own reminder in their place.
+        _app.Purchases.Clear();
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, trialEnd, Trial: true));
+        await Notices.RemindAsync(ct);
+        await Assert.That(_notifier.Scheduled.ContainsKey(Trovolve.Domain.Services.Notices.HiddenEnding)).IsFalse();
+        await Assert.That(_notifier.Shown.Count).IsEqualTo(2);
+    }
+
     [Test]
     public async Task A_Notification_Tapped_Opens_What_It_Is_About_Once(CancellationToken ct)
     {
@@ -320,8 +404,8 @@ public sealed class NoticesTests : IDisposable
         var store = db.Notices();
         await Assert.That(await store.GetAsync(ct)).IsEqualTo(NoticeSettings.None);
         var sent = new DateTimeOffset(2026, 11, 17, 9, 41, 0, TimeSpan.Zero);
-        await store.SaveAsync(new NoticeSettings(true, false, true, true, new TimeOnly(8, 15), sent), ct);
-        await Assert.That(await db.Notices().GetAsync(ct)).IsEqualTo(new NoticeSettings(true, false, true, true, new TimeOnly(8, 15), sent));
+        await store.SaveAsync(new NoticeSettings(true, false, true, true, new TimeOnly(8, 15), sent, sent.AddDays(30)), ct);
+        await Assert.That(await db.Notices().GetAsync(ct)).IsEqualTo(new NoticeSettings(true, false, true, true, new TimeOnly(8, 15), sent, sent.AddDays(30)));
         await store.SaveAsync(new NoticeSettings(false, true, false, false, new TimeOnly(19, 0), null), ct);
         await Assert.That(await store.GetAsync(ct)).IsEqualTo(new NoticeSettings(false, true, false, false, new TimeOnly(19, 0), null));
 

@@ -202,3 +202,6 @@ export const PinIcon = (p: IconProps) => <Line size={20} {...p}><path d="M12 21s
 
 /** Home, on the travel map. */
 export const HomeIcon = (p: IconProps) => <Line size={14} stroke={2.2} {...p}><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z" /></Line>;
+
+/** Copy to clipboard: two sheets, one over the other. */
+export const CopyIcon = (p: IconProps) => <Line size={20} {...p}><rect x="8.5" y="8.5" width="12" height="12" rx="2.5" /><path d="M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5" /></Line>;

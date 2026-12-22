@@ -21,6 +21,17 @@ Run what the change touched, and write down the figures it gives.
 - [ ] `Trovolve.ReactUI/lib/guide.ts` when anything on screen was renamed, added or removed.
 - [ ] `README.md` for behaviour and the API table.
 - [ ] CLAUDE.md, or the skill concerned, when a pattern, command or trap changed. Each fact lives in one place.
+- [ ] **The requirement's GitHub issue** (CLAUDE.md, *Every requirement is a GitHub issue*): update the sub-issue of the current release's parent (#98 for 1.0) the change belongs to, or add one under it, with what is now required, Jamie's decisions with their dates, its status label, and the pull request; never close it.
+
+  ```sh
+  gh issue list --label requirement --search "<words>" --state all          # find the one it belongs to
+  gh issue edit <n> --body-file body.md --add-label "status: built" --remove-label "status: to do"
+  gh issue comment <n> --body "Jamie, 2026-12-23: …"                        # a decision or change added
+  gh issue create --title "…" --body-file body.md --label requirement --label "status: to do" --label "platform: iphone"
+  gh api -X POST repos/j2k2Ham/trovolve/issues/98/sub_issues -F sub_issue_id=$(gh api repos/j2k2Ham/trovolve/issues/<n> --jq .id)
+  ```
+
+  A parent holds at most 100 sub-issues: once a release's parent nears that, ask Jamie how to group them.
 - [ ] `STEPS.md`:
   - tick what is done and verified, and add what was found;
   - add new questions for Jamie, and decisions Jamie has not confirmed;

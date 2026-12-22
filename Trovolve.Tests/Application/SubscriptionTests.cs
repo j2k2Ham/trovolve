@@ -56,6 +56,8 @@ public class SubscriptionTests
             (TestPlan.Trial, new Entitlement(PlanTier.Trial, PlanKind.Yearly, now.AddDays(-2), now.AddDays(5))),
             (TestPlan.Monthly, new Entitlement(PlanTier.Pro, PlanKind.Monthly, now.AddDays(-10), now.AddDays(20))),
             (TestPlan.Yearly, new Entitlement(PlanTier.Pro, PlanKind.Yearly, now.AddDays(-30), now.AddDays(335))),
+            (TestPlan.TrialCancelled, new Entitlement(PlanTier.Trial, PlanKind.Yearly, now.AddDays(-6), now.AddDays(1), Renews: false)),
+            (TestPlan.MonthlyCancelled, new Entitlement(PlanTier.Pro, PlanKind.Monthly, now.AddDays(-27), now.AddDays(3), Renews: false)),
         };
         foreach (var (plan, its) in expected)
         {

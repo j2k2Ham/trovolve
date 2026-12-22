@@ -71,8 +71,9 @@ public sealed class BackupWorker : ListenableWorker
                 if (await locations.AutomaticAsync(stop)) await locations.Running;
                 // Woken anyway: a low-storage alert goes if one is due.
                 await PhoneApp.Services.GetRequiredService<PhoneNotices>().CheckStorageAsync(stop);
-                // A week of swipe reminders ahead again, as Trovolve may not be opened before they run out.
-                await PhoneApp.Services.GetRequiredService<PhoneNotices>().RemindToSwipeAsync(stop);
+                // A week of swipe reminders ahead again, as Trovolve may not be opened before they run out, and the plan's, which
+                // warn of Hidden turning off once Pro is cancelled.
+                await PhoneApp.Services.GetRequiredService<PhoneNotices>().RemindAsync(stop);
                 // And the home screen widgets are told how things stand.
                 await PhoneApp.Services.GetRequiredService<PhoneWidgets>().RefreshAsync(stop);
                 // And the uses of Trovolve's features go to the usage server, when usage metrics are on and they are due.

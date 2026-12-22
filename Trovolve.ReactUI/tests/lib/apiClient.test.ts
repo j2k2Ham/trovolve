@@ -932,6 +932,20 @@ describe('fixing dates and places, and naming copies by date', () => {
     expect([api.vaultThumbnailUrl('h 1'), api.vaultImageUrl('h 1')]).toEqual([`${API}/vault/h%201/thumbnail`, `${API}/vault/h%201/image`]);
   });
 
+  it('turns the vault off, and ends it once Pro has ended, asking again only when it changed', async () => {
+    const api = await load();
+    answering({ returned: 3 });
+    await expect(api.turnOffVault()).resolves.toBe(3);
+    expect(lastRequest()).toEqual({ url: `${API}/vault/off`, init: { method: 'POST', headers: json } });
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/vault`);
+    await expect(api.endVault()).resolves.toBe(3);
+    expect(lastRequest()).toEqual({ url: `${API}/vault/end`, init: { method: 'POST', headers: json } });
+    expect(swr.mutate).toHaveBeenCalledTimes(2);
+    answering({ returned: null });
+    await expect(api.endVault()).resolves.toBeNull();
+    expect(swr.mutate).toHaveBeenCalledTimes(2);
+  });
+
   it('on a computer, asks what renaming would do only for a phone, and renames', async () => {
     const api = await load();
     api.useRenaming(undefined, 'date');

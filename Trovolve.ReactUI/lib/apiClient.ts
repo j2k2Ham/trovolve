@@ -793,6 +793,20 @@ export async function lockVault(): Promise<void> {
   await mutate(vaultUrl);
 }
 
+/** Turns the hidden vault off: every item goes back to the library, then the recovery key on the phone is forgotten. Answers how many went back. */
+export async function turnOffVault(): Promise<number> {
+  const { returned } = await json<{ returned: number }>(`${vaultUrl}/off`, { method: 'POST' });
+  await mutate(vaultUrl);
+  return returned;
+}
+
+/** Once Pro has ended, turns the hidden vault off, its items back in the library; null when nothing changed, as Pro stands or the vault is off. */
+export async function endVault(): Promise<number | null> {
+  const { returned } = await json<{ returned: number | null }>(`${vaultUrl}/end`, { method: 'POST' });
+  if (returned !== null) await mutate(vaultUrl);
+  return returned;
+}
+
 /** The vault's recovery key, while it is unlocked, to write down again. */
 export async function vaultRecoveryKey(): Promise<string> {
   return (await json<{ recoveryKey: string }>(`${vaultUrl}/key`)).recoveryKey;

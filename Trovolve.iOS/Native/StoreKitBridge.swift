@@ -55,6 +55,8 @@ public func trovolve_store_purchases(_ id: Int, _ done: TrovolveAnswer) {
             guard case .verified(let transaction) = result, transaction.revocationDate == nil else { continue }
             var item: [String: Any] = ["id": transaction.productID, "bought": transaction.purchaseDate.timeIntervalSince1970, "trial": transaction.offerType == .introductory]
             if let expires = transaction.expirationDate { item["expires"] = expires.timeIntervalSince1970 }
+            // Cancelled, a subscription stays until it ends without renewing: the vault is put back then.
+            if let status = await transaction.subscriptionStatus, case .verified(let renewal) = status.renewalInfo { item["renews"] = renewal.willAutoRenew }
             bought.append(item)
         }
         answer(done, id, ["ok": true, "purchases": bought])

@@ -105,6 +105,6 @@ public sealed class NoticeChangeRequest
 /// <summary>What a notification tapped asked to open, once.</summary>
 public sealed class NoticeOpenedDto
 {
-    /// <summary>"free-up-space", "subscription", or null when none was tapped.</summary>
+    /// <summary>"free-up-space", "subscription", "backup", "swipe", "search" or "hidden", or null when none was tapped.</summary>
     [JsonPropertyName("opens")] public string? Opens { get; init; }
 }

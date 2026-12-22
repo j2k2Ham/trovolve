@@ -1102,6 +1102,10 @@ describe('Trovolve on a phone', () => {
     api.openedNotice.mockResolvedValueOnce({ opens: 'subscription' });
     await act(async () => { window.dispatchEvent(new Event('trovolve-notice')); });
     expect(await screen.findByRole('dialog', { name: 'Subscription' })).toBeInTheDocument();
+    // The warning that Pro ends with items in Hidden opens Hidden.
+    api.openedNotice.mockResolvedValueOnce({ opens: 'hidden' });
+    await act(async () => { window.dispatchEvent(new Event('trovolve-notice')); });
+    expect(await screen.findByRole('dialog', { name: 'Hidden' })).toBeInTheDocument();
 
     api.openedNotice.mockRejectedValueOnce(new Error('The phone did not answer.'));
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });

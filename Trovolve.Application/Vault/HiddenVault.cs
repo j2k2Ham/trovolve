@@ -185,6 +185,46 @@ public sealed class HiddenVault
         }
     }
 
+    /// <summary>How many items the vault holds, locked or not.</summary>
+    public int Held => Sealed().Count;
+
+    /// <summary>
+    /// Turns the vault off (Jamie, 2026-12-22): every item goes back to the library, each as a new item with its date and
+    /// place, as Unhide does, then the recovery key kept on this phone is forgotten. Nothing is deleted; the computer's
+    /// sealed copies stay, and the key written down still opens them.
+    /// </summary>
+    /// <returns>How many items went back.</returns>
+    /// <exception cref="InvalidOperationException">The vault is locked.</exception>
+    /// <exception cref="IOException">An item could not be put back: those before it are back, and the vault stays on.</exception>
+    public async Task<int> TurnOffAsync(CancellationToken ct) => await OffAsync(Opened() ?? throw new InvalidOperationException(Locked), ct);
+
+    /// <summary>
+    /// Once Pro has ended, turns the vault off as <see cref="TurnOffAsync"/> does, without the phone's question: its
+    /// items go back to the library rather than staying out of reach (Jamie, 2026-12-22). The page asks this as Trovolve
+    /// opens, and whenever the plan it has is not Pro.
+    /// </summary>
+    /// <returns>How many items went back; null when nothing changed, as Pro stands or the vault is off.</returns>
+    /// <exception cref="IOException">An item could not be put back: those before it are back, and the vault stays on.</exception>
+    public async Task<int?> EndAsync(CancellationToken ct)
+    {
+        if ((await _plan.CurrentAsync(ct)).Pro || await _keys.RecoveryKeyAsync(ct) is not { } kept) return null;
+        return await OffAsync(RecoveryKey.Parse(kept)!, ct);
+    }
+
+    private async Task<int> OffAsync(RecoveryKey key, CancellationToken ct)
+    {
+        await _changing.WaitAsync(ct);
+        try
+        {
+            var back = await PutBackAsync([.. Sealed().Select(f => IdOf(f.Name))], key, ct);
+            // Every item is back: the key goes, whatever the caller does now, so the vault is not left on and empty.
+            await _keys.ForgetRecoveryKeyAsync(CancellationToken.None);
+            Lock();
+            return back.Count;
+        }
+        finally { _changing.Release(); }
+    }
+
     /// <summary>The recovery key, to write down again.</summary>
     /// <exception cref="InvalidOperationException">The vault is locked.</exception>
     public string RecoveryKeyShown() => (Opened() ?? throw new InvalidOperationException(Locked)).ToString();

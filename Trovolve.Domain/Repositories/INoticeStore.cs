@@ -7,7 +7,8 @@ namespace Trovolve.Domain.Repositories;
 /// <param name="SwipeReminder">The daily reminder to swipe today's set is on.</param>
 /// <param name="SwipeReminderAt">When in the day, by the phone's clock, the swipe reminder comes.</param>
 /// <param name="LastLowStorage">When the last low-storage alert was sent; null before the first.</param>
-public sealed record NoticeSettings(bool LowStorage, bool TrialReminder, bool RenewalReminder, bool SwipeReminder, TimeOnly SwipeReminderAt, DateTimeOffset? LastLowStorage)
+/// <param name="HiddenWarnedFor">The end of Pro the person was last warned of, that Hidden turns off then; null before any.</param>
+public sealed record NoticeSettings(bool LowStorage, bool TrialReminder, bool RenewalReminder, bool SwipeReminder, TimeOnly SwipeReminderAt, DateTimeOffset? LastLowStorage, DateTimeOffset? HiddenWarnedFor = null)
 {
     /// <summary>When the swipe reminder comes until the person chooses: 7 in the evening.</summary>
     public static TimeOnly SwipeReminderTime { get; } = new(19, 0);

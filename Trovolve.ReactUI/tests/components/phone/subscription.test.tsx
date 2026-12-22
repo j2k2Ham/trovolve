@@ -135,6 +135,21 @@ describe('on a trial', () => {
   });
 });
 
+describe('cancelled', () => {
+  it('says a trial ends, then the free plan, and reminds before it ends', () => {
+    show({ ...TRIAL, renews: false });
+    const p = page();
+    expect(p).toHaveTextContent('Trovolve Pro trial5 days leftCancelled: then the free plan');
+    expect(within(p).getByRole('list', { name: 'Your trial' }).textContent).toBe('Nov 10Trial startedNov 15We remind youNov 17Ends, then the free plan');
+  });
+
+  it('says a paid plan ends rather than renews, and reminds before it ends', () => {
+    show(plan({ tier: 'pro', kind: 'monthly', until: '2026-12-01T12:00:00Z', leftToday: null, renews: false }));
+    expect([...page().querySelectorAll('dl > div')].map(d => d.textContent)[0]).toBe('EndsDec 1, 2026');
+    expect(within(page()).getByRole('switch', { name: 'Remind me 5 days before it ends A notification on Nov 26' })).toBeChecked();
+  });
+});
+
 describe('on Pro or Family', () => {
   it('says the plan, when it renews, its price, where it is billed and what it covers, with the current plan marked', async () => {
     vi.useRealTimers();

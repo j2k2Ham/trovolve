@@ -54,6 +54,15 @@ internal sealed class KeystoreVaultKeys(Context context) : IVaultKeyStore
         File.Move(writing, Kept, overwrite: true);
     }
 
+    /// <inheritdoc />
+    public Task ForgetRecoveryKeyAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        // The sealed key alone goes: the Keystore's own key stays, to seal the next.
+        File.Delete(Kept);
+        return Task.CompletedTask;
+    }
+
     // The Keystore's own key, made the first time.
     private static IKey Key()
     {

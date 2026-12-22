@@ -26,7 +26,8 @@ internal sealed class LiteDbNoticeStore : INoticeStore
             // A record kept before the renewal's reminder had a switch of its own takes the trial's, which stood for both.
             ? new NoticeSettings(d.LowStorage, d.TrialReminder, d.RenewalReminder ?? d.TrialReminder, d.SwipeReminder,
                 d.SwipeReminderMinutes is { } m ? TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(m)) : NoticeSettings.SwipeReminderTime,
-                d.LastLowStorageUtcTicks is { } t ? new DateTimeOffset(t, TimeSpan.Zero) : null)
+                d.LastLowStorageUtcTicks is { } t ? new DateTimeOffset(t, TimeSpan.Zero) : null,
+                d.HiddenWarnedForUtcTicks is { } w ? new DateTimeOffset(w, TimeSpan.Zero) : null)
             : NoticeSettings.None);
     }
 
@@ -38,7 +39,7 @@ internal sealed class LiteDbNoticeStore : INoticeStore
         {
             Id = Key, LowStorage = settings.LowStorage, TrialReminder = settings.TrialReminder, RenewalReminder = settings.RenewalReminder,
             SwipeReminder = settings.SwipeReminder, SwipeReminderMinutes = (int)settings.SwipeReminderAt.ToTimeSpan().TotalMinutes,
-            LastLowStorageUtcTicks = settings.LastLowStorage?.UtcTicks,
+            LastLowStorageUtcTicks = settings.LastLowStorage?.UtcTicks, HiddenWarnedForUtcTicks = settings.HiddenWarnedFor?.UtcTicks,
         });
         return Task.CompletedTask;
     }
@@ -59,5 +60,7 @@ internal sealed class LiteDbNoticeStore : INoticeStore
         public int? SwipeReminderMinutes { get; set; }
         /// <summary>When the last low-storage alert was sent, in UTC ticks.</summary>
         public long? LastLowStorageUtcTicks { get; set; }
+        /// <summary>The end of Pro last warned of, that Hidden turns off then, in UTC ticks.</summary>
+        public long? HiddenWarnedForUtcTicks { get; set; }
     }
 }

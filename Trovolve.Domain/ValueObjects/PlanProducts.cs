@@ -49,7 +49,7 @@ public static class PlanProducts
             .FirstOrDefault();
         if (best.Purchase is null) return Entitlement.Free;
         var tier = best.Kind == PlanKind.Family ? PlanTier.Family : best.Purchase.Trial ? PlanTier.Trial : PlanTier.Pro;
-        return new Entitlement(tier, best.Kind, best.Purchase.Bought, best.Purchase.Expires);
+        return new Entitlement(tier, best.Kind, best.Purchase.Bought, best.Purchase.Expires, Renews: best.Purchase.Renews);
     }
 
     // Family covers the most, then the longest subscription.

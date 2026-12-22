@@ -69,10 +69,11 @@ public static class PhoneApp
     public static async Task CheckStorageAsync()
     {
         await Ready;
-        // Nothing stops a check part way: it reads the storage and sends one notification at most, and sets a week of reminders.
+        // Nothing stops a check part way: it reads the storage and sends one notification at most, and sets the reminders,
+        // the plan's following a cancellation made in the App Store meanwhile.
         var notices = Services.GetRequiredService<PhoneNotices>();
         await notices.CheckStorageAsync(CancellationToken.None);
-        await notices.RemindToSwipeAsync(CancellationToken.None);
+        await notices.RemindAsync(CancellationToken.None);
     }
 
     /// <summary>Hands the home screen widgets how things stand, once the app is ready.</summary>
@@ -111,8 +112,9 @@ public static class PhoneApp
             }
             else Say.Line("automatic backup waits for Wi-Fi");
             await Services.GetRequiredService<PhoneNotices>().CheckStorageAsync(stop);
-            // A week of swipe reminders ahead again, as Trovolve may not be opened before they run out.
-            await Services.GetRequiredService<PhoneNotices>().RemindToSwipeAsync(stop);
+            // A week of swipe reminders ahead again, as Trovolve may not be opened before they run out, and the plan's, which
+            // warn of Hidden turning off once Pro is cancelled.
+            await Services.GetRequiredService<PhoneNotices>().RemindAsync(stop);
             await Services.GetRequiredService<PhoneWidgets>().RefreshAsync(stop);
             // And the uses of Trovolve's features go to the usage server, when usage metrics are on and they are due.
             await Services.GetRequiredService<UsageMetrics>().SendDueAsync(stop);

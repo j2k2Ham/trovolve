@@ -1169,7 +1169,7 @@ describe('plans for testing, in a development build', () => {
     await click('Menu');
     await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
     const choices = within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('radiogroup', { name: 'Test as' });
-    expect(within(choices).getAllByRole('radio').map(r => r.textContent)).toEqual(['As bought', 'Free', 'Trial', 'Pro monthly', 'Pro yearly']);
+    expect(within(choices).getAllByRole('radio').map(r => r.textContent)).toEqual(['As bought', 'Free', 'Trial', 'Pro monthly', 'Pro yearly', 'Trial, cancelled', 'Pro monthly, cancelled']);
     expect(within(choices).getByRole('radio', { name: 'As bought' })).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(within(choices).getByRole('radio', { name: 'Pro yearly' }));
     expect(api.chooseTestPlan).toHaveBeenCalledWith('yearly');

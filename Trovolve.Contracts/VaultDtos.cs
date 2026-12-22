@@ -61,6 +61,13 @@ public sealed class VaultIdsRequest
     [JsonPropertyName("ids")] public IReadOnlyList<string> Ids { get; init; } = [];
 }
 
+/// <summary>What turning the hidden vault off did.</summary>
+public sealed class VaultOffDto
+{
+    /// <summary>How many items went back to the library; null when the vault stayed as it was (<c>vault/end</c> while Pro stands, or with the vault off).</summary>
+    [JsonPropertyName("returned")] public int? Returned { get; init; }
+}
+
 /// <summary>Whether the hidden vault was unlocked.</summary>
 public sealed class VaultUnlockDto
 {
