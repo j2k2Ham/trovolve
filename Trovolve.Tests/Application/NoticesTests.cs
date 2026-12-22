@@ -216,16 +216,6 @@ public sealed class NoticesTests : IDisposable
         await Assert.That(_notifier.Scheduled).IsEmpty();
     }
 
-    /// <summary>The product's settings, as a test changes them; the trial's reminder two days before to start with, a renewal's ten.</summary>
-    private sealed class SettableProductSettings : IProductSettingsSource
-    {
-        /// <summary>The settings as they are now.</summary>
-        public ProductSettings Settings { get; set; } = new(10, 10, 2, 10);
-
-        /// <inheritdoc />
-        public ValueTask<ProductSettings> GetAsync(CancellationToken ct) => ValueTask.FromResult(Settings);
-    }
-
     [Test]
     public async Task No_Reminder_Is_Set_On_The_Free_Plan_Nor_For_A_Plan_The_Store_Gives_No_End(CancellationToken ct)
     {
@@ -237,32 +227,32 @@ public sealed class NoticesTests : IDisposable
     }
 
     [Test]
-    public async Task A_Paid_Plan_Is_Reminded_Of_As_Many_Days_Before_It_Renews_As_Product_Json_Says_With_Its_Price(CancellationToken ct)
+    public async Task The_Monthly_Plan_Is_Reminded_Of_As_Many_Days_Before_It_Renews_As_Product_Json_Says_For_It_With_Its_Price(CancellationToken ct)
     {
         var renews = TestClock.Day.AddMonths(1);
         _app.Purchases.Add(new StorePurchase(PlanProducts.Monthly, TestClock.Day, renews, Trial: false));
         await PhoneAsync("POST", "notices", ct, new { trialReminder = true });
         var (notice, at) = _notifier.Scheduled[Trovolve.Domain.Services.Notices.RenewalReminder];
         await Assert.That((notice.Title, notice.Body, notice.Opens, at))
-            .IsEqualTo(("Trovolve Pro renews in 10 days", "It renews at $2.99 a month, unless you cancel. Cancel any time in Settings.", Trovolve.Domain.Services.Notices.Subscription, renews.AddDays(-10)));
+            .IsEqualTo(("Trovolve Pro renews in 5 days", "It renews at $2.99 a month, unless you cancel. Cancel any time in Settings.", Trovolve.Domain.Services.Notices.Subscription, renews.AddDays(-5)));
         await Assert.That(_notifier.Scheduled.ContainsKey(Trovolve.Domain.Services.Notices.TrialReminder)).IsFalse();
 
-        // The store out of reach, the price is not said; within ten days of renewing, it is taken back.
+        // The store out of reach, the price is not said; within five days of renewing, it is taken back.
         _app.Unreachable = true;
         await Notices.RemindAsync(ct);
         await Assert.That(_notifier.Scheduled[Trovolve.Domain.Services.Notices.RenewalReminder].Notice.Body)
             .IsEqualTo("It renews, unless you cancel. Cancel any time in Settings.");
         _app.Unreachable = false;
-        _clock.Now = renews.AddDays(-10);
+        _clock.Now = renews.AddDays(-5);
         await Notices.RemindAsync(ct);
         await Assert.That(_notifier.Scheduled).IsEmpty();
     }
 
     [Test]
-    public async Task The_Yearly_And_Family_Plans_Are_Reminded_Of_By_Their_Year_And_One_Day_Said_As_One(CancellationToken ct)
+    public async Task The_Yearly_And_Family_Plans_Are_Reminded_Of_By_The_Days_Product_Json_Gives_A_Yearly_Plan_One_Said_As_One(CancellationToken ct)
     {
         await PhoneAsync("POST", "notices", ct, new { trialReminder = true });
-        _settings.Settings = _settings.Settings with { RenewalReminderDays = 1 };
+        _settings.Settings = _settings.Settings with { YearlyReminderDays = 1 };
         var renews = TestClock.Day.AddYears(1);
         _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, renews, Trial: false));
         await Notices.RemindAsync(ct);

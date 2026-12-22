@@ -286,7 +286,8 @@ function PaidPlan({ plan, store, plans, current, chosen, onChoose, remind, onRem
   const kind = plan.kind ?? 'yearly';
   const price = priceOf(plan, kind);
   const covers = plan.tier === 'family' ? 'Up to 6 people' : 'Phone, tablet and computer';
-  const reminder = reminderAt(plan.until, plan.renewalReminderDays);
+  const remindDays = kind === 'monthly' ? plan.monthlyReminderDays : plan.yearlyReminderDays;
+  const reminder = reminderAt(plan.until, remindDays);
   const rows: [string, string][] = [
     ...(plan.until ? [['Renews', planDate(plan.until)] as [string, string]] : []),
     ...(price ? [['Price', `${price} ${kind === 'monthly' ? 'a month' : 'a year'}`] as [string, string]] : []),
@@ -309,7 +310,7 @@ function PaidPlan({ plan, store, plans, current, chosen, onChoose, remind, onRem
           </div>
         ))}
       </dl>
-      <PhoneSwitch label={`Remind me ${daysBefore(plan.renewalReminderDays)} before it renews`} detail={reminder ? `A notification on ${planDay(reminder)}` : undefined} on={remind} onChange={onRemind} />
+      <PhoneSwitch label={`Remind me ${daysBefore(remindDays)} before it renews`} detail={reminder ? `A notification on ${planDay(reminder)}` : undefined} on={remind} onChange={onRemind} />
       <PlanList header="Change plan" plans={plans} chosen={chosen} current={current} onChoose={onChoose} />
     </>
   );

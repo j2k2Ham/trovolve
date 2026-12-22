@@ -167,13 +167,16 @@ describe('on Pro or Family', () => {
   it('reminds as many days before it renews as product.json says, turned off by its switch, and says no day once it has passed', async () => {
     const monthly = plan({ tier: 'pro', kind: 'monthly', until: '2026-12-01T12:00:00Z', leftToday: null });
     const { again } = show(monthly);
-    const remind = within(page()).getByRole('switch', { name: 'Remind me 10 days before it renews A notification on Nov 21' });
+    const remind = within(page()).getByRole('switch', { name: 'Remind me 5 days before it renews A notification on Nov 26' });
     expect(remind).toBeChecked();
     vi.useRealTimers();
     await userEvent.click(remind);
     expect(calls.onRemind).toHaveBeenCalledExactlyOnceWith(false);
-    again(<SubscriptionScreen plan={{ ...monthly, until: '2026-01-01T12:00:00Z', renewalReminderDays: 1 }} remind={false} {...calls} />);
+    again(<SubscriptionScreen plan={{ ...monthly, until: '2026-01-01T12:00:00Z', monthlyReminderDays: 1 }} remind={false} {...calls} />);
     expect(within(page()).getByRole('switch', { name: 'Remind me 1 day before it renews' })).not.toBeChecked();
+    // A yearly plan, or Family, by the days a yearly plan is given.
+    again(<SubscriptionScreen plan={{ ...monthly, kind: 'family', tier: 'family', until: '2027-11-17T12:00:00Z' }} remind {...calls} />);
+    expect(within(page()).getByRole('switch', { name: 'Remind me 10 days before it renews A notification on Nov 7' })).toBeChecked();
   });
 
   it('names Family for what it covers, and a plan with no kind or price as best it can', () => {

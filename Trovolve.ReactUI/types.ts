@@ -432,8 +432,10 @@ export interface PlanDto {
   backupsPerDay: number;
   /** How many days before a free trial ends its reminder comes, from product.json. */
   trialReminderDays: number;
-  /** How many days before a paid plan renews its reminder comes, from product.json. */
-  renewalReminderDays: number;
+  /** How many days before the monthly plan renews its reminder comes, from product.json. */
+  monthlyReminderDays: number;
+  /** How many days before a yearly plan, Pro or Family, renews its reminder comes, from product.json. */
+  yearlyReminderDays: number;
   removedToday: number;
   /** How many more can be removed today; null when there is no limit. */
   leftToday: number | null;

@@ -873,8 +873,8 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Swipe to clean',
         steps: [
-          'Each day brings a set of up to 50 photos and videos, picked at random from those you have never swiped. The set stays the same all day, and a photo you kept or deleted never comes back in another.',
-          'Tap the **Swipe to clean** card, or its **Start**, or **Continue** where you left off. One photo shows at a time, with when and where it was taken, what it is and its size, and **On** your computer when it is backed up there.',
+          'Each day brings a set of up to 10 photos and videos, picked at random from those you have never swiped. The set stays the same all day, and a photo you kept or deleted never comes back in another.',
+          'Tap **Start**, or **Continue** where you left off. One photo shows at a time, with when and where it was taken, what it is and its size, and **On** your computer when it is backed up there.',
           'Swipe left, or tap **Delete**, to mark it to delete; swipe right, or tap **Keep**, to keep it. **Undo**, at the top right, takes back the last one. Nothing is deleted while you swipe.',
           'At the foot, what you have marked so far, and how much space it would free.',
           'When the set is through, or you close it with something marked, the summary shows what is marked and how much it frees, your streak, and how many you reviewed, kept and marked. Tap any photo marked to keep it after all.',
@@ -1341,7 +1341,7 @@ export const GUIDE: GuideTopic[] = [
           'Pro removes and backs up as many as you like each day, backs up automatically, and organizes by place and date, with trip folders on your computer. One purchase covers every device signed in to the same store account, and the computers you pair with them; a computer learns of it the next time this device backs up to it.',
           'The plans: **Yearly**, with a 7-day free trial, and **Monthly**. **Family** covers up to 6 people. Prices are the store’s own, in your currency.',
           '**Settings** shows your plan at the top; tap it for **Subscription**, with what each plan includes, the free removals left today, and the plans. Every **Get Pro** opens Subscription too, saying why when it was for something only Pro does, and carrying on with it once Pro is on.',
-          'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, and 10 days before each renewal of a paid plan. **Remind me 2 days before it ends** on a trial, or **Remind me 10 days before it renews** on a paid plan, in Subscription, turns it off or on again.',
+          'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, 5 days before each renewal of the monthly plan, and 10 days before each renewal of a yearly or Family plan. **Remind me 2 days before it ends** on a trial, or **Remind me … days before it renews** on a paid plan, in Subscription, turns it off or on again.',
           'Compressing large videos is part of Pro.',
         ],
       },

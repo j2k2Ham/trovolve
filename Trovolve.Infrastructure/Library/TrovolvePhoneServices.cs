@@ -155,7 +155,7 @@ public static class TrovolvePhoneServices
             Path.TrimEndingDirectorySeparator(root), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<BackupLocations>>()));
         // Swipe to clean: a set a day, what is marked deleted together at the end.
         s.AddSingleton(sp => new SwipeToClean(sp.GetRequiredService<ISwipeStore>(), sp.GetRequiredService<OrganizeLibrary>(), photos, sp.GetRequiredService<PhoneBackup>(),
-            sp.GetRequiredService<DailyRemovals>(), Path.TrimEndingDirectorySeparator(root), sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<DailyRemovals>(), sp.GetRequiredService<IProductSettingsSource>(), Path.TrimEndingDirectorySeparator(root), sp.GetRequiredService<TimeProvider>()));
         // Compressing large videos, and the notifications: the low-storage alert and the trial's reminder.
         s.AddSingleton(notifier);
         s.AddSingleton(sp => new VideoCompression(sp.GetRequiredService<CleanUpCategories>(), sp.GetRequiredService<IPhotoRepository>(), compressor, photos, sp.GetRequiredService<Subscription>(),

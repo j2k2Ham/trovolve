@@ -12,5 +12,7 @@
   "freeRemovalsPerDay": 10,
   "freeBackupsPerDay": 10,
   "trialReminderDays": 2,
-  "renewalReminderDays": 10
+  "monthlyReminderDays": 5,
+  "yearlyReminderDays": 10,
+  "swipeSetSize": 10
 }

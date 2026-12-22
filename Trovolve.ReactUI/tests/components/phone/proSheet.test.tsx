@@ -135,7 +135,7 @@ describe('the Pro sheet', () => {
 
     await userEvent.click(plans[1]);
     expect(within(s).getByRole('button', { name: 'Subscribe for $2.99 a month' })).toBeInTheDocument();
-    expect(s).toHaveTextContent('Renews every month. We remind you 10 days before it renews. Cancel any time in Settings.');
+    expect(s).toHaveTextContent('Renews every month. We remind you 5 days before it renews. Cancel any time in Settings.');
   });
 
   it('deletes as many as are left now, or the largest of them, and goes away', async () => {

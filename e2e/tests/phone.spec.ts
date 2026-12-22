@@ -578,11 +578,15 @@ test.describe('on a phone', () => {
     await page.goto('/');
     const panel = page.getByRole('region', { name: 'Swipe to clean' });
     await expect(panel).toContainText('Today\u2019s set of 2 photos is ready');
-    // A touch anywhere on the card starts it, its pictures as much as its Start.
+    // Only its Start starts it: a touch elsewhere on the card does nothing (Jamie, 2026-12-22).
     await panel.click({ position: { x: 40, y: 40 } });
+    const swiping = page.getByRole('dialog', { name: 'Swipe to clean' });
+    // A moment for anything a touch would open to have opened.
+    await page.waitForTimeout(300);
+    await expect(swiping).toBeHidden();
+    await panel.getByRole('button', { name: 'Start' }).click();
 
     // Dragged far enough to the left, the photo is marked to delete; nothing is deleted yet.
-    const swiping = page.getByRole('dialog', { name: 'Swipe to clean' });
     await expect(swiping).toContainText('1 of 2');
     // Under the buttons on a phone; on a tablet, the panel beside them says what is marked.
     await expect(swiping).toContainText(isMobile ? 'Swipe left to delete, right to keep' : '0 items so far · confirmed at the end');

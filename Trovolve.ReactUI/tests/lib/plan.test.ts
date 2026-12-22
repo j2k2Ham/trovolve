@@ -6,12 +6,12 @@ import { OFFERS, plan } from '../fixtures';
 
 describe('the plans for sale', () => {
   it('are named, priced and worded as the design has them, every number from the store', () => {
-    expect(offeredPlans(OFFERS, true, { trialReminderDays: 2, renewalReminderDays: 10 })).toEqual([
+    expect(offeredPlans(OFFERS, true, { trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10 })).toEqual([
       {
         kind: 'yearly', name: 'Yearly', sub: '7-day free trial, then $19.99 a year.', price: '$19.99', badge: 'Save 44%', button: 'Start 7-day free trial',
         fine: 'Free for 7 days, then $19.99 a year. We remind you 2 days before the trial ends. Cancel any time in Settings.',
       },
-      { kind: 'monthly', name: 'Monthly', sub: 'Billed every month', price: '$2.99', button: 'Subscribe for $2.99 a month', fine: 'Renews every month. We remind you 10 days before it renews. Cancel any time in Settings.' },
+      { kind: 'monthly', name: 'Monthly', sub: 'Billed every month', price: '$2.99', button: 'Subscribe for $2.99 a month', fine: 'Renews every month. We remind you 5 days before it renews. Cancel any time in Settings.' },
       { kind: 'family', name: 'Family', sub: 'Pro for up to 6 people', price: '$29.99', button: 'Start Family for $29.99 a year', fine: 'Renews every year. We remind you 10 days before it renews. Cancel any time in Settings.' },
     ]);
   });
@@ -36,7 +36,7 @@ describe('the plans for sale', () => {
   });
 
   it("say how many days before a trial ends or a plan renews its reminder comes, or only that it does before the plan says", () => {
-    expect([offeredPlans(OFFERS, false, { trialReminderDays: 1, renewalReminderDays: 1 }).map(p => p.fine), offeredPlans(OFFERS, false).map(p => p.fine)]).toEqual([
+    expect([offeredPlans(OFFERS, false, { trialReminderDays: 1, monthlyReminderDays: 1, yearlyReminderDays: 3 }).map(p => p.fine), offeredPlans(OFFERS, false).map(p => p.fine)]).toEqual([
       ['Free for 7 days, then $19.99 a year. We remind you 1 day before the trial ends. Cancel any time in Settings.', 'Renews every month. We remind you 1 day before it renews. Cancel any time in Settings.'],
       ['Free for 7 days, then $19.99 a year. We remind you before the trial ends. Cancel any time in Settings.', 'Renews every month. We remind you before it renews. Cancel any time in Settings.'],
     ]);

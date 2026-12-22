@@ -1,5 +1,6 @@
 using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
+using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 
@@ -36,14 +37,12 @@ public sealed record SwipeState(DateOnly Date, IReadOnlyList<SwipeCard> Set, IRe
 /// </summary>
 public sealed class SwipeToClean
 {
-    /// <summary>How many photos and videos a day's set holds, at most.</summary>
-    public const int SetSize = 50;
-
     private readonly ISwipeStore _store;
     private readonly OrganizeLibrary _library;
     private readonly IPhotoFileSystem _files;
     private readonly PhoneBackup _backup;
     private readonly DailyRemovals _removals;
+    private readonly IProductSettingsSource _settings;
     private readonly string _root;
     private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -54,15 +53,17 @@ public sealed class SwipeToClean
     /// <param name="files">Where they are kept; on a phone, it deletes several together after one question.</param>
     /// <param name="backup">Which of them are on the computer, checked.</param>
     /// <param name="removals">What is deleted counts toward the day's free removals.</param>
+    /// <param name="settings">The product's settings, for how many photos and videos a day's set holds.</param>
     /// <param name="root">The library's folder.</param>
     /// <param name="clock">Which day it is.</param>
-    public SwipeToClean(ISwipeStore store, OrganizeLibrary library, IPhotoFileSystem files, PhoneBackup backup, DailyRemovals removals, string root, TimeProvider clock)
+    public SwipeToClean(ISwipeStore store, OrganizeLibrary library, IPhotoFileSystem files, PhoneBackup backup, DailyRemovals removals, IProductSettingsSource settings, string root, TimeProvider clock)
     {
         _store = store;
         _library = library;
         _files = files;
         _backup = backup;
         _removals = removals;
+        _settings = settings;
         _root = root;
         _clock = clock;
     }
@@ -195,12 +196,28 @@ public sealed class SwipeToClean
         // holding the same picture twice, or two photos of one key, failed to be shown at all (Jamie's library, 2026-12-22).
         var items = PhotoItem.Of(await _library.ListAsync(_root, ct)).Select(i => (Key: KeyOf(i), Item: i))
             .OrderBy(i => i.Item.Main.Path, StringComparer.Ordinal).DistinctBy(i => i.Key, StringComparer.Ordinal).ToList();
-        if (await _store.DayAsync(ct) is { } day && day.Date == today) return (day, items);
+        var size = (await _settings.GetAsync(ct)).SwipeSetSize;
+        if (await _store.DayAsync(ct) is { } day && day.Date == today)
+        {
+            if (day.Set.Count <= size) return (day, items);
+            // A set drawn larger, before product.json said fewer, is cut to as many, keeping what was swiped of it already.
+            var decided = day.Decisions.Select(d => d.Key).ToHashSet(StringComparer.Ordinal);
+            var room = size - decided.Count;
+            var kept = new List<string>();
+            foreach (var key in day.Set)
+            {
+                if (decided.Contains(key)) kept.Add(key);
+                else if (room-- > 0) kept.Add(key);
+            }
+            var cut = day with { Set = kept };
+            await _store.SaveDayAsync(cut, ct);
+            return (cut, items);
+        }
         var swiped = await _store.SwipedAsync(ct);
         // Drawn the same way all day, should the day's record be lost; from a fixed order, so that the draw is the same.
         var unswiped = items.Select(i => i.Key).Where(k => !swiped.Contains(k)).Order(StringComparer.Ordinal).ToArray();
         new Random(today.DayNumber).Shuffle(unswiped);
-        var drawn = new SwipeDay(today, [.. unswiped.Take(SetSize)], [], [], null);
+        var drawn = new SwipeDay(today, [.. unswiped.Take(size)], [], [], null);
         await _store.SaveDayAsync(drawn, ct);
         return (drawn, items);
     }

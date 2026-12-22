@@ -9,8 +9,10 @@ using Trovolve.Api.About;
 using Trovolve.Api.Hosting;
 using Trovolve.Api.Http;
 using Trovolve.Application.Organizing;
+using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
 using Trovolve.Desktop.Imaging;
+using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
@@ -30,6 +32,7 @@ public sealed class SwipeTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trovolve-swipe-library-" + Guid.NewGuid().ToString("N"), "Photo Library");
     private readonly FakePhotoLibrary _library = new();
     private readonly TestClock _clock = new();
+    private readonly SettableProductSettings _settings = new();
     private readonly ServiceProvider _phone;
     private readonly ApiRouter _router;
 
@@ -39,6 +42,7 @@ public sealed class SwipeTests : IDisposable
             .AddTrovolvePhone(_library, new FakePhotoAccess(), new MagickImageAnalyzer(), In("Documents"), In("Caches"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(),
                 new FakeComputerFinder(), new FakeDevice(), new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Jamie's iPhone", _root, new TcpTransferListener(0))
             .AddTrovolveApi()
+            .AddSingleton<IProductSettingsSource>(_settings)
             .AddSingleton(new ProgramInfo("iphone", "1.2.0.57", () => "notices"))
             .AddStandInStores()
             .AddSingleton<TimeProvider>(_clock)
@@ -83,6 +87,34 @@ public sealed class SwipeTests : IDisposable
     private async Task<Dictionary<string, string>> NamesAsync(CancellationToken ct)
         => (await PhoneAsync("GET", $"organize/files?root={Uri.EscapeDataString(_root)}", ct)).GetProperty("files").EnumerateArray()
             .ToDictionary(f => f.GetProperty("id").GetString()!, f => f.GetProperty("name").GetString()!);
+
+    [Test]
+    public async Task A_Days_Set_Holds_As_Many_As_Product_Json_Says_The_Rest_Coming_The_Next_Day(CancellationToken ct)
+    {
+        for (var i = 1; i <= 12; i++) _library.Add($"PHOTO-{i:00}", (LibraryFileKind.Photo, $"IMG_{i:0000}.JPG", MediaSamples.Picture($"SET-{i}")));
+        var first = Ids(await PhoneAsync("GET", "swipe", ct));
+        await Assert.That(first.Length).IsEqualTo(ProductLimits.Bundled.SwipeSetSize);
+        foreach (var id in first) await PhoneAsync("POST", "swipe/decide", ct, new { id, delete = false });
+        _clock.Now = _clock.Now.AddDays(1);
+        await Assert.That(Ids(await PhoneAsync("GET", "swipe", ct)).Length).IsEqualTo(12 - ProductLimits.Bundled.SwipeSetSize);
+    }
+
+    [Test]
+    public async Task A_Set_Drawn_Larger_Before_Product_Json_Said_Fewer_Is_Cut_To_As_Many_Keeping_What_Was_Swiped(CancellationToken ct)
+    {
+        for (var i = 1; i <= 12; i++) _library.Add($"PHOTO-{i:00}", (LibraryFileKind.Photo, $"IMG_{i:0000}.JPG", MediaSamples.Picture($"SET-{i}")));
+        _settings.Settings = _settings.Settings with { SwipeSetSize = 12 };
+        var drawn = Ids(await PhoneAsync("GET", "swipe", ct));
+        await Assert.That(drawn.Length).IsEqualTo(12);
+        await DecideAsync(drawn[0], false, ct);
+        await DecideAsync(drawn[1], true, ct);
+
+        _settings.Settings = _settings.Settings with { SwipeSetSize = 5 };
+        await Assert.That(Ids(await PhoneAsync("GET", "swipe", ct))).IsEquivalentTo(drawn[..5]);
+        // Fewer than were swiped already: those swiped stay, and nothing more is drawn today.
+        _settings.Settings = _settings.Settings with { SwipeSetSize = 1 };
+        await Assert.That(Ids(await PhoneAsync("GET", "swipe", ct))).IsEquivalentTo(drawn[..2]);
+    }
 
     private static string[] Ids(JsonElement state, string list = "set") => [.. state.GetProperty(list).EnumerateArray().Select(c => c.GetProperty("id").GetString()!)];
 
@@ -319,7 +351,7 @@ public sealed class SwipeTests : IDisposable
         var onDisk = new SwipeToClean(new MemorySwipeStore(), services.GetRequiredService<OrganizeLibrary>(), TestFiles.Disk,
             new PhoneBackup(new MemoryBackupLedger(), new FakeComputerFinder(), new MemoryPairs("pc"), services.GetRequiredService<OrganizeLibrary>(), TestFiles.Disk,
                 TestPlans.Subscription(), TestPlans.Removals(), TestPlans.Backups(), new FakeDevice(), new FakeFavorites(), "PC", In("Pictures"), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(), TestPlans.Terms(), NullLogger<PhoneBackup>.Instance),
-            TestPlans.Removals(), In("Pictures"), new TestClock());
+            TestPlans.Removals(), new FixedProductSettings(ProductLimits.Bundled), In("Pictures"), new TestClock());
         var asked = await new TestApi(s => s.AddSingleton(onDisk)).SendAsync(Http.Post("swipe/delete").FromClient(), ct, "swipe/delete");
         await Assert.That((asked.StatusCode, asked.Text())).IsEqualTo((HttpStatusCode.Conflict, "Only a phone deletes what is swiped."));
     }

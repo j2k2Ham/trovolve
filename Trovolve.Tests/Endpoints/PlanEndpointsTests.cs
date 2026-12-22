@@ -37,7 +37,8 @@ public class PlanEndpointsTests
         await Assert.That((plan.GetProperty("removalsPerDay").GetInt32(), plan.GetProperty("removedToday").GetInt32(), plan.GetProperty("leftToday").GetInt32())).IsEqualTo((10, 0, 10));
         await Assert.That(plan.GetProperty("backupsPerDay").GetInt32()).IsEqualTo(10);
         await Assert.That(plan.GetProperty("trialReminderDays").GetInt32()).IsEqualTo(2);
-        await Assert.That(plan.GetProperty("renewalReminderDays").GetInt32()).IsEqualTo(10);
+        await Assert.That(plan.GetProperty("monthlyReminderDays").GetInt32()).IsEqualTo(5);
+        await Assert.That(plan.GetProperty("yearlyReminderDays").GetInt32()).IsEqualTo(10);
         var offers = plan.GetProperty("offers").EnumerateArray()
             .Select(o => $"{o.GetProperty("kind").GetString()} {o.GetProperty("price").GetString()} {o.GetProperty("amount").GetDecimal()} {o.GetProperty("currency").GetString()}");
         await Assert.That(offers).IsEquivalentTo(["yearly $19.99 19.99 USD", "monthly $2.99 2.99 USD", "family $29.99 29.99 USD"], CollectionOrdering.Matching);

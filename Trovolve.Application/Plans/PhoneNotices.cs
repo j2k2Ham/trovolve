@@ -109,13 +109,13 @@ public sealed class PhoneNotices
     public string? TakeOpened() => _notifier.TakeOpened();
 
     // A trial is reminded of before it ends, a paid plan before each renewal, each as many days before as product.json says
-    // (Jamie, 2026-12-22: 2 and 10); a reminder whose time has passed is not sent.
+    // (Jamie, 2026-12-22: 2 for a trial, 5 for the monthly plan, 10 for a yearly one); a reminder whose time has passed is not sent.
     private async Task RemindAsync(NoticeSettings settings, CancellationToken ct)
     {
         var plan = await _subscription.CurrentAsync(ct);
         var product = await _settings.GetAsync(ct);
         var trial = plan.Tier == PlanTier.Trial;
-        var days = trial ? product.TrialReminderDays : product.RenewalReminderDays;
+        var days = trial ? product.TrialReminderDays : product.RenewalReminderDays(plan.Kind);
         var at = plan.Until - TimeSpan.FromDays(days);
         var due = settings.TrialReminder && plan.Pro && at > _time.GetUtcNow();
         if (!due || !trial) _notifier.Cancel(Notices.TrialReminder);

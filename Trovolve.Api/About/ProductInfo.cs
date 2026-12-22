@@ -52,7 +52,9 @@ public static class ProductLimits
             ? n : throw new InvalidDataException($"product.json has no {name}: a whole number of {of}, one or more.");
         return new ProductSettings(Whole("freeRemovalsPerDay", "photos and videos a day"), Whole("freeBackupsPerDay", "photos and videos a day"),
             Whole("trialReminderDays", "days before a trial ends"),
-            Whole("renewalReminderDays", "days before a plan renews"));
+            Whole("monthlyReminderDays", "days before the monthly plan renews"),
+            Whole("yearlyReminderDays", "days before a yearly plan renews"),
+            Whole("swipeSetSize", "photos and videos in a day's set to swipe"));
     }
 }
 
