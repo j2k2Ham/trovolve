@@ -1,32 +1,52 @@
-# Research for the decoder map (never merged), issue #83: running probes on real Android phones in Firebase Test Lab, as
-# Jamie has no Android phone (2026-12-22). For now it only checks the way there and back: it builds the probe app,
-# runs its smoke test on Test Lab's phones, and brings back what the test wrote and the phone's log. It measures nothing.
+# Research for the decoder map (never merged), issue #83: Trovolve's Android route for pictures (ADR 0003) measured on
+# real Android phones in Firebase Test Lab, as Jamie has no Android phone (2026-12-22).
+#
+#   build      the probe app, with the emulator's own probes copied into its test (m83/copy-probes.sh)
+#   pack       the one zip each phone gets (m83/pack.sh): the stand-in set's 179 pictures, a 48-megapixel HEIC
+#              (m83/make48.py) and issue #84's tiles
+#   yardstick  Magick.NET's measures of the same pictures and the nclx twins, with Trovolve's code at the commit the
+#              emulator's measures used
+#   test-lab   Measure83 on each phone (or the smoke test of the way there and back), and what the phones wrote
+#   score      the phones' pictures measured and scored (m83/score83.py): report.md, also on the run's summary
 #
 # GitHub signs in to Google as the service account research/android-real-phones/setup-test-lab.ps1 made, by Workload
 # Identity Federation, which gives a token only to this repository's research/ branches: no key is stored. The project
 # is on Firebase's free plan with no billing account, so a run past the free quota is refused, never billed.
 #
-# Started by a push that touches the probe or this file, on a virtual phone only, or by hand with the phones to use:
-#   gh workflow run research-test-lab.yml --ref research/android-real-phones -f devices='model=MODEL,version=API'
+# Started by a push that touches the probe, m83/ or this file, on a virtual phone only, or by hand with the phones:
+#   gh workflow run research-test-lab.yml --ref research/android-real-phones -f devices='model=MODEL,version=API ...'
 name: Research - real Android phones on Test Lab
 on:
   push:
     branches: [research/android-real-phones]
-    paths: ['.github/workflows/research-test-lab.yml', 'research/android-real-phones/probe/**']
+    paths: ['.github/workflows/research-test-lab.yml', 'research/android-real-phones/probe/**', 'research/android-real-phones/m83/**']
   workflow_dispatch:
     inputs:
       devices:
         description: "Test Lab's --device values, separated by spaces (gcloud firebase test android models list). Empty: a virtual phone."
         required: false
         default: ''
+      test:
+        description: 'measure83, or smoke (the way there and back only)'
+        required: false
+        default: measure83
+      minutes:
+        description: 'Measure83 starts no new picture after this many minutes (Test Lab stops a real phone at 45)'
+        required: false
+        default: '36'
 permissions:
   contents: read
 env:
   GRADLE_VERSION: '8.11.1'
+  DOTNET_SDK: '11.0.100'
+  # Trovolve's code the measures are taken with, as for issues #61 to #84.
+  TROVOLVE_CODE: '6eb3e31d84b05241dc337fdadd2b509e8ce98bac'
   PROBE: research/android-real-phones/probe
+  M83: research/android-real-phones/m83
   PACKAGE: com.lostcreekforge.trovolve.probe
   # The free plan allows more runs a day on virtual phones than on real ones, so a push uses a virtual one.
   VIRTUAL_DEVICE: 'model=MediumPhone.arm,version=34'
+  GH_TOKEN: ${{ github.token }}
 defaults:
   run:
     shell: bash
@@ -36,6 +56,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - name: The emulator's probes
+        run: |
+          git fetch -q --depth=1 origin research/decoder-stand-in-set:refs/remotes/origin/research/decoder-stand-in-set \
+            research/heif-other-cameras:refs/remotes/origin/research/heif-other-cameras
+          bash "$M83/copy-probes.sh"
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v6
@@ -50,12 +75,66 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: probe-apks, path: apks }
 
-  test-lab:
-    needs: build
-    # Until setup-test-lab.ps1 has run there is no project to sign in to.
-    if: vars.TEST_LAB_PROJECT != ''
+  pack:
+    if: inputs.test != 'smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: The other research branches' tools
+        run: |
+          git fetch -q --depth=1 origin research/decoder-stand-in-set:refs/remotes/origin/research/decoder-stand-in-set \
+            research/heif-other-cameras:refs/remotes/origin/research/heif-other-cameras
+          git archive origin/research/decoder-stand-in-set research/decoder-stand-in-set | tar -x
+          git archive origin/research/heif-other-cameras research/heif-other-cameras | tar -x
+      - name: The stand-in set, issue 84's camera files, and a 48-megapixel HEIC
+        run: |
+          pip install -q pillow-heif numpy pillow
+          research/decoder-stand-in-set/fetch.sh "$RUNNER_TEMP/set"
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p cameras84.zip -D "$RUNNER_TEMP/c84"
+          (cd "$RUNNER_TEMP/c84" && unzip -q cameras84.zip 'other/cameras/IMG_3043.*' && rm cameras84.zip)
+          python3 -I "$M83/make48.py" research/heif-other-cameras/score84 "$RUNNER_TEMP/set" "$RUNNER_TEMP/IMG_3043.48mp.heic"
+      - name: Pack
+        run: bash "$M83/pack.sh" "$RUNNER_TEMP/set" "$RUNNER_TEMP/IMG_3043.48mp.heic" "$RUNNER_TEMP/c84/other/cameras" pack/trovolve-83.zip
+      - uses: actions/upload-artifact@v7
+        with: { name: pack83, path: pack, compression-level: 0 }
+
+  yardstick:
+    needs: pack
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: pack83, path: pack }
+      - name: The set and its nclx twins, and the measuring tool
+        run: |
+          git fetch -q --depth=1 origin research/decoder-stand-in-set:refs/remotes/origin/research/decoder-stand-in-set
+          git archive origin/research/decoder-stand-in-set research/decoder-stand-in-set | tar -x
+          mkdir -p "$RUNNER_TEMP/set" && unzip -q pack/trovolve-83.zip -d "$RUNNER_TEMP/set"
+          python3 -I research/decoder-stand-in-set/nclx/make_nclx.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/set/nclx"
+          diff "$RUNNER_TEMP/set/NCLX-SHA256SUMS" "$RUNNER_TEMP/set/nclx/NCLX-SHA256SUMS" && rm "$RUNNER_TEMP/set/nclx/NCLX-SHA256SUMS"
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+      - name: Magick.NET's measures
+        run: |
+          tool=research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn
+          mkdir -p yardstick "$RUNNER_TEMP/big/made"
+          $tool measure magick "$RUNNER_TEMP/set" yardstick/magick.jsonl | tail -1
+          ln -s "$RUNNER_TEMP/set/big/IMG_3043.48mp.heic" "$RUNNER_TEMP/big/made/IMG_3043.48mp.heic"
+          $tool measure magick "$RUNNER_TEMP/big" yardstick/magick-big.jsonl | tail -1
+      - uses: actions/upload-artifact@v7
+        with: { name: yardstick83, path: yardstick }
+
+  test-lab:
+    needs: [build, pack]
+    # Until setup-test-lab.ps1 has run there is no project to sign in to. The smoke test needs no pack.
+    if: always() && needs.build.result == 'success' && (needs.pack.result == 'success' || inputs.test == 'smoke') && vars.TEST_LAB_PROJECT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: read
       # The token from GitHub that Google exchanges for the service account's.
@@ -63,6 +142,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with: { name: probe-apks, path: apks }
+      - uses: actions/download-artifact@v8
+        if: inputs.test != 'smoke'
+        with: { name: pack83, path: pack }
       - uses: google-github-actions/auth@v3
         with:
           project_id: ${{ vars.TEST_LAB_PROJECT }}
@@ -72,41 +154,85 @@ jobs:
       - name: Run on Test Lab
         env:
           DEVICES: ${{ inputs.devices }}
+          TEST: ${{ inputs.test || 'measure83' }}
+          MINUTES: ${{ inputs.minutes || '36' }}
         run: |
           args=()
           for device in ${DEVICES:-$VIRTUAL_DEVICE}; do args+=(--device "$device"); done
-          echo "pushed by Test Lab for run $GITHUB_RUN_ID" > smoke-in.txt
+          if [ "$TEST" = smoke ]; then
+            echo "pushed by Test Lab for run $GITHUB_RUN_ID" > smoke-in.txt
+            args+=(--test-targets "class $PACKAGE.SmokeTest" --timeout 10m
+              --other-files "/data/local/tmp/trovolve-smoke-in.txt=smoke-in.txt,/sdcard/trovolve-smoke-in.txt=smoke-in.txt")
+          else
+            args+=(--test-targets "class $PACKAGE.Measure83" --timeout 45m --environment-variables "minutes=$MINUTES"
+              --other-files "/data/local/tmp/trovolve-83.zip=pack/trovolve-83.zip")
+          fi
           dir="trovolve-probe/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           echo "RESULTS_DIR=$dir" >> "$GITHUB_ENV"
           status=0
           gcloud firebase test android run --type instrumentation \
             --app apks/probe.apk --test apks/probe-test.apk "${args[@]}" \
-            --results-dir "$dir" --results-history-name 'Trovolve probe' --timeout 10m \
-            --other-files "/data/local/tmp/trovolve-smoke-in.txt=smoke-in.txt,/sdcard/trovolve-smoke-in.txt=smoke-in.txt" \
+            --results-dir "$dir" --results-history-name 'Trovolve probe' \
             --directories-to-pull "/sdcard/Android/data/$PACKAGE/files,/sdcard/Download/trovolve-probe" \
             2>&1 | tee run.log || status=$?
           echo "STATUS=$status" >> "$GITHUB_ENV"
       - name: Bring back what the phones wrote
         if: always()
         run: |
-          # Test Lab's own bucket, named in what gcloud said.
+          # Test Lab's own bucket, named in what gcloud said. What was pushed is left out of what comes back.
           bucket=$(grep -oE 'test-lab-[a-z0-9_-]+' run.log | head -1 || true)
           mkdir -p results
           cp run.log results/
-          if [ -n "$bucket" ]; then gcloud storage cp -r "gs://$bucket/$RESULTS_DIR" results/ || true; fi
+          if [ -n "$bucket" ]; then
+            gcloud storage cp -r "gs://$bucket/$RESULTS_DIR" results/ || true
+            find results \( -name 'trovolve-83.zip' -o -name '*.apk' \) -delete || true
+          fi
           {
             echo '### What each phone reported'
-            find results -name smoke.txt | sort | while read -r file; do
+            find results \( -name smoke.txt -o -name log.txt \) -path '*artifacts*' | sort | while read -r file; do
               echo; echo "\`${file#results/}\`"; echo '```'; cat "$file"; echo '```'
             done
-            echo; echo '### The report in each phone log'
-            find results -name 'logcat*' | sort | while read -r file; do
-              echo; echo "\`${file#results/}\`"; echo '```'; grep -A8 'TrovolveSmoke' "$file" | head -20 || true; echo '```'
-            done
           } >> "$GITHUB_STEP_SUMMARY"
-          find results -type f | sort
+          du -sh results; find results -maxdepth 4 | sort | head -60
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: test-lab-results, path: results }
       - name: The run's outcome
         run: exit "${STATUS:-1}"
+
+  score:
+    needs: [test-lab, yardstick]
+    if: always() && inputs.test != 'smoke' && needs.yardstick.result == 'success' && needs.test-lab.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: pack83, path: pack }
+      - uses: actions/download-artifact@v8
+        with: { name: yardstick83, path: yardstick }
+      - uses: actions/download-artifact@v8
+        with: { name: test-lab-results, path: results }
+      - name: The set and its twins, the emulator's measures, and the measuring tool
+        run: |
+          git fetch -q --depth=1 origin research/decoder-stand-in-set:refs/remotes/origin/research/decoder-stand-in-set
+          git archive origin/research/decoder-stand-in-set research/decoder-stand-in-set | tar -x
+          mkdir -p "$RUNNER_TEMP/set" && unzip -q pack/trovolve-83.zip -d "$RUNNER_TEMP/set"
+          python3 -I research/decoder-stand-in-set/nclx/make_nclx.py "$RUNNER_TEMP/set/originals" "$RUNNER_TEMP/set/nclx"
+          rm "$RUNNER_TEMP/set/nclx/NCLX-SHA256SUMS"
+          mkdir -p "$RUNNER_TEMP/emu"
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p measures-73.zip -p measures-76.zip -D "$RUNNER_TEMP/emu"
+          for z in "$RUNNER_TEMP"/emu/*.zip; do d="${z%.zip}"; mkdir -p "$d"; unzip -q -o "$z" -d "$d"; done
+          dotnet build research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+      - name: Score
+        run: |
+          python3 -I "$M83/score83.py" research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn "$RUNNER_TEMP/set" yardstick \
+            "$RUNNER_TEMP/emu" results research/decoder-stand-in-set/nclx76/score76.py "$PWD/$M83/unwork.py" scores > /dev/null
+          cat scores/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: scores83, path: scores }

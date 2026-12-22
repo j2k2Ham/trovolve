@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing to open: the probe's work is in its instrumentation test. -->
+<!-- Nothing to open: the probe's work is in its instrumentation tests, which run in this app's process. A large heap, as
+     Measure83 holds a 48-megapixel picture whole in Java's memory before reducing it (Trovolve's own C# would hold it in
+     .NET's, which Android's heap limit does not cover). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="Trovolve probe" />
+    <application android:label="Trovolve probe" android:largeHeap="true" />
 </manifest>

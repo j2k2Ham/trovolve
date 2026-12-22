@@ -1,0 +1,6 @@
+# The emulator's probes, copied in by ../m83/copy-probes.sh before each build, never kept here.
+src/androidTest/java/com/lostcreekforge/trovolve/probe/Probe.java
+src/androidTest/java/com/lostcreekforge/trovolve/probe/Probe76.java
+src/androidTest/java/com/lostcreekforge/trovolve/probe/Probe84.java
+build/
+.gradle/

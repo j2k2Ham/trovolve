@@ -4,7 +4,7 @@ Research for the decoder map, never merged. Issue #83 asks for Trovolve's Androi
 Jamie has none (2026-12-22), so the probes run on phones Google lends in Firebase Test Lab instead: real Pixels and
 Samsungs, among others, reset after every run.
 
-So far this branch only sets up the way there and back. Nothing in it measures yet.
+The way there and back was checked first (below); `Measure83` then measures what issue #83 asks.
 
 ## What is here
 
@@ -15,8 +15,19 @@ So far this branch only sets up the way there and back. Nothing in it measures y
 - `probe/`, the app Test Lab installs: empty, with an instrumentation test running in its process, as Test Lab runs
   only instrumentation tests. `SmokeTest` says which phone ran it, whether the app can read the files Test Lab pushes
   for it, and writes its report into each folder Test Lab may pull back.
-- `.github/workflows/research-test-lab.yml`: builds the probe, runs it on Test Lab, brings back what the phones wrote
-  and their logs (the artifact `test-lab-results`, and the run's summary).
+- `probe/`'s `Measure83`, issue #83 itself: the emulator's own probes (issue #73's HEIF reader, #76's converting way and
+  guard, #84's look at the HEVC decoders), copied in unchanged by `m83/copy-probes.sh`, run on the stand-in set's 179
+  pictures, its 204 nclx twins (made on the phone by `Nclx83`, `make_nclx.py` in Java, and checked by checksum) and a
+  48-megapixel HEIC (`m83/make48.py`). Each picture is reduced to 512 on the phone by `Pixels83`, Trovolve's
+  `Pixels.Resize` in Java (byte for byte the C#'s output on eight sizes, checked on Jamie's PC), and only that
+  comes back, with times, memory and colour spaces. What it measures and why is at the top of `Measure83.java`.
+- `m83/`: the zip each phone gets (`pack.sh`), and the scoring (`score83.py`): Trovolve's measures taken from what
+  each phone reduced, with Trovolve's code at the commit the emulator's runs used; the 179 pictures against Magick.NET
+  (`StandIn score`, ADR 0003's bar), the twins through the reader and the fallback (`score76.py`), and each picture
+  against the emulator's measures of the same file, byte for byte.
+- `.github/workflows/research-test-lab.yml`: builds the probe, packs the pictures, measures Magick.NET's yardstick,
+  runs on Test Lab, brings back what the phones wrote (the artifact `test-lab-results`) and scores it (`scores83`,
+  and the run's summary).
 
 ## Running it
 
@@ -26,6 +37,9 @@ value separated by a space (`gcloud firebase test android models list` names the
 ```sh
 gh workflow run research-test-lab.yml --ref research/android-real-phones -f devices='model=MODEL,version=API model=MODEL,version=API'
 ```
+
+`-f test=smoke` runs only the check of the way there and back. `-f minutes=N` (36 unless given) is when `Measure83`
+starts no new picture, as Test Lab stops a real phone at 45 minutes.
 
 ## What the check found (2026-12-22)
 
