@@ -740,6 +740,28 @@ test.describe('on a phone', () => {
     expect(title.y + title.height).toBeLessThanOrEqual((await words.boundingBox())!.y);
   });
 
+  test('A double tap on a file in an Organize preview opens it in the viewer, and it still moves @phone', async ({ page, photos }) => {
+    for (let i = 1; i <= 3; i++) photos.picture(`IMG_${String(i).padStart(4, '0')}.JPG`, { seed: i, at: PLACES.butte, taken: new Date(2023, 6, 4, 10, i) });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await page.goto('/');
+    await phoneTab(page, 'Organize');
+    const list = page.getByRole('list', { name: 'Suggestions' });
+    await expect(list.getByRole('button', { name: /^Butte/ })).toContainText('3 files', { timeout: 60_000 });
+    await list.getByRole('button', { name: /^Butte/ }).click();
+    // Pushed over the list on a phone, beside it on a tablet.
+    const preview = page.getByRole('main');
+    await expect(preview.getByText('3 of 3 files will move.', { exact: false })).toBeVisible();
+    await preview.getByRole('button', { name: 'IMG_0002.JPG' }).dblclick();
+    const viewer = page.getByRole('dialog', { name: 'IMG_0002.JPG' });
+    await expect(viewer.getByRole('img', { name: 'IMG_0002.JPG' })).toBeVisible();
+    await expect(viewer.getByRole('toolbar', { name: 'Photo' }).getByRole('button')).toHaveCount(3);
+    await viewer.getByRole('button', { name: 'Back' }).click();
+    await expect(viewer).toBeHidden();
+    await expect(preview.getByText('3 of 3 files will move.', { exact: false })).toBeVisible();
+  });
+
   test('On the free plan, Organize shows its suggestions with their real counts, and Move opens the Pro sheet, moving nothing @phone', async ({ page, photos }) => {
     photos.picture('IMG_0001.JPG', { seed: 1, at: PLACES.butte, taken: new Date(2023, 6, 4, 10, 0) });
     photos.picture('IMG_0002.JPG', { seed: 2, at: PLACES.butte, taken: new Date(2022, 6, 4, 10, 0) });

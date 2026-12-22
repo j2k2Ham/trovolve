@@ -1046,6 +1046,7 @@ export const GUIDE: GuideTopic[] = [
           'Tap **Preview** on a suggestion. Nothing moves yet.',
           'Change its name if you like, and **Change**, beside **Made inside**, to choose where it is made.',
           'Its files are shown by year, month or place. Tap any file to leave it where it is; it shows **Stays**. **Show more** shows more of them.',
+          'Tap a file twice to see it whole, with when and where it was taken, **Share**, **Favorite** and **Info**; it still moves with the rest. **Back** goes back to the preview.',
           'Tap **Move**, which says how many files go. The message after has **Undo**, and the suggestion shows **Moved**.',
         ],
       },

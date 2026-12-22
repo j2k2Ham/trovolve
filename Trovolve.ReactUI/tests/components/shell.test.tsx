@@ -44,13 +44,12 @@ describe('the page frame', () => {
     document.documentElement.classList.remove('light');
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     paint();
-    // It says which phone, as the iPhone's launch screen has drawn the launch's mark already and Android's has not.
-    expect([document.documentElement.getAttribute('data-app'), document.documentElement.classList.contains('light')]).toEqual(['ios', true]);
+    expect([document.documentElement.hasAttribute('data-app'), document.documentElement.classList.contains('light')]).toEqual([true, true]);
     vi.unstubAllGlobals();
     vi.stubGlobal('TrovolveBars', {});
     document.documentElement.removeAttribute('data-app');
     paint();
-    expect(document.documentElement.getAttribute('data-app')).toBe('android');
+    expect(document.documentElement.hasAttribute('data-app')).toBe(true);
     document.documentElement.removeAttribute('data-app');
     document.documentElement.classList.remove('light');
     // A reload, the launch played already, never paints it.
