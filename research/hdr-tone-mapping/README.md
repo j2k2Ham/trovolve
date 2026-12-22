@@ -2,6 +2,8 @@
 
 [Which HEIF files beyond an iPhone's does Trovolve read, and what happens to the rest?](https://github.com/j2k2Ham/trovolve/issues/85) decided that Trovolve tone-maps HDR photos (a PQ or HLG transfer) to standard range itself, on Windows and Android, and that the tests' yardstick is Magick.NET's pixels through the same mapping. This prototype asks which curve, by scoring candidates the way Trovolve matches pictures.
 
+**Decided** (Jamie, 2026-12-21, [on the issue](https://github.com/j2k2Ham/trovolve/issues/92)): BT.2446-1 Method A on display light, HLG read through BT.2100's OOTF as Apple does, Magick.NET-Q8 through the same mapping as the yardstick. Pairing an HDR photo with its standard copy by its details is a question of its own: [Should Trovolve pair an HDR photo with the standard-range copy of the same capture by its details?](https://github.com/j2k2Ham/trovolve/issues/95)
+
 **The page:** [tm-page.html](tm-page.html), one file to open in a browser: each curve drawn, what each brightness becomes, walkthroughs, and the scores below.
 
 ## What was made
