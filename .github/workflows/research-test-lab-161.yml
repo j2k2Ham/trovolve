@@ -1,0 +1,235 @@
+# Research for the decoder map (never merged), issue #161: on real Android phones in Firebase Test Lab, what reads a HEIF
+# that Android's software HEVC decoder refuses (10-bit, or wider than 4096): the maker's hardware decoder behind Trovolve's
+# reader, or ImageDecoder, and how closely to Magick.NET (ADR 0003's yardstick). Beside research-test-lab.yml (issue #83),
+# whose probe app it builds with Measure161 in its test.
+#
+#   build      the probe and its test; Tone161 (the YCbCr made into sRGB, PQ and HLG through issue #92's BT.2446 A) checked
+#              against #92's own curves92.py first
+#   pack       the one zip each phone gets (m161/pack161.sh): issue #84's camera-shaped files, Android CTS's 10-bit HEIC,
+#              and #92's PQ and HLG copies of every third capture
+#   test-lab   Measure161 on each phone, and what the phones wrote
+#   score      measured with Trovolve's code and scored against Magick.NET (m161/score161.py): report.md, also on the
+#              run's summary
+#
+# Started by a push that touches Measure161, Tone161, m161/ or this file, on a virtual phone only, or by hand with phones:
+#   gh workflow run research-test-lab-161.yml --ref research/android-real-phones -f devices='model=MODEL,version=API ...'
+name: Research - 10-bit and wide HEIF on real Android phones
+on:
+  push:
+    branches: [research/android-real-phones]
+    paths:
+      - '.github/workflows/research-test-lab-161.yml'
+      - 'research/android-real-phones/m161/**'
+      - 'research/android-real-phones/probe/src/androidTest/java/com/lostcreekforge/trovolve/probe/Measure161.java'
+      - 'research/android-real-phones/probe/src/androidTest/java/com/lostcreekforge/trovolve/probe/Tone161.java'
+  workflow_dispatch:
+    inputs:
+      devices:
+        description: "Test Lab's --device values, separated by spaces (gcloud firebase test android models list). Empty: a virtual phone."
+        required: false
+        default: ''
+      minutes:
+        description: 'Measure161 starts no new file after this many minutes (Test Lab stops a real phone at 45)'
+        required: false
+        default: '36'
+      routes:
+        description: 'The routes, separated by colons (hw:hw10:sw:conv)'
+        required: false
+        default: 'hw:hw10:sw:conv'
+      results_from:
+        description: 'Score the Test Lab results of these earlier runs instead of running Test Lab again (run ids, separated by spaces)'
+        required: false
+        default: ''
+permissions:
+  contents: read
+env:
+  GRADLE_VERSION: '8.11.1'
+  DOTNET_SDK: '11.0.100'
+  # Trovolve's code and the measuring tool as issue #92 measured with them (its Magick.NET measures are the yardstick);
+  # ImageFingerprint, Pixels and PhotoMatcher are the same as at issue #84's 6eb3e31.
+  TROVOLVE_CODE: 'c7bc09b8db43085f7207da8eede1753364a9a565'
+  STANDIN_TOOL: 'bd069e96486307cc5314a0a6822eacd76c78f3bc'
+  PROBE: research/android-real-phones/probe
+  M83: research/android-real-phones/m83
+  M161: research/android-real-phones/m161
+  PACKAGE: com.lostcreekforge.trovolve.probe
+  VIRTUAL_DEVICE: 'model=MediumPhone.arm,version=34'
+  GH_TOKEN: ${{ github.token }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: The emulator's probes
+        run: |
+          git fetch -q --depth=1 origin research/decoder-stand-in-set:refs/remotes/origin/research/decoder-stand-in-set \
+            research/heif-other-cameras:refs/remotes/origin/research/heif-other-cameras \
+            research/hdr-tone-mapping:refs/remotes/origin/research/hdr-tone-mapping
+          bash "$M83/copy-probes.sh"
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '17' }
+      - name: Tone161 against issue 92's curves
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q numpy
+          mkdir -p "$RUNNER_TEMP/tone" "$RUNNER_TEMP/curves"
+          javac -d "$RUNNER_TEMP/tone" "$PROBE/src/androidTest/java/com/lostcreekforge/trovolve/probe/Tone161.java"
+          git show origin/research/hdr-tone-mapping:research/hdr-tone-mapping/curves92.py > "$RUNNER_TEMP/curves/curves92.py"
+          "$RUNNER_TEMP/venv/bin/python" -I "$M161/check161.py" "$RUNNER_TEMP/curves" "java -cp $RUNNER_TEMP/tone com.lostcreekforge.trovolve.probe.Tone161"
+      - uses: gradle/actions/setup-gradle@v6
+        with: { gradle-version: '${{ env.GRADLE_VERSION }}' }
+      - name: Build the probe and its test
+        run: |
+          # Three tries a minute apart: Maven Central has refused a runner with 429 (too many requests).
+          for try in 1 2 3; do gradle -p "$PROBE" --no-daemon -q assembleDebug assembleDebugAndroidTest && break; [ $try = 3 ] && exit 1; sleep 60; done
+          mkdir apks
+          cp "$PROBE"/build/outputs/apk/debug/*.apk apks/probe.apk
+          cp "$PROBE"/build/outputs/apk/androidTest/debug/*.apk apks/probe-test.apk
+          ls -l apks
+      - uses: actions/upload-artifact@v7
+        with: { name: probe-apks, path: apks }
+
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Issue 84's camera-shaped files and issue 92's HDR copies
+        run: |
+          git fetch -q --depth=1 origin research/heif-other-cameras:refs/remotes/origin/research/heif-other-cameras
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p cameras84.zip -p hdr92.zip -D "$RUNNER_TEMP/dl"
+          (cd "$RUNNER_TEMP/dl" && unzip -q cameras84.zip 'other/cameras/*' -d c84 && unzip -q hdr92.zip '*.heic' -d h92 && rm ./*.zip)
+          echo "HDR=$(dirname "$(find "$RUNNER_TEMP/dl/h92" -name '*.pq.heic' | head -1)")" >> "$GITHUB_ENV"
+      - name: Pack
+        run: bash "$M161/pack161.sh" "$RUNNER_TEMP/dl/c84/other/cameras" "$HDR" pack/trovolve-161.zip
+      - uses: actions/upload-artifact@v7
+        with: { name: pack161, path: pack, compression-level: 0 }
+
+  test-lab:
+    needs: [build, pack]
+    if: vars.TEST_LAB_PROJECT != '' && !inputs.results_from
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      # The token from GitHub that Google exchanges for the service account's.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: probe-apks, path: apks }
+      - uses: actions/download-artifact@v8
+        with: { name: pack161, path: pack }
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.TEST_LAB_PROJECT }}
+          workload_identity_provider: ${{ vars.TEST_LAB_PROVIDER }}
+          service_account: ${{ vars.TEST_LAB_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Run on Test Lab
+        env:
+          DEVICES: ${{ inputs.devices }}
+          MINUTES: ${{ inputs.minutes || '36' }}
+          ROUTES: ${{ inputs.routes || 'hw:hw10:sw:conv' }}
+        run: |
+          args=()
+          for device in ${DEVICES:-$VIRTUAL_DEVICE}; do args+=(--device "$device"); done
+          dir="trovolve-probe/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "RESULTS_DIR=$dir" >> "$GITHUB_ENV"
+          status=0
+          gcloud firebase test android run --type instrumentation \
+            --app apks/probe.apk --test apks/probe-test.apk "${args[@]}" \
+            --test-targets "class $PACKAGE.Measure161" --timeout 45m --environment-variables "minutes=$MINUTES,routes=$ROUTES" \
+            --other-files "/data/local/tmp/trovolve-161.zip=pack/trovolve-161.zip" \
+            --results-dir "$dir" --results-history-name 'Trovolve probe' \
+            --directories-to-pull "/sdcard/Android/data/$PACKAGE/files" \
+            2>&1 | tee run.log || status=$?
+          echo "STATUS=$status" >> "$GITHUB_ENV"
+      - name: Bring back what the phones wrote
+        if: always()
+        run: |
+          bucket=$(grep -oE 'test-lab-[a-z0-9_-]+' run.log | head -1 || true)
+          mkdir -p results
+          cp run.log results/
+          if [ -n "$bucket" ]; then
+            gcloud storage cp -r "gs://$bucket/$RESULTS_DIR" results/ || true
+            find results \( -name 'trovolve-161.zip' -o -name '*.apk' \) -delete || true
+          fi
+          {
+            echo '### What each phone reported'
+            find results -name log.txt -path '*m161*' | sort | while read -r file; do
+              echo; echo "\`${file#results/}\`"; echo '```'; grep -v ' | ' "$file" || true; echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          du -sh results; find results -maxdepth 4 | sort | head -60
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: test-lab-results, path: results }
+      - name: The run's outcome
+        run: exit "${STATUS:-1}"
+
+  score:
+    needs: [test-lab, pack]
+    if: always() && needs.pack.result == 'success' && (needs.test-lab.result != 'skipped' || inputs.results_from)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # To download an earlier run's results (results_from).
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', path: trovolve-code, fetch-depth: 0 }
+      - uses: actions/checkout@v7
+        with: { ref: research/decoder-stand-in-set, path: standin, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: pack161, path: pack }
+      - uses: actions/download-artifact@v8
+        if: ${{ !inputs.results_from }}
+        with: { name: test-lab-results, path: results }
+      - name: Earlier runs' Test Lab results
+        if: ${{ inputs.results_from }}
+        env:
+          RUNS: ${{ inputs.results_from }}
+        run: for run in $RUNS; do gh run download "$run" -R "$GITHUB_REPOSITORY" -n test-lab-results -D "results/$run"; done
+      - name: The set, issue 84's and 92's files and Magick.NET's measures of them
+        run: |
+          set="$RUNNER_TEMP/set"; mkdir -p "$set" "$RUNNER_TEMP/dl"; cd "$RUNNER_TEMP/dl"
+          gh release download decoder-stand-in-set -R "$GITHUB_REPOSITORY" -p decoder-stand-in-set.zip -p cameras84.zip -p hdr92.zip -p measures-84.zip -p measures-92.zip
+          unzip -q decoder-stand-in-set.zip 'originals/*' 'iphone-jpeg/*' -d "$set"
+          unzip -q cameras84.zip 'other/cameras/*' -d "$set"
+          mkdir -p h92 "$set/other/hdr" "$set/other/samples" && unzip -q hdr92.zip '*.heic' -d h92 && find h92 -name '*.heic' -exec mv {} "$set/other/hdr/" \;
+          unzip -q -j "$GITHUB_WORKSPACE/pack/trovolve-161.zip" other/samples/cts-heifimage_10bit.heic -d "$set/other/samples"
+          unzip -q -o measures-84.zip magick.jsonl -d m84 && unzip -q -o measures-92.zip set/magick.jsonl -d m92
+          # #92's renderings through BT.2446 A, as one-pixel PNGs named as they were, so that StandIn lists them; their
+          # measures are #92's.
+          python3 -I - "$set" m92/set/magick.jsonl <<'EOF'
+          import json, os, struct, sys, zlib
+          def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+          png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b'\0\0\0\0')) + chunk(b'IEND', b'')
+          for line in open(sys.argv[2]):
+              f = json.loads(line)['file']
+              if f.startswith('other/tm-bt2446a/'):
+                  p = os.path.join(sys.argv[1], f); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(png)
+          EOF
+          rm ./*.zip
+          ls "$set" "$set/other"; for d in "$set"/*/ "$set"/other/*/; do echo "$d $(ls "$d" | wc -l)"; done
+      - name: Build the measuring tool
+        run: |
+          git fetch -q --depth=1 origin research/hdr-tone-mapping:refs/remotes/origin/research/hdr-tone-mapping
+          git show origin/research/hdr-tone-mapping:research/hdr-tone-mapping/standin.patch > "$RUNNER_TEMP/standin.patch"
+          cd standin && git checkout -q "$STANDIN_TOOL" && git apply "$RUNNER_TEMP/standin.patch" && cd ..
+          dotnet build standin/research/decoder-stand-in-set/score -c Release -p:TrovolveCode="$PWD/trovolve-code" -nologo -v q
+      - name: Score
+        run: |
+          python3 -I "$M161/score161.py" standin/research/decoder-stand-in-set/score/bin/Release/net11.0/StandIn "$RUNNER_TEMP/set" \
+            "$RUNNER_TEMP/dl/m84/magick.jsonl" "$RUNNER_TEMP/dl/m92/set/magick.jsonl" results "$PWD/$M83/unwork.py" scores > /dev/null
+          head -c 900000 scores/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: scores161, path: scores }

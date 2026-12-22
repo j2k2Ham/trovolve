@@ -19,7 +19,13 @@ name: Research - real Android phones on Test Lab
 on:
   push:
     branches: [research/android-real-phones]
-    paths: ['.github/workflows/research-test-lab.yml', 'research/android-real-phones/probe/**', 'research/android-real-phones/m83/**']
+    # Issue #161's own files start research-test-lab-161.yml instead.
+    paths:
+      - '.github/workflows/research-test-lab.yml'
+      - 'research/android-real-phones/probe/**'
+      - 'research/android-real-phones/m83/**'
+      - '!research/android-real-phones/probe/src/androidTest/java/com/lostcreekforge/trovolve/probe/Measure161.java'
+      - '!research/android-real-phones/probe/src/androidTest/java/com/lostcreekforge/trovolve/probe/Tone161.java'
   workflow_dispatch:
     inputs:
       devices:
