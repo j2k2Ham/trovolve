@@ -90,11 +90,13 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
           </div>
           <p className="px-1 text-[13px] text-t2">{optionsLine(settings, organize.kinds, words)}</p>
         </div>
-        {library.reading && (rows.length === 0 ? <Loading says="Reading your photos and videos…" soFar={`No ${words.albums} to suggest yet.`} progress={library.reading} /> : (
+        {library.error !== undefined && <p role="alert" className="px-1 py-4 text-[15px] leading-[1.45] text-t2">Trovolve could not read your photos: {said(library.error)}</p>}
+        {library.error === undefined && (library.reading || library.finding) && rows.length === 0 && <Loading says="Reading your photos and videos…" soFar={`No ${words.albums} to suggest yet.`} progress={library.reading} />}
+        {library.reading && rows.length > 0 && (
           <p role="status" className="flex items-center gap-3 px-1 text-[14px] text-t2">
             <LoadingMark size={18} />{library.reading.total > 0 ? `Reading your photos… ${library.reading.done.toLocaleString()} of ${library.reading.total.toLocaleString()}` : 'Reading your photos…'}
           </p>
-        ))}
+        )}
         {dots && (
           <PhoneMap dots={dots} rows={rows} picked={picked ?? dots[0].key} onPick={setPicked} onPreview={look} />
         )}
@@ -107,7 +109,7 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
               </div>
               <Rows rows={rows} selected={tablet ? open?.key : undefined} onOpen={look} />
             </section>
-          ) : !library.reading && library.listing && (
+          ) : library.error === undefined && !library.reading && library.listing && (
             <p className="px-1 py-4 text-[15px] leading-[1.45] text-t2">{byPlace ? `Every photo with a location is in ${ios ? 'an album' : 'a folder'}.` : `Every photo is in ${ios ? 'an album' : 'a folder'}.`}</p>
           )
         ) : null}
@@ -142,7 +144,7 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
           <SplitView list={list} detail={detail ?? (
             <>
               <PushedHeader title="Organize" gear />
-              {library.listing && !library.reading && <p className="px-6 py-16 text-center text-[15px] text-t2">Nothing to sort: every photo is in {ios ? 'an album' : 'a folder'}, or has no location.</p>}
+              {library.error === undefined && library.listing && !library.reading && <p className="px-6 py-16 text-center text-[15px] text-t2">Nothing to sort: every photo is in {ios ? 'an album' : 'a folder'}, or has no location.</p>}
             </>
           )} />
         </Screen>

@@ -52,6 +52,59 @@ describe('the loading card', () => {
     expect(holdsBack()).toBe(`${LOADING_AFTER}ms`);
   });
 
+  describe('while several things are waited for at once', () => {
+    let hiddenTab: string | undefined;
+    let settled: (() => void)[];
+    const seen = () => [...document.querySelectorAll<HTMLElement>('[data-loading]')].filter(c => c.style.visibility !== 'hidden' && !c.closest(`[data-tab="${hiddenTab}"]`)).map(c => c.textContent);
+    beforeEach(() => {
+      hiddenTab = undefined;
+      settled = [];
+      vi.stubGlobal('ResizeObserver', class { constructor(tell: () => void) { settled.push(tell); } observe() {} disconnect() {} });
+      // The test browser lays nothing out: a card has room unless its tab is the one hidden.
+      vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) { return (this.closest(`[data-tab="${hiddenTab}"]`) ? [] : [{}]) as unknown as DOMRectList; });
+    });
+    const cards = (...says: (string | undefined)[]) => <>{says.map((s, i) => <div key={i} data-tab={i}>{s && <Loading says={s} />}</div>)}</>;
+
+    it('shows only the one drawn last, whichever came first, and the next once it goes', () => {
+      const { rerender } = render(cards('Set', 'Videos', 'Trips'));
+      expect(seen()).toEqual(['Trips']);
+      rerender(cards('Set', 'Videos'));
+      expect(seen()).toEqual(['Videos']);
+      rerender(cards(undefined, 'Videos'));
+      rerender(cards('Set', 'Videos'));
+      expect(seen()).toEqual(['Videos']);
+      rerender(cards('Set'));
+      expect(seen()).toEqual(['Set']);
+    });
+
+    it('leaves one in a tab not showing out of it, until its tab is shown', () => {
+      hiddenTab = '1';
+      render(cards('Set', 'Videos'));
+      expect(seen()).toEqual(['Set']);
+      hiddenTab = '0';
+      settled[0]();
+      expect(seen()).toEqual(['Videos']);
+      // Both there again: the one under is still hidden, before anything is looked at again.
+      hiddenTab = undefined;
+      settled[0]();
+      hiddenTab = '0';
+      settled[0]();
+      hiddenTab = undefined;
+      expect(seen()).toEqual(['Videos']);
+    });
+
+    it('comes at once over one still up, and holds back over one not seen yet', () => {
+      pass(LOADING_CARRIES * 10);
+      const { rerender } = render(cards('Set'));
+      pass(LOADING_AFTER - 1);
+      rerender(cards('Set', 'Videos'));
+      expect(screen.getByText('Videos').closest<HTMLElement>('[data-loading]')!.style.animationDelay).toBe(`${LOADING_AFTER}ms`);
+      pass(1);
+      rerender(cards('Set', 'Videos', 'Trips'));
+      expect(screen.getByText('Trips').closest<HTMLElement>('[data-loading]')!.style.animationDelay).toBe('0ms');
+    });
+  });
+
   it('gives way to what went wrong', () => {
     const { rerender } = render(<Loading says="Finding bursts…" failed={new Error('The phone did not answer.')} />);
     expect(screen.getByRole('alert')).toHaveTextContent('This could not be loaded: The phone did not answer.');
@@ -77,7 +130,7 @@ describe('waiting for the pictures first seen', () => {
     vi.spyOn(HTMLImageElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLImageElement) { return boxes[this.alt] ?? box(0, 0, 0); });
     vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) { return done.has(this.alt); });
   });
-  const grid = (of: string, ...names: string[]) => <div><PicturesLoading of={of} says="Loading the trip's photos…" />{names.map(n => <img key={n} alt={n} src="x" />)}</div>;
+  const grid = (of: string, ...names: string[]) => <div data-testid="scrolls"><PicturesLoading of={of} says="Loading the trip's photos…" />{names.map(n => <img key={n} alt={n} src="x" />)}</div>;
 
   it('shows the card until each one on the screen has come or failed, whatever is still coming out of sight', () => {
     boxes = { a: box(0), b: box(0, 100), here: box(0, 200), below: box(window.innerHeight), above: box(-100), before: box(0, -100), beside: box(0, window.innerWidth) };
@@ -107,7 +160,10 @@ describe('waiting for the pictures first seen', () => {
     boxes = { a: box(0), b: box(0) };
     const { rerender } = render(grid('all', 'a'));
     pass(20);
-    fireEvent.wheel(window);
+    // Something else scrolling, such as a list beside it, is not the person going on; its own box is, and says so to nothing above it.
+    fireEvent.scroll(screen.getByAltText('a'), { bubbles: false });
+    expect(card()).not.toBeNull();
+    fireEvent.scroll(screen.getByTestId('scrolls'), { bubbles: false });
     expect(card()).toBeNull();
     rerender(grid('videos', 'b'));
     pass(20);

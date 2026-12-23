@@ -25,6 +25,8 @@ const at = (id: string, more: Partial<OrganizeFileDto> = {}) => organizeFile({ i
 // whenever it changes.
 let files: OrganizeFileDto[];
 let reading: Library['reading'];
+let finding: boolean;
+let failed: unknown;
 let clashes: OrganizeClashDto[];
 let taken: Record<string, string[]>;
 let batches: OrganizeBatchDto[];
@@ -45,6 +47,8 @@ beforeEach(() => {
     at('b1', { place: 1, date: '2021-01-01T10:00:00' }), at('n1', { date: '2020-01-01T10:00:00' }), at('s1', { place: 0, folder: `${ROOT}/Trips/Montana` }),
   ];
   reading = undefined;
+  finding = false;
+  failed = undefined;
   clashes = [];
   taken = {};
   batches = [];
@@ -77,8 +81,9 @@ function show({ platform = 'ios', tablet = false, made = [], unit = 'miles', rem
   const root = platform === 'ios' ? ROOT : '/Phone';
   function Holder() {
     useVersion();
-    const listing = { root, fromScan: true, places, files };
-    const library: Library = { root, files, listing, reading };
+    // Before the phone has said where its photos are, or when it cannot, nothing is known of them.
+    const listing = finding || failed !== undefined ? undefined : { root, fromScan: true, places, files };
+    const library: Library = { root: listing && root, files: listing ? files : [], listing, reading, finding, error: failed };
     const organize = useOrganize(listing, platform, tablet, unit);
     return <OrganizeScreen organize={organize} library={library} made={made} onMade={onMade} onNoLocation={onNoLocation} removeLocation={removeLocation} notify={notify} />;
   }
@@ -142,6 +147,18 @@ describe('Organize\'s list', () => {
     changed();
     expect(await screen.findByRole('status')).toHaveTextContent(/^Reading your photos and videos…No albums to suggest yet.$/);
     view.unmount();
+  });
+
+  it.each([false, true])('says it is reading before the phone has said where its photos are, and why when it cannot say, on a tablet: %s', async tablet => {
+    finding = true;
+    show({ tablet });
+    expect(screen.getByRole('status')).toHaveTextContent(/^Reading your photos and videos…No albums to suggest yet.$/);
+    finding = false;
+    failed = new Error('The phone did not answer.');
+    changed();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Trovolve could not read your photos: The phone did not answer.');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/[Ee]very photo/)).not.toBeInTheDocument();
   });
 
   it('says how far reading has got above the suggestions there are so far, over nothing', async () => {

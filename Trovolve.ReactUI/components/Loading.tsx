@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { beginLoading, endLoading, PICTURES_WAIT } from '../lib/loading';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { beginLoading, endLoading, oneCardAtATime, PICTURES_WAIT } from '../lib/loading';
 import { MARK_LAYERS } from './TrovolveBrand';
 
 /** The Trovolve mark at work: its five layers drift apart like loose photos and gather again, over a glow. Decoration only. */
@@ -27,7 +27,7 @@ interface Props {
 /**
  * Whatever a screen or window shows is still being fetched (Jamie, 2026-12-23): a card over it, in the middle, with the
  * mark at work, once it has taken a moment. It dims what is under it but takes no press, so Back, the tabs and a window's
- * own buttons work meanwhile, and it goes with the screen it belongs to.
+ * own buttons work meanwhile, and it goes with the screen it belongs to. Of several at once, one is seen.
  */
 export function Loading({ says, soFar, progress, failed }: Props) {
   if (failed !== undefined) {
@@ -38,10 +38,13 @@ export function Loading({ says, soFar, progress, failed }: Props) {
 
 function Card({ says, soFar, progress }: Omit<Props, 'failed'>) {
   const [start] = useState(beginLoading);
+  const card = useRef<HTMLDivElement>(null);
   useEffect(() => () => endLoading(start), [start]);
+  // Before anything is drawn, so that two are never seen together.
+  useLayoutEffect(() => oneCardAtATime(card.current!, start), [start]);
   const counted = progress !== undefined && progress.total > 0;
   return (
-    <div data-loading className="loading pointer-events-none fixed inset-0 z-20 grid place-items-center p-6" style={{ animationDelay: `${start.after}ms` }}>
+    <div ref={card} data-loading className="loading pointer-events-none fixed inset-0 z-20 grid place-items-center p-6" style={{ animationDelay: `${start.after}ms` }}>
       <div className="loading-card flex w-[272px] max-w-full flex-col items-center gap-6 px-6 pb-7 pt-9 text-center text-t1">
         <LoadingMark />
         <div role="status" className="flex w-full flex-col items-center gap-3">
@@ -93,7 +96,9 @@ export function PicturesLoading({ of, says }: {
       if (coming.size === 0) return;
       setWaiting(true);
       limit = setTimeout(stop, PICTURES_WAIT);
-      for (const event of ['wheel', 'touchmove']) window.addEventListener(event, stop, { passive: true, signal: over.signal });
+      // However it is scrolled: by a finger, a wheel, the keyboard or a scroll bar. What scrolls tells only those above it, so it is caught on its way down.
+      const scrolled = (e: Event) => { if ((e.target as Node).contains(here.current)) stop(); };
+      window.addEventListener('scroll', scrolled, { capture: true, passive: true, signal: over.signal });
     });
     return () => { cancelAnimationFrame(laid); clearTimeout(limit); stop(); };
   }, [of]);

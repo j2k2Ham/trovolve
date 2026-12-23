@@ -979,6 +979,38 @@ test.describe('on a phone', () => {
     await expect(trips).toContainText(/No trips|trip/);
   });
 
+  test('Of several things waited for at once one loading card shows, and scrolling by a scroll bar puts it away', async ({ page, photos, service }) => {
+    // As a tablet, today's set to swipe is beside the largest kind there is to clean up: both are fetched together.
+    await page.setViewportSize({ width: 1180, height: 420 });
+    for (let i = 1; i <= 14; i++) photos.png(`Screenshots/Screenshot ${i}.png`, { seed: i });
+    await service.scan(photos.root);
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    let draw!: () => void, find!: () => void, show!: () => void;
+    const drawn = new Promise<void>(done => { draw = done; }), found = new Promise<void>(done => { find = done; }), shown = new Promise<void>(done => { show = done; });
+    await page.route(url => url.pathname.endsWith('/api/swipe'), async route => { await drawn; await route.fallback(); });
+    await page.route(url => url.pathname.endsWith('/api/cleanup/categories/screenshots'), async route => { await found; await route.fallback(); });
+    await page.route(url => /thumbnail/.test(url.pathname), async route => { await shown; await route.fallback(); });
+    await page.goto('/');
+    await phoneTab(page, 'Clean up');
+    const cards = page.locator('[data-loading]'), card = page.locator('[data-loading]:visible');
+    await expect(cards.getByText("Drawing today's set…")).toHaveCount(1, { timeout: 60_000 });
+    await expect(cards.getByText('Finding screenshots…')).toHaveCount(1);
+    await expect(card).toHaveText('Finding screenshots…');
+    // In a tab not showing, neither keeps another's card from being seen; back in it, one shows again.
+    await phoneTab(page, 'Organize');
+    await expect(card).toHaveCount(0);
+    await phoneTab(page, 'Clean up');
+    await expect(card).toHaveText('Finding screenshots…');
+    draw();
+    find();
+    await expect(card).toHaveText('Loading screenshots…');
+    await (await scroller(page.getByRole('region', { name: 'Screenshots' }).locator('img').first())).evaluate(box => { box.scrollTop = 40; });
+    await expect(card).toHaveCount(0, { timeout: 2_000 });
+    show();
+  });
+
   test('On the free plan, Organize shows its suggestions with their real counts, and Move opens the Pro sheet, moving nothing @phone', async ({ page, photos }) => {
     photos.picture('IMG_0001.JPG', { seed: 1, at: PLACES.butte, taken: new Date(2023, 6, 4, 10, 0) });
     photos.picture('IMG_0002.JPG', { seed: 2, at: PLACES.butte, taken: new Date(2022, 6, 4, 10, 0) });
