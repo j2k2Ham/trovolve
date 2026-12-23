@@ -36,12 +36,19 @@ ImageCaptureCore, which never converts for a Mac:
 | Mail, **Actual Size** | JPEG, full size | Display P3 |
 | Messages, saved from the conversation | the HEIC original, byte for byte | Display P3 (the original's) |
 | The cable to a Mac, Transfer **Automatic** | the HEIC original, byte for byte, even when the Mac asks for converted pictures (`ICMediaPresentationConvertedAssets`) | Display P3 |
+| The cable to a **Windows** PC, Transfer **Automatic** | the HEIC original, byte for byte | Display P3 (the original's) |
 
 So Mail's Large writes Poppy into a JPEG, the blurred 3125 too (which ImageIO's option left in sRGB); its profile is
 byte for byte the one the simulator wrote for 3049 and 3070. Mail offered no Image Size line under Cc/Bcc in iOS 27; it
-asked on Send. Not tried: AirDrop (this Mac has no Apple Account), Mail's Small and Medium, a Shortcut with the option,
-and the cable to **Windows** with Automatic, which converts HEIC to JPEG for a PC and may write a sharing profile:
-the way Jamie's own pictures reach the PC, and where the library's 43 Wide Color Sharing JPEGs may have come from.
+asked on Send. Not tried: AirDrop (this Mac has no Apple Account), Mail's Small and Medium, a Shortcut with the option.
+
+**The cable to Windows** (2026-12-23, Jamie's Windows 11 PC, the same iPhone with Transfer to Mac or PC on Automatic,
+checked in Settings): the four originals, which the iPhone lists in DCIM as IMG_3287–3290, were copied through
+Windows' own portable-device connection (Shell's `CopyHere` from This PC › Apple iPhone, the path Explorer and the
+Photos app's import take). Each arrived as the HEIC original, byte for byte (the SHA-256 of `originals/` IMG_3043,
+3049, 3070 and 3125), so no JPEG was made and no sharing profile written, as in the two transfers of #60. The cable to
+a PC is therefore not where the library's 43 Wide Color Sharing JPEGs came from. Not tried: a PC without HEIF Image
+Extensions, which the iPhone might treat otherwise.
 
 ## The copies
 
