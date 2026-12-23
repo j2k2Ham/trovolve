@@ -83,6 +83,25 @@ internal sealed class FakeMediaStore : IMediaStore
         return Task.FromResult(bytes.LongLength);
     }
 
+    /// <summary>The videos played, by id, in order.</summary>
+    public List<string> Played { get; } = [];
+
+    /// <inheritdoc />
+    /// <remarks>A video's still is its own id, as bytes.</remarks>
+    public Task<byte[]?> FrameAsync(string id, int maxEdge, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult<byte[]?>(System.Text.Encoding.UTF8.GetBytes(id));
+    }
+
+    /// <inheritdoc />
+    public Task PlayAsync(string id, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Played.Add(id);
+        return Task.CompletedTask;
+    }
+
     /// <summary>What was put on the phone as new files, in order: each one's id, folder, name, when it was taken and where.</summary>
     public List<(string Id, string Folder, string Name, DateTime? Taken, PlaceChange? Place)> Imported { get; } = [];
 

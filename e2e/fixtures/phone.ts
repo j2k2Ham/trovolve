@@ -41,6 +41,13 @@ export class Phone {
   };
   /** What the page asked of the phone's backup, but how it stands. */
   readonly asked: string[] = [];
+  /**
+   * What product.json's timings are for this phone, over the program's own: Swipe to clean goes on at once unless the
+   * test says otherwise, as its 3 seconds would only be waited out.
+   */
+  timings: Partial<Record<'swipeNextSeconds' | 'yearCardSeconds' | 'holdSeconds', number>> = { swipeNextSeconds: 0.2 };
+  /** The videos played in the phone's own player, by path. */
+  readonly played: string[] = [];
   /** Whether the computer is found when the phone forgets it, and so forgets the phone too. */
   forgetTold = true;
 
@@ -54,7 +61,7 @@ export class Phone {
       route => json(route, { path: null, parent: null, folders: this.root ? [{ name: 'Photo Library', path: this.root }] : [] }));
     await page.route('**/api/about', async route => {
       const real = await (await route.fetch()).json();
-      await json(route, { ...real, program: 'iphone' });
+      await json(route, { ...real, program: 'iphone', timings: { ...real.timings, ...this.timings } });
     });
     await page.route('**/api/library/**', async route => {
       const what = new URL(route.request().url()).pathname.split('/').pop();
@@ -147,6 +154,10 @@ export class Phone {
       else this.favorites.delete(asked.path);
       return json(route, { camera: this.camera, favorite: asked.favorite });
     });
+    await page.route(url => url.pathname.endsWith('/api/viewer/play'), route => {
+      this.played.push(JSON.parse(route.request().postData()!).path);
+      return route.fulfill({ status: 204 });
+    });
     await page.route(url => url.pathname.endsWith('/api/share/photo'), route => {
       this.sharedPhotos.push(JSON.parse(route.request().postData()!));
       return route.fulfill({ status: 204 });
@@ -195,7 +206,13 @@ export class Phone {
     // Trips, which only a phone finds: a folder asked for has been made by the next time the page asks.
     await page.route(url => /\/api\/trips(\/|$)/.test(url.pathname), async route => {
       const what = new URL(route.request().url()).pathname.split('/api/trips').pop()!.replace(/^\//, '');
-      if (what === 'towns') return json(route, this.towns);
+      if (what === 'towns') return json(route, new URL(route.request().url()).searchParams.has('q') ? this.anyTown : this.towns);
+      if (what === 'away') {
+        const { miles } = JSON.parse(route.request().postData()!);
+        this.asked.push(`trips/away ${miles}`);
+        this.trips = { ...this.trips, awayMiles: miles };
+        return route.fulfill({ status: 204 });
+      }
       if (what === 'home') {
         const asked = JSON.parse(route.request().postData()!);
         this.asked.push(`trips/home ${asked.town?.town ?? 'worked out'}`);
@@ -299,12 +316,12 @@ export class Phone {
   }
 
   /** Where the phone backs up, as it would say: the computer paired and on, the four cloud services off, on Pro, unless the test says otherwise. */
-  locations: { locations: StandInLocation[]; countAt: number; pro: boolean; activity: Record<string, unknown> | null; held: string | null } = {
+  locations: { locations: StandInLocation[]; countAt: number; pro: boolean; activity: Record<string, unknown> | null } = {
     locations: [
       { ...standIn('computer', 'computer', 'DESKTOP-1'), on: true, connected: true, settings: { folder: "Pictures/Trovolve/Jamie's iPhone" } },
       standIn('googleDrive', 'googleDrive', 'Google Drive'), standIn('oneDrive', 'oneDrive', 'OneDrive'), standIn('dropbox', 'dropbox', 'Dropbox'),
     ],
-    countAt: 1, pro: true, activity: null, held: null,
+    countAt: 1, pro: true, activity: null,
   };
 
   /** What a search finds, as the phone would answer it: nothing unless the test says otherwise. */
@@ -330,12 +347,14 @@ export class Phone {
   };
 
   /** Trips as the phone would find them: none, with no home, unless the test gives them. */
-  trips: { home: Record<string, unknown> | null; homeChosen: boolean; trips: { id: string; folder: string; [key: string]: unknown }[]; computer: string | null; tripsFolder: string | null;
-    folder: Record<string, unknown> | null; } = { home: null, homeChosen: false, trips: [], computer: null, tripsFolder: null, folder: null };
+  trips: { home: Record<string, unknown> | null; homeChosen: boolean; awayMiles: number; trips: { id: string; folder: string; [key: string]: unknown }[]; computer: string | null; tripsFolder: string | null;
+    folder: Record<string, unknown> | null; } = { home: null, homeChosen: false, awayMiles: 30, trips: [], computer: null, tripsFolder: null, folder: null };
   /** Each trip's days, by its id. */
   tripDays: Record<string, unknown> = {};
   /** The towns home can be chosen from. */
   towns: Record<string, unknown>[] = [];
+  /** The towns a name typed finds, whatever is typed. */
+  readonly anyTown = [{ town: 'Missoula', region: 'Montana', country: 'US', latitude: 46.87, longitude: -113.99, days: 0 }];
   // Trips once the folder asked for is made.
   private made?: Phone['trips'];
 

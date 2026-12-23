@@ -4,6 +4,8 @@ import { noFix, Phone, RECOVERY_KEY, SAFE } from '../fixtures/phone';
 import { leaveSettings, phoneCollection, phoneSettings, phoneTab, pressBack, question } from '../fixtures/screens';
 import { PLACES } from '../fixtures/media';
 
+/** What scrolls around something on a phone's screen, as a finger drawn over it would scroll. */
+const scroller = (inside: import('@playwright/test').Locator) => inside.evaluateHandle(e => e.closest<HTMLElement>('[data-scrolls]')!);
 const backupScreen = (page: import('@playwright/test').Page) => page.getByRole('region', { name: 'Backup', exact: true });
 
 test.describe('on a phone', () => {
@@ -88,6 +90,7 @@ test.describe('on a phone', () => {
     phone.root = photos.root;
     await phone.attach(page);
     await page.goto('/');
+    await phoneTab(page, 'Clean up');
     await page.getByRole('region', { name: 'Find' }).getByRole('button', { name: /^Duplicates/ }).click();
     const groups = page.getByRole('list', { name: 'Groups' });
     await expect(page.getByRole('region', { name: 'Duplicates to delete' })).toContainText('2 duplicates');
@@ -139,6 +142,7 @@ test.describe('on a phone', () => {
     phone.root = photos.root;
     await phone.attach(page);
     await page.goto('/');
+    await phoneTab(page, 'Clean up');
     const find = page.getByRole('region', { name: 'Find' });
     await expect(find.getByRole('button', { name: /^Screenshots/ })).toContainText('2 items');
     await find.getByRole('button', { name: /^Screenshots/ }).click();
@@ -177,6 +181,7 @@ test.describe('on a phone', () => {
       json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] },
     }));
     await page.goto('/');
+    await phoneTab(page, 'Clean up');
 
     const alerts = page.getByRole('switch', { name: /^Low-storage alerts/ });
     await expect(alerts).not.toBeChecked();
@@ -262,6 +267,8 @@ test.describe('on a phone', () => {
 
   test('Year in review shows in Library while it is due, goes card by card, and shares the card showing, drawn as a picture @phone', async ({ page }) => {
     const phone = new Phone();
+    // Long enough that no card goes on by itself while the test reads it.
+    phone.timings = { yearCardSeconds: 60 };
     phone.year = {
       year: 2026, photos: 7512, videos: 316, trips: 3, topTrips: [{ name: 'Glacier National Park', month: 7, photos: 512 }], months: [1, 2, 3, 4, 5, 6, 1402, 8, 9, 10, 11, 12], busiestMonth: 7,
       busiestPlace: { town: 'West Glacier', photos: 512 }, freed: 41_600_000_000, removed: 9846, longestStreak: 38, sessions: 142,
@@ -293,7 +300,30 @@ test.describe('on a phone', () => {
     await expect(stories).toBeHidden();
   });
 
-  test('Trips lists the trips away from home, shows them on the map, opens one by day, makes its folder on the computer, and Change asks for home @phone', async ({ isMobile, page, photos }) => {
+  test('Year in review goes on by itself, each card for as long as product.json says, its dash filling meanwhile, and stays on the last @phone', async ({ page }) => {
+    const phone = new Phone();
+    phone.timings = { yearCardSeconds: 2 };
+    phone.year = {
+      year: 2026, photos: 7512, videos: 316, trips: 0, topTrips: [], months: [1, 2, 3, 4, 5, 6, 1402, 8, 9, 10, 11, 12], busiestMonth: 7,
+      busiestPlace: null, freed: 0, removed: 0, longestStreak: 0, sessions: 0,
+    };
+    await phone.attach(page);
+    await page.goto('/');
+    await page.getByRole('region', { name: 'Year in review' }).getByRole('button', { name: 'Watch' }).click();
+    const stories = page.getByRole('dialog', { name: 'Year in review' });
+    const cards: string[] = [];
+    const heading = stories.getByRole('heading', { level: 2 });
+    await expect.poll(async () => { const now = (await heading.textContent())!; if (cards.at(-1) !== now) cards.push(now); return cards.length; }, { timeout: 30_000, intervals: [100] }).toBe(5);
+    expect(cards.slice(0, 1)).toEqual(['2026']);
+    await page.waitForTimeout(2500);
+    await expect(heading).toHaveText(cards[4]);
+    // Back from the last, its timer starts again.
+    await page.keyboard.press('ArrowLeft');
+    await expect(heading).toHaveText(cards[3]);
+    await expect(heading).toHaveText(cards[4]);
+  });
+
+  test('Trips lists the trips away from home, shows them on the map, opens one by day, makes its folder on the computer, and Set home asks where home is and how far trips begin @phone', async ({ isMobile, page, photos }) => {
     photos.picture('IMG_0001.JPG', { seed: 1, taken: new Date(2026, 6, 18, 9, 41) });
     photos.picture('IMG_0002.JPG', { seed: 2, taken: new Date(2026, 6, 19, 10, 5) });
     const phone = new Phone();
@@ -307,7 +337,7 @@ test.describe('on a phone', () => {
       latitude: 48.68, longitude: -113.8, cover: picture(1), folderMade: false, suggested: 'Glacier National Park',
     };
     const bigSky = { ...glacier, id: '20260301090000', name: 'Big Sky, Montana', folder: '2026-03 Big Sky', start: '2026-03-01', end: '2026-03-04', photos: 214, latitude: 45.28, longitude: -111.37 };
-    phone.trips = { home, homeChosen: false, trips: [glacier, bigSky], computer: 'Studio iMac', tripsFolder: 'Pictures/Trovolve', folder: null };
+    phone.trips = { home, homeChosen: false, awayMiles: 30, trips: [glacier, bigSky], computer: 'Studio iMac', tripsFolder: 'Pictures/Trovolve', folder: null };
     phone.tripDays[glacier.id] = { trip: glacier, days: [{ date: '2026-07-18', photos: [picture(1)] }, { date: '2026-07-19', photos: [picture(2)] }] };
     phone.towns = [{ ...home, days: 120 }, { ...home, town: 'Butte', days: 12 }];
     await phone.attach(page);
@@ -319,7 +349,7 @@ test.describe('on a phone', () => {
     await expect(library.getByRole('button', { name: 'IMG_0001.JPG' })).toBeVisible({ timeout: 60_000 });
 
     const trips = await phoneCollection(page, 'Trips', isMobile);
-    await expect(trips).toContainText('Grouped by place and date from photos taken away from home in Bozeman, Montana.');
+    await expect(trips).toContainText('Grouped by place and date from photos taken more than 30 miles from home in Bozeman, Montana.');
     await expect(trips.getByRole('list', { name: 'Trips' }).getByRole('button')).toHaveText([/^Glacier National ParkJul 18 – 19, 2026 · 12 photos/, /^Big Sky, MontanaMar 1 – 4, 2026 · 214 photos/]);
     // A phone switches to the map; a tablet shows it beside the list, the trip chosen there opened from its card.
     if (isMobile) await trips.getByRole('radio', { name: 'Map' }).click();
@@ -354,8 +384,16 @@ test.describe('on a phone', () => {
     await expect(layer('Glacier with Sam').getByRole('heading', { name: 'Glacier with Sam', level: 2 })).toBeVisible();
 
     await pressBack(layer('Glacier with Sam'));
-    await trips.getByRole('button', { name: 'Change' }).click();
+    await trips.getByRole('button', { name: 'Set home' }).click();
     const sheet = page.getByRole('dialog', { name: 'Home' });
+    // How far from home trips begin, by the arrow keys as well as a finger; then home, from any town.
+    const far = sheet.getByRole('slider', { name: 'How far from home trips begin' });
+    await expect(far).toHaveAttribute('aria-valuetext', '30 miles');
+    await far.press('ArrowRight');
+    await expect.poll(() => phone.asked.filter(a => a.startsWith('trips/away'))).toEqual(['trips/away 40']);
+    await sheet.getByRole('searchbox', { name: 'Find a town' }).fill('Miss');
+    await expect(sheet.getByRole('button', { name: /^Missoula, Montana/ })).toBeVisible();
+    await sheet.getByRole('searchbox', { name: 'Find a town' }).fill('');
     await sheet.getByRole('button', { name: /^Butte, Montana/ }).click();
     await expect(sheet).toBeHidden();
     expect(phone.asked).toContain('trips/home Butte');
@@ -623,6 +661,7 @@ test.describe('on a phone', () => {
     phone.root = photos.root;
     await phone.attach(page);
     await page.goto('/');
+    await phoneTab(page, 'Clean up');
     const panel = page.getByRole('region', { name: 'Swipe to clean' });
     await expect(panel).toContainText('Today\u2019s set of 2 photos is ready');
     // Only its Start starts it: a touch elsewhere on the card does nothing (Jamie, 2026-12-22).
@@ -954,6 +993,13 @@ test.describe('on a phone', () => {
     await expect(message(page, 'Sending 1 item to DESKTOP-1.')).toBeVisible();
     expect(phone.asked.at(-1)).toMatch(/^start \{"files":\["[^"]+"\]\}$/);
     await expect(backupScreen(page)).toBeVisible();
+
+    // Chosen again, what was sent is chosen already (Jamie, 2026-12-23).
+    phone.set({ stage: 'ready', waiting: 1 });
+    await backup.getByRole('button', { name: 'Choose photos to send' }).click();
+    const again = isMobile ? page.getByRole('region', { name: 'Library' }) : page.getByRole('region', { name: 'Choose photos' });
+    await expect(again.getByRole('button', { name: 'IMG_0001.JPG' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(again.getByRole('button', { name: 'IMG_0002.JPG' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('Safe to delete, from Library, removes what the computer checked after saying how much it frees, and says what was freed @phone', async ({ page, photos }) => {
@@ -980,5 +1026,197 @@ test.describe('on a phone', () => {
     await freed.getByRole('button', { name: 'Done' }).click();
     await expect(freed).toBeHidden();
     await expect(page.getByRole('region', { name: 'Library' })).toBeVisible();
+  });
+
+  test('Swipe to clean stays on a photo just decided for the seconds product.json says, then goes to the next @phone', async ({ page, photos }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1 });
+    photos.picture('IMG_0002.JPG', { seed: 2 });
+    const phone = new Phone();
+    phone.root = photos.root;
+    phone.timings = {};
+    await phone.attach(page);
+    await page.goto('/');
+    await phoneTab(page, 'Clean up');
+    await page.getByRole('region', { name: 'Swipe to clean' }).getByRole('button', { name: 'Start' }).click();
+    const swiping = page.getByRole('dialog', { name: 'Swipe to clean' });
+    await expect(swiping).toContainText('1 of 2');
+    await swiping.getByRole('button', { name: 'Keep' }).click();
+    const from = Date.now();
+    await expect(swiping.getByRole('button', { name: 'Keep' })).toBeDisabled();
+    await expect(swiping).toContainText('1 of 2');
+    await expect(swiping).toContainText('2 of 2');
+    const took = Date.now() - from;
+    // 3 seconds, as product.json has it; a busy machine only adds to it.
+    expect(took).toBeGreaterThan(2500);
+    expect(took).toBeLessThan(5000);
+  });
+
+  test('Large videos scrolls to its last, and a video there or in Messaging apps plays in the phone\'s own player @phone', async ({ page }) => {
+    const MB = 1024 ** 2;
+    const phone = new Phone();
+    phone.videos = Array.from({ length: 24 }, (_, i) => ({
+      video: {
+        id: `video-${i}`, fileName: `IMG_${100 + i}.MOV`, sourcePath: `/Photo Library/IMG_${100 + i}.MOV`, folder: '/Photo Library', fileSizeBytes: 900 * MB, width: 3840, height: 2160, format: 'MOV',
+        isVideo: true, durationSeconds: 300, takenOn: '2023-07-04T10:00:00', placeName: 'Butte, Montana, US', set: 'Primary', kept: false,
+      },
+      estimates: { high: 400 * MB, balanced: 120 * MB, small: 50 * MB },
+    }));
+    await phone.attach(page);
+    await page.goto('/');
+    await phoneTab(page, 'Clean up');
+    await page.getByRole('region', { name: 'Find' }).getByRole('button', { name: /^Large videos/ }).click();
+    const list = page.getByRole('list', { name: 'Large videos' });
+    const last = list.getByRole('button', { name: 'Play IMG_123.MOV' });
+    await expect(last).toBeAttached();
+    await expect(last).not.toBeInViewport();
+    // As a finger drawn up would: the screen itself is what scrolls, and reaches its foot.
+    await (await scroller(list)).evaluate(b => { b.scrollTop = b.scrollHeight; });
+    await expect(last).toBeInViewport();
+    await last.click();
+    await expect.poll(() => phone.played).toEqual(['/Photo Library/IMG_123.MOV']);
+  });
+
+  test('Library is what opens first; while it scrolls the tabs give way to a bar that goes anywhere at once @phone', async ({ page, photos, isMobile }) => {
+    for (let i = 0; i < 60; i++) photos.picture(`IMG_${1000 + i}.JPG`, { seed: i % 5, taken: new Date(2023, 11 - Math.floor(i / 6), 10, 9, i % 60) });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await page.goto('/');
+    const tabs = page.getByRole('navigation', { name: 'Tabs' });
+    await expect(tabs.getByRole('button', { name: /^Library/ })).toHaveAttribute('aria-current', 'page');
+    const library = page.getByRole('region', { name: 'Library' });
+    await expect(library.getByRole('region', { name: 'December 2023' })).toBeVisible({ timeout: 60_000 });
+    await expect(library.getByRole('region', { name: 'March 2023' })).toBeAttached();
+    const bar = library.locator('[data-fast-scroll]');
+    await expect(bar).toHaveAttribute('data-fast-scroll', 'hidden');
+    const box = await scroller(library.getByRole('region', { name: 'December 2023' }));
+    // It scrolls for a second, as a finger flicked would have it.
+    await box.evaluate(b => { let n = 0; const go = setInterval(() => { b.scrollTop += 10; if (++n > 60) clearInterval(go); }, 16); });
+    await expect(bar).toHaveAttribute('data-fast-scroll', 'shown');
+    if (isMobile) {
+      await expect(page.locator('nav[aria-label="Tabs"]')).toHaveAttribute('inert', '');
+      await expect(page.locator('nav[aria-label="Tabs"]')).not.toHaveAttribute('inert');
+    }
+    // Its handle, drawn to the foot, takes the library there at once.
+    await box.evaluate(b => { b.scrollTop = 0; });
+    const handle = (await bar.locator('[data-handle]').boundingBox())!;
+    await page.mouse.move(handle.x + handle.width - 6, handle.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width - 6, handle.y + 300, { steps: 5 });
+    await expect(bar).toContainText(/2023/);
+    await page.mouse.move(handle.x + handle.width - 6, handle.y + 2000, { steps: 5 });
+    await expect.poll(() => box.evaluate(b => b.scrollHeight - b.clientHeight - b.scrollTop)).toBeLessThanOrEqual(2);
+    await page.mouse.up();
+    await expect(bar).toHaveAttribute('data-fast-scroll', 'hidden');
+  });
+
+  test('choosing in Library: Select all, a drag along the tiles, Cancel giving way as it scrolls, and a menu only for a finger that stays @phone', async ({ page, photos }) => {
+    for (let i = 0; i < 96; i++) photos.picture(`IMG_${1000 + i}.JPG`, { seed: i % 5, taken: new Date(2023, 11, 10, 9, 59 - i) });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await page.goto('/');
+    const library = page.getByRole('region', { name: 'Library' });
+    const tile = (n: number) => library.getByRole('button', { name: `IMG_${1000 + n}.JPG` });
+    await expect(tile(0)).toBeVisible({ timeout: 60_000 });
+    await library.getByRole('button', { name: 'Select' }).click();
+    const everything = library.getByRole('checkbox', { name: 'Select all 96' });
+    await everything.click();
+    await expect(library.getByRole('heading', { level: 1, name: '96 selected' })).toBeVisible();
+    await everything.click();
+    await expect(everything).not.toBeChecked();
+
+    const middle = async (n: number) => { const b = (await tile(n).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+    const drawn = async (from: number, to: number) => {
+      const a = await middle(from), b = await middle(to);
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.mouse.move(b.x, b.y, { steps: 6 });
+      await page.mouse.up();
+    };
+    // Along a row: that row's alone; back from the right, let go of again.
+    await drawn(0, 2);
+    await expect(library.getByRole('heading', { level: 1, name: '3 selected' })).toBeVisible();
+    await drawn(2, 1);
+    await expect(library.getByRole('heading', { level: 1, name: '1 selected' })).toBeVisible();
+    await expect(tile(0)).toHaveAttribute('aria-pressed', 'true');
+    // Into the next row: everything between, as a phone's own photos do.
+    const across = await tile(0).evaluate(t => getComputedStyle(t.closest('ul')!).gridTemplateColumns.split(' ').length);
+    await drawn(1, across + 1);
+    await expect(library.getByRole('heading', { level: 1, name: `${across + 2} selected` })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Scrolled down, the header with Cancel is away; scrolled up, it is back.
+    const box = await scroller(tile(0));
+    await box.evaluate(b => { b.scrollTop = 200; });
+    await expect(library.getByRole('button', { name: /^(Cancel|Stop selecting)$/, includeHidden: true })).not.toBeInViewport();
+    await box.evaluate(b => { b.scrollTop = 120; });
+    await expect(library.getByRole('button', { name: /^(Cancel|Stop selecting)$/ })).toBeInViewport();
+    await box.evaluate(b => { b.scrollTop = 0; });
+
+    // A finger that stays 2 seconds on one opens what can be done with it; a second does not.
+    const on = await middle(across + 3);
+    await page.mouse.move(on.x, on.y);
+    await page.mouse.down();
+    await page.waitForTimeout(1000);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const menu = page.getByRole('dialog', { name: `IMG_${1000 + across + 3}.JPG` });
+    await expect(menu.getByRole('button', { name: 'Share' })).toBeVisible();
+    await page.mouse.up();
+    await expect(tile(across + 3)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('In the viewer a swipe goes to the next picture or the one before, in Library and in a kind of Clean up @phone', async ({ page, photos, service }) => {
+    for (let i = 1; i <= 3; i++) photos.png(`Screenshots/Screenshot 2024-01-0${i} at 09.15.00.png`, { seed: i });
+    await service.scan(photos.root);
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await page.goto('/');
+    const swipe = async (by: number) => {
+      const shown = page.getByRole('dialog', { name: /^Screenshot/ });
+      const box = (await shown.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2 - by / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + by / 2, box.y + box.height / 2, { steps: 5 });
+      await page.mouse.up();
+    };
+    const names = async (tiles: import('@playwright/test').Locator) => (await tiles.evaluateAll(all => all.map(t => t.getAttribute('aria-label')!))).map(n => n.replace(/: (to delete|kept)$/, ''));
+    const library = page.getByRole('region', { name: 'Library' }).getByRole('button', { name: /^Screenshot 2024/ });
+    await expect(library).toHaveCount(3, { timeout: 60_000 });
+    const listed = await names(library);
+    await library.first().click();
+    await swipe(-200);
+    await expect(page.getByRole('dialog', { name: listed[1] })).toBeVisible();
+    await swipe(-200);
+    await expect(page.getByRole('dialog', { name: listed[2] })).toBeVisible();
+    await swipe(200);
+    await expect(page.getByRole('dialog', { name: listed[1] })).toBeVisible();
+    await page.getByRole('dialog', { name: listed[1] }).getByRole('button', { name: 'Back' }).click();
+
+    await phoneTab(page, 'Clean up');
+    await page.getByRole('region', { name: 'Find' }).getByRole('button', { name: /^Screenshots/ }).click();
+    const grid = page.getByRole('list', { name: 'Screenshots' }).getByRole('button');
+    await expect(grid).toHaveCount(3);
+    const shots = await names(grid);
+    await grid.first().dblclick();
+    await expect(page.getByRole('dialog', { name: `${shots[0]}, full screen` })).toBeVisible();
+    await swipe(-200);
+    await expect(page.getByRole('dialog', { name: `${shots[1]}, full screen` })).toBeVisible();
+    await swipe(200);
+    await expect(page.getByRole('dialog', { name: `${shots[0]}, full screen` })).toBeVisible();
+  });
+
+  test('On the free plan, cloud storage and servers are part of Pro: turning one on opens the Pro sheet, and none is on @phone', async ({ page }) => {
+    const phone = new Phone();
+    phone.locations.pro = false;
+    await phone.attach(page);
+    await page.goto('/');
+    const settings = await phoneSettings(page);
+    await expect(settings).toContainText('The free plan backs up to your computer. Pro adds cloud storage and your own servers.');
+    await settings.locator('label').filter({ has: page.getByRole('switch', { name: 'Google Drive' }) }).click();
+    await page.getByRole('dialog', { name: 'Trovolve Pro' }).getByRole('button', { name: 'Not now' }).click();
+    await expect(settings.getByRole('switch', { name: 'Google Drive' })).not.toBeChecked();
+    expect(phone.asked.filter(a => a.startsWith('locations/googleDrive'))).toEqual([]);
   });
 });

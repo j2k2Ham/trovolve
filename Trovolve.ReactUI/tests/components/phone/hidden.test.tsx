@@ -248,7 +248,7 @@ describe('the hidden vault (33–34)', () => {
     await userEvent.click(within(layer()).getByRole('button', { name: 'IMG_0003.MOV' }));
     viewer = screen.getByRole('dialog', { name: 'IMG_0003.MOV' });
     expect(viewer).toHaveTextContent('No date');
-    expect(viewer).toHaveTextContent('Trovolve cannot play videos yet.');
+    expect(viewer).toHaveTextContent('Unhide this video to play it.');
     await userEvent.click(within(viewer).getByRole('button', { name: 'Delete' }));
     let question = screen.getByRole('dialog', { name: 'Delete IMG_0003.MOV?' });
     expect(question).toHaveTextContent('IMG_0003.MOV goes back to your library, then to Recently Deleted, where it can be found for 30 days.');

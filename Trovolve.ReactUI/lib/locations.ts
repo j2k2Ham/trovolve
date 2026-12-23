@@ -1,4 +1,3 @@
-import { waitForTomorrow } from './library';
 import { formatBytes } from './format';
 import type { LocationDto, LocationKind, LocationProgressDto } from '../types';
 
@@ -28,9 +27,6 @@ export const CLOUD_FOLDERS: Partial<Record<LocationKind, { readonly folder: stri
 
 /** How much a location holds, as its storage line says it: in terabytes from one, as cloud storage is sold, else as Trovolve writes an amount. */
 export const storageAmount = (bytes: number) => (bytes >= 1024 ** 4 ? `${(bytes / 1024 ** 4).toFixed(2)} TB` : formatBytes(bytes));
-
-/** What the free plan says of the location backups have gone to, besides the computer, when asked to turn it off, sign out of it or remove it. */
-export const heldLine = (name: string) => `${name} is the only location besides your computer the free plan can use, as your backups are there. Pro backs up to as many locations as you like.`;
 
 /** Amazon's regions offered, as the design lists them. */
 export const REGIONS = ['us-east-1 (N. Virginia)', 'us-west-2 (Oregon)', 'eu-west-1 (Ireland)', 'eu-central-1 (Frankfurt)', 'ap-southeast-2 (Sydney)'];
@@ -135,9 +131,8 @@ export const masked = (value: string) => (value.length > 8 ? `${value.slice(0, 4
 /** How far a location has got: "84 of 380 · 1.2 GB of 4.0 GB", or why it stopped. */
 export function progressLine(progress: LocationProgressDto): string {
   if (progress.problem) return progress.problem;
-  const held = progress.held > 0 ? ` · ${waitForTomorrow(progress.held)}` : '';
-  if (progress.total === 0) return `Nothing to send${held}`;
-  return `${progress.done.toLocaleString()} of ${progress.total.toLocaleString()} · ${formatBytes(progress.bytes)} of ${formatBytes(progress.totalBytes)}${held}`;
+  if (progress.total === 0) return 'Nothing to send';
+  return `${progress.done.toLocaleString()} of ${progress.total.toLocaleString()} · ${formatBytes(progress.bytes)} of ${formatBytes(progress.totalBytes)}`;
 }
 
 /** The setting each field of a location added is shown by, in its details, with its key masked. */

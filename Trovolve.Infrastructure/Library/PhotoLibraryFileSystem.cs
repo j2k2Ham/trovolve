@@ -17,7 +17,7 @@ namespace Trovolve.Infrastructure.Library;
 /// name wherever it goes, and is never copied: the library holds one of it.
 /// </para>
 /// </summary>
-public sealed class PhotoLibraryFileSystem : IPhotoFileSystem, IPhotoChangesTogether, IFavoritePhotos, IPhotoKinds, IVideoCompressor, ISharingCopies, IPhotoDetails, IPhotoImport,
+public sealed class PhotoLibraryFileSystem : IPhotoFileSystem, IPhotoChangesTogether, IFavoritePhotos, IPhotoKinds, IVideoCompressor, IVideoFrames, IVideoPlayer, ISharingCopies, IPhotoDetails, IPhotoImport,
     ILibraryDetails
 {
     /// <summary>What the album of removed pictures is called in the phone's own Photos app.</summary>
@@ -235,11 +235,21 @@ public sealed class PhotoLibraryFileSystem : IPhotoFileSystem, IPhotoChangesToge
     /// <inheritdoc />
     public async Task<long> CompressAsync(string path, VideoTarget target, IProgress<double> progress, CancellationToken ct)
     {
-        if (Find(path) is not { File.Kind: LibraryFileKind.Video } video) throw new IOException($"{Path.GetFileName(path)} is not a video in the library.");
-        try { return await _library.CompressAsync(video.Item.Id, target, progress, ct); }
+        var video = Video(path);
+        try { return await _library.CompressAsync(video, target, progress, ct); }
         // The copy is a new item: the library is read afresh.
         finally { _seen = null; }
     }
+
+    /// <inheritdoc />
+    public Task<byte[]?> FrameAsync(string path, int maxEdge, CancellationToken ct) => _library.FrameAsync(Video(path), maxEdge, ct);
+
+    /// <inheritdoc />
+    public Task PlayAsync(string path, CancellationToken ct) => _library.PlayAsync(Video(path), ct);
+
+    // The library's id of the video at a path; a Live Photo's moving part is not one of its own.
+    private string Video(string path)
+        => Find(path) is { } found && found.File.Kind == LibraryFileKind.Video ? found.Item.Id : throw new IOException($"{Path.GetFileName(path)} is not a video in the library.");
 
     /// <inheritdoc />
     /// <remarks>It goes in the album it was in, when Trovolve made that album and it is there still; otherwise at the top of the library.</remarks>

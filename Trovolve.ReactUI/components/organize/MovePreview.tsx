@@ -39,6 +39,8 @@ interface Props {
   /** A question is up over this window, such as whether to delete a file: the keys are the question's. */
   readonly asking: boolean;
   placeOf(fileId: string): string | undefined;
+  /** Opens a file clicked twice in the computer's own viewer or player. */
+  onOpen(file: OrganizeFileDto): void;
   onName(name: string): void;
   onMode(mode: 'move' | 'copy'): void;
   onCompanions(bring: boolean): void;
@@ -55,7 +57,7 @@ const messageOf = (e: unknown) => (e instanceof TypeError ? 'Cannot reach the Tr
 const NAMED_SUBFOLDERS = 6;
 
 /** Everything a folder would take, where it would go and under what names, before anything moves. */
-export function MovePreview({ kind, root, files, places, name, base: home, direct: straight = false, canCopy = true, split, subfolderOf, merge, mode, companions, busy, asking, placeOf, onName, onMode, onCompanions, onMove, onDelete, onClose }: Props) {
+export function MovePreview({ kind, root, files, places, name, base: home, direct: straight = false, canCopy = true, split, subfolderOf, merge, mode, companions, busy, asking, placeOf, onOpen, onName, onMode, onCompanions, onMove, onDelete, onClose }: Props) {
   const [excluded, setExcluded] = useState<Record<string, boolean>>({});
   const [choices, setChoices] = useState<Record<string, ClashChoice>>({});
   // A folder chosen here for the files in place of the folder's own place, and whether they go straight into it.
@@ -158,7 +160,7 @@ export function MovePreview({ kind, root, files, places, name, base: home, direc
             <p className="text-[15px]">
               <span className="font-semibold">{going.length.toLocaleString()}</span> {all ? `${going.length === 1 ? 'file' : 'files'} will ${verb}` : `of ${movable.length.toLocaleString()} files will ${verb}`}
             </p>
-            <span className="text-[13px] text-t3">Click a file to leave it where it is</span>
+            <span className="text-[13px] text-t3">Click a file to leave it where it is, or double-click it to open it</span>
             <button type="button" onClick={() => setExcluded(all ? Object.fromEntries(movable.map(f => [f.id, true])) : {})} className="text-[13px] text-t2 underline underline-offset-[3px]">{all ? 'Leave all out' : 'Include all'}</button>
             <span className="flex-1" />
             <Pager page={Math.min(page, pages)} pages={pages} onPage={setPage} />
@@ -168,7 +170,7 @@ export function MovePreview({ kind, root, files, places, name, base: home, direc
               const settled = planned !== undefined && !planned.has(f.id), off = !!excluded[f.id];
               return (
                 <li key={f.id}>
-                  <button type="button" aria-pressed={!off && !settled} disabled={settled} onClick={() => toggle(f.id)} {...hover.on(f.id, f)}
+                  <button type="button" aria-pressed={!off && !settled} disabled={settled} onClick={() => toggle(f.id)} onDoubleClick={() => onOpen(f)} {...hover.on(f.id, f)}
                     className={`flex w-full min-w-0 select-none flex-col gap-[5px] text-left ${off || settled ? 'opacity-35' : ''}`}>
                     <span className="relative block aspect-square overflow-hidden rounded-[9px]">
                       <Thumb file={f} className="h-full w-full" play={12} />

@@ -24,4 +24,11 @@ public interface IPlaceNameResolver
 
     /// <summary>The nearest town to a position and any landmark the position is at, or null when no town is near.</summary>
     PlaceMatch? Locate(double latitude, double longitude);
+
+    /// <summary>
+    /// The towns whose names begin with <paramref name="text"/>, whatever its capitals and accents, at most
+    /// <paramref name="most"/>, those named exactly that first. What follows a comma narrows them by region or country:
+    /// "Butte, Mont".
+    /// </summary>
+    IReadOnlyList<PlaceMatch> Search(string text, int most);
 }

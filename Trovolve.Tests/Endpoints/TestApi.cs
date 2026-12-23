@@ -32,6 +32,7 @@ internal sealed class TestApi
             .AddSingleton<IPhotoFileSystem>(TestFiles.Disk)
             .AddSingleton<IImageAnalyzer>(new MagickImageAnalyzer())
             .AddSingleton(Mock.Of<ISystemViewer>())
+            .AddSingleton<IVideoFrames>(new FakeVideoFrames())
             .AddSingleton(Mock.Of<IFolderBrowser>())
             .AddSingleton<IPhotoAccess>(new FolderAccess())
             .AddSingleton(ProgramInfo.From(typeof(TestApi).Assembly, "server"))

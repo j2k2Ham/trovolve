@@ -42,8 +42,10 @@ describe('PhotoStill and PhotoView', () => {
     expect(render(<PhotoView photo={photo()} onOpenInViewer={() => undefined} />).container.querySelector('img')).not.toBeNull();
   });
 
-  it('show a video as a still tile on the desk and as a player in the window', async () => {
-    expect(render(<PhotoStill photo={video()} />).container.querySelector('img, video')).toBeNull();
+  it('show a video by a still from it on the desk and as a player in the window', async () => {
+    const still = render(<PhotoStill photo={video()} />).container;
+    expect(still.querySelector('img')).toHaveAttribute('src', imageUrl('v1'));
+    expect(still.querySelector('video')).toBeNull();
 
     const onOpenInViewer = vi.fn();
     const clip = video();

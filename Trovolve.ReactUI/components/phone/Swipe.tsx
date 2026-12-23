@@ -1,18 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { decideSwipe, deleteSwiped, organizeImageUrl, organizeThumbnailUrl, spareSwipe, undoSwipe } from '../../lib/apiClient';
 import { useBackLayer } from '../../lib/backStack';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { items, type Library } from '../../lib/library';
-import { placeInFull, shortDate } from '../../lib/organize';
+import { pathOf, placeInFull, shortDate } from '../../lib/organize';
 import { deviceWord, usePhone } from '../../lib/phone';
 import type { ResultCard } from '../../lib/shareCard';
 import {
-  bytesOf, cardLine, dayLetter, dayName, kept, marked, markedAll, nextCard, overNotice, reviewed, runningLine, streakLine, summaryFoot, summaryKicker, swipeLimit,
+  bytesOf, cardLine, dayLetter, dayName, kept, marked, markedAll, nextCard, overNotice, reviewed, runningLine, streakLine, summaryFoot, summaryKicker, swipeLimit, withWaiting, type SwipeWaiting,
 } from '../../lib/swipe';
 import type { OrganizeFileDto, SwipeCardDto, SwipeFreedDto, SwipeStateDto } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { PhoneButton } from './Controls';
 import { CheckIcon, CloseIcon, ShareIcon, SwipeIcon, TrashIcon, UndoIcon } from './Icons';
+import { play } from './PlayButton';
+import { VideoStill } from '../VideoStill';
 import { ShareRow } from './Share';
 import { usePlanGate } from './ProSheet';
 
@@ -23,16 +25,17 @@ const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** How far a card is dragged before letting go of it decides: left deletes, right keeps. */
 export const DECIDE_AT = 100;
 
+/** How little a finger moves for letting go to count as a tap, which plays a video. */
+const TAP_WITHIN = 8;
+
 /** The library's file for a card, by its id, once Library has read it. */
 const fileOf = (library: Library, id: string) => library.files.find(f => f.id === id);
 
-/** A card's small picture, or, for a video, which has none, a dark tile with a play mark. */
+/** A card's small picture; for a video its still, under a play mark. */
 function Thumb({ file, id, className }: { readonly file?: OrganizeFileDto; readonly id: string; readonly className: string }) {
-  if (file?.isVideo) return <span aria-hidden className={`grid place-items-center bg-[#1c2124] ${className}`}><Play /></span>;
+  if (file?.isVideo) return <VideoStill src={organizeThumbnailUrl(id)} play={5} className={className} />;
   return <img src={organizeThumbnailUrl(id)} alt="" loading="lazy" className={`bg-fill object-cover ${className}`} />;
 }
-
-const Play = () => <span aria-hidden className="ml-[2px] h-0 w-0 border-y-[7px] border-l-[11px] border-y-transparent border-l-white" />;
 
 /** The last seven days as dots, each filled when something was swiped on it, today last. */
 function Week({ state, size }: { readonly state: SwipeStateDto; readonly size: number }) {
@@ -164,43 +167,70 @@ interface SessionProps {
 /**
  * 13: today's set, one photo at a time: dragged left past {@link DECIDE_AT} pixels it is marked to delete, right it is
  * kept, or Delete and Keep below it; Undo takes back the last. Nothing is deleted here, and no offer interrupts: the
- * foot says what is marked so far and what the free plan has left today.
+ * foot says what is marked so far and what the free plan has left today. A card decided shows which for
+ * `swipeNextSeconds` (product.json, 3), then the next follows: the phone is told meanwhile and never waited for (Jamie,
+ * 2026-12-23), and should it refuse, the card comes back. A video plays in the phone's own player at a tap.
  */
-export function SwipeSession({ state, library, computer, notify, onClose, onDone }: SessionProps) {
-  const { words, tablet } = usePhone();
+export function SwipeSession({ state: known, library, computer, notify, onClose, onDone }: SessionProps) {
+  const { words, tablet, timings } = usePhone();
   const gate = usePlanGate();
   const [drag, setDrag] = useState<{ x: number; y: number; from?: { x: number; y: number } }>({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
-  const card = nextCard(state);
+  // What was decided here and the phone has still to answer for, and the card just decided, shown with its stamp.
+  const [waiting, setWaiting] = useState<readonly SwipeWaiting[]>([]);
+  const [settling, setSettling] = useState<SwipeWaiting>();
+  // The decisions are told in the order they were made, each once the one before it is answered.
+  const told = useRef<Promise<void>>(Promise.resolve());
+  const state = withWaiting(known, waiting);
+  const next = nextCard(state);
+  const card = settling ? state.set.find(c => c.id === settling.id) : next;
   const n = state.set.length, done = reviewed(state);
   const limit = swipeLimit(state, gate.plan?.leftToday);
 
-  async function decide(del: boolean) {
-    if (!card || busy) return;
-    setBusy(true);
-    try {
-      const after = await decideSwipe(card.id, del);
-      setDrag({ x: 0, y: 0 });
-      if (!nextCard(after)) onDone();
-    } catch (e) {
-      notify(said(e), 'error');
-      setDrag({ x: 0, y: 0 });
-    } finally {
-      setBusy(false);
-    }
+  useEffect(() => {
+    if (!settling) return undefined;
+    const timer = setTimeout(() => setSettling(undefined), timings.swipeNextSeconds * 1000);
+    return () => clearTimeout(timer);
+  }, [settling, timings.swipeNextSeconds]);
+
+  function decide(del: boolean) {
+    if (!card || settling || busy) return;
+    const made = { id: card.id, delete: del };
+    setDrag({ x: 0, y: 0 });
+    setWaiting(w => [...w, made]);
+    setSettling(made);
+    setDecided(true);
+    told.current = told.current.then(async () => {
+      try {
+        await decideSwipe(made.id, del);
+      } catch (e) {
+        // Not kept by the phone: the card comes back to be swiped again.
+        notify(said(e), 'error');
+        setSettling(s => (s === made ? undefined : s));
+      }
+      setWaiting(w => w.filter(x => x !== made));
+    });
   }
 
   async function undo() {
     setBusy(true);
+    setSettling(undefined);
+    await told.current;
     try { await undoSwipe(); } catch (e) { notify(said(e), 'error'); } finally { setBusy(false); }
   }
+
+  // The set is through once its last card has been shown and the phone has kept every decision made here.
+  const [decided, setDecided] = useState(false);
+  const through = decided && !busy && !card && waiting.length === 0;
+  const whenDone = useEffectEvent(onDone);
+  useEffect(() => { if (through) whenDone(); }, [through]);
 
   const latest = useRef({ decide, onClose });
   useEffect(() => { latest.current = { decide, onClose }; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') void latest.current.decide(true);
-      else if (e.key === 'ArrowRight') void latest.current.decide(false);
+      if (e.key === 'ArrowLeft') latest.current.decide(true);
+      else if (e.key === 'ArrowRight') latest.current.decide(false);
       else if (e.key === 'Escape') latest.current.onClose();
     };
     window.addEventListener('keydown', onKey);
@@ -210,14 +240,22 @@ export function SwipeSession({ state, library, computer, notify, onClose, onDone
   const file = card && fileOf(library, card.id);
   const place = file?.place == null ? undefined : library.listing?.places[file.place];
   const meta = file && [place && placeInFull(place), file.isVideo ? `Video${file.durationSeconds == null ? '' : ` ${formatDuration(file.durationSeconds)}`}` : 'Photo', formatBytes(card.bytes)].filter(Boolean).join(' · ');
-  const leaning = Math.max(-1, Math.min(1, drag.x / 90));
+  // The stamp of what was decided stands whole while the card settles; before, it comes as the card leans.
+  const leaning = settling ? (settling.delete ? -1 : 1) : Math.max(-1, Math.min(1, drag.x / 90));
+  const playCard = () => play(pathOf(file!), notify);
+  const letGo = (e: React.PointerEvent) => {
+    if (!drag.from) return;
+    if (Math.abs(drag.x) >= DECIDE_AT) { decide(drag.x < 0); return; }
+    setDrag({ x: 0, y: 0 });
+    if (file?.isVideo && Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) <= TAP_WITHIN) playCard();
+  };
 
   return (
     <Cover label="Swipe to clean" onClose={onClose} beside={tablet && <MarkedPanel state={state} library={library} limit={limit} />}>
       <div className="flex items-center gap-3 pb-3">
         <button type="button" aria-label="Close" onClick={onClose} className={roundButton}><CloseIcon size={18} /></button>
         <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-          <p className="text-[14px] font-semibold tabular-nums">{Math.min(done + 1, n).toLocaleString()} of {n.toLocaleString()}</p>
+          <p className="text-[14px] font-semibold tabular-nums">{Math.min(settling ? done : done + 1, n).toLocaleString()} of {n.toLocaleString()}</p>
           <div role="progressbar" aria-label="Today's set" aria-valuemin={0} aria-valuemax={n} aria-valuenow={done} className="h-1 w-20 overflow-hidden rounded-full bg-fill">
             <div className="h-full rounded-full bg-acc" style={{ width: `${n > 0 ? (done / n) * 100 : 0}%` }} />
           </div>
@@ -228,19 +266,19 @@ export function SwipeSession({ state, library, computer, notify, onClose, onDone
       {card && (
         <div className="relative min-h-0 flex-1">
           <div role="img" aria-label={file ? `${file.name}, ${shortDate(file.date)}` : 'A photo'}
-            onPointerDown={e => { e.currentTarget.setPointerCapture?.(e.pointerId); setDrag({ x: 0, y: 0, from: { x: e.clientX, y: e.clientY } }); }}
+            onPointerDown={e => { if (settling) return; e.currentTarget.setPointerCapture?.(e.pointerId); setDrag({ x: 0, y: 0, from: { x: e.clientX, y: e.clientY } }); }}
             onPointerMove={e => { if (drag.from) setDrag({ ...drag, x: e.clientX - drag.from.x, y: e.clientY - drag.from.y }); }}
-            onPointerUp={() => (Math.abs(drag.x) >= DECIDE_AT ? void decide(drag.x < 0) : setDrag({ x: 0, y: 0 }))}
+            onPointerUp={letGo}
             onPointerCancel={() => setDrag({ x: 0, y: 0 })}
             className={`absolute inset-0 touch-none select-none overflow-hidden rounded-[28px] bg-[#1c2124] ${drag.from ? '' : 'transition-transform duration-200'}`}
             style={{ transform: `translate(${drag.x}px, ${drag.y * 0.3}px) rotate(${drag.x / 18}deg)` }}>
             {file?.isVideo
-              ? <span className="grid h-full w-full place-items-center"><Play /></span>
+              ? <VideoStill key={card.id} src={organizeImageUrl(card.id)} play={15} className="absolute inset-0" />
               : (
-                <>
+                <React.Fragment key={card.id}>
                   <img src={organizeThumbnailUrl(card.id)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
                   <img src={organizeImageUrl(card.id)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
-                </>
+                </React.Fragment>
               )}
             {card.onComputer && computer && (
               <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[12.5px] font-semibold text-white">
@@ -256,14 +294,21 @@ export function SwipeSession({ state, library, computer, notify, onClose, onDone
               </div>
             )}
           </div>
+          {/* A finger's tap is the card's own, so that a drag can start on the mark too; this is for the keyboard and a screen reader. */}
+          {file?.isVideo && <button type="button" aria-label={`Play ${file.name}`} onClick={playCard} className="pointer-events-none absolute left-1/2 top-1/2 h-[60px] w-[60px] -translate-x-1/2 -translate-y-1/2 rounded-full" />}
+          {/* The next card's picture is fetched while this one settles, so that it is there at once. */}
+          {settling && next && <img src={organizeImageUrl(next.id)} alt="" className="hidden" />}
         </div>
       )}
 
+      {/* Every card is swiped, and the phone is still keeping the last of what was decided. */}
+      {!card && waiting.length > 0 && <p role="status" className="grid flex-1 place-items-center text-[15px] text-t2">Saving your choices…</p>}
+
       <div className="flex justify-center gap-10 pt-4">
-        <button type="button" disabled={busy || !card} onClick={() => void decide(true)} className="flex flex-col items-center gap-1.5 text-[13px] font-semibold text-t2 disabled:opacity-40">
+        <button type="button" disabled={busy || !!settling || !card} onClick={() => decide(true)} className="flex flex-col items-center gap-1.5 text-[13px] font-semibold text-t2 disabled:opacity-40">
           <span aria-hidden className="grid h-[68px] w-[68px] place-items-center rounded-full bg-danger-soft text-danger-t"><TrashIcon size={26} /></span>Delete
         </button>
-        <button type="button" disabled={busy || !card} onClick={() => void decide(false)} className="flex flex-col items-center gap-1.5 text-[13px] font-semibold text-t2 disabled:opacity-40">
+        <button type="button" disabled={busy || !!settling || !card} onClick={() => decide(false)} className="flex flex-col items-center gap-1.5 text-[13px] font-semibold text-t2 disabled:opacity-40">
           <span aria-hidden className="grid h-[68px] w-[68px] place-items-center rounded-full bg-keep-soft text-keep"><CheckIcon size={26} /></span>Keep
         </button>
       </div>

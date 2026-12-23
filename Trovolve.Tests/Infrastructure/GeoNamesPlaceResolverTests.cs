@@ -33,6 +33,20 @@ public class GeoNamesPlaceResolverTests
         => await Assert.That(Bundled.Describe(latitude, longitude)).IsNull();
 
     [Test]
+    public async Task Finds_Towns_By_How_Their_Names_Begin_Narrowed_By_A_Region_Or_Country(CancellationToken ct)
+    {
+        var butte = Bundled.Search(" butte , mont", 5);
+        await Assert.That((butte[0].Town, butte[0].Region, butte[0].Country)).IsEqualTo(("Butte", "Montana", "US"));
+        // Named exactly that first, whatever the capitals and accents; no more than asked.
+        var zurich = Bundled.Search("ZURICH", 3);
+        await Assert.That((zurich[0].Town, zurich.Count)).IsEqualTo(("Zürich", 3));
+        await Assert.That(Bundled.Search("paris, fr", 20).All(p => p.Country == "FR")).IsTrue();
+        await Assert.That(Bundled.Search("  ", 5)).IsEmpty();
+        await Assert.That(Bundled.Search(", Montana", 5)).IsEmpty();
+        await Assert.That(Bundled.Search("Zzyzx of nowhere", 5)).IsEmpty();
+    }
+
+    [Test]
     public async Task Picks_The_Nearest_Place_Across_Cell_Edges_And_The_Date_Line(CancellationToken ct)
     {
         var list = string.Join('\n',

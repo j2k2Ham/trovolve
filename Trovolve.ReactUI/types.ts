@@ -9,7 +9,7 @@ export interface PhotoDto {
   width: number;
   height: number;
   format?: string;
-  /** A video: matched only as an identical file, shown without a picture. */
+  /** A video: matched only as an identical file, shown by a still from it. */
   isVideo: boolean;
   durationSeconds?: number;
   /** Local time where the picture was taken, without a zone. */
@@ -338,6 +338,18 @@ export interface AboutDto {
   supportUrl: string | null;
   /** Where Trovolve for Mac and PC is downloaded from; null until the web site has it. */
   downloadUrl: string | null;
+  /** How long the page waits in the few places it does, as product.json has it. */
+  timings: TimingsDto;
+}
+
+/** How long the page waits, in seconds (Trovolve.Contracts.About.TimingsDto). */
+export interface TimingsDto {
+  /** Swipe to clean: how long a decided card stays, with its stamp, before the next. */
+  swipeNextSeconds: number;
+  /** Year in review: how long each card shows before the next. */
+  yearCardSeconds: number;
+  /** Library while choosing: how long a finger rests on a file before its menu opens. */
+  holdSeconds: number;
 }
 
 /**
@@ -847,6 +859,8 @@ export interface TripsDto {
   home: TownDto | null;
   /** The person chose home; otherwise Trovolve worked it out. */
   homeChosen: boolean;
+  /** How far from home, in miles, a photo must be taken to be of a trip. */
+  awayMiles: number;
   trips: TripDto[];
   /** The computer the phone backs up to; null when it has been paired with none. */
   computer: string | null;
@@ -984,8 +998,6 @@ export interface LocationProgressDto {
   bytes: number;
   totalBytes: number;
   problem: string | null;
-  /** Photos and videos left waiting for tomorrow, as today's free backups were used. */
-  held: number;
 }
 
 /** What sending to a location did. */
@@ -1012,8 +1024,6 @@ export interface LocationsDto {
   countAt: number;
   pro: boolean;
   activity: LocationActivityDto | null;
-  /** On the free plan, the id of the location backups have gone to, which the plan is held to; null on Pro or before the first backup. */
-  held: string | null;
 }
 
 /** A location in full (`GET /api/locations/{id}`). */

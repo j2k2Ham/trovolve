@@ -240,7 +240,7 @@ public sealed class VaultTests : IDisposable
         await Assert.That(await _phone.ImageAsync($"vault/{id}/thumbnail", ct)).IsNull();
         await Assert.That(await _phone.AskAsync("POST", "vault/hide", ct, new { ids = await _phone.IdsAsync(ct, "IMG_0003.MOV") })).IsEqualTo((HttpStatusCode.Conflict, "Unlock Hidden first."));
 
-        // A video has no preview; an id that is no longer in the library is passed over.
+        // A video the phone has no still of has no preview; an id that is no longer in the library is passed over.
         await _phone.JsonAsync("POST", "vault/unlock", ct);
         var video = await _phone.IdsAsync(ct, "IMG_0003.MOV");
         await Assert.That((await _phone.JsonAsync("POST", "vault/hide", ct, new { ids = new[] { video[0], ids[0] } })).GetProperty("changed").GetInt32()).IsEqualTo(1);
@@ -711,7 +711,7 @@ public sealed class VaultTests : IDisposable
         var vaultFiles = new MemoryVaultFiles();
         var s = _phone.Services;
         var files = s.GetRequiredService<PhotoLibraryFileSystem>();
-        var vault = new HiddenVault(_phone.Keys, _phone.Unlocker, vaultFiles, files, files, files, s.GetRequiredService<OrganizeLibrary>(), new MagickImageAnalyzer(),
+        var vault = new HiddenVault(_phone.Keys, _phone.Unlocker, vaultFiles, files, files, files, s.GetRequiredService<OrganizeLibrary>(), new MagickImageAnalyzer(), files,
             s.GetRequiredService<IPhotoRepository>(), s.GetRequiredService<IThumbnailStore>(), s.GetRequiredService<Subscription>(), s.GetRequiredService<DailyRemovals>(),
             s.GetRequiredService<PhoneBackup>(), _phone.Root, new TestClock());
         await vault.UnlockAsync(ct);

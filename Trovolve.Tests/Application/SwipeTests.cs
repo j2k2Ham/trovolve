@@ -124,6 +124,38 @@ public sealed class SwipeTests : IDisposable
         await Assert.That(Ids(await PhoneAsync("GET", "swipe", ct))).IsEquivalentTo(drawn[..2]);
     }
 
+    [Test]
+    public async Task What_Was_Not_Swiped_Comes_First_The_Next_Day_And_New_Ones_Fill_What_Room_Is_Left(CancellationToken ct)
+    {
+        for (var i = 1; i <= 20; i++) _library.Add($"PHOTO-{i:00}", (LibraryFileKind.Photo, $"IMG_{i:0000}.JPG", MediaSamples.Picture($"SET-{i}")));
+        _settings.Settings = _settings.Settings with { FreeSwipeSetSize = 5, ProSwipeSetSize = 12 };
+        // Twelve drawn on a trial, none of them swiped; cut to five when it ends, the other seven wait.
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddDays(7), Trial: true));
+        var drawn = Ids(await PhoneAsync("GET", "swipe", ct));
+        await Assert.That(drawn.Length).IsEqualTo(12);
+        _app.Purchases.Clear();
+        var today = Ids(await PhoneAsync("GET", "swipe", ct));
+        await DecideAsync(today[0], false, ct);
+        await DecideAsync(today[1], true, ct);
+
+        // The next day: the three of the set not swiped, then two of those that waited.
+        _clock.Now = _clock.Now.AddDays(1);
+        var second = Ids(await PhoneAsync("GET", "swipe", ct));
+        await Assert.That(second[..3]).IsEquivalentTo(today[2..], CollectionOrdering.Matching);
+        await Assert.That(second[3..].All(drawn[5..].Contains)).IsTrue();
+        await Assert.That(second.Length).IsEqualTo(5);
+
+        // Days later, nothing swiped since: the same five, what waited still behind them once there is room.
+        _clock.Now = _clock.Now.AddDays(3);
+        await Assert.That(Ids(await PhoneAsync("GET", "swipe", ct))).IsEquivalentTo(second, CollectionOrdering.Matching);
+        _settings.Settings = _settings.Settings with { FreeSwipeSetSize = 12 };
+        var roomy = Ids(await PhoneAsync("GET", "swipe", ct));
+        await Assert.That(roomy.Length).IsEqualTo(12);
+        await Assert.That(roomy[..5]).IsEquivalentTo(second, CollectionOrdering.Matching);
+        // The five of the first draw that waited are all in, before two drawn new.
+        await Assert.That(roomy.Count(drawn.Contains)).IsEqualTo(10);
+    }
+
     private static string[] Ids(JsonElement state, string list = "set") => [.. state.GetProperty(list).EnumerateArray().Select(c => c.GetProperty("id").GetString()!)];
 
     private static JsonElement Card(JsonElement state, string id, string list = "set") => state.GetProperty(list).EnumerateArray().Single(c => c.GetProperty("id").GetString() == id);

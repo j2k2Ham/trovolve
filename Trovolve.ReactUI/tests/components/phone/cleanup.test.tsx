@@ -11,7 +11,7 @@ import { group, groupsPage, photo } from './groups';
 import { plan } from '../../fixtures';
 
 const api = vi.hoisted(() => ({ useGroupsThrough: vi.fn(), useGroups: vi.fn(), removePhoto: vi.fn(), removeDuplicates: vi.fn(), removeGroups: vi.fn(), setKept: vi.fn(), undoChange: vi.fn(), useCategories: vi.fn(),
-  useCategoryPhotos: vi.fn(), useBursts: vi.fn() }));
+  useCategoryPhotos: vi.fn(), useBursts: vi.fn(), playVideo: vi.fn(async () => {}) }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
 const ROOT = '/Photo Library';
@@ -207,8 +207,8 @@ describe('Clean up\'s list', () => {
       'IMG_4299.JPG1 duplicate · 12.0 MB+1', 'DLWL2718.MP42 duplicates · 9.0 MB+2', 'IMG_0712.JPG2 copies, all marked keep+2',
     ]);
     expect(within(row('IMG_0712.JPG')).getByText('2 copies, all marked keep')).toHaveClass('text-keep');
-    // A video has no preview: a play mark in its place.
-    expect(row('DLWL2718.MP4').querySelector('img')).toBeNull();
+    // A video by a still from it.
+    expect(row('DLWL2718.MP4').querySelectorAll('img')[1]).toHaveAttribute('src', 'http://localhost:7071/api/photos/DLWL2718.MP4/thumbnail');
     expect(row('IMG_4299.JPG').querySelectorAll('img')[1]).toHaveAttribute('src', 'http://localhost:7071/api/photos/IMG_4299.JPG/thumbnail');
 
     await turnTo('Similar shots');
@@ -465,6 +465,8 @@ describe('the picture full screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'See DLWL2718.MP4 full screen' }));
     await userEvent.click(within(sheet('DLWL2718.MP4, full screen')).getByRole('button', { name: 'Next copy' }));
     const second = sheet('DLWL2718 (1).MP4, full screen');
+    await userEvent.click(within(second).getByRole('button', { name: 'Play DLWL2718 (1).MP4' }));
+    expect(api.playVideo).toHaveBeenCalledExactlyOnceWith('/Photo Library/DLWL2718 (1).MP4');
     expect(second).toHaveTextContent('Copy 2 of 2');
     await userEvent.click(within(second).getByRole('button', { name: 'Next copy' }));
     await userEvent.click(within(sheet('DLWL2718 (8E01B7C2).MP4, full screen')).getByRole('button', { name: 'Previous copy' }));

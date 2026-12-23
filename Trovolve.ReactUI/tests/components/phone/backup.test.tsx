@@ -273,7 +273,7 @@ describe('Backup on a tablet (T6–T9)', () => {
   const drive = location({ on: true, connected: true, account: 'alex.m@gmail.com', copies: 2, lastBackup: '2026-11-19T08:00:00Z' });
   const archive = location({ id: 's1', kind: 'webDav', name: 'Archive', on: false, connected: true, settings: { url: 'https://nas.local/dav' } });
   const files = [
-    { id: 'a', name: 'IMG_1.JPG', sizeBytes: 1024 ** 2, isVideo: false }, { id: 'b', name: 'IMG_2.MOV', sizeBytes: 2 * 1024 ** 2, isVideo: true },
+    { id: 'a', name: 'IMG_1.JPG', sizeBytes: 1024 ** 2, isVideo: false, date: '2023-12-01T00:00:00' }, { id: 'b', name: 'IMG_2.MOV', sizeBytes: 2 * 1024 ** 2, isVideo: true, date: '2023-12-01T00:00:00' },
   ] as unknown as React.ComponentProps<typeof BackupScreen>['files'];
   function show(listed: LocationsDto, more: Partial<React.ComponentProps<typeof BackupScreen>> = {}) {
     api.useLocations.mockReturnValue({ data: listed });
@@ -286,7 +286,7 @@ describe('Backup on a tablet (T6–T9)', () => {
 
   it('lists every location with its switch, the first on beside it, lit, with how backing up there stands and Back up now', async () => {
     const running = locations({ pro: true, locations: [...locations().locations.slice(0, 1), drive, archive],
-      activity: { task: 'backup', stage: 'running', locations: [{ id: 'google-drive', done: 1, total: 2, bytes: 0, totalBytes: 2, problem: null, held: 0 }], sent: null } });
+      activity: { task: 'backup', stage: 'running', locations: [{ id: 'google-drive', done: 1, total: 2, bytes: 0, totalBytes: 2, problem: null }], sent: null } });
     const { again, notify } = show(running);
     expect(within(screen.getByRole('region', { name: 'Locations' })).getAllByRole('switch')).toHaveLength(3);
     expect(screen.getByRole('button', { name: /^Google Drive/ })).toHaveAttribute('aria-current', 'true');
@@ -320,7 +320,7 @@ describe('Backup on a tablet (T6–T9)', () => {
 
   it('says why backing up to a location stopped, and once a server is removed shows the first on again', async () => {
     const stopped = locations({ pro: true, locations: [...locations().locations.slice(0, 1), { ...archive, on: true }],
-      activity: { task: 'backup', stage: 'running', locations: [{ id: 's1', done: 0, total: 2, bytes: 0, totalBytes: 2, problem: 'Archive is full.', held: 0 }], sent: null } });
+      activity: { task: 'backup', stage: 'running', locations: [{ id: 's1', done: 0, total: 2, bytes: 0, totalBytes: 2, problem: 'Archive is full.' }], sent: null } });
     show(stopped);
     expect(within(pane('Archive details')).getByRole('status')).toHaveClass('text-danger-t');
     await userEvent.click(screen.getByRole('button', { name: /^Studio iMac/ }));
@@ -363,6 +363,13 @@ describe('Backup on a tablet (T6–T9)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Choose photos to send' }));
     await userEvent.click(within(picker()).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('region', { name: 'Choose photos' })).not.toBeInTheDocument();
+  });
+
+  it('starts with what was sent last chosen, less what is no longer there', async () => {
+    show(locations(), { sentLast: ['b', 'gone'] });
+    await userEvent.click(screen.getByRole('button', { name: 'Choose photos to send' }));
+    expect(pane('Choose photos')).toHaveTextContent('1 selected');
+    expect(within(pane('Choose photos')).getByRole('button', { name: /IMG_2\.MOV/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('with nothing in the library, Select all chooses nothing', async () => {

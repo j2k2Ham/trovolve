@@ -31,11 +31,13 @@ internal sealed class OrganizeEndpoints
     private readonly IImageAnalyzer _analyzer;
     private readonly ISystemViewer _viewer;
     private readonly IPhotoFileSystem _files;
+    private readonly VideoPreviews _videos;
 
     /// <summary>Organize over the services given.</summary>
     public OrganizeEndpoints(OrganizeLibrary library, OrganizePlanner planner, OrganizeMover mover, IOrganizeBatchStore batches,
-        OrganizeListingMapper mapper, IThumbnailStore thumbnails, IImageAnalyzer analyzer, ISystemViewer viewer, IPhotoFileSystem files)
+        OrganizeListingMapper mapper, IThumbnailStore thumbnails, IImageAnalyzer analyzer, ISystemViewer viewer, IPhotoFileSystem files, VideoPreviews videos)
     {
+        _videos = videos;
         _library = library;
         _planner = planner;
         _mover = mover;
@@ -208,13 +210,13 @@ internal sealed class OrganizeEndpoints
         return resp;
     }
 
-    /// <summary>GET /api/organize/files/{id}/thumbnail: a file's preview, made once and kept.</summary>
+    /// <summary>GET /api/organize/files/{id}/thumbnail: a file's preview, made once and kept; a video's is a still from it.</summary>
     public async Task<ApiResponse> ThumbnailAsync(ApiRequest req, string id, CancellationToken ct)
     {
-        // Videos are never decoded, so they have no picture to show.
-        if (await _library.FindAsync(id, ct) is not { IsVideo: false } file) return req.CreateResponse(HttpStatusCode.NotFound);
+        if (await _library.FindAsync(id, ct) is not { } file) return req.CreateResponse(HttpStatusCode.NotFound);
 
         var key = file.PreviewKey;
+        if (file.IsVideo) return await PhotosEndpoints.StillAsync(req, await _videos.SmallAsync(file.Path, key, ct), key, ct);
         var jpeg = await _thumbnails.GetAsync(key, ct);
         if (jpeg is null)
         {
@@ -235,10 +237,11 @@ internal sealed class OrganizeEndpoints
         return await PhotosEndpoints.ImageResponseAsync(req, jpeg, "image/jpeg", key, ct);
     }
 
-    /// <summary>GET /api/organize/files/{id}/image: the picture, in a form a browser can show at full size.</summary>
+    /// <summary>GET /api/organize/files/{id}/image: the picture, in a form a browser can show at full size; for a video, a large still from it.</summary>
     public async Task<ApiResponse> ImageAsync(ApiRequest req, string id, CancellationToken ct)
     {
-        if (await _library.FindAsync(id, ct) is not { IsVideo: false } file) return req.CreateResponse(HttpStatusCode.NotFound);
+        if (await _library.FindAsync(id, ct) is not { } file) return req.CreateResponse(HttpStatusCode.NotFound);
+        if (file.IsVideo) return await PhotosEndpoints.StillAsync(req, await _videos.LargeAsync(file.Path, ct), file.PreviewKey, ct);
         return await PhotosEndpoints.ShowImageAsync(req, _files, file.Path, file.ContentHash, _analyzer, ct);
     }
 

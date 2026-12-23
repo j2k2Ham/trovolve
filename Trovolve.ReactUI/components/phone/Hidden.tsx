@@ -1,16 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { deleteHidden, hideItems, lockVault, organizeThumbnailUrl, recoverVault, turnOffVault, turnOnVault, unhideItems, unlockVault, useVault, vaultImageUrl, vaultRecoveryKey, vaultThumbnailUrl } from '../../lib/apiClient';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { deleteHidden, hideItems, lockVault, recoverVault, turnOffVault, turnOnVault, unhideItems, unlockVault, useVault, vaultImageUrl, vaultRecoveryKey, vaultThumbnailUrl } from '../../lib/apiClient';
 import { items } from '../../lib/fixes';
 import { deleteQuestion, hiddenTile, hideNote, infoLine, introLine, restoreLine, turnedOffLine, turnOffQuestion, unlockLabel, warningLine } from '../../lib/hidden';
-import { formatDuration } from '../../lib/format';
 import { deviceWord, usePhone } from '../../lib/phone';
 import { hiddenEndsLine, limitLine, planDate, planEnding } from '../../lib/plan';
 import type { OrganizeFileDto, VaultDto, VaultItemDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
 import { CollectionTile } from './CollectionTile';
 import { PhoneButton, StickyFooter } from './Controls';
-import { CopyIcon, VaultIcon, VideoIcon } from './Icons';
-import { PhotoGrid } from './PhotoGrid';
+import { VideoStill } from '../VideoStill';
+import { CopyIcon, VaultIcon } from './Icons';
+import { PhotoMonths } from './PhotoMonths';
+import { PickArea } from './PickArea';
 import { usePlanGate } from './ProSheet';
 import { LayerScreen, PushedHeader, useInPlace } from './Screens';
 import { ConfirmSheet, Sheet } from './Sheet';
@@ -122,7 +123,7 @@ export function HiddenScreen({ files, notify, onClose }: { readonly files: reado
                   <li key={item.id}>
                     <button type="button" aria-label={item.name} onClick={() => setViewing(item)} className="relative block aspect-square w-full overflow-hidden bg-fill">
                       {item.isVideo
-                        ? <span aria-hidden className="absolute inset-0 grid place-items-center text-t2"><VideoIcon size={20} /></span>
+                        ? <VideoStill src={vaultThumbnailUrl(item.id)} className="absolute inset-0" />
                         : <img src={vaultThumbnailUrl(item.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
                     </button>
                   </li>
@@ -209,7 +210,7 @@ function RestoreSheet({ computer, notify, onClose }: { readonly computer: string
 function HidePicker({ files, note, notify, onClose }: { readonly files: readonly OrganizeFileDto[]; readonly note: string; notify: Notify; onClose(): void }) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const tap = (id: string) => setPicked(before => { const next = new Set(before); if (!next.delete(id)) next.add(id); return next; });
+  const tap = useCallback((id: string) => setPicked(before => { const next = new Set(before); if (!next.delete(id)) next.add(id); return next; }), []);
   async function hide() {
     setBusy(true);
     try {
@@ -230,8 +231,7 @@ function HidePicker({ files, note, notify, onClose }: { readonly files: readonly
       </StickyFooter>
     )}>
       <PushedHeader title="Choose photos to hide" onBack={onClose} />
-      <PhotoGrid selecting selected={picked} onTap={tap}
-        items={files.map(f => ({ id: f.id, name: f.name, thumbnail: f.isVideo ? undefined : organizeThumbnailUrl(f.id), duration: f.durationSeconds == null ? undefined : formatDuration(f.durationSeconds) }))} />
+      <PickArea ids={files.map(f => f.id)} choosing picked={picked} onPicked={setPicked}><PhotoMonths files={files} selecting selected={picked} onTap={tap} /></PickArea>
     </LayerScreen>
   );
 }
@@ -273,9 +273,9 @@ function HiddenViewer({ item, bin, notify, onClose }: { readonly item: VaultItem
       </StickyFooter>
     )}>
       <PushedHeader title={item.name} subtitle={taken} onBack={onClose} />
-      <div className="flex flex-1 items-center justify-center bg-black">
+      <div className="relative flex flex-1 items-center justify-center bg-black">
         {item.isVideo
-          ? <p className="px-6 py-24 text-center text-[15px] text-white/70">Trovolve cannot play videos yet.</p>
+          ? <><VideoStill src={vaultImageUrl(item.id)} play={0} fit="contain" className="absolute inset-0" /><p className="relative rounded-full bg-black/60 px-4 py-2 text-center text-[15px] text-white">Unhide this video to play it.</p></>
           : <img src={vaultImageUrl(item.id)} alt={item.name} className="max-h-full max-w-full object-contain" />}
       </div>
       {asking && <ConfirmSheet title={question.title} lines={limit ? [...question.lines, limit] : question.lines} confirmLabel="Delete" busy={busy}

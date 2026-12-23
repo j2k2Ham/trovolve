@@ -47,16 +47,20 @@ public sealed record Trip(string Id, string Name, string Folder, DateTime Start,
 /// <summary>The trips found, and the home they are away from.</summary>
 /// <param name="Home">Home; null when no photo says where it was taken.</param>
 /// <param name="Found">The trips, the latest first.</param>
-public sealed record TripsFound(TripHome? Home, IReadOnlyList<Trip> Found);
+/// <param name="AwayMiles">How far from home is away, in miles.</param>
+public sealed record TripsFound(TripHome? Home, IReadOnlyList<Trip> Found, double AwayMiles);
 
 /// <summary>
 /// Trips, built on the phone from where and when its photos were taken (<see cref="TripRules"/>): away from home, which
-/// is the town photographed on the most different days unless the person chose another.
+/// is the town photographed on the most different days unless the person chose another, by the distance they chose.
 /// </summary>
 public sealed class Trips
 {
     /// <summary>The longest name a trip can be given.</summary>
     public const int LongestName = 60;
+
+    // As many towns as a search shows.
+    private const int MostTowns = 20;
 
     private readonly IPhotoRepository _repo;
     private readonly IPlaceNameResolver _places;
@@ -84,17 +88,39 @@ public sealed class Trips
     {
         var placed = await PlacedAsync(ct);
         var home = await HomeAsync(placed, ct);
-        if (home is null) return new TripsFound(null, []);
+        var away = await _store.AwayMilesAsync(ct) ?? TripRules.AwayMiles;
+        if (home is null) return new TripsFound(null, [], away);
         var names = await _store.NamesAsync(ct);
-        var trips = TripRules.Find(placed, p => (p.Photo.Latitude!.Value, p.Photo.Longitude!.Value), p => p.When, home.Town.Latitude, home.Town.Longitude)
+        var trips = TripRules.Find(placed, p => (p.Photo.Latitude!.Value, p.Photo.Longitude!.Value), p => p.When, home.Town.Latitude, home.Town.Longitude, away)
             .Select(t => Made(t, names)).Reverse().ToList();
         // Two trips of one month to one place take their day too, so that each has a folder of its own.
         var clashing = trips.GroupBy(t => t.Folder, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).SelectMany(g => g).ToHashSet();
-        return new TripsFound(home, [.. trips.Select(t => clashing.Contains(t) ? t with { Folder = $"{t.Start:yyyy-MM-dd}{t.Folder[7..]}" } : t)]);
+        return new TripsFound(home, [.. trips.Select(t => clashing.Contains(t) ? t with { Folder = $"{t.Start:yyyy-MM-dd}{t.Folder[7..]}" } : t)], away);
     }
 
     /// <summary>The towns photos were taken in, those on the most days first: what the person can choose as home.</summary>
     public async Task<IReadOnlyList<TownChoice>> TownsAsync(CancellationToken ct) => Ranked(await PlacedAsync(ct));
+
+    /// <summary>
+    /// The towns of the world whose names begin with <paramref name="text"/>, a region or country after a comma narrowing
+    /// them, those photos were taken in first: home may be a town no photo says it was taken in.
+    /// </summary>
+    public async Task<IReadOnlyList<TownChoice>> SearchTownsAsync(string text, CancellationToken ct)
+    {
+        var days = (await TownsAsync(ct)).ToDictionary(t => (t.Town.Town, t.Town.Region, t.Town.Country), t => t.Days);
+        return [.. _places.Search(text, MostTowns)
+            .Select(p => new TownChoice(new HomeTown(p.Town, p.Region, p.Country, p.Latitude, p.Longitude), days.GetValueOrDefault((p.Town, p.Region, p.Country))))
+            .OrderByDescending(t => t.Days)];
+    }
+
+    /// <summary>Sets how far from home is away, in miles: the edge of home, inside which a photo is no part of a trip.</summary>
+    /// <exception cref="ArgumentException">Not from <see cref="TripRules.NearestAway"/> to <see cref="TripRules.FarthestAway"/>.</exception>
+    public Task ChooseAwayAsync(double miles, CancellationToken ct)
+    {
+        if (miles is not (>= TripRules.NearestAway and <= TripRules.FarthestAway))
+            throw new ArgumentException($"Choose a distance from {TripRules.NearestAway} to {TripRules.FarthestAway} miles.");
+        return _store.SaveAwayMilesAsync(miles, ct);
+    }
 
     /// <summary>Names a trip as the person wants it called, its folder too; with null or nothing but spaces, Trovolve's own name again.</summary>
     /// <exception cref="ArgumentException">A name longer than <see cref="LongestName"/>.</exception>

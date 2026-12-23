@@ -65,6 +65,7 @@ public sealed class HiddenVault
     private readonly IPhotoImport _import;
     private readonly OrganizeLibrary _library;
     private readonly IImageAnalyzer _analyzer;
+    private readonly IVideoFrames _frames;
     private readonly IPhotoRepository _repo;
     private readonly IThumbnailStore _thumbnails;
     private readonly Subscription _plan;
@@ -87,6 +88,7 @@ public sealed class HiddenVault
     /// <param name="import">Puts an item back in the library.</param>
     /// <param name="library">The library's pictures and videos, with their ids.</param>
     /// <param name="analyzer">Makes the previews kept with each item, as nothing outside the vault may show it.</param>
+    /// <param name="frames">Makes a video's: stills from it.</param>
     /// <param name="repo">The scan's records, which forget what is hidden.</param>
     /// <param name="thumbnails">The previews made before, which go when their picture is hidden.</param>
     /// <param name="plan">Hiding is part of Pro.</param>
@@ -94,7 +96,7 @@ public sealed class HiddenVault
     /// <param name="backup">Which of the vault's files the computer holds, and bringing them back.</param>
     /// <param name="root">The library's folder.</param>
     /// <param name="clock">When an item was hidden.</param>
-    public HiddenVault(IVaultKeyStore keys, IUnlocker unlocker, IVaultFiles vault, IPhotoFileSystem files, IPhotoChangesTogether together, IPhotoImport import, OrganizeLibrary library, IImageAnalyzer analyzer,
+    public HiddenVault(IVaultKeyStore keys, IUnlocker unlocker, IVaultFiles vault, IPhotoFileSystem files, IPhotoChangesTogether together, IPhotoImport import, OrganizeLibrary library, IImageAnalyzer analyzer, IVideoFrames frames,
         IPhotoRepository repo, IThumbnailStore thumbnails, Subscription plan, DailyRemovals removals, PhoneBackup backup, string root, TimeProvider clock)
     {
         _keys = keys;
@@ -105,6 +107,7 @@ public sealed class HiddenVault
         _import = import;
         _library = library;
         _analyzer = analyzer;
+        _frames = frames;
         _repo = repo;
         _thumbnails = thumbnails;
         _plan = plan;
@@ -382,7 +385,7 @@ public sealed class HiddenVault
                 parts.Add(new VaultPart(VaultBox.FilePart, file.Name, at, writer.Position - at, sha));
             }
             foreach (var (kind, edge) in new[] { (VaultBox.ThumbnailPart, ThumbnailEdge), (VaultBox.ViewPart, ViewEdge) })
-                if (!item.Main.IsVideo && await RenderAsync(item.Main, edge, ct) is { } jpeg)
+                if (await RenderAsync(item.Main, edge, ct) is { } jpeg)
                 {
                     var at = writer.Position;
                     await writer.WriteAsync(jpeg, ct);
@@ -405,6 +408,7 @@ public sealed class HiddenVault
 
     private async Task<byte[]?> RenderAsync(LibraryFile picture, int edge, CancellationToken ct)
     {
+        if (picture.IsVideo) return await _frames.FrameAsync(picture.Path, edge, ct);
         try
         {
             using var read = await _files.OpenReadAsync(picture.Path, ct);

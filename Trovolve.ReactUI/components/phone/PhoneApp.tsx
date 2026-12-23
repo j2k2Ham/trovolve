@@ -15,7 +15,7 @@ import type { AppSettings } from '../../lib/settings';
 import type { AboutTopic } from '../AboutWindow';
 import type { ThemeChoice } from '../../lib/theme';
 import { useCleanUp } from '../../lib/cleanup';
-import type { SafeRemovalDto, ScanProgressSnapshotDto, ScanStatusDto } from '../../types';
+import type { SafeRemovalDto, ScanProgressSnapshotDto, ScanStatusDto, TimingsDto } from '../../types';
 import type { Toast, ToastAction, ToastKind } from '../Toaster';
 import { CleanUpScreen } from './CleanUp';
 import { Pair, useFirstRun, usePhoneScan } from './FirstRun';
@@ -30,6 +30,7 @@ import { usePlanEnding } from './PlanEnding';
 import { items, MoveRemoved, SettingsSheet } from './SettingsSheet';
 import { PlanProvider, usePlanSheet, type SubscribeAsk } from './ProSheet';
 import { SubscriptionScreen } from './Subscription';
+import { HomeGroup } from './Trips';
 import { SwipeSession, SwipeSummary } from './Swipe';
 import { marked } from '../../lib/swipe';
 import { testPlanSaid } from '../../lib/testPlans';
@@ -44,6 +45,8 @@ interface Props {
   readonly toasts: Toast[];
   readonly theme: ThemeChoice;
   readonly version?: string;
+  /** How long a swiped card, a card of Year in review and a hold take, once the service has said. */
+  readonly timings?: TimingsDto;
   readonly errorCount: number;
   /** How the person has set Trovolve to behave: the unit of distance, whether Delete permanently asks twice, and the trial's reminder. */
   readonly settings: AppSettings;
@@ -87,6 +90,12 @@ export function PhoneApp(props: Props) {
   // The library is read once the first run is through, and again after each scan; Library keeps whether it is choosing.
   const library = useLibrary(!cover);
   const [selecting, setSelecting] = useState(false);
+  // What was chosen and sent last, which choosing from Backup starts with again (Jamie, 2026-12-23); Select starts afresh.
+  const [sentLast, setSentLast] = useState<readonly string[]>([]);
+  const [again, setAgain] = useState(false);
+  const choose = (on: boolean) => { setAgain(false); setSelecting(on); };
+  // Library is scrolling: the tab bar keeps out of the way until it stops.
+  const [scrolling, setScrolling] = useState(false);
   const [filter, setFilter] = useState<LibraryFilter>('all');
   // Albums or folders named in Organize, made once files are first put in them from Library.
   const [made, setMade] = useState<readonly Album[]>([]);
@@ -291,7 +300,7 @@ export function PhoneApp(props: Props) {
       onTheme={props.onTheme} onUnit={distanceUnit => props.onSettings({ distanceUnit })} onPhotoAccess={() => void openPhotoSettings().catch(e => notify(said(e), 'error'))}
       onScanAgain={() => void scan()} onMoveRemoved={() => setSheet('erase')} onRecent={() => setSheet('recent')} onErrors={props.onErrors} onSupport={props.onSupport} onHelp={props.onHelp}
       onAbout={() => props.onAbout()} onPrivacy={() => props.onAbout('privacy')} onClose={closeSheet} beside={tablet ? subscription : undefined}
-      locations={<LocationsGroup notify={notify} onPair={() => setSheet('pair')} />} />
+      locations={<LocationsGroup notify={notify} onPair={() => setSheet('pair')} />} home={<HomeGroup notify={notify} />} />
   );
 
   return (
@@ -301,18 +310,19 @@ export function PhoneApp(props: Props) {
         library: libraryCount, cleanup: removable > 0 ? removable.toLocaleString() : undefined, organize: organize.toMove > 0 ? organize.toMove.toLocaleString() : undefined,
         trips: trips ? trips.toLocaleString() : undefined, fixes: fixes ? fixes.toLocaleString() : undefined,
       }}
+      scrolling={scrolling && !tablet} timings={props.timings}
       place={place} onPlace={setPlace} placeScreen={settings}
       notice={notice} cover={cover}
       screens={{
-        library: <LibraryScreen library={library} selecting={selecting} onSelecting={setSelecting} filter={filter} onFilter={setFilter} made={made} notify={notify}
-          backup={libraryBackup} safe={safe} onReview={() => setSheet('safe')} onSend={ids => void send(ids)} year={year} onYear={() => setWatching(true)}
+        library: <LibraryScreen library={library} selecting={selecting} onSelecting={choose} startWith={again ? sentLast : undefined} onScrolling={setScrolling} filter={filter} onFilter={setFilter} made={made} notify={notify}
+          backup={libraryBackup} safe={safe} onReview={() => setSheet('safe')} onSend={(ids, chosen) => { if (chosen) setSentLast(ids); void send(ids); }} year={year} onYear={() => setWatching(true)}
           removeLocation={props.settings.removeLocationWhenSharing} searchAsked={searchAsked} collection={place === 'settings' ? undefined : place} onCollection={setPlace} />,
         cleanup: <CleanUpScreen cleanUp={cleanUp} root={library.root} status={status} notify={notify} onScanAgain={() => void scan()} swipe={swipe} swipeFailed={swipeAsked.error === undefined ? undefined : said(swipeAsked.error)} onRetrySwipe={() => void swipeAsked.mutate()} library={library} onSwipe={setSwiping}
           lowStorage={notices.state?.lowStorage} onLowStorage={lowStorage => void notices.change({ lowStorage })} />,
         organize: <OrganizeScreen organize={organize} library={library} made={made} onMade={album => setMade(m => [...m, album])} notify={notify}
           onNoLocation={() => { setFilter('unplaced'); props.onTab('library'); }} removeLocation={props.settings.removeLocationWhenSharing} />,
-        backup: <BackupScreen state={backup} notify={notify} onChoose={() => { setSelecting(true); props.onTab('library'); }} onPair={() => setSheet('pair')}
-          locations={locations} onSettings={openSettings} files={library.files} onSend={ids => void send(ids)} sent={sentInPane ? sentShown : undefined} />,
+        backup: <BackupScreen state={backup} notify={notify} onChoose={() => { setAgain(true); setSelecting(true); props.onTab('library'); }} onPair={() => setSheet('pair')}
+          locations={locations} onSettings={openSettings} files={library.files} onSend={ids => { setSentLast(ids); void send(ids); }} sentLast={sentLast} sent={sentInPane ? sentShown : undefined} />,
       }}
       sheet={<>
         {sheet === 'settings' && settings}

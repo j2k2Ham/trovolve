@@ -490,7 +490,7 @@ describe('Trovolve on a phone', () => {
     const [theme, setTheme] = React.useState<'auto' | 'dark' | 'light'>('auto');
     return (
       <PhoneApp platform={platform} tab={tab} status={{ instanceId: 's', completed: '2026-11-10T16:25:00Z', totalPhotos: 2 }}
-        toasts={[]} theme={theme} version="1.4.0" errorCount={0} settings={settings} onSettings={onSettings} onTab={setTab} removeToast={vi.fn()} onTheme={setTheme}
+        toasts={[]} theme={theme} version="1.4.0" timings={{ swipeNextSeconds: 0, yearCardSeconds: 7, holdSeconds: 2 }} errorCount={0} settings={settings} onSettings={onSettings} onTab={setTab} removeToast={vi.fn()} onTheme={setTheme}
         scanning={false} onStarted={vi.fn()} onStopScan={vi.fn()} notify={notify} onErrors={vi.fn()} onSupport={vi.fn()} onHelp={vi.fn()} onAbout={onAbout} />
     );
   }
@@ -504,7 +504,7 @@ describe('Trovolve on a phone', () => {
     width(true);
     api.usePlan.mockReturnValue({ data: plan() });
     const glacier = { id: 'gla', name: 'Glacier National Park', folder: '2026-07 Glacier National Park', start: '2026-07-18', end: '2026-07-21', photos: 12, videos: 0, latitude: 48.7, longitude: -113.8, cover: photo('c1'), folderMade: false, suggested: 'Glacier National Park' };
-    api.useTrips.mockReturnValue({ data: { home: { town: 'Bozeman', region: 'Montana', country: 'US', latitude: 45.7, longitude: -111, days: 9 }, homeChosen: false, trips: [glacier], computer: null, tripsFolder: null, folder: null } });
+    api.useTrips.mockReturnValue({ data: { home: { town: 'Bozeman', region: 'Montana', country: 'US', latitude: 45.7, longitude: -111, days: 9 }, homeChosen: false, awayMiles: 30, trips: [glacier], computer: null, tripsFolder: null, folder: null } });
     api.useFixes.mockReturnValue({ data: { total: 374 } });
     render(<App start="library" />);
     const side = screen.getByRole('navigation', { name: 'Tabs' });
@@ -552,7 +552,10 @@ describe('Trovolve on a phone', () => {
   it('opens Swipe to clean from Clean up over everything, and its summary when the set is through, or when it is closed with something marked', async () => {
     width(false);
     let today = swipeState({ set: [swipeCard('a'), swipeCard('b')] });
-    api.useSwipe.mockImplementation(() => ({ data: today }));
+    // Drawn again when the phone keeps a decision, as SWR does.
+    let heard = () => {};
+    const useToday = () => ({ data: React.useSyncExternalStore(f => { heard = f; return () => {}; }, () => today) });
+    api.useSwipe.mockImplementation(useToday);
     render(<App />);
     // Closed with nothing marked, Clean up is back.
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
@@ -568,10 +571,10 @@ describe('Trovolve on a phone', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     // The last of the set swiped: the summary follows.
-    api.decideSwipe.mockResolvedValue(swipeState({ set: [swipeCard('a', { delete: true }), swipeCard('b', { delete: false })] }));
+    api.decideSwipe.mockImplementation(async () => { today = swipeState({ set: [swipeCard('a', { delete: true }), swipeCard('b', { delete: false })] }); heard(); });
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await userEvent.click(screen.getByRole('button', { name: 'Keep' }));
-    expect(screen.getByRole('dialog', { name: 'Swipe summary' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Swipe summary' })).toBeInTheDocument();
     api.useSwipe.mockReturnValue({});
   });
 
@@ -584,7 +587,7 @@ describe('Trovolve on a phone', () => {
     await userEvent.click(within(tabs).getByRole('button', { name: 'Organize' }));
     expect(screen.getByText('Sort Phone into folders by place and date')).toBeInTheDocument();
     await userEvent.click(within(tabs).getByRole('button', { name: 'Backup' }));
-    expect(screen.getByText('Copies photos and videos to your computer, cloud storage and your own locations')).toBeInTheDocument();
+    expect(screen.getByText('Copies photos and videos to your computer')).toBeInTheDocument();
     await userEvent.click(within(tabs).getByRole('button', { name: 'Library' }));
     expect(screen.getByRole('heading', { name: 'Library' })).toBeInTheDocument();
 
@@ -613,6 +616,23 @@ describe('Trovolve on a phone', () => {
     expect(api.startBackup).toHaveBeenCalledExactlyOnceWith(['IMG_1']);
     expect(notify).toHaveBeenCalledWith('Sending 1 item to Studio iMac.', 'ok');
     expect(screen.getByRole('heading', { name: 'Backup' })).toBeInTheDocument();
+    // Asked for again, what was sent is chosen already; Select in Library itself starts with nothing.
+    await userEvent.click(screen.getByRole('button', { name: 'Choose photos to send' }));
+    expect(screen.getByRole('button', { name: 'IMG_1.JPG' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'IMG_2.JPG' })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }));
+    expect(screen.getByRole('button', { name: 'IMG_1.JPG' })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    // One sent from the viewer alone does not take the place of what was chosen.
+    await userEvent.click(screen.getByRole('button', { name: 'IMG_2.JPG' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'IMG_2.JPG' })).getByRole('button', { name: 'Info' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(api.startBackup).toHaveBeenLastCalledWith(['IMG_2']);
+    await userEvent.click(screen.getByRole('button', { name: 'Choose photos to send' }));
+    expect(screen.getByRole('button', { name: 'IMG_1.JPG' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'IMG_2.JPG' })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     // Turned down by the phone, it says why, and stays where it was.
     api.startBackup.mockRejectedValueOnce(new Error('Pair with a computer first: in Settings, choose Computer.'));
     await userEvent.click(within(tabs()).getByRole('button', { name: 'Library' }));
@@ -1019,6 +1039,17 @@ describe('Trovolve on a phone', () => {
     expect(screen.queryByRole('dialog', { name: 'Sent' })).not.toBeInTheDocument();
     api.useLocations.mockReturnValue({});
     api.useBackup.mockReturnValue({});
+  });
+
+  it.each(['ios', 'android'] as const)('puts the tabs away while Library scrolls, and back once it stops (%s)', async platform => {
+    width(false);
+    render(<App platform={platform} start="library" />);
+    const tabs = screen.getByRole('navigation', { name: 'Tabs' });
+    const box = screen.getByRole('region', { name: 'Library' }).closest('[data-scrolls]') ?? screen.getByRole('region', { name: 'Library' }).querySelector('[data-scrolls]')!;
+    Object.defineProperties(box, { scrollHeight: { value: 3000 }, clientHeight: { value: 600 } });
+    fireEvent.scroll(box);
+    expect(tabs).toHaveAttribute('inert');
+    await waitFor(() => expect(tabs).not.toHaveAttribute('inert'));
   });
 
   it('counts the library beside its tab on an iPad, and while choosing in Library puts the selection bar in place of the tabs', async () => {

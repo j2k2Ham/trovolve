@@ -203,9 +203,10 @@ describe('the phone\'s messages', () => {
 
 describe('the photo grid', () => {
   const items = [
-    { id: 'a', name: 'IMG_1.HEIC', thumbnail: '/t/a' },
-    { id: 'b', name: 'IMG_2.MOV', thumbnail: '/t/b', duration: '0:42' },
+    { id: 'a', name: 'IMG_1.HEIC', isVideo: false, thumbnail: '/t/a' },
+    { id: 'b', name: 'IMG_2.MOV', isVideo: true, thumbnail: '/t/b', duration: '0:42' },
   ];
+  const still = (within: Element) => within.querySelectorAll('img')[1].parentElement;
 
   it('shows three across on a phone, opens what is tapped, and says how long a video plays', async () => {
     const tapped = vi.fn();
@@ -225,10 +226,10 @@ describe('the photo grid', () => {
     expect(screen.getByRole('button', { name: 'IMG_2.MOV' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'IMG_1.HEIC' })).toHaveAttribute('aria-pressed', 'false');
     expect(container.querySelector('.bg-acc')).toHaveClass('bottom-1.5', 'right-1.5');
-    expect(container.querySelectorAll('img')[1]).toHaveClass('h-full');
+    expect(still(container)).toHaveClass('h-full');
     again(<PhotoGrid items={items} selecting selected={chosen} onTap={vi.fn()} />, frame('android'));
     expect(container.querySelector('.bg-acc')).toHaveClass('left-1.5', 'top-1.5');
-    expect(container.querySelectorAll('img')[1]).toHaveClass('rounded-[14px]');
+    expect(still(container)).toHaveClass('rounded-[14px]');
   });
 
   it('shows eight across on a tablet, its corners rounded inside the margins, and three on a phone', () => {

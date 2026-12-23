@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { chooseHome, makeTripFolder, renameTrip, thumbnailUrl, useTowns, useTrip, useTrips } from '../../lib/apiClient';
+import { createPortal } from 'react-dom';
+import { chooseAway, chooseHome, makeTripFolder, renameTrip, thumbnailUrl, useTowns, useTownSearch, useTrip, useTrips } from '../../lib/apiClient';
 import { useBackLayer } from '../../lib/backStack';
 import { formatDuration } from '../../lib/format';
 import { deviceWord, usePhone } from '../../lib/phone';
-import { fileOf } from '../../lib/search';
-import { dayTitle, folderNote, homeNote, NO_TRIPS, townName, tripCount, tripDates, tripLine, tripMap } from '../../lib/trips';
+import { fileOf, filesOf } from '../../lib/search';
+import { AWAY_STOPS, dayTitle, folderNote, homeNote, milesSaid, nearestStop, noTrips, townName, tripCount, tripDates, tripLine, tripMap } from '../../lib/trips';
 import type { OrganizeFileDto, PhotoDto, TownDto, TripDto, TripsDto } from '../../types';
 import type { ToastKind } from '../Toaster';
+import { VideoStill } from '../VideoStill';
 import { ListGroup, ListRow, PhoneButton, Radio, Segmented } from './Controls';
 import { CollectionTile } from './CollectionTile';
-import { HomeIcon, PlacesIcon, VideoIcon } from './Icons';
+import { HomeIcon, PlacesIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
 import { PhotoGrid } from './PhotoGrid';
 import { LayerScreen, PushedHeader, RootHeader, SplitView } from './Screens';
@@ -19,10 +21,10 @@ type Notify = (message: string, kind: ToastKind) => void;
 
 const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** The picture shown for a trip, or a video's mark, as it has none. */
+/** The picture shown for a trip, or a video's still. */
 function Cover({ photo }: { readonly photo: PhotoDto }) {
   return photo.isVideo
-    ? <span className="absolute inset-0 grid place-items-center bg-fill text-t2"><VideoIcon /></span>
+    ? <VideoStill src={thumbnailUrl(photo.id)} className="absolute inset-0" />
     : <img src={thumbnailUrl(photo.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />;
 }
 
@@ -61,7 +63,8 @@ interface Props {
   readonly files: readonly OrganizeFileDto[];
   /** The viewer is open over it, and puts itself away on Escape. */
   readonly frozen?: boolean;
-  onOpen(file: OrganizeFileDto): void;
+  /** Opens one of a trip's photos, with all of that trip's in their order, which a swipe goes through. */
+  onOpen(file: OrganizeFileDto, among: readonly OrganizeFileDto[]): void;
   notify: Notify;
   onClose(): void;
 }
@@ -86,20 +89,20 @@ export function TripsScreen({ files, frozen = false, onOpen, notify, onClose }: 
   const trip = data?.trips.find(t => t.id === open);
   const device = deviceWord(platform, tablet);
 
-  function openPhoto(photo: PhotoDto) {
+  function openPhoto(photo: PhotoDto, all: readonly PhotoDto[]) {
     const file = fileOf(photo, files);
-    if (file) onOpen(file);
+    if (file) onOpen(file, filesOf(all, files));
     else notify(`Trovolve is still reading ${photo.fileName}. Try again in a moment.`, 'info');
   }
 
   const sheets = <>
-    {choosing && data?.home && <HomeSheet home={data.home} chosen={data.homeChosen} notify={notify} onClose={() => setChoosing(false)} />}
+    {choosing && data?.home && <HomeSheet home={data.home} chosen={data.homeChosen} awayMiles={data.awayMiles} notify={notify} onClose={() => setChoosing(false)} />}
     {naming && trip && <NameSheet trip={trip} notify={notify} onClose={() => setNaming(false)} />}
   </>;
   const said = trips.error !== undefined ? <p role="alert" className="px-4 py-10 text-center text-[15px] text-t2">Trips could not be found: {errorOf(trips.error)}</p>
     : !data ? <p className="px-4 py-10 text-center text-[15px] text-t2">Finding trips…</p>
       : !data.home ? <p className="px-4 py-10 text-center text-[15px] leading-[1.4] text-t2">None of your photos say where they were taken, so there are no trips yet.</p>
-        : data.trips.length === 0 ? <p className="px-4 py-8 text-center text-[15px] leading-[1.4] text-t2">{NO_TRIPS}</p> : undefined;
+        : data.trips.length === 0 ? <p className="px-4 py-8 text-center text-[15px] leading-[1.4] text-t2">{noTrips(data.awayMiles)}</p> : undefined;
 
   // T4: on a tablet the trips are listed beside the map, the one chosen in a card over it; a trip opens in the map's place.
   if (tablet) {
@@ -109,8 +112,8 @@ export function TripsScreen({ files, frozen = false, onOpen, notify, onClose }: 
         <RootHeader title="Trips" noGear />
         {data?.home && (
           <div className="flex items-start gap-3 px-4 pb-3">
-            <p className="min-w-0 flex-1 text-[14px] leading-[1.4] text-t2">{homeNote(data.home)}</p>
-            <button type="button" onClick={() => setChoosing(true)} className="shrink-0 text-[14.5px] font-semibold text-acc">Change</button>
+            <p className="min-w-0 flex-1 text-[14px] leading-[1.4] text-t2">{homeNote(data.home, data.awayMiles)}</p>
+            <button type="button" onClick={() => setChoosing(true)} className="shrink-0 text-[14.5px] font-semibold text-acc">Set home</button>
           </div>
         )}
         {said}
@@ -162,8 +165,8 @@ export function TripsScreen({ files, frozen = false, onOpen, notify, onClose }: 
             <Segmented<'list' | 'map'> label="Show" options={[{ id: 'list', label: 'List' }, { id: 'map', label: 'Map' }]} value={view} onChange={setView} />
             {data?.home && (
               <div className="flex items-start gap-3">
-                <p className="min-w-0 flex-1 text-[14px] leading-[1.4] text-t2">{homeNote(data.home)}</p>
-                <button type="button" onClick={() => setChoosing(true)} className="shrink-0 text-[14.5px] font-semibold text-acc">Change</button>
+                <p className="min-w-0 flex-1 text-[14px] leading-[1.4] text-t2">{homeNote(data.home, data.awayMiles)}</p>
+                <button type="button" onClick={() => setChoosing(true)} className="shrink-0 text-[14.5px] font-semibold text-acc">Set home</button>
               </div>
             )}
             {said}
@@ -267,7 +270,7 @@ function TravelMap({ trips, home, fill, picked, onOpen }: MapProps) {
 }
 
 /** 31: a trip: its cover, name, dates and count, and a grid of what was taken each day. */
-function TripView({ trip, onBack, onPhoto, onRename }: { readonly trip: TripDto; onBack(): void; onPhoto(photo: PhotoDto): void; onRename(): void }) {
+function TripView({ trip, onBack, onPhoto, onRename }: { readonly trip: TripDto; onBack(): void; onPhoto(photo: PhotoDto, all: readonly PhotoDto[]): void; onRename(): void }) {
   const detail = useTrip(trip.id);
   return (
     <>
@@ -284,8 +287,8 @@ function TripView({ trip, onBack, onPhoto, onRename }: { readonly trip: TripDto;
       {detail.data?.days.map((day, i) => (
         <section key={day.date} aria-label={dayTitle(i, day.date)} className="mt-5">
           <h3 className="px-4 pb-2 text-[15px] font-semibold">{dayTitle(i, day.date)}</h3>
-          <PhotoGrid onTap={id => onPhoto(day.photos.find(p => p.id === id)!)}
-            items={day.photos.map(p => ({ id: p.id, name: p.fileName, thumbnail: p.isVideo ? undefined : thumbnailUrl(p.id), duration: p.durationSeconds == null ? undefined : formatDuration(p.durationSeconds) }))} />
+          <PhotoGrid onTap={id => onPhoto(day.photos.find(p => p.id === id)!, detail.data!.days.flatMap(d => d.photos))}
+            items={day.photos.map(p => ({ id: p.id, name: p.fileName, isVideo: p.isVideo, thumbnail: thumbnailUrl(p.id), duration: p.durationSeconds == null ? undefined : formatDuration(p.durationSeconds) }))} />
         </section>
       ))}
       </div>
@@ -335,11 +338,30 @@ function FolderFooter({ trip, trips, device, notify }: FooterProps) {
   </div>;
 }
 
-/** Change: home among the towns photos were taken in, or Trovolve's own choice. */
-function HomeSheet({ home, chosen, notify, onClose }: { readonly home: TownDto; readonly chosen: boolean; notify: Notify; onClose(): void }) {
+interface HomeProps {
+  readonly home: TownDto;
+  /** The person chose it, rather than Trovolve working it out. */
+  readonly chosen: boolean;
+  /** How far from home a trip begins, in miles. */
+  readonly awayMiles: number;
+  notify: Notify;
+  onClose(): void;
+}
+
+/**
+ * Set home (Jamie, 2026-12-23): how far from home a trip begins, and home itself: any town, by its name, one of those
+ * photos were taken in, or Trovolve's own choice.
+ */
+function HomeSheet({ home, chosen, awayMiles, notify, onClose }: HomeProps) {
   const towns = useTowns(true).data;
+  const [typed, setTyped] = useState('');
+  const looked = typed.trim();
+  const found = useTownSearch(looked).data;
   const [busy, setBusy] = useState(false);
+  // Where the slider stands while it moves; it is kept once let go of.
+  const [stop, setStop] = useState(() => nearestStop(awayMiles));
   const isHome = (t: TownDto) => chosen && t.town === home.town && t.region === home.region && t.country === home.country;
+  const miles = AWAY_STOPS[stop];
 
   async function pick(town: TownDto | null) {
     setBusy(true);
@@ -351,23 +373,59 @@ function HomeSheet({ home, chosen, notify, onClose }: { readonly home: TownDto; 
       setBusy(false);
     }
   }
+  async function keep() {
+    if (stop === nearestStop(awayMiles)) return;
+    try {
+      await chooseAway(miles);
+    } catch (e) {
+      setStop(nearestStop(awayMiles));
+      notify(errorOf(e), 'error');
+    }
+  }
 
+  const row = (t: TownDto, detail?: string) => (
+    <ListRow key={`${t.town}|${t.region}|${t.country}`} disabled={busy} onClick={() => void pick(t)} detail={detail}>
+      <span className="flex items-center gap-3"><Radio on={isHome(t)} />{townName(t)}</span>
+    </ListRow>
+  );
   return (
     <Sheet title="Home" onClose={onClose}>
-      <div className="flex flex-col gap-3 px-4 pb-3 pt-2">
-        <p className="text-[14px] leading-[1.4] text-t2">Photos taken more than 30 miles from home make trips.</p>
-        <ListGroup inSheet>
-          <ListRow disabled={busy} onClick={() => void pick(null)} detail={chosen ? undefined : townName(home)}>
-            <span className="flex items-center gap-3"><Radio on={!chosen} />Where most photos are taken</span>
-          </ListRow>
-          {towns?.map(t => (
-            <ListRow key={`${t.town}|${t.region}|${t.country}`} disabled={busy} onClick={() => void pick(t)} detail={`${t.days.toLocaleString()} day${t.days === 1 ? '' : 's'}`}>
-              <span className="flex items-center gap-3"><Radio on={isHome(t)} />{townName(t)}</span>
+      <div className="flex flex-col gap-4 px-4 pb-3 pt-2">
+        <label className="flex flex-col gap-2 rounded-cell bg-cell px-4 py-3.5">
+          <span className="flex items-baseline justify-between gap-3 text-[16px]"><span>Trips begin</span><span className="font-semibold tabular-nums">{milesSaid(miles)} from home</span></span>
+          <input type="range" min={0} max={AWAY_STOPS.length - 1} step={1} value={stop} aria-label="How far from home trips begin" aria-valuetext={milesSaid(miles)}
+            onChange={e => setStop(Number(e.target.value))} onPointerUp={() => void keep()} onKeyUp={() => void keep()} className="h-8 w-full [accent-color:var(--acc)]" />
+          <span className="text-[13px] leading-[1.4] text-t2">Photos taken nearer than this count as taken at home.</span>
+        </label>
+        <input type="search" value={typed} onChange={e => setTyped(e.target.value)} aria-label="Find a town" placeholder="Find a town" enterKeyHint="search" autoComplete="off"
+          className="h-12 rounded-cell bg-cell px-4 text-[length:var(--fs-body)] text-t1 outline-none placeholder:text-t2" />
+        {looked ? (
+          !found ? <p role="status" className="px-1 text-[14px] text-t2">Looking…</p>
+            : found.length === 0 ? <p role="status" className="px-1 text-[14px] text-t2">No town of that name is known. Try the nearest larger one.</p>
+              : <ListGroup inSheet>{found.map(t => row(t, t.country))}</ListGroup>
+        ) : (
+          <ListGroup inSheet>
+            <ListRow disabled={busy} onClick={() => void pick(null)} detail={chosen ? undefined : townName(home)}>
+              <span className="flex items-center gap-3"><Radio on={!chosen} />Where most photos are taken</span>
             </ListRow>
-          ))}
-        </ListGroup>
+            {towns?.map(t => row(t, `${t.days.toLocaleString()} day${t.days === 1 ? '' : 's'}`))}
+          </ListGroup>
+        )}
       </div>
     </Sheet>
+  );
+}
+
+/** Settings' Trips: where home is and how far from it trips begin, opening the sheet that sets both; nothing until a home is known. */
+export function HomeGroup({ notify }: { notify: Notify }) {
+  const trips = useTrips(true).data;
+  const [open, setOpen] = useState(false);
+  if (!trips?.home) return null;
+  return (
+    <ListGroup header="Trips">
+      <ListRow chevron detail={`${townName(trips.home)} · ${milesSaid(trips.awayMiles)}`} onClick={() => setOpen(true)}>Home</ListRow>
+      {open && createPortal(<HomeSheet home={trips.home} chosen={trips.homeChosen} awayMiles={trips.awayMiles} notify={notify} onClose={() => setOpen(false)} />, document.body)}
+    </ListGroup>
   );
 }
 

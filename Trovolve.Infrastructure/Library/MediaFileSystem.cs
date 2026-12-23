@@ -16,7 +16,7 @@ namespace Trovolve.Infrastructure.Library;
 /// sends to the phone's own bin. Nothing is ever copied onto the phone: photos are copied to a computer.
 /// </para>
 /// </summary>
-public sealed class MediaFileSystem : IPhotoFileSystem, IPhotoChangesTogether, IVideoCompressor, IFavoritePhotos, ISharingCopies, IPhotoDetails, IPhotoImport
+public sealed class MediaFileSystem : IPhotoFileSystem, IPhotoChangesTogether, IVideoCompressor, IVideoFrames, IVideoPlayer, IFavoritePhotos, ISharingCopies, IPhotoDetails, IPhotoImport
 {
     /// <summary>Where what is removed from the phone's storage as a whole waits, as Android shows it: inside Pictures.</summary>
     public const string RemovedHere = "Trovolve Removed";
@@ -163,11 +163,20 @@ public sealed class MediaFileSystem : IPhotoFileSystem, IPhotoChangesTogether, I
     /// <inheritdoc />
     public async Task<long> CompressAsync(string path, VideoTarget target, IProgress<double> progress, CancellationToken ct)
     {
-        if (Find(path) is not { IsVideo: true } video) throw new IOException($"{Path.GetFileName(path)} is not a video on the phone.");
-        try { return await _store.CompressAsync(video.Id, target, progress, ct); }
+        var video = Video(path);
+        try { return await _store.CompressAsync(video, target, progress, ct); }
         // The copy is a new file: the phone is read afresh.
         finally { _seen = null; }
     }
+
+    /// <inheritdoc />
+    public Task<byte[]?> FrameAsync(string path, int maxEdge, CancellationToken ct) => _store.FrameAsync(Video(path), maxEdge, ct);
+
+    /// <inheritdoc />
+    public Task PlayAsync(string path, CancellationToken ct) => _store.PlayAsync(Video(path), ct);
+
+    // The store's id of the video at a path.
+    private string Video(string path) => Find(path) is { IsVideo: true } video ? video.Id : throw new IOException($"{Path.GetFileName(path)} is not a video on the phone.");
 
     /// <inheritdoc />
     /// <remarks>Each file goes in the folder it was in, when that is one Android keeps photos in; otherwise in Pictures.</remarks>

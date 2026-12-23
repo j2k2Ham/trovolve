@@ -35,7 +35,7 @@ describe('on the free plan', () => {
     expect(within(p).getByRole('progressbar', { name: 'Free removals left today' })).toHaveAttribute('aria-valuenow', '38');
     const rows = within(p).getAllByRole('row').map(r => r.textContent);
     expect(rows).toEqual([
-      'What you getFreePro', 'Full scan and Swipe to cleanYesYes', 'Removals each day50Unlimited', 'Backups each day10Unlimited', 'Send photos to your computerYesYes', 'Automatic backup–NoYes',
+      'What you getFreePro', 'Full scan and Swipe to cleanYesYes', 'Removals each day50Unlimited', 'Backups each day10Unlimited', 'Send photos to your computerYesYes', 'Cloud storage and your own servers–NoYes', 'Automatic backup–NoYes',
       'Video compression–NoYes', 'Search what is in photos–NoYes', 'Fix dates and places–NoYes', 'Hidden vault–NoYes',
     ]);
     const plans = within(within(p).getByRole('radiogroup', { name: 'Choose a plan' })).getAllByRole('radio');

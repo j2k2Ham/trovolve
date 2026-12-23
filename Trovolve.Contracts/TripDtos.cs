@@ -69,6 +69,8 @@ public sealed class TripsDto
     [JsonPropertyName("home")] public TownDto? Home { get; init; }
     /// <summary>The person chose home; otherwise Trovolve worked it out.</summary>
     [JsonPropertyName("homeChosen")] public bool HomeChosen { get; init; }
+    /// <summary>How far from home is away, in miles.</summary>
+    [JsonPropertyName("awayMiles")] public double AwayMiles { get; init; }
     /// <summary>The trips, the latest first.</summary>
     [JsonPropertyName("trips")] public IReadOnlyList<TripDto> Trips { get; init; } = [];
     /// <summary>The computer the phone backs up to, where trip folders are made; null when it has been paired with none.</summary>
@@ -109,4 +111,11 @@ public sealed class HomeRequest
 {
     /// <summary>The town chosen; null to let Trovolve work it out.</summary>
     [JsonPropertyName("town")] public TownDto? Town { get; init; }
+}
+
+/// <summary>How far from home is away.</summary>
+public sealed class AwayRequest
+{
+    /// <summary>The distance, in miles.</summary>
+    [JsonPropertyName("miles")] public double Miles { get; init; }
 }

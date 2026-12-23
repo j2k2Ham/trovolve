@@ -8,6 +8,9 @@ import { usePhone } from '../../lib/phone';
 import { placeLine, shareLine } from '../../lib/search';
 import type { OrganizeFileDto, OrganizePlaceDto } from '../../types';
 import type { ToastKind } from '../Toaster';
+import { useSideSwipe } from '../../lib/sideSwipe';
+import { VideoStill } from '../VideoStill';
+import { play, PlayButton } from './PlayButton';
 import { ListGroup, PhoneButton, PhoneSwitch } from './Controls';
 import { AddToFolderIcon, ChevronBackIcon, ArrowBackIcon, HeartIcon, InfoIcon, SendIcon, ShareIcon, TrashIcon } from './Icons';
 import { Sheet } from './Sheet';
@@ -26,15 +29,18 @@ interface Props {
   onSend?(): void;
   onPut?(): void;
   onDelete?(): void;
+  /** Shows the file after this one (1) or before it (-1), by a swipe or the arrow keys; left out where there is only one. */
+  onStep?(by: 1 | -1): void;
 }
 
 /**
  * 28: one picture or video, whole, on black, with when and where it was taken above it and Share, Favorite, Info and
  * Delete below: a glass capsule of icons on iOS, a bar with labels on Android. Info shows what the file is, with Send
  * and Add to album (Move to folder); Share opens Share photo. Opened from Organize's preview it has no Send, Add to album
- * or Delete, as the file there is on its way somewhere already.
+ * or Delete, as the file there is on its way somewhere already. A swipe across goes to the next file or the one before,
+ * and a video has Play over its still, for the phone's own player (Jamie, 2026-12-23).
  */
-export function Viewer({ file, places, root, removeLocation, notify, onClose, onSend, onPut, onDelete }: Props) {
+export function Viewer({ file, places, root, removeLocation, notify, onClose, onSend, onPut, onDelete, onStep }: Props) {
   const { ios, words } = usePhone();
   const path = joinPath(file.folder, file.name);
   const details = usePhotoDetails(path).data;
@@ -42,10 +48,15 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
   const [sharing, setSharing] = useState(false);
   useBackLayer(true, onClose);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowRight') onStep?.(1);
+      else if (e.key === 'ArrowLeft') onStep?.(-1);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, onStep]);
+  const swipe = useSideSwipe(by => onStep?.(by));
   const place = file.place == null ? undefined : placeInFull(places[file.place]);
   // The heart follows a tap at once, as the phone's photos app can take a while to say it changed; kept with the file
   // it was for, and put back should the phone refuse.
@@ -91,14 +102,17 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
         </div>
         {ios && <span className="w-11 shrink-0" />}
       </div>
-      <div className="flex min-h-0 flex-1 items-center justify-center">
+      <div className="relative flex min-h-0 flex-1 touch-pan-y select-none items-center justify-center" {...swipe}>
         {file.isVideo
-          ? <span className="text-[15px] text-white/[.78]">Trovolve cannot play videos yet.</span>
+          ? <>
+            <VideoStill key={file.id} src={organizeImageUrl(file.id)} play={0} fit="contain" className="absolute inset-0 mx-auto max-w-[680px]" />
+            <PlayButton name={file.name} onPlay={() => play(path, notify)} />
+          </>
           : (
             // The small preview shows at once, under the whole picture, which can take a moment to arrive.
-            <span className="relative h-full w-full max-w-[680px]">
-              <img src={organizeThumbnailUrl(file.id)} alt="" className="absolute inset-0 h-full w-full object-contain" />
-              <img src={organizeImageUrl(file.id)} alt={file.name} className="absolute inset-0 h-full w-full object-contain" />
+            <span key={file.id} className="relative h-full w-full max-w-[680px]">
+              <img src={organizeThumbnailUrl(file.id)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-contain" />
+              <img src={organizeImageUrl(file.id)} alt={file.name} draggable={false} className="absolute inset-0 h-full w-full object-contain" />
             </span>
           )}
       </div>
@@ -141,7 +155,8 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
   );
 }
 
-interface ShareProps {
+/** What Share photo is about, and where its switches start. */
+export interface ShareProps {
   readonly file: OrganizeFileDto;
   readonly path: string;
   /** Where it was taken, in full; undefined when it does not say. */
@@ -175,7 +190,7 @@ export function SharePhotoSheet({ file, path, place, removeLocation: startWithou
       <div className="flex flex-col gap-4 px-5 pb-2 pt-3 text-t1">
         <div className="flex items-center gap-3.5">
           <span className="grid h-[60px] w-[60px] shrink-0 place-items-center overflow-hidden rounded-[12px] bg-fill text-t2">
-            {file.isVideo ? <span className="text-[12px]">Video</span> : <img src={organizeThumbnailUrl(file.id)} alt="" className="h-full w-full object-cover" />}
+            {file.isVideo ? <VideoStill src={organizeThumbnailUrl(file.id)} className="h-full w-full" /> : <img src={organizeThumbnailUrl(file.id)} alt="" className="h-full w-full object-cover" />}
           </span>
           <div className="min-w-0">
             <h2 className="font-title text-[20px] font-bold">Share photo</h2>

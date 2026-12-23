@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { burstPair, bytesOf, counted, deletedSaid, findRows, freeable, largestIds, namesOf, percentFull, resolution, rowLine, sizeOf, amountOf } from '../../lib/categories';
+import { beside, burstPair, bytesOf, counted, deletedSaid, findRows, freeable, largestIds, namesOf, percentFull, resolution, rowLine, sizeOf, amountOf } from '../../lib/categories';
 import type { CategoryReportDto } from '../../types';
 import { photo } from '../components/phone/groups';
 
@@ -10,6 +10,14 @@ const report: CategoryReportDto = {
   ],
   unmeasured: 0, storageTotal: null, storageFree: null,
 };
+
+describe('the one beside another', () => {
+  it('is the next or the one before, and itself at either end', () => {
+    const letters = ['a', 'b', 'c'];
+    const from = (letter: string, by: 1 | -1) => beside(letters, l => l === letter, by);
+    expect([from('a', 1), from('b', -1), from('c', 1), from('a', -1)]).toEqual(['b', 'a', 'c', 'a']);
+  });
+});
 
 describe('Find\'s rows', () => {
   it('lists every category and the similar shots, largest first, with Messaging apps only where there is something from one, or on Android', () => {

@@ -15,5 +15,8 @@
   "monthlyReminderDays": 5,
   "yearlyReminderDays": 10,
   "freeSwipeSetSize": 10,
-  "proSwipeSetSize": 50
+  "proSwipeSetSize": 50,
+  "swipeNextSeconds": 3,
+  "yearCardSeconds": 7,
+  "holdSeconds": 2
 }

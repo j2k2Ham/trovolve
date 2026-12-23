@@ -96,7 +96,7 @@ describe('the daily limit', () => {
     expect(comparison({ removalsPerDay: 25, backupsPerDay: 12 })[1]).toEqual(['Removals each day', '25', 'Unlimited']);
     expect(comparison({ removalsPerDay: 25, backupsPerDay: 12 })[2]).toEqual(['Backups each day', '12', 'Unlimited']);
     expect(comparison({ removalsPerDay: 10, backupsPerDay: 10 }).map(r => r[0])).toEqual([
-      'Full scan and Swipe to clean', 'Removals each day', 'Backups each day', 'Send photos to your computer', 'Automatic backup', 'Video compression', 'Search what is in photos', 'Fix dates and places', 'Hidden vault',
+      'Full scan and Swipe to clean', 'Removals each day', 'Backups each day', 'Send photos to your computer', 'Cloud storage and your own servers', 'Automatic backup', 'Video compression', 'Search what is in photos', 'Fix dates and places', 'Hidden vault',
     ]);
   });
 });

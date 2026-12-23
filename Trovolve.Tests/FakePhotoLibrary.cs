@@ -175,6 +175,32 @@ internal sealed class FakePhotoLibrary : IPhotoLibrary
         return bytes.LongLength;
     }
 
+    /// <summary>Answers for a video's still, by its id; none unless a test gives one.</summary>
+    public Func<string, int, byte[]?> Still { get; set; } = (_, _) => null;
+
+    /// <summary>The videos played, by id, in order.</summary>
+    public List<string> Played { get; } = [];
+
+    /// <inheritdoc />
+    public Task<byte[]?> FrameAsync(string id, int maxEdge, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(Still(id, maxEdge));
+    }
+
+    /// <inheritdoc />
+    public Task PlayAsync(string id, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (Refuse is { } why)
+        {
+            Refuse = null;
+            throw new IOException(why);
+        }
+        Played.Add(id);
+        return Task.CompletedTask;
+    }
+
     /// <summary>What was put in the library as new items, in order: each one's id, when it was taken and where.</summary>
     public List<(string Id, DateTime? Taken, PlaceChange? Place)> Imported { get; } = [];
 

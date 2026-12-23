@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayTitle, folderNote, homeNote, NO_TRIPS, townName, tripCount, tripDates, tripLine, tripMap } from '../../lib/trips';
+import { dayTitle, folderNote, homeNote, AWAY_STOPS, milesSaid, nearestStop, noTrips, townName, tripCount, tripDates, tripLine, tripMap } from '../../lib/trips';
 import type { TownDto, TripDto } from '../../types';
 import { photo } from '../fixtures';
 
@@ -29,8 +29,10 @@ describe('Trips\' words', () => {
   it('name home with its region, or alone when the region is not known, and say how trips were found', () => {
     expect(townName(town())).toBe('Bozeman, Montana');
     expect(townName(town({ region: '' }))).toBe('Bozeman');
-    expect(homeNote(town())).toBe('Grouped by place and date from photos taken away from home in Bozeman, Montana.');
-    expect(NO_TRIPS).toBe('No trips yet. A trip is at least 10 photos and videos taken more than 30 miles from home, with no more than two days between them.');
+    expect(homeNote(town(), 30)).toBe('Grouped by place and date from photos taken more than 30 miles from home in Bozeman, Montana.');
+    expect(milesSaid(1)).toBe('1 mile');
+    expect([nearestStop(30), nearestStop(1), nearestStop(480), nearestStop(33)].map(i => AWAY_STOPS[i])).toEqual([30, 1, 500, 30]);
+    expect(noTrips(30)).toBe('No trips yet. A trip is at least 10 photos and videos taken more than 30 miles from home, with no more than two days between them.');
     expect(dayTitle(0, '2026-07-18')).toBe('Day 1 · Jul 18');
   });
 

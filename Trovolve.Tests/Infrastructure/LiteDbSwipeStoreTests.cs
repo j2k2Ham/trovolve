@@ -20,6 +20,10 @@ public class LiteDbSwipeStoreTests
         await Assert.That((kept!.Date, string.Join(",", kept.Set), string.Join(",", kept.Spared), kept.Freed)).IsEqualTo((Day, "a,b,c", "a", (SwipeFreed?)null));
         await Assert.That(kept.Decisions).IsEquivalentTo([new SwipeDecision("a", true), new SwipeDecision("b", false)], CollectionOrdering.Matching);
 
+        await Assert.That(kept.Waiting).IsEmpty();
+        await swipes.SaveDayAsync(kept with { Waiting = ["y", "z"] }, ct);
+        await Assert.That((await db.Swipes().DayAsync(ct))!.Waiting).IsEquivalentTo(["y", "z"], CollectionOrdering.Matching);
+
         // Only ever one day: the next takes its place.
         await swipes.SaveDayAsync(new SwipeDay(Day.AddDays(1), ["d"], [], [], new SwipeFreed(3, 4_000, 2)), ct);
         var next = await swipes.DayAsync(ct);

@@ -9,8 +9,8 @@ export type ProReason = 'limit' | 'backups' | 'auto' | 'compress' | 'search' | '
 /** What Pro adds, as the Pro sheet lists it. */
 export const PRO_FEATURES: readonly string[] = ['Unlimited removals and backups every day', 'Automatic backup to your computer', 'Video compression'];
 
-/** What Pro adds, as the Pro sheet lists it when it opens for a second location or Connect to server. */
-export const LOCATION_FEATURES: readonly string[] = ['Back up to as many locations as you like', 'Your own servers: S3, Azure, WebDAV and SFTP', 'Automatic backup', 'Unlimited removals every day'];
+/** What Pro adds, as the Pro sheet lists it when it opens for a cloud service or Connect to server. */
+export const LOCATION_FEATURES: readonly string[] = ['Back up to Google Drive, OneDrive and Dropbox', 'Your own servers: S3, Azure, WebDAV and SFTP', 'Automatic backup', 'Unlimited removals every day'];
 
 /** What a trial includes, as the Subscription page lists it. */
 export const TRIAL_FEATURES: readonly string[] = [
@@ -23,6 +23,7 @@ export const COMPARISON: readonly (readonly [string, string | boolean | null, st
   ['Removals each day', '10', 'Unlimited'],
   ['Backups each day', '10', 'Unlimited'],
   ['Send photos to your computer', true, true],
+  ['Cloud storage and your own servers', null, true],
   ['Automatic backup', null, true],
   ['Video compression', null, true],
   ['Search what is in photos', null, true],
@@ -109,10 +110,6 @@ export interface ProAsk {
   /** For the limit: how many were chosen, and what they are called ("items", "duplicates"). */
   readonly count?: number;
   readonly label?: string;
-  /** For a second location besides the computer: the one that is on. */
-  readonly current?: string;
-  /** For a second location: backups have gone to the one that is on, so the free plan is held to it. */
-  readonly held?: boolean;
 }
 
 /** The line at the top of the Pro sheet that says why it opened; none when it was opened for its own sake. */
@@ -133,9 +130,7 @@ export function contextLine(ask: ProAsk, plan: Pick<PlanDto, 'leftToday' | 'remo
     case 'search': return 'Searching for what is in photos is part of Pro. Searching by date and place stays free.';
     case 'fix': return 'Fixing dates, places and file names is part of Pro.';
     case 'vault': return 'The hidden vault is part of Pro.';
-    case 'location': return ask.held
-      ? `The free plan backs up to your computer and one other location, and your backups are on ${ask.current}. Pro adds as many as you like.`
-      : `The free plan backs up to your computer and one other location, and ${ask.current} is on. Pro adds as many as you like.`;
+    case 'location': return 'Backing up to cloud storage and your own servers is part of Pro. The free plan backs up to your computer.';
     case 'server': return 'Connecting your own server, like Amazon S3, Azure or a home NAS, is part of Pro.';
     case 'organize': return 'Organizing by place and date is part of Pro. Choosing photos yourself in Library and moving them stays free.';
     case 'trips': return 'Trip folders on your computer are part of Pro. Seeing your trips stays free.';

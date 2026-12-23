@@ -26,11 +26,7 @@ public enum LocationTask
 /// <param name="Bytes">Bytes sent or read back.</param>
 /// <param name="TotalBytes">Bytes to send.</param>
 /// <param name="Problem">Why it stopped part way; null when it did not.</param>
-public sealed record LocationProgress(string Id, int Done, int Total, long Bytes, long TotalBytes, string? Problem)
-{
-    /// <summary>Photos and videos left waiting for tomorrow, as today's free backups were used.</summary>
-    public int Held { get; init; }
-}
+public sealed record LocationProgress(string Id, int Done, int Total, long Bytes, long TotalBytes, string? Problem);
 
 /// <summary>What sending to a location did.</summary>
 /// <param name="LocationId">Where they went.</param>
@@ -65,10 +61,9 @@ public sealed record LocationView(string Id, LocationKind Kind, string Name, boo
 /// <summary>The locations, how many a copy must be checked on to count as backed up, and what they are doing.</summary>
 /// <param name="Locations">The computer, the cloud services, then those added, by name.</param>
 /// <param name="CountAt">On how many locations a copy must be checked: 1 or 2.</param>
-/// <param name="Pro">The plan lets more than one location besides the computer be on, and Connect to server add more.</param>
+/// <param name="Pro">The plan backs up to locations other than the computer, and Connect to server adds more.</param>
 /// <param name="Activity">What they are doing, or last did since Trovolve started.</param>
-/// <param name="Held">On the free plan, the location besides the computer backups have gone to, which it is held to from then on; null on Pro or before the first backup.</param>
-public sealed record LocationsState(IReadOnlyList<LocationView> Locations, int CountAt, bool Pro, LocationActivity? Activity, string? Held);
+public sealed record LocationsState(IReadOnlyList<LocationView> Locations, int CountAt, bool Pro, LocationActivity? Activity);
 
 /// <summary>A location as Connect to server adds it, or changes one added.</summary>
 /// <param name="Id">The location changed; null to add one.</param>
@@ -85,43 +80,20 @@ public sealed record ServerConnection(string? Id, LocationKind Kind, string Name
 /// <param name="Problem">Why it could not be reached just now.</param>
 public sealed record LocationDetails(LocationView Location, string? Where, RemoteSpace? Space, string? Problem);
 
-/// <summary>The free plan backs up to the computer and one other location, and another is on.</summary>
-/// <param name="current">The location besides the computer that is on.</param>
-/// <param name="wanted">The one the person wanted on.</param>
-/// <param name="held">Backups have gone to the one that is on, so the free plan is held to it: only Pro adds another.</param>
-public sealed class LocationLimitException(string current, string wanted, bool held)
-    : InvalidOperationException(held
-        ? $"The free plan backs up to your computer and one other location, and your backups are on {current}. Pro adds as many as you like."
-        : $"The free plan backs up to your computer and one other location, and {current} is on. Pro adds as many as you like.")
-{
-    /// <summary>Backups have gone to the one that is on, so it cannot be swapped for another on the free plan.</summary>
-    public bool Held { get; } = held;
-
-    /// <summary>The location besides the computer that is on.</summary>
-    public string Current { get; } = current;
-
-    /// <summary>The id of the one the person wanted on.</summary>
-    public string Wanted { get; } = wanted;
-}
-
-/// <summary>On the free plan, the location besides the computer backups have gone to cannot be turned off, signed out of or removed: it is the only other one the plan can use.</summary>
-/// <param name="name">The location.</param>
-public sealed class OnlyLocationException(string name)
-    : InvalidOperationException($"{name} is the only location besides your computer the free plan can use, as your backups are there. Pro backs up to as many locations as you like.");
-
 /// <summary>Something asked for is part of Pro, which the plan is not.</summary>
 /// <param name="message">What is part of Pro, as the Pro sheet says it.</param>
 public sealed class ProNeededException(string message) : InvalidOperationException(message);
 
 /// <summary>
 /// The places a phone backs up to: the computer it was paired with, the cloud services the person signs in to, and those
-/// Connect to server adds. Backups go to every one that is on (on the free plan, the computer and one other); each copy counts only once the
+/// Connect to server adds. Backups go to every one that is on (on the free plan, the computer alone, Jamie, 2026-12-23); each copy counts only once the
 /// location's own checksum of it matches Trovolve's, or, where it keeps none, Trovolve has read it back. Nothing is
 /// ever replaced there, nor deleted there by Trovolve: a test file only, as Connect to server checks it can write.
 /// </summary>
 public sealed class BackupLocations
 {
     private const string ComputerId = "computer";
+    private const string CloudIsPro = "Backing up to cloud storage and your own servers is part of Pro. The free plan backs up to your computer.";
     private const string PairFirst = "Pair with a computer first: in Settings, choose Computer.";
 
     private readonly ILocationStore _store;
@@ -136,7 +108,6 @@ public sealed class BackupLocations
     private readonly IPhotoChangesTogether _together;
     private readonly Subscription _plan;
     private readonly DailyRemovals _removals;
-    private readonly DailyBackups _backups;
     private readonly IDeviceStatus _device;
     private readonly string _root;
     private readonly TimeProvider _clock;
@@ -159,7 +130,7 @@ public sealed class BackupLocations
 
     private sealed class Part
     {
-        public int Done, Total, Held;
+        public int Done, Total;
         public long Bytes, TotalBytes;
         public string? Problem;
     }
@@ -175,15 +146,14 @@ public sealed class BackupLocations
     /// <param name="library">The library's pictures and videos.</param>
     /// <param name="files">Where they are kept.</param>
     /// <param name="together">Deletes what was sent to the phone's Recently Deleted or Trash, all after one question.</param>
-    /// <param name="plan">More than one location, and Connect to server, are part of Pro.</param>
+    /// <param name="plan">Every location but the computer is part of Pro.</param>
     /// <param name="removals">What is deleted after sending counts toward the day's free removals.</param>
-    /// <param name="backups">The free plan backs up so many photos and videos a day, each counted once whatever the location.</param>
     /// <param name="device">Whether the phone is charging, for automatic backup.</param>
     /// <param name="root">The library's folder.</param>
     /// <param name="clock">When things happen.</param>
     /// <param name="log">The program's log, told when a location cannot be reached or refuses a file.</param>
     public BackupLocations(ILocationStore store, ILocationSecrets secrets, IRemoteFolders remotes, ICloudAccounts accounts, IWebSignIn signIn, PhoneBackup computer,
-        IBackupLedger ledger, OrganizeLibrary library, IPhotoFileSystem files, IPhotoChangesTogether together, Subscription plan, DailyRemovals removals, DailyBackups backups, IDeviceStatus device, string root, TimeProvider clock,
+        IBackupLedger ledger, OrganizeLibrary library, IPhotoFileSystem files, IPhotoChangesTogether together, Subscription plan, DailyRemovals removals, IDeviceStatus device, string root, TimeProvider clock,
         ILogger<BackupLocations> log)
     {
         _log = log;
@@ -199,7 +169,6 @@ public sealed class BackupLocations
         _together = together;
         _plan = plan;
         _removals = removals;
-        _backups = backups;
         _device = device;
         _root = root;
         _clock = clock;
@@ -208,15 +177,14 @@ public sealed class BackupLocations
     /// <summary>What the locations are doing now, for whoever waits for it to end.</summary>
     public Task Running { get; private set; } = Task.CompletedTask;
 
-    /// <summary>The locations, how many a copy must be checked on, and what they are doing. On the free plan only the one besides the computer used last stays on.</summary>
+    /// <summary>The locations, how many a copy must be checked on, and what they are doing. On the free plan those other than the computer are turned off, their sign-ins and keys kept.</summary>
     public async Task<LocationsState> StateAsync(CancellationToken ct)
     {
         var pro = (await _plan.CurrentAsync(ct)).Pro;
-        if (!pro) await KeepOneOnAsync(ct);
+        if (!pro) await OnlyTheComputerAsync(ct);
         var views = new List<LocationView>();
-        var list = await ListAsync(ct);
-        foreach (var location in list) views.Add(await ViewAsync(location, ct));
-        return new LocationsState(views, await _store.CountAtAsync(ct), pro, Activity(), pro ? null : Held(list)?.Id);
+        foreach (var location in await ListAsync(ct)) views.Add(await ViewAsync(location, ct));
+        return new LocationsState(views, await _store.CountAtAsync(ct), pro, Activity());
     }
 
     /// <summary>One location in full: where its folder is and how much it holds, asked of it now.</summary>
@@ -239,8 +207,8 @@ public sealed class BackupLocations
 
     /// <summary>
     /// Turns a location on: the computer once paired; a cloud service, signing in first if it has not been; one added.
-    /// On the free plan, with another on besides the computer, nothing changes and <see cref="LocationLimitException"/> says which; the computer is always allowed.
     /// </summary>
+    /// <exception cref="ProNeededException">The plan is free, and this is not the computer; nothing is signed in to.</exception>
     /// <exception cref="InvalidOperationException">The computer has not been paired, or the service cannot be signed in to from this version.</exception>
     /// <exception cref="OperationCanceledException">The person closed the sign-in.</exception>
     /// <exception cref="IOException">The service refused the sign-in.</exception>
@@ -248,27 +216,16 @@ public sealed class BackupLocations
     {
         var location = await FindAsync(id, ct);
         if (location.Kind == LocationKind.Computer && await _ledger.ComputerAsync(ct) is null) throw new InvalidOperationException(PairFirst);
+        await NeedProAsync(location, ct);
         if (LocationKinds.IsCloud(location.Kind) && (await _secrets.ReadAsync(id, ct)).Count == 0) location = await SignInAsync(location, ct);
-        await LimitAsync(location, ct);
         await _store.SaveAsync(location with { On = true, LastUsed = _clock.GetUtcNow() }, ct);
     }
 
     /// <summary>Turns a location off: backups stop going there, and its copies stop counting toward Safe to delete. Nothing there is deleted.</summary>
-    /// <exception cref="OnlyLocationException">On the free plan, backups have gone there.</exception>
     public async Task TurnOffAsync(string id, CancellationToken ct)
     {
         var location = await FindAsync(id, ct);
-        await KeepHeldAsync(location, ct);
         await _store.SaveAsync(location with { On = false }, ct);
-    }
-
-    /// <summary>On the free plan, turns this location on in place of the one besides the computer that is on; the computer stays as it is.</summary>
-    /// <exception cref="LocationLimitException">Backups have gone to the one that is on, so only Pro adds another.</exception>
-    public async Task UseInsteadAsync(string id, CancellationToken ct)
-    {
-        if (!(await _plan.CurrentAsync(ct)).Pro && Held(await ListAsync(ct)) is { } held && held.Id != id) throw new LocationLimitException(held.Name, id, held: true);
-        foreach (var other in Others(await ListAsync(ct)).Where(l => l.On && l.Id != id)) await _store.SaveAsync(other with { On = false }, ct);
-        await TurnOnAsync(id, ct);
     }
 
     /// <summary>Signs out of a cloud service: its tokens and what Trovolve knew it held are forgotten. Nothing there is deleted.</summary>
@@ -277,7 +234,6 @@ public sealed class BackupLocations
     {
         var location = await FindAsync(id, ct);
         if (!LocationKinds.IsCloud(location.Kind)) throw new InvalidOperationException("Only a cloud service is signed out of.");
-        await KeepHeldAsync(location, ct);
         await _secrets.DeleteAsync(id, ct);
         await _store.RemoveAsync(id, ct);
     }
@@ -288,7 +244,6 @@ public sealed class BackupLocations
     {
         var location = await FindAsync(id, ct);
         if (!LocationKinds.IsServer(location.Kind)) throw new InvalidOperationException("Only a location added by Connect to server is removed.");
-        await KeepHeldAsync(location, ct);
         await _secrets.DeleteAsync(id, ct);
         await _store.RemoveAsync(id, ct);
     }
@@ -379,9 +334,11 @@ public sealed class BackupLocations
     /// <param name="ids">The pictures and videos, as Library knows them.</param>
     /// <param name="ct">Stops it before it starts.</param>
     /// <exception cref="InvalidOperationException">The location is the computer, or is off.</exception>
+    /// <exception cref="ProNeededException">The plan is free.</exception>
     public async Task SendAsync(string id, IReadOnlyCollection<string> ids, CancellationToken ct)
     {
         var location = await FindAsync(id, ct);
+        await NeedProAsync(location, ct);
         if (location.Kind == LocationKind.Computer || !location.On) throw new InvalidOperationException($"Turn {location.Name} on first: in Settings, choose Locations.");
         Start(new Run(LocationTask.Send, [id]), run => BackupRunAsync(run, ids, run.Stopping));
     }
@@ -455,32 +412,16 @@ public sealed class BackupLocations
             location.LastBackup, location.LastChecked, location.Problem);
     }
 
-    // On the free plan, at most one location besides the computer stays on: the one used last.
-    private async Task KeepOneOnAsync(CancellationToken ct)
+    // On the free plan backups go to the computer alone (Jamie, 2026-12-23): once Pro ends, the others are turned off.
+    private async Task OnlyTheComputerAsync(CancellationToken ct)
     {
-        var on = Others(await ListAsync(ct)).Where(l => l.On).OrderByDescending(l => l.LastUsed ?? DateTimeOffset.MinValue).ToList();
-        foreach (var off in on.Skip(1)) await _store.SaveAsync(off with { On = false }, ct);
+        foreach (var other in (await ListAsync(ct)).Where(l => l.On && l.Kind != LocationKind.Computer)) await _store.SaveAsync(other with { On = false }, ct);
     }
 
-    // The free plan always backs up to the computer, within the day's limit, and to one location besides (Jamie, 2026-11-19).
-    private async Task LimitAsync(BackupLocation wanted, CancellationToken ct)
+    // Refuses, on the free plan, to back up anywhere but the computer.
+    private async Task NeedProAsync(BackupLocation location, CancellationToken ct)
     {
-        if (wanted.Kind == LocationKind.Computer || (await _plan.CurrentAsync(ct)).Pro) return;
-        var list = await ListAsync(ct);
-        if (Others(list).FirstOrDefault(l => l.On && l.Id != wanted.Id) is { } other) throw new LocationLimitException(other.Name, wanted.Id, held: Held(list)?.Id == other.Id);
-    }
-
-    // Every location but the computer, which the free plan does not count.
-    private static IEnumerable<BackupLocation> Others(IEnumerable<BackupLocation> list) => list.Where(l => l.Kind != LocationKind.Computer);
-
-    // On the free plan, the location besides the computer that is on and has had a backup: the plan stays with it from then on (Jamie, 2026-11-19).
-    private static BackupLocation? Held(IReadOnlyList<BackupLocation> list) => Others(list).FirstOrDefault(l => l.On && l.LastBackup is not null);
-
-    // Refuses, on the free plan, to turn off, sign out of or remove the location backups have gone to.
-    private async Task KeepHeldAsync(BackupLocation location, CancellationToken ct)
-    {
-        if ((await _plan.CurrentAsync(ct)).Pro) return;
-        if (Held(await ListAsync(ct))?.Id == location.Id) throw new OnlyLocationException(location.Name);
+        if (location.Kind != LocationKind.Computer && !(await _plan.CurrentAsync(ct)).Pro) throw new ProNeededException(CloudIsPro);
     }
 
     // Signs in to a cloud service in the system's sheet; its tokens are kept as its secrets, and it is kept, off until turned on.
@@ -549,7 +490,7 @@ public sealed class BackupLocations
         {
             if (_run is not { } run) return null;
             return new LocationActivity(run.Task, run.Stage,
-                [.. run.Parts.Select(p => new LocationProgress(p.Key, p.Value.Done, p.Value.Total, p.Value.Bytes, p.Value.TotalBytes, p.Value.Problem) { Held = p.Value.Held })], run.Sent);
+                [.. run.Parts.Select(p => new LocationProgress(p.Key, p.Value.Done, p.Value.Total, p.Value.Bytes, p.Value.TotalBytes, p.Value.Problem))], run.Sent);
         }
     }
 
@@ -571,13 +512,8 @@ public sealed class BackupLocations
                 {
                     var folder = await OpenAsync(location, stop);
                     var copies = await _store.CopiesAsync(id, stop);
-                    var needed = items.Where(i => i.Files.Any(f => !copies.ContainsKey(sums[f.Id]))).ToList();
-                    // The free plan backs up so many a day, wherever they go; the rest wait for tomorrow, or for Pro.
-                    var allowance = await _backups.TodayAsync(stop);
-                    var allowed = allowance.Allowed(needed.Select(PhoneBackup.Key));
-                    var itemOf = needed.Where(i => allowed.Contains(PhoneBackup.Key(i))).SelectMany(i => i.Files.Select(f => (f.Id, Key: PhoneBackup.Key(i)))).ToDictionary(f => f.Id, f => f.Key, StringComparer.Ordinal);
-                    var queue = items.SelectMany(i => i.Files).Where(f => itemOf.ContainsKey(f.Id) && !copies.ContainsKey(sums[f.Id])).ToList();
-                    lock (_lock) { part.Total = queue.Count; part.TotalBytes = queue.Sum(f => f.SizeBytes); part.Held = needed.Count - allowed.Count; }
+                    var queue = items.SelectMany(i => i.Files).Where(f => !copies.ContainsKey(sums[f.Id])).ToList();
+                    lock (_lock) { part.Total = queue.Count; part.TotalBytes = queue.Sum(f => f.SizeBytes); }
                     var taken = (await folder.ListAsync(stop)).Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
                     var held = new HashSet<string>(copies.Keys, StringComparer.Ordinal);
                     foreach (var file in queue)
@@ -590,7 +526,6 @@ public sealed class BackupLocations
                         {
                             await _store.KeepCopyAsync(id, sums[file.Id], copy, stop);
                             held.Add(sums[file.Id]);
-                            await _backups.RecordAsync(itemOf[file.Id], allowance, stop);
                         }
                         lock (_lock) part.Done++;
                     }

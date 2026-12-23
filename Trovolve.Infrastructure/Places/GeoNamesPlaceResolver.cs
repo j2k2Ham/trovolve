@@ -57,6 +57,24 @@ public sealed class GeoNamesPlaceResolver : IPlaceNameResolver
             towns.Latitude[town.Index], towns.Longitude[town.Index], landmark?.Name, landmark?.Latitude, landmark?.Longitude);
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<PlaceMatch> Search(string text, int most)
+    {
+        var comma = text.IndexOf(',');
+        var name = (comma < 0 ? text : text[..comma]).Trim();
+        var within = comma < 0 ? string.Empty : text[(comma + 1)..].Trim();
+        if (name.Length == 0) return [];
+        var towns = _index.Value;
+        return [.. Enumerable.Range(0, towns.Town.Count)
+            .Where(i => Begins(towns.Town[i], name) && (Begins(towns.Region[i], within) || Begins(towns.Country[i], within)))
+            .OrderBy(i => towns.Town[i].Length).ThenBy(i => towns.Town[i], StringComparer.Ordinal).ThenBy(i => towns.Region[i], StringComparer.Ordinal)
+            .Take(most)
+            .Select(i => new PlaceMatch(towns.Town[i], towns.Region[i], towns.Country[i], towns.Latitude[i], towns.Longitude[i]))];
+    }
+
+    private static bool Begins(string name, string start)
+        => CultureInfo.InvariantCulture.CompareInfo.IsPrefix(name, start, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace);
+
     private (int Index, double Km)? NearestTown(double latitude, double longitude)
     {
         if (double.IsNaN(latitude) || double.IsNaN(longitude) || Math.Abs(latitude) > 90 || Math.Abs(longitude) > 180) return null;

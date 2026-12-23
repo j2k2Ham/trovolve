@@ -121,8 +121,8 @@ export default function HomePage() {
     setTab(next === 'organize' ? 'organize' : 'cleanup');
     if (next === 'organize') setOrganizing(true);
   };
-  // On a phone, the tab showing. Clean up and Organize are the two areas; turning to the tab showing goes back to its first screen.
-  const [tab, setTab] = useState<TabId>('cleanup');
+  // On a phone, the tab showing: Library as the app opens (Jamie, 2026-12-23). Clean up and Organize are the two areas; turning to the tab showing goes back to its first screen.
+  const [tab, setTab] = useState<TabId>('library');
   const turnToTab = (next: TabId) => {
     if (next === tab) { setReviewing(false); return; }
     if (next === 'cleanup') turnTo('clean');
@@ -510,7 +510,7 @@ export default function HomePage() {
       {platform ? (
         <PhoneApp platform={platform} tab={tab} status={status.data}
           notice={offlineNotice} toasts={toasts} removeToast={remove}
-          theme={themeChoice} version={about?.version} errorCount={errors.length} onTheme={setTheme} settings={settings} onSettings={changeSettings} onTab={turnToTab}
+          theme={themeChoice} version={about?.version} timings={about?.timings} errorCount={errors.length} onTheme={setTheme} settings={settings} onSettings={changeSettings} onTab={turnToTab}
           scanning={scanning} progress={progress.data} onStarted={started} onStopScan={() => void stop()} notify={push}
           onErrors={() => setErrorsOpen(true)} onSupport={() => setSupportOpen(true)} onHelp={() => setHelpOpen(true)} onAbout={topic => setAboutOpen(topic ?? 'about')} reading={aboutOpen !== undefined} />
       ) : (

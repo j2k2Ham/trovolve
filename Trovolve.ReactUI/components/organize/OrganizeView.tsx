@@ -399,7 +399,7 @@ export function OrganizeView({ startRoot, unit, onShowing, fresh, onRead, notify
         <MovePreview key={`${preview!.kind}:${preview!.key}`} kind={previewed ? 'Suggested folder' : 'Your folder'} root={root} files={previewed?.files ?? previewedOwn!.files} places={places}
           name={previewed?.name ?? previewedOwn!.name} base={ownPreviewed?.base} direct={ownPreviewed?.direct} split={previewed?.split} subfolderOf={previewed?.subfolderOf} merge={previewed?.merge ?? ''} mode={onPhone ? 'move' : mode} canCopy={!onPhone} companions={companions} busy={busy} asking={deleting !== undefined}
           placeOf={id => { const f = files.find(x => x.id === id); return f?.place == null ? undefined : `${places[f.place].town}, ${places[f.place].state}`; }}
-          onName={renamePreviewed} onMode={setMode} onCompanions={setCompanions} onMove={(request, going) => void move({ ...request, suggested: previewed !== undefined }, going)}
+          onOpen={open} onName={renamePreviewed} onMode={setMode} onCompanions={setCompanions} onMove={(request, going) => void move({ ...request, suggested: previewed !== undefined }, going)}
           onDelete={(file, stays) => askDelete({ files: [file], stays })} onClose={() => setPreview(undefined)} />
       )}
       {limited && (

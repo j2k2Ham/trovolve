@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using AVFoundation;
+using AVKit;
 using CoreLocation;
 using ImageIO;
 using ObjCRuntime;
@@ -15,9 +16,6 @@ namespace Trovolve.iOS;
 public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
 {
     private readonly string _made = Path.Combine(dataFolder, "albums.txt");
-
-    // The framework's code for a change the person said no to (PHPhotosError.userCancelled).
-    private const nint SaidNo = 3072;
 
     // A fetch from iCloud that goes this long without getting any further is given up: the phone may have lost its connection.
     private static readonly TimeSpan CloudSilence = TimeSpan.FromSeconds(60);
@@ -159,7 +157,7 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
             }
         }, out var error);
         if (!done)
-            throw new IOException(error?.Code == SaidNo ? "You chose not to let Trovolve make this change to your photos." : $"The photo library did not make the change: {error?.LocalizedDescription}");
+            throw Refused(error, "You chose not to let Trovolve make this change to your photos.", "The photo library did not make the change");
         if (made.Count > 0) File.AppendAllLines(_made, made);
     }
 
@@ -221,6 +219,65 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
             return await got.Task;
     }
 
+    /// <summary>
+    /// A still of a video as Photos shows it, its longer side about the size asked, as a JPEG; fetched from iCloud when
+    /// it is kept there. Null when Photos has none to give.
+    /// </summary>
+    public async Task<byte[]?> FrameAsync(string id, int maxEdge, CancellationToken ct)
+    {
+        var asset = AssetOf(id);
+        var got = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The high-quality format answers once; the others answer first with a blurred still.
+        using var options = new PHImageRequestOptions { NetworkAccessAllowed = true, DeliveryMode = PHImageRequestOptionsDeliveryMode.HighQualityFormat, ResizeMode = PHImageRequestOptionsResizeMode.Fast };
+        var request = PHImageManager.DefaultManager.RequestImageForAsset(asset, new CGSize(maxEdge, maxEdge), PHImageContentMode.AspectFit, options, (image, _) =>
+        {
+            using var jpeg = image?.AsJPEG(0.8f);
+            got.TrySetResult(jpeg?.ToArray());
+        });
+        await using (ct.Register(() =>
+        {
+            PHImageManager.DefaultManager.CancelImageRequest(request);
+            got.TrySetCanceled(ct);
+        }))
+            return await got.Task;
+    }
+
+    /// <summary>
+    /// Plays a video in iOS's own player, over the page, with its sound even when the phone is set to silent, as Photos
+    /// does. One kept in iCloud plays as it arrives. Done once the player shows; the person closes it.
+    /// </summary>
+    public async Task PlayAsync(string id, CancellationToken ct)
+    {
+        var asset = AssetOf(id);
+        var page = PageViewController.Shown ?? throw new IOException("Trovolve has to be open on the screen to play a video.");
+        var got = new TaskCompletionSource<AVPlayerItem>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var options = new PHVideoRequestOptions { NetworkAccessAllowed = true, DeliveryMode = PHVideoRequestOptionsDeliveryMode.Automatic };
+        var request = PHImageManager.DefaultManager.RequestPlayerItem(asset, options, (item, _) =>
+        {
+            if (item is null) got.TrySetException(new IOException("The video could not be fetched from iCloud. Check the phone's connection and try again."));
+            else got.TrySetResult(item);
+        });
+        AVPlayerItem video;
+        await using (ct.Register(() =>
+        {
+            PHImageManager.DefaultManager.CancelImageRequest(request);
+            got.TrySetCanceled(ct);
+        }))
+            video = await got.Task;
+        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        page.InvokeOnMainThread(() =>
+        {
+            AVAudioSession.SharedInstance().SetCategory(AVAudioSessionCategory.Playback);
+            var player = new AVPlayer(video);
+            page.PresentViewController(new AVPlayerViewController { Player = player }, true, () =>
+            {
+                player.Play();
+                shown.SetResult();
+            });
+        });
+        await shown.Task;
+    }
+
     // iOS's presets by frame: the original's own size, 1080 lines as HEVC, or 720 lines.
     private static AVAssetExportSessionPreset PresetFor(PHAsset original, VideoTarget target)
     {
@@ -261,7 +318,7 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
             }, (done, error) =>
             {
                 if (done && id is not null) made.TrySetResult(id);
-                else made.TrySetException(new IOException(error?.Code == SaidNo ? "You chose not to let Trovolve put it back in Photos." : $"Photos would not take it back: {error?.LocalizedDescription}"));
+                else made.TrySetException(Refused(error, "You chose not to let Trovolve put it back in Photos.", "Photos would not take it back"));
             });
             return await made.Task;
         }
@@ -283,7 +340,7 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
         }, (done, error) =>
         {
             if (done) kept.TrySetResult();
-            else kept.TrySetException(new IOException(error?.Code == SaidNo ? "You chose not to let Trovolve add the smaller copy." : $"The photo library would not keep the smaller copy: {error?.LocalizedDescription}"));
+            else kept.TrySetException(Refused(error, "You chose not to let Trovolve add the smaller copy.", "The photo library would not keep the smaller copy"));
         });
         return kept.Task;
     }
@@ -294,7 +351,7 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
         var asset = AssetOf(id);
         var done = PHPhotoLibrary.SharedPhotoLibrary.PerformChangesAndWait(() => PHAssetChangeRequest.ChangeRequest(asset).Favorite = favorite, out var error);
         if (!done)
-            throw new IOException(error?.Code == SaidNo ? "You chose not to let Trovolve change this photo." : $"The photo library did not change it: {error?.LocalizedDescription}");
+            throw Refused(error, "You chose not to let Trovolve change this photo.", "The photo library did not change it");
     }
 
     /// <summary>
@@ -315,7 +372,7 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
             }
         }, out var error);
         if (!done)
-            throw new IOException(error?.Code == SaidNo ? "You chose not to let Trovolve change these photos." : $"The photo library did not change them: {error?.LocalizedDescription}");
+            throw Refused(error, "You chose not to let Trovolve change these photos.", "The photo library did not change them");
     }
 
     /// <summary>
@@ -342,7 +399,7 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
         var (data, type) = await PictureAsync(asset, ct);
         using var source = CGImageSource.FromData(data) ?? throw new IOException("The picture could not be read.");
         type = source.TypeIdentifier ?? type;
-        var file = named + ExtensionOf(type);
+        var file = named + PictureTypes.ExtensionOf(type);
         var details = source.CopyMetadata(0, (NSDictionary?)null) is { } read ? new CGMutableImageMetadata(read) : new CGMutableImageMetadata();
         foreach (var tag in details.GetTags() ?? Array.Empty<CGImageMetadataTag>())
             if ($"{tag.Prefix}:{tag.Name}" is var path && (removeLocation && SharingDetails.IsPlace(path) || removeCamera && SharingDetails.IsCamera(path)))
@@ -351,7 +408,7 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
         var options = new CGCopyImageSourceOptions { Metadata = details, NullableMergeMetadata = false, NullableShouldExcludeGps = removeLocation };
         if (!destination.CopyImageSource(source, options, out var error))
             throw new IOException($"The copy could not be made: {error?.LocalizedDescription}");
-        return new SharedCopy(file, MimeOf(type));
+        return new SharedCopy(file, PictureTypes.MimeOf(type));
     }
 
     // The picture as Photos shows it, with its kind, fetched from iCloud when it is kept there.
@@ -388,23 +445,8 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
         return new SharedCopy(file, "video/quicktime");
     }
 
-    private static string ExtensionOf(string type) => type switch
-    {
-        "public.heic" => ".HEIC",
-        "public.png" => ".PNG",
-        "public.tiff" => ".TIF",
-        "com.compuserve.gif" => ".GIF",
-        _ => ".JPG",
-    };
-
-    private static string MimeOf(string type) => type switch
-    {
-        "public.heic" => "image/heic",
-        "public.png" => "image/png",
-        "public.tiff" => "image/tiff",
-        "com.compuserve.gif" => "image/gif",
-        _ => "image/jpeg",
-    };
+    private static IOException Refused(NSError? error, string saidNo, string failed) =>
+        PhotosRefusal.Of(error?.Code, error?.LocalizedDescription, saidNo, failed);
 
     private static PHAsset AssetOf(string id)
     {

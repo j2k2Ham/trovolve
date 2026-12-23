@@ -4,6 +4,7 @@ import { formatBytes } from '../../lib/format';
 import { relativeFolder, shortDate, type Clash, type FileRef } from '../../lib/organize';
 import { Segmented } from '../ModeSwitch';
 import { Key, WindowShell } from '../WindowShell';
+import { VideoStill } from '../VideoStill';
 import { BinIcon } from './shared';
 
 type View = 'side' | 'moving' | 'there';
@@ -34,13 +35,11 @@ interface Shown extends FileRef { ownName: string; date: string; width: number; 
 
 const pixels = (f: { width: number; height: number }) => (f.width > 0 ? `${f.width} × ${f.height}` : 'Not known');
 
-/** One of the files at full size, letterboxed, its preview underneath while it loads; a still tile for a video. */
+/** One of the files at full size, letterboxed, its preview underneath while it loads; for a video a still from it. */
 function Picture({ file }: { readonly file: Shown }) {
   if (file.isVideo)
     return (
-      <span className="flex h-full w-full items-center justify-center bg-[#1c2124]">
-        <span aria-hidden className="flex h-14 w-14 items-center justify-center rounded-full bg-white/20"><span className="ml-1 h-0 w-0 border-y-[10px] border-l-[16px] border-y-transparent border-l-white" /></span>
-      </span>
+      <VideoStill src={organizeImageUrl(file.id)} fit="contain" play={14} className="h-full w-full" />
     );
   return (
     <span className="block h-full w-full bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url("${organizeThumbnailUrl(file.id)}")` }}>

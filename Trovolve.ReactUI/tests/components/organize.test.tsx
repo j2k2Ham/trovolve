@@ -31,7 +31,7 @@ describe('the small parts', () => {
     expect([countFiles(1), countFiles(4212)]).toEqual(['1 file', '4,212 files']);
   });
 
-  it('shows a picture by its preview and a video as a dark tile, with its playing time when asked', () => {
+  it('shows a picture by its preview and a video by a still from it, with its playing time when asked', () => {
     const { container, rerender } = render(<Thumb file={FILES[0]} className="h-full" />);
     const picture = container.querySelector('img')!;
     expect(picture).toHaveAttribute('src', `${API}/organize/files/a1/thumbnail`);
@@ -39,7 +39,7 @@ describe('the small parts', () => {
     expect(picture).toHaveClass('h-full');
 
     rerender(<Thumb file={FILES[3]} duration />);
-    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('img')).toHaveAttribute('src', `${API}/organize/files/${FILES[3].id}/thumbnail`);
     expect(container).toHaveTextContent('0:14');
     rerender(<Thumb file={FILES[3]} />);
     expect(container).toHaveTextContent('');
@@ -342,7 +342,7 @@ describe('the suggested folders panel', () => {
       'Glacier National Park3 files · 17.4 MBJul 2022Inside: a folder for each yearIncludes Apgar Village (2 mi away)',
     ]);
     // Four pictures to a card, with an empty square where the folder has fewer.
-    expect(cards[0].closest('div')!.querySelectorAll('img')).toHaveLength(3);
+    expect(cards[0].closest('div')!.querySelectorAll('img')).toHaveLength(4);
     expect(cards[1].closest('div')!.querySelectorAll('img')).toHaveLength(3);
     expect(cards[1].closest('div')!.querySelectorAll('.bg-s3:not(img)')).toHaveLength(1);
     expect(panel()).toHaveTextContent('Folders are made inside Phone Pictures unless you choose another place. Files already in the right folder are left alone, and nothing is ever replaced: if a name is taken, (1) is added.');

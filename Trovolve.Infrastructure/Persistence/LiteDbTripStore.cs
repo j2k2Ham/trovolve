@@ -3,13 +3,14 @@ using Trovolve.Domain.Repositories;
 
 namespace Trovolve.Infrastructure.Persistence;
 
-/// <summary>The home chosen for Trips, and the names given trips, kept in the database with everything else.</summary>
+/// <summary>The home chosen for Trips, how far from it is away, and the names given trips, kept in the database with everything else.</summary>
 /// <remarks>Each method answers at once; its token is checked first, as nothing it does takes long enough to stop part way.</remarks>
 internal sealed class LiteDbTripStore : ITripStore
 {
     private const string Key = "home";
     private readonly ILiteCollection<HomeDocument> _home;
     private readonly ILiteCollection<NameDocument> _names;
+    private readonly ILiteCollection<AwayDocument> _away;
 
     /// <summary>Uses a database that other stores share; the caller disposes it.</summary>
     /// <param name="db">The shared database.</param>
@@ -17,8 +18,10 @@ internal sealed class LiteDbTripStore : ITripStore
     {
         LiteDbMapping.Prepare<HomeDocument>();
         LiteDbMapping.Prepare<NameDocument>();
+        LiteDbMapping.Prepare<AwayDocument>();
         _home = db.GetCollection<HomeDocument>("trip_home");
         _names = db.GetCollection<NameDocument>("trip_names");
+        _away = db.GetCollection<AwayDocument>("trip_away");
     }
 
     /// <inheritdoc />
@@ -38,6 +41,21 @@ internal sealed class LiteDbTripStore : ITripStore
     }
 
     /// <inheritdoc />
+    public Task<double?> AwayMilesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(_away.FindById(Key)?.Miles);
+    }
+
+    /// <inheritdoc />
+    public Task SaveAwayMilesAsync(double miles, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _away.Upsert(new AwayDocument { Id = Key, Miles = miles });
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
     public Task<IReadOnlyDictionary<string, string>> NamesAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -51,6 +69,14 @@ internal sealed class LiteDbTripStore : ITripStore
         if (name is null) _names.Delete(tripId);
         else _names.Upsert(new NameDocument { Id = tripId, Name = name });
         return Task.CompletedTask;
+    }
+
+    private sealed class AwayDocument
+    {
+        /// <summary>The one record: "home".</summary>
+        [BsonId] public string Id { get; set; } = string.Empty;
+        /// <summary>How far from home is away, in miles.</summary>
+        public double Miles { get; set; }
     }
 
     private sealed class NameDocument

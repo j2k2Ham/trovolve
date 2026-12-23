@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json;
 using Trovolve.Domain.Configuration;
 
@@ -41,21 +42,26 @@ public static class ProductLimits
 
     /// <summary>
     /// The limits in product.json, each a whole number of photos and videos a day, and how many days before a trial ends
-    /// its reminder comes; none below one.
+    /// its reminder comes; none below one; and how long the page waits in three places, in seconds.
     /// </summary>
-    /// <exception cref="InvalidDataException">One is missing, or not a whole number of one or more.</exception>
+    /// <exception cref="InvalidDataException">One is missing, not a whole number of one or more, or too short a time.</exception>
     public static ProductSettings Read(Stream json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         int Whole(string name, string of) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) && n >= 1
             ? n : throw new InvalidDataException($"product.json has no {name}: a whole number of {of}, one or more.");
+        double Seconds(string name, double least) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.GetDouble() >= least
+            ? value.GetDouble() : throw new InvalidDataException($"product.json has no {name}: a number of seconds, {least.ToString(CultureInfo.InvariantCulture)} or more.");
         return new ProductSettings(Whole("freeRemovalsPerDay", "photos and videos a day"), Whole("freeBackupsPerDay", "photos and videos a day"),
             Whole("trialReminderDays", "days before a trial ends"),
             Whole("monthlyReminderDays", "days before the monthly plan renews"),
             Whole("yearlyReminderDays", "days before a yearly plan renews"),
             Whole("freeSwipeSetSize", "photos and videos in a day's set to swipe on the free plan"),
-            Whole("proSwipeSetSize", "photos and videos in a day's set to swipe on Pro"));
+            Whole("proSwipeSetSize", "photos and videos in a day's set to swipe on Pro"))
+        {
+            SwipeNextSeconds = Seconds("swipeNextSeconds", 0), YearCardSeconds = Seconds("yearCardSeconds", 1), HoldSeconds = Seconds("holdSeconds", 0.1),
+        };
     }
 }
 

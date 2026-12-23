@@ -28,6 +28,14 @@ Large videos, screenshots, bursts, blurry shots, and what messaging apps such as
 
 No. {{name}} runs on your own device, and nothing is uploaded: your photos, and everything {{name}} learns about them, stay there. They go only where you send them: to your own computer, or to the cloud storage and servers you connect. {{name}} has no ads, and does not track what is in your photos. See the privacy policy.
 
+### Where can I back up on the free plan?
+
+To your own computer. Cloud storage (Google Drive, OneDrive and Dropbox) and your own servers are part of Pro. If Pro ends, {{name}} stops backing up to them, and nothing already there is deleted.
+
+### Why does a video show no picture?
+
+The picture is made by your phone or computer itself, so a video it cannot read shows only a play mark. On a phone, one kept only in iCloud is fetched first. A video {{name}} cannot show may still play in another app.
+
 ### Why does {{name}} not show all my photos on my iPhone or iPad?
 
 When {{name}} first asked to see your photos, you may have chosen to allow only some. The scan screen then says so: **Choose more photos** opens the phone's own picker, and **Open Settings** goes to where all of them can be allowed, under Privacy & Security, then Photos, then {{name}}.

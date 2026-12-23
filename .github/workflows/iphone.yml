@@ -104,7 +104,7 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           echo "::notice title=Simulator::$(xcrun simctl list devices | grep "$udid")"
 
-      - name: Put a photo, a copy of it and a JPEG of it in the simulator's library
+      - name: Put a photo, a copy of it, a JPEG of it, photos to fix and a video in the simulator's library
         run: |
           mkdir -p samples
           python3 - samples/picture.bmp <<'EOF'
@@ -123,7 +123,8 @@ jobs:
           sips -s format heic samples/picture.bmp --out samples/IMG_0001.HEIC
           cp samples/IMG_0001.HEIC samples/IMG_0002.HEIC
           sips -s format jpeg samples/picture.bmp --out samples/IMG_0003.JPG
-          xcrun simctl addmedia "$UDID" samples/IMG_0001.HEIC samples/IMG_0002.HEIC samples/IMG_0003.JPG
+          swift Trovolve.iOS/Native/SelfCheckSamples.swift samples
+          xcrun simctl addmedia "$UDID" samples/IMG_*
 
       # A run's log can be read only by someone signed in to GitHub, but its notes by anyone: each command below that
       # fails puts its own last words on the run.

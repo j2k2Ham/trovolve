@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { appIconUrl } from '../../lib/apiClient';
-import { PhoneContext, useForm, WORDS, type Collection, type Foot, type PhoneFrame, type Place, type Platform, type TabId } from '../../lib/phone';
+import { PhoneContext, TIMINGS, useForm, WORDS, type Collection, type Foot, type PhoneFrame, type Place, type Platform, type TabId } from '../../lib/phone';
+import type { TimingsDto } from '../../types';
 import type { Toast } from '../Toaster';
 import { BackupIcon, CleanUpIcon, FixIcon, MenuIcon, OrganizeIcon, PlacesIcon, SidebarIcon, TimelineIcon, VaultIcon } from './Icons';
 import { PlaceContext } from './Screens';
@@ -43,6 +44,10 @@ interface Props {
   readonly sheet?: React.ReactNode;
   /** A screen of its own over the tabs, such as Welcome or Scanning; the tabs wait behind it, out of reach. */
   readonly cover?: React.ReactElement | null;
+  /** The screen is scrolling: a phone's tab bar slides away until it stops (Jamie, 2026-12-23). */
+  readonly scrolling?: boolean;
+  /** How long things take, from product.json, once the service has said. */
+  readonly timings?: TimingsDto;
   /** Turns to a tab; turning to the one showing goes back to its first screen. */
   onTab(tab: TabId): void;
   /** Opens the menu, standing by what opened it. */
@@ -55,7 +60,7 @@ interface Props {
  * sidebar on an iPad, a rail on an Android tablet), the tab's screens, and its messages. It tells every screen inside
  * where it is through `usePhone`.
  */
-export function PhoneShell({ platform, tab, foot: asked, counts, place: placed, placeScreen, screens, toasts, notice, sheet, cover, onTab, onPlace, onMenu, removeToast }: Props) {
+export function PhoneShell({ platform, tab, foot: asked, counts, place: placed, placeScreen, screens, toasts, notice, sheet, cover, scrolling = false, timings = TIMINGS, onTab, onPlace, onMenu, removeToast }: Props) {
   const form = useForm();
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -71,8 +76,8 @@ export function PhoneShell({ platform, tab, foot: asked, counts, place: placed, 
   const foot = cover ? 'none' : asked;
   const frame = useMemo<PhoneFrame>(() => ({
     platform, form, ios, tablet, words: WORDS[platform], sidebarHidden: ios && tablet && sidebarHidden, foot: tablet ? 'tabs' : foot, openMenu: onMenu,
-    place, placeSlot: place ? slot : null,
-  }), [platform, form, ios, tablet, sidebarHidden, foot, onMenu, place, slot]);
+    timings, place, placeSlot: place ? slot : null,
+  }), [platform, form, ios, tablet, sidebarHidden, foot, onMenu, timings, place, slot]);
 
   const bars = !tablet && foot === 'tabs';
   return (
@@ -93,7 +98,7 @@ export function PhoneShell({ platform, tab, foot: asked, counts, place: placed, 
           {place && <div ref={setSlot} className="flex min-h-0 min-w-0 flex-1"><PlaceContext.Provider value>{place === 'settings' && placeScreen}</PlaceContext.Provider></div>}
         </main>
       </div>
-      {bars && (ios ? <GlassTabBar tab={tab} onTab={onTab} /> : <NavigationBar tab={tab} onTab={onTab} />)}
+      {bars && (ios ? <GlassTabBar tab={tab} away={scrolling} onTab={onTab} /> : <NavigationBar tab={tab} away={scrolling} onTab={onTab} />)}
       {cover}
       {sheet}
       <PhoneToaster toasts={toasts} remove={removeToast} />
@@ -114,10 +119,15 @@ interface PlacesProps extends TabsProps {
   onMenu(from: HTMLElement): void;
 }
 
+interface BarProps extends TabsProps {
+  /** Out of sight below the screen, while the screen scrolls. */
+  readonly away: boolean;
+}
+
 /** The iPhone's tabs: a floating capsule of glass, the tab showing lit in a pill of its own. */
-function GlassTabBar({ tab, onTab }: TabsProps) {
+function GlassTabBar({ tab, away, onTab }: BarProps) {
   return (
-    <nav aria-label="Tabs" className="fixed inset-x-4 bottom-[22px] z-20 grid h-16 grid-cols-4 rounded-full bg-bar p-1 shadow-bar [border:var(--bar-bd)] backdrop-blur-[24px] backdrop-saturate-[1.8]">
+    <nav aria-label="Tabs" inert={away} className={`fixed inset-x-4 bottom-[22px] z-20 grid h-16 grid-cols-4 rounded-full bg-bar p-1 shadow-bar transition-transform duration-200 [border:var(--bar-bd)] backdrop-blur-[24px] backdrop-saturate-[1.8] ${away ? 'translate-y-[120px]' : ''}`}>
       {TABS.map(({ id, name, Icon }) => (
         <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} onClick={() => onTab(id)}
           className={`flex flex-col items-center justify-center gap-[2px] rounded-full transition-colors duration-200 ${id === tab ? 'bg-bar-hi text-bar-on' : 'text-bar-off'}`}>
@@ -130,9 +140,9 @@ function GlassTabBar({ tab, onTab }: TabsProps) {
 }
 
 /** Android's navigation bar: across the foot, each tab's icon in an indicator that fills for the tab showing. */
-function NavigationBar({ tab, onTab }: TabsProps) {
+function NavigationBar({ tab, away, onTab }: BarProps) {
   return (
-    <nav aria-label="Tabs" className="fixed inset-x-0 bottom-[var(--safe-b)] z-20 grid h-20 grid-cols-4 bg-bar pt-3">
+    <nav aria-label="Tabs" inert={away} className={`fixed inset-x-0 bottom-[var(--safe-b)] z-20 grid h-20 grid-cols-4 bg-bar pt-3 transition-transform duration-200 ${away ? 'translate-y-[calc(100%+var(--safe-b))]' : ''}`}>
       {TABS.map(({ id, name, Icon }) => <MaterialTab key={id} name={name} Icon={Icon} on={id === tab} onClick={() => onTab(id)} />)}
     </nav>
   );

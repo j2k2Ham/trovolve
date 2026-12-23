@@ -31,11 +31,20 @@ export const tripLine = (t: TripDto) => `${tripDates(t.start, t.end)} · ${tripC
 /** A town as people say it: "Bozeman, Montana", or the town alone when its region is not known. */
 export const townName = (t: TownDto) => (t.region ? `${t.town}, ${t.region}` : t.town);
 
-/** What Trips says of how they were found: "Grouped by place and date from photos taken away from home in Bozeman, Montana." */
-export const homeNote = (home: TownDto) => `Grouped by place and date from photos taken away from home in ${townName(home)}.`;
+/** What Trips says of how they were found: "Grouped by place and date from photos taken more than 30 miles from home in Bozeman, Montana." */
+export const homeNote = (home: TownDto, miles: number) => `Grouped by place and date from photos taken more than ${milesSaid(miles)} from home in ${townName(home)}.`;
+
+/** How far from home a trip begins, as it is said: "30 miles". Always miles (Jamie, 2026-11-18). */
+export const milesSaid = (miles: number) => `${miles.toLocaleString()} mile${miles === 1 ? '' : 's'}`;
 
 /** What Trips says when there is none yet. */
-export const NO_TRIPS = 'No trips yet. A trip is at least 10 photos and videos taken more than 30 miles from home, with no more than two days between them.';
+export const noTrips = (miles: number) => `No trips yet. A trip is at least 10 photos and videos taken more than ${milesSaid(miles)} from home, with no more than two days between them.`;
+
+/** The distances from home the person can choose among, in miles. */
+export const AWAY_STOPS: readonly number[] = [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 150, 200, 300, 500];
+
+/** Which of the distances offered is nearest the one set, for where the slider stands. */
+export const nearestStop = (miles: number) => AWAY_STOPS.reduce((best, stop, i) => (Math.abs(stop - miles) < Math.abs(AWAY_STOPS[best] - miles) ? i : best), 0);
 
 /** A day of a trip, as its heading says: "Day 1 · Jul 18". */
 export function dayTitle(index: number, day: string): string {

@@ -311,7 +311,7 @@ describe('what the page reads', () => {  it('asks for groups fifty to a page, by
     expect(lastRequest().url).toBe(url);
     // Left where the page's own request will find it, without asking for it a second time.
     expect(swr.mutate).toHaveBeenCalledExactlyOnceWith(url, expect.any(Promise), { revalidate: false });
-    expect(pictures).toEqual([api.thumbnailUrl('p1'), api.thumbnailUrl('p2')]);
+    expect(pictures).toEqual([api.thumbnailUrl('p1'), api.thumbnailUrl('v1'), api.thumbnailUrl('p2')]);
   });
 
   it('makes nothing of a page that could not be fetched ahead', async () => {
@@ -642,6 +642,8 @@ describe('Swipe to clean on a phone', () => {
     await expect(api.decideSwipe('a', true)).resolves.toEqual(state);
     expect(lastRequest()).toEqual({ url: `${API}/swipe/decide`, init: { method: 'POST', body: JSON.stringify({ id: 'a', delete: true }), headers: json } });
     expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/swipe`, state, { revalidate: false });
+    await api.playVideo('/Photo Library/IMG_2.MOV');
+    expect(lastRequest()).toEqual({ url: `${API}/viewer/play`, init: { method: 'POST', body: '{"path":"/Photo Library/IMG_2.MOV"}', headers: json } });
     await api.undoSwipe();
     expect(lastRequest()).toEqual({ url: `${API}/swipe/undo`, init: { method: 'POST', headers: json } });
     await api.spareSwipe('a', false);
@@ -841,6 +843,12 @@ describe('trips', () => {
     expect([asked(`${API}/trips`), asked(`${API}/trips/abc`), asked(`${API}/year`), asked(undefined)]).toEqual([true, true, false, false]);
     await api.chooseHome(null);
     expect(lastRequest().init!.body).toBe('{"town":null}');
+    await api.chooseAway(75);
+    expect(lastRequest()).toEqual({ url: `${API}/trips/away`, init: { method: 'POST', body: '{"miles":75}', headers: json } });
+    api.useTownSearch('São Paulo');
+    expect(swr.useSWR).toHaveBeenLastCalledWith(`${API}/trips/towns?q=S%C3%A3o%20Paulo`, expect.any(Function), { keepPreviousData: true });
+    api.useTownSearch('');
+    expect(swr.useSWR).toHaveBeenLastCalledWith(null, expect.any(Function), { keepPreviousData: true });
     answering(undefined, 202);
     await api.makeTripFolder('gla');
     expect(lastRequest()).toEqual({ url: `${API}/trips/gla/folder`, init: { method: 'POST', body: '{}', headers: json } });
@@ -1124,7 +1132,7 @@ describe("a phone's locations", () => {
     answering(undefined, 204);
     const asks: [() => Promise<unknown>, string, string][] = [
       [() => api.turnOnLocation('google-drive'), 'google-drive/on', '{}'], [() => api.turnOffLocation('google-drive'), 'google-drive/off', '{}'],
-      [() => api.locationInstead('dropbox'), 'dropbox/instead', '{}'], [() => api.disconnectLocation('dropbox'), 'dropbox/disconnect', '{}'],
+      [() => api.disconnectLocation('dropbox'), 'dropbox/disconnect', '{}'],
       [() => api.removeLocation('s 1'), 's%201/remove', '{}'], [() => api.renameLocation('s1', 'NAS'), 's1/name', '{"name":"NAS"}'],
       [() => api.setCountAt(2), 'count', '{"countAt":2}'], [api.backUpToLocations, 'backup', '{}'], [api.checkLocations, 'check', '{}'],
       [api.pauseLocations, 'pause', '{}'], [api.locationsIfDue, 'auto', '{}'], [() => api.sendToLocation('s1', ['a']), 's1/send', '{"ids":["a"]}'],

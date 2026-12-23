@@ -3,6 +3,7 @@ using CoreImage;
 using ImageIO;
 using Vision;
 using Trovolve.Domain.Services;
+using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.iOS;
 
@@ -41,7 +42,7 @@ public sealed class ImageIOAnalyzer : IImageAnalyzer
         var signature = Grid(work);
         // Decoded at the size sharpness is measured at (ImageFingerprint.SharpnessEdge), so it is measured as it is.
         var sharpness = ImageFingerprint.Sharpness(Rgb(work, (int)work.Width, (int)work.Height), (int)work.Width, (int)work.Height);
-        return new ImageAnalysis(sideways ? down : across, sideways ? across : down, FormatOf(source.TypeIdentifier), null,
+        return new ImageAnalysis(sideways ? down : across, sideways ? across : down, PictureTypes.FormatOf(source.TypeIdentifier), null,
             ImageFingerprint.PerceptualHash(signature), signature, Jpeg(thumbnail, 0.82f), sharpness, Labels(work));
     }
 
@@ -103,16 +104,4 @@ public sealed class ImageIOAnalyzer : IImageAnalyzer
         }
         return data.ToArray();
     }
-
-    private static string FormatOf(string? type) => type switch
-    {
-        "public.jpeg" => "JPEG",
-        "public.heic" => "HEIC",
-        "public.heif" => "HEIF",
-        "public.png" => "PNG",
-        "public.tiff" => "TIFF",
-        "com.compuserve.gif" => "GIF",
-        null => "UNKNOWN",
-        _ => type[(type.LastIndexOf('.') + 1)..].ToUpperInvariant(),
-    };
 }

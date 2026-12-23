@@ -121,7 +121,7 @@ public static class TrovolvePhoneServices
     private static IServiceCollection AddPhone<TPhotos>(this IServiceCollection s, TPhotos photos, IVideoCompressor compressor, string root, IPhotoAccess access, IImageAnalyzer analyzer,
         string dataFolder, string cacheFolder, ITransferAdvertiser advertiser, IAppStore appStore, ICodeScanner scanner, IComputerFinder computers, IDeviceStatus device,
         INotifier notifier, IShareSheet share, IVaultKeyStore vaultKeys, IUnlocker unlocker, IWidgets widgets, string name, ITransferListener? listener, string? vaultFolder = null)
-        where TPhotos : class, IPhotoFileSystem, IPhotoChangesTogether, IFavoritePhotos, ISharingCopies, IPhotoDetails, IPhotoImport
+        where TPhotos : class, IPhotoFileSystem, IPhotoChangesTogether, IFavoritePhotos, ISharingCopies, IPhotoDetails, IPhotoImport, IVideoFrames, IVideoPlayer
     {
         // The hidden vault's own files, beside what Trovolve records, where the phone never empties them.
         var vault = new FolderVaultFiles(vaultFolder ?? Path.Combine(dataFolder, "Hidden"));
@@ -151,7 +151,7 @@ public static class TrovolvePhoneServices
         // The other places it backs up to: cloud services and those Connect to server adds.
         s.AddSingleton(sp => new BackupLocations(sp.GetRequiredService<ILocationStore>(), sp.GetRequiredService<ILocationSecrets>(), sp.GetRequiredService<IRemoteFolders>(),
             sp.GetRequiredService<ICloudAccounts>(), sp.GetRequiredService<IWebSignIn>(), sp.GetRequiredService<PhoneBackup>(), sp.GetRequiredService<IBackupLedger>(),
-            sp.GetRequiredService<OrganizeLibrary>(), photos, photos, sp.GetRequiredService<Subscription>(), sp.GetRequiredService<DailyRemovals>(), sp.GetRequiredService<DailyBackups>(), device,
+            sp.GetRequiredService<OrganizeLibrary>(), photos, photos, sp.GetRequiredService<Subscription>(), sp.GetRequiredService<DailyRemovals>(), device,
             Path.TrimEndingDirectorySeparator(root), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<BackupLocations>>()));
         // Swipe to clean: a set a day, what is marked deleted together at the end.
         s.AddSingleton(sp => new SwipeToClean(sp.GetRequiredService<ISwipeStore>(), sp.GetRequiredService<OrganizeLibrary>(), photos, sp.GetRequiredService<PhoneBackup>(),
@@ -165,6 +165,9 @@ public static class TrovolvePhoneServices
         // Search, favorites, and copies to share without their place: Library and its viewer.
         s.AddSingleton<IFavoritePhotos>(photos);
         s.AddSingleton<ISharingCopies>(photos);
+        // Stills of videos, and playing them, as the phone does.
+        s.AddSingleton<IVideoFrames>(photos);
+        s.AddSingleton<IVideoPlayer>(photos);
         s.AddSingleton(sp => new PhotoSearch(sp.GetRequiredService<IPhotoRepository>(), sp.GetRequiredService<IPlaceNameResolver>(), sp.GetRequiredService<Subscription>()));
         // Trips, away from home; Year in review counts them, and its cards and the result screens' go to the share sheet.
         s.AddSingleton(sp => new Trips(sp.GetRequiredService<IPhotoRepository>(), sp.GetRequiredService<IPlaceNameResolver>(), sp.GetRequiredService<ITripStore>()));
@@ -178,7 +181,7 @@ public static class TrovolvePhoneServices
         // The home screen widgets, handed what to show.
         s.AddSingleton(sp => new PhoneWidgets(widgets, device, sp.GetRequiredService<CleanUpCategories>(), sp.GetRequiredService<PhoneBackup>(), sp.GetRequiredService<SwipeToClean>()));
         // The hidden vault: sealed inside Trovolve, behind the phone's own question, carried to the computer sealed.
-        s.AddSingleton(sp => new HiddenVault(vaultKeys, unlocker, vault, photos, photos, photos, sp.GetRequiredService<OrganizeLibrary>(), analyzer, sp.GetRequiredService<IPhotoRepository>(),
+        s.AddSingleton(sp => new HiddenVault(vaultKeys, unlocker, vault, photos, photos, photos, sp.GetRequiredService<OrganizeLibrary>(), analyzer, photos, sp.GetRequiredService<IPhotoRepository>(),
             sp.GetRequiredService<IThumbnailStore>(), sp.GetRequiredService<Subscription>(), sp.GetRequiredService<DailyRemovals>(), sp.GetRequiredService<PhoneBackup>(),
             Path.TrimEndingDirectorySeparator(root), sp.GetRequiredService<TimeProvider>()));
         s.AddTrovolveApplication().AddTrovolveCore();

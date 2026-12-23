@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { refreshSearch, thumbnailUrl, useSearch } from '../../lib/apiClient';
 import { useBackLayer } from '../../lib/backStack';
 import { deviceWord, usePhone } from '../../lib/phone';
-import { fileOf, foundLine, PART_LABELS, proLine, SEARCH_TRY, useRecentSearches } from '../../lib/search';
+import { fileOf, filesOf, foundLine, PART_LABELS, proLine, SEARCH_TRY, useRecentSearches } from '../../lib/search';
 import type { OrganizeFileDto } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { ListGroup, ListRow } from './Controls';
-import { ArrowBackIcon, ClockIcon, CloseIcon, SearchIcon, VideoIcon } from './Icons';
+import { VideoStill } from '../VideoStill';
+import { ArrowBackIcon, ClockIcon, CloseIcon, SearchIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
 
 /** Library's search field: it opens Search. */
@@ -24,7 +25,8 @@ export function SearchField({ onOpen, side }: { onOpen(): void; /** Beside a tab
 interface Props {
   /** The library's files, which a match opens in the viewer. */
   readonly files: readonly OrganizeFileDto[];
-  onOpen(file: OrganizeFileDto): void;
+  /** Opens a match, with every match in its order, which a swipe goes through. */
+  onOpen(file: OrganizeFileDto, among: readonly OrganizeFileDto[]): void;
   notify(message: string, kind: ToastKind): void;
   onClose(): void;
 }
@@ -52,7 +54,7 @@ export function SearchScreen({ files, onOpen, notify, onClose }: Props) {
 
   function open(photo: Parameters<typeof fileOf>[0]) {
     const file = fileOf(photo, files);
-    if (file) onOpen(file);
+    if (file) onOpen(file, filesOf(found.data!.photos, files));
     else notify(`Trovolve is still reading ${photo.fileName}. Try again in a moment.`, 'info');
   }
 
@@ -109,7 +111,7 @@ export function SearchScreen({ files, onOpen, notify, onClose }: Props) {
                 <li key={photo.id}>
                   <button type="button" aria-label={photo.fileName} onClick={() => open(photo)} className="relative block aspect-square w-full overflow-hidden bg-fill">
                     {photo.isVideo
-                      ? <span className="absolute inset-0 grid place-items-center text-t2"><VideoIcon /></span>
+                      ? <VideoStill src={thumbnailUrl(photo.id)} className="absolute inset-0" />
                       : <img src={thumbnailUrl(photo.id)} alt="" loading="lazy" className="h-full w-full object-cover" />}
                   </button>
                 </li>
