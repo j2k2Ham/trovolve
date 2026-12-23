@@ -17,6 +17,10 @@
   --shadow: rgba(0, 0, 0, .5); --scrim: rgba(0, 1, 1, .72);
   /* The brand's teal black, in both themes: the phone apps' launch screens and the launch played on them. */
   --launch: #061415;
+  /* The map: land, the grid drawn where a device cannot draw it, water, forest, ice, borders, roads, and names with
+     the edge drawn round them. The skins have a land and a grid of their own. In hex, as the map's own library reads them. */
+  --map: #1b2224; --map-line: rgba(255, 255, 255, .045); --map-water: #0c1215; --map-green: #1c2b27; --map-ice: #2c363a;
+  --map-border: #5c6b70; --map-road: #3a474b; --map-text: #b9c3c7; --map-halo: #10171a;
   color-scheme: dark;
 }
 .light {
@@ -32,6 +36,8 @@
   --ident: #00586b; --ident-bg: #d1f2f8;
   --same: #292f32; --same-bg: rgba(26, 38, 38, .08);
   --shadow: rgba(28, 33, 44, .18); --scrim: rgba(30, 35, 37, .40);
+  --map: #eef1ee; --map-line: rgba(0, 0, 0, .045); --map-water: #bfd9e0; --map-green: #dbe8da; --map-ice: #f9fcfd;
+  --map-border: #94a3a5; --map-road: #cdd4d1; --map-text: #435053; --map-halo: #ffffff;
   color-scheme: light;
 }
 

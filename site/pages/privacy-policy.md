@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: October 28, 2026
+Last updated: December 23, 2026
 
 This policy explains what {{name}} does with information about you and your photos. {{name}} is made by {{publisher}} ("we", "us"). If you have a question about it, write to {{supportEmail}}.
 
@@ -8,7 +8,7 @@ This policy explains what {{name}} does with information about you and your phot
 
 - {{name}} works on your own computer, iPhone or iPad. Your photos, and everything {{name}} learns about them, stay on that device.
 - We do not collect, receive, sell or share personal information. {{name}} has no accounts, no advertising, no analytics and no tracking, and sends no usage or crash data to us.
-- The only times information leaves your device are when you choose to: when you look at a map, open a place in OpenStreetMap, or write to us. Each is described below.
+- The only times information leaves your device are when you choose to: when you open a place in OpenStreetMap, or write to us. Each is described below.
 
 ## What {{name}} reads
 
@@ -29,9 +29,7 @@ Many photos record where they were taken. {{name}} turns that position into the 
 
 ## Maps
 
-Where {{name}} shows a map, the map comes from Google Maps. To draw it, your device asks Google for the part of the map being shown, which tells Google that area (which may be where your photos were taken) and your device's internet address. Google handles that information under its own privacy policy, at https://policies.google.com/privacy, and its terms for Google Maps, at https://maps.google.com/help/terms_maps/. {{name}} places your photos on the map itself; it does not send Google the photos or their list of positions. If you do not open a map, nothing is sent to Google.
-
-{{name}} for iPhone and iPad does not show maps.
+Where {{name}} shows a map, the map is built into the app and drawn on your device. Looking at it, moving it and zooming in send nothing to anyone: neither the part of the map you look at nor where your photos were taken.
 
 ## Opening a place in OpenStreetMap
 

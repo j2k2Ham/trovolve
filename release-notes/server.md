@@ -12,6 +12,7 @@ The first release of {{name}} for Windows and Mac.
 - **Categories** finds large videos, screenshots, bursts, blurry shots and what messaging apps saved.
 - Videos show a still from them, as the computer itself makes it, and open in its own player at a double-click.
 - **Organize** sorts a folder's photos and videos into folders by place and date, with a preview before anything moves, and Undo.
+- **Organize** shows its suggested folders on a map of the world, to move and zoom, that is part of {{name}}: it works with no connection, and sends nothing to anyone.
 - **Phones** backs up your iPhone, iPad or Android phone to this computer over Wi-Fi, each file checked as it arrives, and can name the copies by date and make a folder for each trip.
 - **Move to Recycle Bin** (Move to Trash on a Mac) sends what waits in `_Trovolve_Removed` to the computer's own bin.
 - The free plan removes 10 photos and videos a day. Pro, bought on your phone, covers this computer too.
@@ -24,3 +25,4 @@ The first release of {{name}} for Windows and Mac.
 - A video's date is shown in this computer's time zone, while a photo's is the time where it was taken.
 - On the travel map, a trip's label can lie under a neighbouring pin when two trips are close.
 - Heavily recompressed copies are listed as similar shots, not duplicates, on purpose.
+- The map shows larger towns and main roads, not streets.

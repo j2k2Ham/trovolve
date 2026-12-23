@@ -15,6 +15,7 @@ The first release of {{name}} for Android.
 - Everything that scrolls shows a bar at its edge, which you can drag.
 - **Clean up** finds duplicates, similar shots, large videos, screenshots, bursts, blurry shots and what messaging apps saved, with Swipe to clean and Free up space. What you delete goes to the bin, where it waits for 30 days.
 - **Organize** suggests folders by place and date, with a preview before anything moves.
+- **Organize** and **Trips** show your places on a map of the world, to move and zoom, that is part of {{name}}: it works with no connection, and sends nothing to anyone.
 - **Backup** sends your photos and videos to your computer over Wi-Fi, each checked as it arrives, and with Pro to the cloud storage and servers you connect. Safe to delete then frees space on this phone or tablet.
 - Widgets for the home screen, and Search, Swipe and Back up now from the app icon's menu.
 - The free plan removes 10 photos and videos a day, and backs up 10 a day to your computer.
@@ -26,3 +27,4 @@ The first release of {{name}} for Android.
 - Signing in to Google Drive, OneDrive and Dropbox is not available in this version yet.
 - Android asks before each batch of photos is moved or deleted.
 - Folders can be made only inside DCIM, Pictures or Movies, as Android requires.
+- The map shows larger towns and main roads, not streets.

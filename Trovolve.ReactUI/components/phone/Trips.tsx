@@ -6,10 +6,11 @@ import type { DistanceUnit } from '../../lib/distance';
 import { formatDuration } from '../../lib/format';
 import { deviceWord, usePhone } from '../../lib/phone';
 import { fileOf, filesOf } from '../../lib/search';
-import { awaySaid, awayStops, dayTitle, folderNote, homeNote, nearestStop, noTrips, townName, tripCount, tripDates, tripLine, tripMap } from '../../lib/trips';
+import { awaySaid, awayStops, dayTitle, folderNote, homeNote, nearestStop, noTrips, townName, tripCount, tripDates, tripLine } from '../../lib/trips';
 import type { OrganizeFileDto, PhotoDto, TownDto, TripDto, TripsDto } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { VideoStill } from '../VideoStill';
+import { WorldMap } from '../WorldMap';
 import { ListGroup, ListRow, PhoneButton, Radio, Segmented } from './Controls';
 import { CollectionTile } from './CollectionTile';
 import { HomeIcon, PlacesIcon } from './Icons';
@@ -73,7 +74,7 @@ interface Props {
 }
 
 /**
- * 29–31: Trips, over every tab: the trips as a list or on a plain map, home with Change, and a trip with its days and
+ * 29–31: Trips, over every tab: the trips as a list or on the map, home with Change, and a trip with its days and
  * Make a folder on the computer. Built on the phone; nothing about where photos were taken leaves it.
  */
 export function TripsScreen({ files, unit, frozen = false, onOpen, notify, onClose }: Props) {
@@ -246,33 +247,40 @@ interface MapProps {
   onOpen(id: string): void;
 }
 
-/** 30: the trips as pins on a plain map, each with its count and name, and home. */
+/** 30: the trips as pins on the map, each with its count and name, and home. */
 function TravelMap({ trips, home, fill, picked, onOpen }: MapProps) {
-  const { platform, tablet } = usePhone();
-  const map = tripMap(trips, home);
-  // A label goes under its pin, from the pin's left near the map's left edge, to its right near the right edge.
-  const under = { start: 'translate(-18px, 22px)', middle: 'translate(-50%, 22px)', end: 'translate(calc(-100% + 18px), 22px)' };
+  // A label goes under its pin: from the pin's left near the map's left edge, to its right near the right edge.
+  const under = (across: number) => (across < 0.25 ? 'translate(-18px, 22px)' : across > 0.75 ? 'translate(calc(-100% + 18px), 22px)' : 'translate(-50%, 22px)');
   return (
     <>
-      <div role="group" aria-label="Map" className={`overflow-hidden bg-map [background-image:linear-gradient(var(--map-line)_1px,transparent_1px),linear-gradient(90deg,var(--map-line)_1px,transparent_1px)] [background-size:40px_40px] ${fill ? 'absolute inset-0' : 'relative h-[420px] rounded-[20px]'}`}>
-        <span aria-label={`Home, ${townName(home)}`} role="img" className="absolute flex -translate-x-[13px] -translate-y-1/2 items-center gap-1.5" style={{ left: `${map.home.x}%`, top: `${map.home.y}%` }}>
-          <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-white text-black shadow-[0_0_0_2px_var(--bg)]"><HomeIcon /></span>
-          <span className="rounded-md bg-bg px-1.5 py-0.5 text-[12.5px] font-semibold">Home</span>
-        </span>
-        {/* Every label under every pin, so that one trip's name never hides another's count. */}
-        {map.pins.map(p => (
-          <span key={p.id} aria-hidden className="pointer-events-none absolute whitespace-nowrap rounded-md bg-bg px-1.5 py-0.5 text-[12.5px] font-semibold"
-            style={{ left: `${p.x}%`, top: `${p.y}%`, transform: under[p.label] }}>{p.name}</span>
-        ))}
-        {map.pins.map(p => (
-          <button key={p.id} type="button" aria-label={`${p.name}, ${tripCount(p.photos, trips.find(t => t.id === p.id)!.videos)}`} aria-pressed={fill ? p.id === picked : undefined} onClick={() => onOpen(p.id)}
-            className={`absolute grid h-9 min-w-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 px-2 text-[13px] font-bold tabular-nums shadow-[0_2px_8px_rgba(0,0,0,.3)] ${p.id === picked ? 'z-10 border-acc bg-white text-black' : 'border-bg bg-acc text-on-acc'}`}
-            style={{ left: `${p.x}%`, top: `${p.y}%` }}>
-            {p.photos.toLocaleString()}
-          </button>
-        ))}
-      </div>
-      {!fill && <p className="text-[13.5px] text-t2">Each pin is a trip, with its photo count. The map is drawn on this {deviceWord(platform, tablet)}; where photos were taken is never sent anywhere.</p>}
+      <WorldMap label="Map" points={[home, ...trips]} padding={72} className={fill ? 'absolute inset-0' : 'relative h-[420px] rounded-[20px]'}>
+        {at => {
+          const homeSpot = at(home), pins = trips.map(t => ({ ...t, spot: at(t) }));
+          return (
+            <>
+              {homeSpot && (
+                <span aria-label={`Home, ${townName(home)}`} role="img" className="absolute flex -translate-x-[13px] -translate-y-1/2 items-center gap-1.5" style={homeSpot.style}>
+                  <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-white text-black shadow-[0_0_0_2px_var(--bg)]"><HomeIcon /></span>
+                  <span className="rounded-md bg-bg px-1.5 py-0.5 text-[12.5px] font-semibold">Home</span>
+                </span>
+              )}
+              {/* Every label under every pin, so that one trip's name never hides another's count. */}
+              {pins.map(p => p.spot && (
+                <span key={p.id} aria-hidden className="pointer-events-none absolute whitespace-nowrap rounded-md bg-bg px-1.5 py-0.5 text-[12.5px] font-semibold"
+                  style={{ ...p.spot.style, transform: under(p.spot.across) }}>{p.name}</span>
+              ))}
+              {pins.map(p => p.spot && (
+                <button key={p.id} type="button" aria-label={`${p.name}, ${tripCount(p.photos, p.videos)}`} aria-pressed={fill ? p.id === picked : undefined} onClick={() => onOpen(p.id)}
+                  className={`absolute grid h-9 min-w-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 px-2 text-[13px] font-bold tabular-nums shadow-[0_2px_8px_rgba(0,0,0,.3)] ${p.id === picked ? 'z-10 border-acc bg-white text-black' : 'border-bg bg-acc text-on-acc'}`}
+                  style={p.spot.style}>
+                  {p.photos.toLocaleString()}
+                </button>
+              ))}
+            </>
+          );
+        }}
+      </WorldMap>
+      {!fill && <p className="text-[13.5px] text-t2">Each pin is a trip, with its photo count.</p>}
     </>
   );
 }

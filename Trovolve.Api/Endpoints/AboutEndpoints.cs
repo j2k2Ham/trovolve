@@ -32,6 +32,7 @@ internal sealed class AboutEndpoints
             SupportEmail = _product.SupportEmail, Website = _product.Website, PrivacyPolicyUrl = _product.PrivacyPolicyUrl, TermsUrl = _product.TermsUrl, SupportUrl = _product.SupportUrl,
             DownloadUrl = _product.DownloadUrl,
             Timings = new TimingsDto { SwipeNextSeconds = settings.SwipeNextSeconds, YearCardSeconds = settings.YearCardSeconds, HoldSeconds = settings.HoldSeconds },
+            MapDetail = settings.MapDetail is { } detail ? new MapDetailDto { Url = detail.Url, Zoom = detail.Zoom } : null,
         }, ct);
         return resp;
     }

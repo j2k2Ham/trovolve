@@ -5,7 +5,7 @@ import { shortDistance } from '../../lib/distance';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { newAlbumBase, whereIs, type Album, type Library } from '../../lib/library';
 import {
-  checkFolderName, dateRange, joinPath, mapLayout, monthOf, pathOf, RADII, relativeFolder, resolveNames, shortDate, type Clash, type ClashChoice, type Suggestion,
+  checkFolderName, dateRange, joinPath, mapDots, monthOf, pathOf, RADII, relativeFolder, resolveNames, shortDate, type Clash, type ClashChoice, type MapDot, type Suggestion,
 } from '../../lib/organize';
 import { usePhone } from '../../lib/phone';
 import {
@@ -14,6 +14,7 @@ import {
 import type { OrganizeBatchDto, OrganizeFileDto, OrganizePlanDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
 import { VideoStill } from '../VideoStill';
+import { WorldMap } from '../WorldMap';
 import { Chip, IconButton, ListGroup, ListRow, PhoneButton, Radio, Segmented, StickyFooter } from './Controls';
 import { ChevronIcon, DoneIcon, ListIcon, MapIcon, PlusIcon, SlidersIcon, TrashIcon } from './Icons';
 import { NewAlbumSheet } from './Library';
@@ -46,7 +47,7 @@ interface Props {
 
 /**
  * Organize on a phone or tablet: the albums or folders suggested for what is in none yet, by place or date, as a list or
- * on a plain map; a suggestion's preview, pushed on a phone and beside the list on a tablet, where nothing moves until
+ * on the map; a suggestion's preview, pushed on a phone and beside the list on a tablet, where nothing moves until
  * Move; and what was moved lately, with Undo.
  */
 export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, removeLocation = true, notify }: Props) {
@@ -58,10 +59,10 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string>();
   const byPlace = settings.group === 'place';
-  const map = useMemo(() => {
+  const dots = useMemo(() => {
     const live = rows.flatMap(r => (r.suggestion ? [r.suggestion] : []));
-    return byPlace && organize.view === 'map' && library.listing ? mapLayout(live, library.listing.places, settings) : undefined;
-  }, [rows, byPlace, organize.view, library.listing, settings]);
+    return byPlace && organize.view === 'map' && library.listing ? mapDots(live, library.listing.places) : undefined;
+  }, [rows, byPlace, organize.view, library.listing]);
 
   async function undo(batchId: string) {
     setBusy(true);
@@ -92,8 +93,8 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
             {library.reading.total > 0 ? `Reading your photos… ${library.reading.done.toLocaleString()} of ${library.reading.total.toLocaleString()}` : 'Reading your photos…'}
           </p>
         )}
-        {map && map.dots.length > 0 && (
-          <PhoneMap map={map} rows={rows} picked={picked ?? map.dots[0].key} onPick={setPicked} onPreview={look} />
+        {dots && (
+          <PhoneMap dots={dots} rows={rows} picked={picked ?? dots[0].key} onPick={setPicked} onPreview={look} />
         )}
         {organize.view === 'list' || !byPlace ? (
           rows.length > 0 ? (
@@ -203,35 +204,35 @@ function Rows({ rows, selected, onOpen }: { readonly rows: readonly OrganizeRow[
 }
 
 interface MapProps {
-  readonly map: NonNullable<ReturnType<typeof mapLayout>>;
+  readonly dots: readonly MapDot[];
   readonly rows: readonly OrganizeRow[];
   readonly picked: string;
   onPick(key: string): void;
   onPreview(key: string): void;
 }
 
-/** The suggestions as dots on a plain map, drawn here from their positions; the one picked as a card under it, with Preview. */
-function PhoneMap({ map, rows, picked, onPick, onPreview }: MapProps) {
+/** The suggestions as dots on the map; the one picked as a card under it, with Preview. */
+function PhoneMap({ dots, rows, picked, onPick, onPreview }: MapProps) {
   const { tablet } = usePhone();
   // The dot picked, or the first should it have gone, as it does once its files have moved.
-  const row = rows.find(r => r.key === picked && r.suggestion) ?? rows.find(r => r.key === map.dots[0].key)!;
+  const row = rows.find(r => r.key === picked && r.suggestion) ?? rows.find(r => r.key === dots[0].key)!;
   const shown = row.suggestion!;
   const facts = rowFacts(row);
   return (
     <>
-      <div role="group" aria-label="Map" className={`relative overflow-hidden bg-map [background-image:linear-gradient(var(--map-line)_1px,transparent_1px),linear-gradient(90deg,var(--map-line)_1px,transparent_1px)] [background-size:40px_40px] ${tablet ? 'h-[420px] rounded-[20px]' : 'h-[360px] rounded-[24px]'}`}>
-        {map.dots.map(d => {
-          const n = rows.find(r => r.key === d.key)!.suggestion!.files.length, on = d.key === row.key, size = 26 + Math.sqrt(n) * 1.05;
-          return (
-            <button key={d.key} type="button" aria-label={`${d.tip}`} aria-pressed={on} onClick={() => onPick(d.key)}
-              className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center ${on ? 'z-10' : ''}`} style={{ left: `${d.x}%`, top: `${d.y}%` }}>
-              <span className={`grid place-items-center rounded-full text-[12px] font-bold tabular-nums ${on ? 'bg-acc text-on-acc shadow-[0_0_0_3px_var(--cell)]' : 'bg-cell text-t1 shadow-[inset_0_0_0_2px_var(--acc)]'}`} style={{ width: size, height: size }}>{n.toLocaleString()}</span>
-              {on && <span className="mt-1 whitespace-nowrap rounded-md bg-cell px-1.5 py-0.5 text-[12px] font-semibold">{shown.name}</span>}
+      <WorldMap label="Map" points={dots} className={`relative shrink-0 ${tablet ? 'h-[420px] rounded-[20px]' : 'h-[360px] rounded-[24px]'}`}>
+        {at => dots.map(d => {
+          const n = rows.find(r => r.key === d.key)!.suggestion!.files.length, on = d.key === row.key, size = 26 + Math.sqrt(n) * 1.05, spot = at(d);
+          return spot && (
+            <button key={d.key} type="button" aria-label={d.tip} aria-pressed={on} onClick={() => onPick(d.key)}
+              className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-[12px] font-bold tabular-nums ${on ? 'z-10 bg-acc text-on-acc shadow-[0_0_0_3px_var(--cell)]' : 'bg-cell text-t1 shadow-[inset_0_0_0_2px_var(--acc)]'}`}
+              style={{ ...spot.style, width: size, height: size }}>
+              {n.toLocaleString()}
+              {on && <span className="absolute top-full mt-1 whitespace-nowrap rounded-md bg-cell px-1.5 py-0.5 text-[12px] font-semibold text-t1">{shown.name}</span>}
             </button>
           );
         })}
-        <p className="absolute inset-x-3 bottom-2.5 text-[12px] text-t2">Drawn on this phone. Positions are never sent anywhere.</p>
-      </div>
+      </WorldMap>
       <div className="flex items-center gap-3.5 rounded-cell bg-cell p-3.5">
         <Mosaic of={shown.files} />
         <span className="flex min-w-0 flex-1 flex-col">

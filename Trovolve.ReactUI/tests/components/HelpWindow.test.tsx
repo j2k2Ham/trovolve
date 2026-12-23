@@ -76,7 +76,7 @@ describe('the guide itself', () => {
   it('is searched by every word looked for, whatever their case and wherever in a topic they are', () => {
     expect(searchGuide('', 'computer')).toEqual(COMPUTER);
     expect(searchGuide('   ', 'computer')).toEqual(COMPUTER);
-    expect(ids('SATELLITE', 'computer')).toEqual(['organize']);
+    expect(ids('STREETS', 'computer')).toEqual(['organize']);
     // Words marked as names on screen are found like any others, and all the words must be there.
     expect(ids('delete permanently recycle', 'computer')).toEqual(['removed']);
     expect(ids('burst frames', 'computer')).toContain('similar');
@@ -222,7 +222,7 @@ describe('the help window', () => {
     expect(topics().length).toBeLessThan(COMPUTER.length);
     expect(reading()).toBe('Similar shots');
     await userEvent.clear(search());
-    await userEvent.type(search(), 'satellite');
+    await userEvent.type(search(), 'streets');
     expect(topics().map(t => t.firstElementChild!.textContent)).toEqual(['Organize: suggested folders']);
     expect(reading()).toBe('Organize: suggested folders');
     expect(page()).toHaveTextContent('1 of 1');

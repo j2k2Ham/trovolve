@@ -17,6 +17,8 @@ public static class SelfCheck
     {
         if (!Running) return;
         config.UserContentController.AddScriptMessageHandler(new Report(), "selfCheck");
+        // Past its first launch, which the page reads once as it starts, so that the check can open its screens.
+        config.UserContentController.AddUserScript(new WKUserScript(new NSString("localStorage.setItem('trovolve-first-run', 'done')"), WKUserScriptInjectionTime.AtDocumentStart, true));
         config.UserContentController.AddUserScript(new WKUserScript(new NSString(Script), WKUserScriptInjectionTime.AtDocumentEnd, true));
     }
 
@@ -178,6 +180,26 @@ public static class SelfCheck
               canvas.getContext('2d').fillRect(0, 0, 500, 500);
               await post('share', { image: canvas.toDataURL('image/png').split(',').pop(), name: 'card.png' });
               await close();
+            });
+            // Opened in the page itself: the web view must take MapLibre's worker, a file of
+            // the app's own address, and the worker must ask for the map, for it to be drawn.
+            await step('the map in Organize is drawn from the map in the app', async () => {
+              const asked = [], real = window.fetch;
+              window.fetch = (address, init) => { if (String(address).includes('/api/map')) asked.push(String(address)); return real(address, init); };
+              const until = async (what, find) => {
+                for (let i = 0; i < 150; i++) { const found = find(); if (found) return found; await new Promise(r => setTimeout(r, 200)); }
+                throw new Error('waited for ' + what);
+              };
+              const button = name => [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent).trim().startsWith(name));
+              try {
+                await post('terms/accept');
+                (await until('the Organize tab', () => document.querySelector('nav[aria-label="Tabs"]') && button('Organize'))).click();
+                (await until('the map button', () => button('Show the map'))).click();
+                const map = await until('the map', () => document.querySelector('[data-map="drawn"]'));
+                // The file's own list of tiles is read first, so a second part is a tile, which only the worker asks for.
+                await until('its tiles', () => asked.length > 1);
+                return { parts: asked.length, pins: map.querySelectorAll('button[aria-pressed]').length };
+              } finally { window.fetch = real; }
             });
             await step('a page of the app that is not there is refused, and a wrong address of the service', async () => {
               const page = await fetch('/not-here.txt'), service = await fetch('/api/not-here', { headers });

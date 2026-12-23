@@ -367,6 +367,7 @@ test.describe('on a phone', () => {
     if (isMobile) await trips.getByRole('radio', { name: 'Map' }).click();
     const map = trips.getByRole('group', { name: 'Map' });
     await expect(map.getByRole('img', { name: 'Home, Bozeman, Montana' })).toBeVisible();
+    await expect(map).toHaveAttribute('data-map', 'drawn');
     await map.getByRole('button', { name: 'Glacier National Park, 12 photos' }).click();
     if (!isMobile) await trips.getByRole('region', { name: 'Glacier National Park' }).getByRole('button', { name: 'Open trip' }).click();
 

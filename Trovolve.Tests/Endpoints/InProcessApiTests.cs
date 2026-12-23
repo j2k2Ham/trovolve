@@ -77,6 +77,7 @@ public sealed class InProcessApiTests
     [Test]
     [Arguments("index.html", "text/html; charset=utf-8")]
     [Arguments("_next/static/chunks/MAIN.JS", "text/javascript; charset=utf-8")]
+    [Arguments("_next/static/media/maplibre-gl-worker.1fdw.mjs", "text/javascript; charset=utf-8")]
     [Arguments("_next/static/media/font.woff2", "font/woff2")]
     [Arguments("data.bin", "application/octet-stream")]
     public async Task Each_File_Of_The_Page_Is_Said_To_Be_What_It_Is(string file, string expected, CancellationToken ct)

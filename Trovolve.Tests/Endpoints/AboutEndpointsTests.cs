@@ -163,6 +163,41 @@ public class AboutEndpointsTests
     }
 
     [Test]
+    public async Task Reads_Where_The_Closer_Map_Is_Hosted_And_Refuses_One_That_Cannot_Be_Used(CancellationToken ct)
+    {
+        static ProductSettings Limits(string map) => ProductLimits.Read(new MemoryStream(Encoding.UTF8.GetBytes($$"""{ "freeRemovalsPerDay": 10, "freeBackupsPerDay": 10, "trialReminderDays": 2, "monthlyReminderDays": 4, "yearlyReminderDays": 9, "freeSwipeSetSize": 7, "proSwipeSetSize": 30, "swipeNextSeconds": 2, "yearCardSeconds": 7, "holdSeconds": 2, "proMonthlyPrice": 2.5, "proYearlyPrice": 25, "familyMonthlyPrice": 3.25, "familyYearlyPrice": 35{{map}} }""")));
+
+        // Blank or missing, the built-in map is all there is, whatever zoom waits beside it.
+        foreach (var none in new[] { "", """, "mapDetailUrl": "" """, """, "mapDetailUrl": " ", "mapDetailZoom": 11 """ })
+            await Assert.That(Limits(none).MapDetail).IsNull();
+        await Assert.That(Limits(""", "mapDetailUrl": " https://maps.trovolve.example/world.pmtiles ", "mapDetailZoom": 11 """).MapDetail).IsEqualTo(new MapDetail("https://maps.trovolve.example/world.pmtiles", 11));
+        await Assert.That(Limits(""", "mapDetailUrl": "https://maps.trovolve.example/world.pmtiles", "mapDetailZoom": 15 """).MapDetail!.Zoom).IsEqualTo(15);
+        foreach (var wrong in new[]
+        {
+            "\"mapDetailUrl\": \"world.pmtiles\", \"mapDetailZoom\": 11", "\"mapDetailUrl\": \"http://maps.trovolve.example/w\", \"mapDetailZoom\": 11", "\"mapDetailUrl\": \"https://maps.trovolve.example/w\"",
+            "\"mapDetailUrl\": \"https://maps.trovolve.example/w\", \"mapDetailZoom\": \"11\"", "\"mapDetailUrl\": \"https://maps.trovolve.example/w\", \"mapDetailZoom\": 11.5",
+            "\"mapDetailUrl\": \"https://maps.trovolve.example/w\", \"mapDetailZoom\": 6", "\"mapDetailUrl\": \"https://maps.trovolve.example/w\", \"mapDetailZoom\": 16",
+        })
+            await Assert.That(Assert.Throws<InvalidDataException>(() => Limits(", " + wrong))!.Message)
+                .IsEqualTo("product.json has a mapDetailUrl that cannot be used: it is an https address, with mapDetailZoom a whole number from 7 to 15.");
+    }
+
+    [Test]
+    public async Task Tells_The_Page_Where_The_Closer_Map_Is_Only_When_There_Is_One(CancellationToken ct)
+    {
+        async Task<System.Text.Json.JsonElement> SaysAsync(MapDetail? detail)
+        {
+            var settings = new SettableProductSettings { Settings = ProductLimits.Bundled with { MapDetail = detail } };
+            return (await new TestApi(s => s.AddSingleton<IProductSettingsSource>(settings)).SendAsync(Http.Get("about"), ct)).Json().GetProperty("mapDetail");
+        }
+
+        await Assert.That((await SaysAsync(null)).ValueKind).IsEqualTo(System.Text.Json.JsonValueKind.Null);
+        var hosted = await SaysAsync(new MapDetail("https://maps.trovolve.example/world.pmtiles", 11));
+        await Assert.That(hosted.GetProperty("url").GetString()).IsEqualTo("https://maps.trovolve.example/world.pmtiles");
+        await Assert.That(hosted.GetProperty("zoom").GetInt32()).IsEqualTo(11);
+    }
+
+    [Test]
     public async Task Builds_In_The_Product_Json_At_The_Root_Of_The_Repository(CancellationToken ct)
     {
         await Assert.That(ProductInfo.Bundled.Name).IsEqualTo("Trovolve");

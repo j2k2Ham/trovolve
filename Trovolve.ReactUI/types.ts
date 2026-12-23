@@ -340,6 +340,16 @@ export interface AboutDto {
   downloadUrl: string | null;
   /** How long the page waits in the few places it does, as product.json has it. */
   timings: TimingsDto;
+  /** The closer map Trovolve hosts, as product.json has it; null while only the built-in map is used. */
+  mapDetail: MapDetailDto | null;
+}
+
+/** A hosted map file drawn past the built-in map's own zoom (Trovolve.Contracts.About.MapDetailDto). */
+export interface MapDetailDto {
+  /** Where the file is. */
+  url: string;
+  /** How far in it goes. */
+  zoom: number;
 }
 
 /** How long the page waits, in seconds (Trovolve.Contracts.About.TimingsDto). */

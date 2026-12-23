@@ -249,7 +249,8 @@ export const GUIDE: GuideTopic[] = [
         tips: [
           'With the folders grouped by place, the map shows each as a dot. Click a dot to see that folder’s files.',
           'Click the map itself, or the button in its corner, to open it large. A dot clicked there shows its files and closes the large map.',
-          'When a Google Maps key is set, the map is Google’s, with **Map** and **Satellite**; otherwise it is a plain map drawn by Trovolve. The **Map** switch above the settings hides it.',
+          'Drag the map to move it. Zoom with the wheel, or with **+** and **−** in its corner. The line at its foot is a scale, in miles or kilometers as **Distances** in Settings says.',
+          'The map of the whole world is part of Trovolve, so it works with no connection, and where your photos were taken is sent to no one. It shows countries, regions, larger towns and main roads, not streets. The **Map** switch above the settings hides it.',
         ],
       },
       {
@@ -546,9 +547,9 @@ export const GUIDE: GuideTopic[] = [
         ],
       },
       {
-        heading: 'The map is a plain one',
+        heading: 'The map is only dots on a plain background',
         text: [
-          'Google’s map needs a key, set when Trovolve is started, and a connection to Google. Without either, the plain map is shown; it works the same way.',
+          'This browser could not draw the map, which needs WebGL: turn on hardware acceleration in its settings, or try another browser. The dots are in the right places all the same, and work the same way.',
         ],
       },
     ],
@@ -742,7 +743,7 @@ export const GUIDE: GuideTopic[] = [
           'A trip is at least 10 photos and videos taken away from home (more than 30 miles, unless you set another distance), with no more than two days between them. A photo taken at home ends a trip. Each is named after the landmark or town where you took the most, or two towns when you spent time in both.',
           'To call a trip something of your own, open it and choose **Rename**, type the name, and **Save**. Its folder on your computer takes the name too. **Use Trovolve’s name** gives it Trovolve’s again.',
           'Home is the town where you took photos on the most days, until you set your own. **Set home**, at the top of Trips, or **Home** under **Trips** in Settings, lets you find any town by name, or by its ZIP code in the United States, choose one from your photos, or go back to **Where most photos are taken**. When none of your photos say where they were taken, you can still set it there. The slider there sets how far from home trips begin, up to 500 miles (800 km), in miles or kilometers as **Distances** in Settings says.',
-          '**List** shows each trip with its dates and how many photos and videos it has. **Map** shows each trip as a pin with its count, beside **Home**; tap a pin to open the trip. The map is drawn on your phone, and where your photos were taken never leaves it.',
+          '**List** shows each trip with its dates and how many photos and videos it has. **Map** shows each trip as a pin with its count, beside **Home**; tap a pin to open the trip. Drag the map to move it, and pinch it, or tap **+** and **−**, to zoom. The map of the world is part of Trovolve, so it works with no connection, and where your photos were taken is sent to no one.',
           'Tap a trip to see its cover, its dates and what you took each day. Tap a photo to view it.',
           'Once you have paired a computer, **Make a folder on** your computer puts the trip’s copies there in a folder of their own, named by the month and the place, such as **Pictures/Trovolve/2026-07 Glacier National Park**. Anything of the trip the computer does not have yet is sent first. Nothing changes on your phone. When it is done, Trovolve says where the folder is, and the trip says **Folder created**.',
           'Seeing your trips, the map and each trip’s photos is free. Making a trip’s folder on your computer is part of Pro: on the free plan, **Make a folder on** opens **Trovolve Pro** first.',
@@ -1048,7 +1049,7 @@ export const GUIDE: GuideTopic[] = [
         tips: [
           'By place, each suggestion is a place, with some of its photos, how many and how large, and when they were taken. By date, each is a year, with the places in it.',
           '**Options** sets how: **Group by**; **Nearby places**, **Combine** within 1, 5, 15, 25 or 50 miles (or kilometers, as **Distances** in Settings says) or **Keep separate**; names after the **Landmark or area** or the **Town**; what goes inside each, by **Year**, **Month** or **Nothing**; and whether to sort **Photos & videos**, **Photos** or **Videos**.',
-          'The map button at the top shows the suggestions as dots on a plain map; tap a dot to see that suggestion under the map. The map is drawn on this device, and no position is sent anywhere. The list button goes back.',
+          'The map button at the top shows the suggestions as dots on a map; tap a dot to see that suggestion under the map. Drag the map to move it, and pinch it, or tap **+** and **−**, to zoom. The map of the world is part of Trovolve, so it works with no connection, and no position is sent anywhere. The list button goes back.',
           'Photos with no location stay where they are when grouping by place. The row that counts them opens Library’s **No location**.',
         ],
       },

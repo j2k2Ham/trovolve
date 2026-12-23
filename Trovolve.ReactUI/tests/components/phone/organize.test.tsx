@@ -152,11 +152,10 @@ describe('Organize\'s list', () => {
     expect(screen.queryByRole('region', { name: 'Preview' })).not.toBeInTheDocument();
   });
 
-  it('shows the suggestions as dots on a plain map, the one picked as a card with Preview', async () => {
+  it('shows the suggestions as dots on the map, the one picked as a card with Preview', async () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Show the map' }));
     const map = screen.getByRole('group', { name: 'Map' });
-    expect(map).toHaveTextContent('Drawn on this phone. Positions are never sent anywhere.');
     const dots = within(map).getAllByRole('button');
     expect(dots.map(d => d.getAttribute('aria-label'))).toEqual(['Anaconda · 4 files', 'Uptown Butte · 1 file']);
     expect(dots[0]).toHaveAttribute('aria-pressed', 'true');

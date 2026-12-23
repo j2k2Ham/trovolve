@@ -1,6 +1,6 @@
 import { expect, message, test, type Photos } from '../fixtures/app';
 import { PLACES } from '../fixtures/media';
-import { menu, openOrganize, photoFiles, preview, suggestions, tile } from '../fixtures/screens';
+import { landAndSea, menu, openOrganize, photoFiles, preview, suggestions, tile } from '../fixtures/screens';
 import type { Page } from '@playwright/test';
 
 // Two pictures taken in Butte in 2022, one in Anaconda in 2023, and one that says nowhere.
@@ -54,6 +54,27 @@ test.describe('Organize: suggested folders', () => {
     await suggestions(page).getByRole('button', { name: 'Show the files with no location' }).click();
     await expect(tile(page, 'IMG_0004.JPG')).toBeVisible();
     await expect(tile(page, 'IMG_0001.JPG')).toBeHidden();
+  });
+
+  test('the folders are on a map of the world, read from the program alone, which opens large', async ({ page, photos, program }) => {
+    trip(photos);
+    await page.emulateMedia({ colorScheme: 'light' });
+    const elsewhere: string[] = [];
+    page.on('request', r => { if (/^https?:/.test(r.url()) && !r.url().startsWith(program.url)) elsewhere.push(r.url()); });
+    await openOrganize(page, photos.root);
+    await suggestions(page).getByRole('button', { name: 'Enlarge the map' }).click();
+    const large = page.getByRole('dialog', { name: 'Map' });
+    const map = large.getByRole('group', { name: 'Large map of the suggested folders' });
+    await landAndSea(map);
+    // Its pins are where they should be on it: Anaconda west and north of Butte.
+    const [anaconda, butte] = await Promise.all(['Anaconda · 1 file', 'Butte · 2 files'].map(name => map.getByRole('button', { name }).boundingBox()));
+    expect(anaconda!.x).toBeLessThan(butte!.x);
+    expect(anaconda!.y).toBeLessThan(butte!.y);
+    await map.getByRole('button', { name: 'Anaconda · 1 file' }).click();
+    await expect(large).toBeHidden();
+    await expect(tile(page, 'IMG_0003.JPG')).toBeVisible();
+    await expect(tile(page, 'IMG_0001.JPG')).toBeHidden();
+    expect(elsewhere).toEqual([]);
   });
 
   test('distances are in miles until Settings says kilometers, which changes which places share a folder', async ({ page, photos }) => {

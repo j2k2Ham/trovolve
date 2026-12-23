@@ -24,6 +24,14 @@ Object.defineProperty(window, 'matchMedia', {
 class NoIntersections { observe() {} disconnect() {} }
 Object.defineProperty(window, 'IntersectionObserver', { configurable: true, writable: true, value: NoIntersections });
 
+// The test browser lays nothing out, so nothing ever changes size; a test of what does says so itself.
+class NoSizes { observe() {} disconnect() {} }
+Object.defineProperty(window, 'ResizeObserver', { configurable: true, writable: true, value: NoSizes });
+
+// The test browser cannot draw a map: its library never arrives, and what is on a map shows on the plain background, in
+// the same places. The map's own tests bring a stand-in of the library (tests/components/WorldMap.test.tsx).
+vi.mock('../lib/mapLibrary', () => ({ loadMapLibrary: () => new Promise(() => {}) }));
+
 // Every test starts with the service saying the note asking for a backup was accepted, as nearly all are of what comes
 // after it; its own tests stand in their own answer through the API client. Every other request goes as before.
 const realFetch = globalThis.fetch;

@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last updated: October 28, 2026
+Last updated: December 23, 2026
 
 These terms are an agreement between you and {{publisher}} ("we", "us"), who makes {{name}}. By installing or using {{name}}, you agree to them. If you do not agree, do not use {{name}}.
 
@@ -34,7 +34,7 @@ As far as the law allows, we are not liable for any indirect, incidental, specia
 
 ## Services provided by others
 
-Where {{name}} shows a map, it uses Google Maps, and by using the map you agree to Google's terms for Google Maps, at https://maps.google.com/help/terms_maps/, and Google's privacy policy, at https://policies.google.com/privacy. Links to other sites, such as OpenStreetMap, take you to services we do not run, under their own terms.
+The maps {{name}} shows are made from OpenStreetMap's data, © OpenStreetMap contributors, under the Open Database License, at https://www.openstreetmap.org/copyright. They are a guide to where photos were taken, not for finding your way. Links to other sites, such as OpenStreetMap, take you to services we do not run, under their own terms.
 
 ## Purchases
 

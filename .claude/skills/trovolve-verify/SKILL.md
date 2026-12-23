@@ -26,10 +26,9 @@ Use one to try anything that moves or deletes files, or that would disturb Jamie
   dotnet e2e\.cache\server\Trovolve.Server.dll --urls http://localhost:7099
   ```
 
-  It serves the page itself, at http://localhost:7099, with no map key in it.
+  It serves the page itself, at http://localhost:7099.
 - **A page that reloads as it changes:** robocopy `Trovolve.ReactUI` to the scratchpad, excluding `node_modules`, `.next`, `out` and `.env.local`. Give it its own `npm ci` (never a junction to the repo's `node_modules`), then run `npx next dev -p 3100` with `NEXT_PUBLIC_API_BASE=http://localhost:7099/api`. Start the service with `--Cors:Origins:0=http://localhost:3100`.
 - **Driving it:** `playwright-core` with `chromium.launch({ channel: 'chrome' })` from a folder of its own in the scratchpad. Take screenshots in both themes (the class `light` on `html`) and at 390 px wide, and wait for colour transitions to settle before judging one.
-- **Google's maps:** start the scratch page with a made-up key, and strip `key=` from the Maps script request in Playwright to get Google's unbilled development-mode map. Never use or commit Jamie's key from `.env.local`.
 
 ## Jamie's photos and data
 

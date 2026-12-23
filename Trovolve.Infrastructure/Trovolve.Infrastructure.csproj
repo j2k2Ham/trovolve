@@ -15,6 +15,8 @@
     <EmbeddedResource Include="Places\places.tsv.gz" />
     <EmbeddedResource Include="Places\landmarks.tsv.gz" />
     <EmbeddedResource Include="Places\zips.tsv.gz" />
+    <!-- The map every program draws: OpenStreetMap's, to zoom 6, ODbL (see Map/README.md). -->
+    <EmbeddedResource Include="Map\world.pmtiles" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MetadataExtractor" Version="2.9.3" />

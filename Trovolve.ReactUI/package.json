@@ -12,7 +12,9 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "maplibre-gl": "^6.23.1",
     "next": "16.4.5",
+    "pmtiles": "^4.5.0",
     "qrcode-generator": "^2.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

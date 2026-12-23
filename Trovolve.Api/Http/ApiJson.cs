@@ -124,6 +124,7 @@ internal sealed record RemovedAnswer(
 /// <summary>Every type the endpoints read or write, for which the compiler writes the JSON code.</summary>
 [JsonSerializable(typeof(Trovolve.Contracts.About.AboutDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.About.TimingsDto))]
+[JsonSerializable(typeof(Trovolve.Contracts.About.MapDetailDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.BackupSettingsDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.BackupTileDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.BackupStateDto))]
