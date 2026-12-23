@@ -511,6 +511,12 @@ export const GUIDE: GuideTopic[] = [
     keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing'],
     sections: [
       {
+        heading: 'A card with Trovolve’s mark stays on the screen',
+        text: [
+          'It says what is being fetched, and goes by itself once that is in. It takes no click, so the bar, the tabs and **Escape** work meanwhile. A large folder on an external disk takes the longest.',
+        ],
+      },
+      {
         heading: 'A red bar says the Trovolve service is not answering',
         text: [
           'The page is still open but the program behind it has stopped, so what is shown may be out of date. Start Trovolve again and press **Retry**.',
@@ -585,6 +591,7 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Finding your way',
         tips: [
+          'While a screen’s photos or figures are being fetched, Trovolve’s mark comes apart and gathers again on a card saying what it is waiting for. It goes by itself. The tabs and **Back** work meanwhile, so you need not wait for it.',
           'The tabs, **Library**, **Clean up**, **Organize** and **Backup**, are at the foot of the screen. Each keeps where you were in it; tap the tab you are on to go back to its first screen. While you scroll the tabs slide out of the way, and come back when you stop.',
           'The menu, **☰** at the top right of each tab, has **Theme**, **Scan again** (on Clean up), **Settings**, **Support** (saying how many errors there have been), **Help**, **About Trovolve**, and, while anything still waits in Trovolve Removed from before, **Move to …** to send it where the phone keeps deleted photos. On a tablet, **Menu** is at the foot of the sidebar or the rail instead.',
           'On a screen opened over another, its header, with the back arrow, slides out of sight as you scroll down, and back as soon as you scroll up. **Help**, **Support** and **About Trovolve** from the menu do the same, and their back arrow closes them.',
@@ -1049,7 +1056,7 @@ export const GUIDE: GuideTopic[] = [
         tips: [
           'By place, each suggestion is a place, with some of its photos, how many and how large, and when they were taken. By date, each is a year, with the places in it.',
           '**Options** sets how: **Group by**; **Nearby places**, **Combine** within 1, 5, 15, 25 or 50 miles (or kilometers, as **Distances** in Settings says) or **Keep separate**; names after the **Landmark or area** or the **Town**; what goes inside each, by **Year**, **Month** or **Nothing**; and whether to sort **Photos & videos**, **Photos** or **Videos**.',
-          'The map button at the top shows the suggestions as dots on a map; tap a dot to see that suggestion under the map. Drag the map to move it, and pinch it, or tap **+** and **−**, to zoom. The map of the world is part of Trovolve, so it works with no connection, and no position is sent anywhere. The list button goes back.',
+          'The map button at the top shows the suggestions as dots on a map; tap a dot to see that suggestion under the map. Drag the map to move it, and pinch it, or tap **+** and **−**, to zoom. **Tap the map twice**, or the button in its corner, to open it over the whole screen, with the suggestion tapped at its foot and its **Preview**; **Back** closes it. The map of the world is part of Trovolve, so it works with no connection, and no position is sent anywhere. The list button goes back.',
           'Photos with no location stay where they are when grouping by place. The row that counts them opens Library’s **No location**.',
         ],
       },

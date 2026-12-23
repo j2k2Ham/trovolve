@@ -1,0 +1,118 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Loading, LoadingMark, PicturesLoading } from '../../components/Loading';
+import { LOADING_AFTER, LOADING_CARRIES, PICTURES_WAIT } from '../../lib/loading';
+
+const card = () => document.querySelector<HTMLElement>('[data-loading]');
+const holdsBack = () => card()!.style.animationDelay;
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+/** Lets time go by, with whatever was to happen in it. */
+const pass = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+describe('the loading card', () => {
+  it('says what is being loaded, with how far it has got once there is something to count', () => {
+    const { rerender } = render(<Loading says="Finding your trips…" />);
+    expect(screen.getByRole('status')).toHaveTextContent(/^Finding your trips…$/);
+    rerender(<Loading says="Reading your photos and videos…" progress={{ done: 0, total: 0 }} />);
+    expect(screen.getByRole('status')).toHaveTextContent(/^Reading your photos and videos…$/);
+    rerender(<Loading says="Reading your photos and videos…" progress={{ done: 1500, total: 6000 }} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Reading your photos and videos…1,500 of 6,000');
+    expect(screen.getByRole('status').querySelector<HTMLElement>('[style]')!.style.width).toBe('25%');
+  });
+
+  it('says how things stand meanwhile, where there is something to say', () => {
+    render(<Loading says="Reading your photos and videos…" soFar="No photos or videos yet." progress={{ done: 3, total: 9 }} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Reading your photos and videos…No photos or videos yet.3 of 9');
+  });
+
+  it('takes no press, so what is under it still answers', () => {
+    render(<Loading says="Finding your trips…" />);
+    expect(card()!.className).toContain('pointer-events-none');
+  });
+
+  it('holds back a moment, unless it takes over from one just seen', () => {
+    pass(LOADING_CARRIES * 10);
+    const quick = render(<Loading says="Quick" />);
+    expect(holdsBack()).toBe(`${LOADING_AFTER}ms`);
+    pass(LOADING_AFTER - 1);
+    quick.unmount();
+    const seen = render(<Loading says="After one never seen" />);
+    expect(holdsBack()).toBe(`${LOADING_AFTER}ms`);
+    pass(LOADING_AFTER);
+    seen.unmount();
+    pass(LOADING_CARRIES - 1);
+    const next = render(<Loading says="Straight after" />);
+    expect(holdsBack()).toBe('0ms');
+    next.unmount();
+    pass(LOADING_CARRIES);
+    render(<Loading says="Later" />);
+    expect(holdsBack()).toBe(`${LOADING_AFTER}ms`);
+  });
+
+  it('gives way to what went wrong', () => {
+    const { rerender } = render(<Loading says="Finding bursts…" failed={new Error('The phone did not answer.')} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('This could not be loaded: The phone did not answer.');
+    expect(card()).toBeNull();
+    rerender(<Loading says="Finding bursts…" failed="gone" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('This could not be loaded: gone');
+  });
+
+  it('draws the mark\'s five layers, for the eye only', () => {
+    const { container } = render(<LoadingMark />);
+    expect(container.querySelectorAll('polygon')).toHaveLength(5);
+    expect(container.firstElementChild).toHaveAttribute('aria-hidden');
+  });
+});
+
+describe('waiting for the pictures first seen', () => {
+  const box = (top: number, left = 0, size = 100) => ({ top, left, width: size, height: size, bottom: top + size, right: left + size }) as DOMRect;
+  let boxes: Record<string, DOMRect>;
+  let done: Set<string>;
+  beforeEach(() => {
+    boxes = {};
+    done = new Set();
+    vi.spyOn(HTMLImageElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLImageElement) { return boxes[this.alt] ?? box(0, 0, 0); });
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) { return done.has(this.alt); });
+  });
+  const grid = (of: string, ...names: string[]) => <div><PicturesLoading of={of} says="Loading the trip's photos…" />{names.map(n => <img key={n} alt={n} src="x" />)}</div>;
+
+  it('shows the card until each one on the screen has come or failed, whatever is still coming out of sight', () => {
+    boxes = { a: box(0), b: box(0, 100), here: box(0, 200), below: box(window.innerHeight), above: box(-100), before: box(0, -100), beside: box(0, window.innerWidth) };
+    done.add('here');
+    render(grid('all', 'a', 'b', 'here', 'below', 'above', 'before', 'beside', 'hidden'));
+    expect(card()).toBeNull();
+    pass(20);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the trip\'s photos…');
+    fireEvent.load(screen.getByAltText('a'));
+    expect(card()).not.toBeNull();
+    fireEvent.error(screen.getByAltText('b'));
+    expect(card()).toBeNull();
+  });
+
+  it('shows nothing when all are in, and looks again when the grid shows something else', () => {
+    boxes = { a: box(0), b: box(0) };
+    done.add('a');
+    const { rerender } = render(grid('all', 'a'));
+    pass(20);
+    expect(card()).toBeNull();
+    rerender(grid('videos', 'b'));
+    pass(20);
+    expect(card()).not.toBeNull();
+  });
+
+  it('waits no longer once the person scrolls on, or after a while', () => {
+    boxes = { a: box(0), b: box(0) };
+    const { rerender } = render(grid('all', 'a'));
+    pass(20);
+    fireEvent.wheel(window);
+    expect(card()).toBeNull();
+    rerender(grid('videos', 'b'));
+    pass(20);
+    expect(card()).not.toBeNull();
+    pass(PICTURES_WAIT);
+    expect(card()).toBeNull();
+  });
+});

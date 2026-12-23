@@ -3,6 +3,7 @@ import type { Map as LibreMap } from 'maplibre-gl';
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAbout } from '../lib/apiClient';
+import { DOUBLE_TAP_MS } from '../lib/doubleTap';
 import { shortDistance, type DistanceUnit } from '../lib/distance';
 import { loadMapLibrary } from '../lib/mapLibrary';
 import { LOOK_PAST, fitView, mapColors, mapFonts, mapStyle, offsetIn, scaleOf, zoomOf, type MapPoint, type MapView } from '../lib/worldMap';
@@ -28,6 +29,8 @@ interface Props {
   readonly unit?: DistanceUnit;
   /** A click on the map itself: not on what is drawn on it, and not the end of a drag. */
   onPress?(): void;
+  /** Two taps or clicks on the map itself, which then do not zoom it. */
+  onPressTwice?(): void;
   /** What stands in the corner at the top right. */
   readonly corner?: React.ReactNode;
   /** What is drawn on the map, given where a place falls on it; undefined for one out of sight. */
@@ -49,7 +52,7 @@ const viewOf = (map: LibreMap): MapView => ({ latitude: map.getCenter().lat, lon
  * with whatever is given drawn on it. Nothing about it leaves the device while no closer map is set (product.json's
  * mapDetailUrl). Where the device cannot draw it, the same things show in the same places on a plain background.
  */
-export function WorldMap({ label, points, padding = 60, className, unit, onPress, corner, children }: Props) {
+export function WorldMap({ label, points, padding = 60, className, unit, onPress, onPressTwice, corner, children }: Props) {
   const detail = useAbout().data?.mapDetail ?? undefined, detailUrl = detail?.url, zoom = zoomOf(detail);
   const holder = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(UNMEASURED);
@@ -58,6 +61,7 @@ export function WorldMap({ label, points, padding = 60, className, unit, onPress
   // Once the person has moved the map it stays where they put it, until it is given other places.
   const theirs = useRef(false);
   const pressed = useRef({ x: 0, y: 0 });
+  const pressedAt = useRef(-Infinity);
   const places = points.map(p => `${p.latitude},${p.longitude}`).join(' ');
   const view = moved ?? fitView(points, size, padding, zoom);
 
@@ -66,6 +70,7 @@ export function WorldMap({ label, points, padding = 60, className, unit, onPress
     const { latitude, longitude, zoom: at } = fitted();
     to.jumpTo({ center: [longitude, latitude], zoom: at });
   });
+  const zoomsTwice = useEffectEvent(() => onPressTwice === undefined);
   const style = useEffectEvent((closer: boolean) => mapStyle(mapColors(), mapFonts(), closer ? detail : undefined));
 
   useEffect(() => {
@@ -76,7 +81,7 @@ export function WorldMap({ label, points, padding = 60, className, unit, onPress
       const drawn = made = new library.Map({
         container: holder.current!, style: style(closer), center: [longitude, latitude], zoom: at, maxZoom: zoom + LOOK_PAST,
         // North stays up and the map flat; one world, not one after another; and who made the map is said by the page.
-        dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: false, attributionControl: false,
+        doubleClickZoom: zoomsTwice(), dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: false, attributionControl: false,
         locale: { 'Map.Title': label },
       });
       drawn.touchZoomRotate.disableRotation();
@@ -131,7 +136,11 @@ export function WorldMap({ label, points, padding = 60, className, unit, onPress
   }
   function press(e: React.MouseEvent) {
     const still = Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) < 4;
-    if (still && !(e.target as Element).closest('button, a')) onPress!();
+    if (!still || (e.target as Element).closest('button, a')) return;
+    onPress?.();
+    const twice = e.timeStamp - pressedAt.current < DOUBLE_TAP_MS;
+    pressedAt.current = twice ? -Infinity : e.timeStamp;
+    if (twice) onPressTwice?.();
   }
   function nearer(by: 1 | -1) {
     theirs.current = true;
@@ -143,7 +152,7 @@ export function WorldMap({ label, points, padding = 60, className, unit, onPress
   return (
     // A click on the map is also a button in its corner, which the keyboard has.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
-    <div role="group" aria-label={label} data-map={map ? 'drawn' : 'plain'} onPointerDownCapture={e => { pressed.current = { x: e.clientX, y: e.clientY }; }} onClick={onPress && press}
+    <div role="group" aria-label={label} data-map={map ? 'drawn' : 'plain'} onPointerDownCapture={e => { pressed.current = { x: e.clientX, y: e.clientY }; }} onClick={press}
       className={`isolate overflow-clip bg-map ${onPress ? '[&_canvas]:cursor-zoom-in' : ''} ${className}`}>
       {/* MapLibre's own styles would make this relative, leaving it with no height, and write the pins' names in a font of theirs. */}
       <div ref={holder} className="!absolute inset-0 ![font:inherit]" />

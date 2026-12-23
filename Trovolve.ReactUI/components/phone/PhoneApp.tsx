@@ -133,10 +133,10 @@ export function PhoneApp(props: Props) {
   const pushed = (listing && form === 'phone') || reviewing || previewing;
   // Backing up: asked while the app shows its tabs; a backup due runs by itself as they first show.
   const ready = !cover;
-  const backup = useBackup(ready).data;
+  const backupAsked = useBackup(ready), backup = backupAsked.data;
   const paired = !!backup?.computer;
   const libraryBackup = useLibraryBackup(ready && paired).data;
-  const safe = useSafeReview((ready && paired) || sheet === 'safe').data;
+  const safeAsked = useSafeReview((ready && paired) || sheet === 'safe'), safe = safeAsked.data;
   useEffect(() => {
     if (!ready) return;
     void backUpIfDue().catch(() => undefined);
@@ -322,7 +322,7 @@ export function PhoneApp(props: Props) {
           lowStorage={notices.state?.lowStorage} onLowStorage={lowStorage => void notices.change({ lowStorage })} />,
         organize: <OrganizeScreen organize={organize} library={library} made={made} onMade={album => setMade(m => [...m, album])} notify={notify}
           onNoLocation={() => { setFilter('unplaced'); props.onTab('library'); }} removeLocation={props.settings.removeLocationWhenSharing} />,
-        backup: <BackupScreen state={backup} notify={notify} onChoose={() => { setAgain(true); setSelecting(true); props.onTab('library'); }} onPair={() => setSheet('pair')}
+        backup: <BackupScreen state={backup} failed={backupAsked.error} notify={notify} onChoose={() => { setAgain(true); setSelecting(true); props.onTab('library'); }} onPair={() => setSheet('pair')}
           locations={locations} onSettings={openSettings} files={library.files} onSend={ids => { setSentLast(ids); void send(ids); }} sentLast={sentLast} sent={sentInPane ? sentShown : undefined} />,
       }}
       sheet={<>
@@ -332,7 +332,7 @@ export function PhoneApp(props: Props) {
         {(sheet === 'erase' || offering) && removed && <MoveRemoved removed={removed} busy={busy} onMove={() => void erase()} onLater={() => { setOffered(() => 'later'); closeSheet(); }} />}
         {sheet === 'recent' && <RecentSheet batches={batches ?? []} root={library.root} busy={busy} onUndo={b => void undo(b.id)} onClose={closeSheet} />}
         {sheet === 'safe' && (
-          <SafeToDelete safe={safe} notify={notify} onBack={closeSheet} onRemoved={(removed, partial) => { setSheet(undefined); setFreed({ removed, partial }); }} />
+          <SafeToDelete safe={safe} failed={safeAsked.error} notify={notify} onBack={closeSheet} onRemoved={(removed, partial) => { setSheet(undefined); setFreed({ removed, partial }); }} />
         )}
         {sheet === 'pair' && <Pair later notify={notify} onNext={closeSheet} />}
         {freed && (

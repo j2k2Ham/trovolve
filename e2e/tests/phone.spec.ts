@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, message, test } from '../fixtures/app';
 import { LIST_PRICES, noFix, Phone, RECOVERY_KEY, SAFE } from '../fixtures/phone';
-import { leaveSettings, phoneCollection, phoneSettings, phoneTab, pressBack, question } from '../fixtures/screens';
+import { accessible, leaveSettings, phoneCollection, phoneSettings, phoneTab, pressBack, question } from '../fixtures/screens';
 import { PLACES } from '../fixtures/media';
 
 /** What scrolls around something on a phone's screen, as a finger drawn over it would scroll. */
@@ -901,6 +901,82 @@ test.describe('on a phone', () => {
     await viewer.getByRole('button', { name: 'Back' }).click();
     await expect(viewer).toBeHidden();
     await expect(preview.getByText('3 of 3 files will move.', { exact: false })).toBeVisible();
+  });
+
+  test('Two taps on Organize\'s map open it on a page of its own, over the whole screen, which Back puts away and Preview leaves for the album @phone', async ({ page, photos, isMobile }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1, at: PLACES.butte, taken: new Date(2023, 6, 4, 10, 0) });
+    photos.picture('IMG_0002.JPG', { seed: 2, at: PLACES.missoula, taken: new Date(2023, 6, 5, 10, 0) });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await page.goto('/');
+    await phoneTab(page, 'Organize');
+    await expect(page.getByRole('list', { name: 'Suggestions' }).getByRole('button', { name: /^Butte/ })).toBeVisible({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Show the map' }).click();
+    const small = page.getByRole('group', { name: 'Map', exact: true });
+    await expect(small).toHaveAttribute('data-map', 'drawn');
+    // As a finger would, clear of the pins and buttons; a mouse where there is no touch.
+    const twice = async (map: import('@playwright/test').Locator) => {
+      const { x, y, width } = (await map.boundingBox())!;
+      const [px, py] = [x + width * .5, y + 24];
+      if (isMobile) { await page.touchscreen.tap(px, py); await page.touchscreen.tap(px, py); } else await page.mouse.dblclick(px, py);
+    };
+    await twice(small);
+    const large = page.getByRole('dialog', { name: 'Map of the suggested albums' });
+    const map = large.getByRole('group', { name: 'Large map' });
+    await expect(map).toHaveAttribute('data-map', 'drawn');
+    await expect(large.getByRole('heading', { level: 1 })).toHaveText('2 suggested albums');
+    // The whole screen, but for the picked album at its foot.
+    await expect.poll(async () => { const box = (await large.boundingBox())!, view = page.viewportSize()!; return [box.x, box.y, box.width, box.height].join() === [0, 0, view.width, view.height].join(); }).toBe(true);
+    await map.getByRole('button', { name: /^Missoula/ }).click();
+    await expect(map.getByRole('button', { name: /^Missoula/ })).toHaveAttribute('aria-pressed', 'true');
+    await accessible(page, 'The large map', '[role=dialog]');
+    await large.getByRole('button', { name: 'Back' }).click();
+    await expect(large).toBeHidden();
+    await expect(small).toBeVisible();
+
+    await page.getByRole('button', { name: 'Open the map full screen' }).click();
+    await large.getByRole('button', { name: 'Preview' }).click();
+    await expect(large).toBeHidden();
+    await expect(page.getByRole('main').getByRole('heading', { name: 'Missoula' }).first()).toBeVisible();
+  });
+
+  test('While what a screen shows is being fetched, the loading card says so, then waits for the pictures first seen, and Back works meanwhile @phone', async ({ page, photos, isMobile }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1 });
+    photos.picture('IMG_0002.JPG', { seed: 2 });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    let read!: () => void, answer!: () => void, draw!: () => void;
+    const listed = new Promise<void>(done => { read = done; }), answered = new Promise<void>(done => { answer = done; }), drawn = new Promise<void>(done => { draw = done; });
+    await page.route(url => url.pathname.endsWith('/api/organize/files'), async route => { await listed; await route.fallback(); });
+    await page.route(url => url.pathname.endsWith('/api/trips'), async route => { await answered; await route.fallback(); });
+    await page.route(url => /\/api\/organize\/.*thumbnail/.test(url.pathname), async route => { await drawn; await route.fallback(); });
+    await page.goto('/');
+    await phoneTab(page, 'Library');
+    const card = page.locator('[data-loading]:visible');
+    await expect(card.getByText('Reading your photos and videos…')).toBeVisible();
+    await expect(card.getByText('No photos or videos yet.')).toBeVisible();
+    await expect(card).toHaveCSS('opacity', '1');
+    read();
+    await expect(card.getByText('Loading your photos and videos…')).toBeVisible({ timeout: 60_000 });
+    await expect(card).toHaveCount(1);
+    draw();
+    await expect(card).toHaveCount(0);
+
+    const trips = await phoneCollection(page, 'Trips', isMobile);
+    await expect(card.getByRole('status')).toHaveText('Finding your trips…');
+    await expect(card).toHaveCSS('opacity', '1');
+    await accessible(page, 'The loading card', '[data-loading]');
+    if (isMobile) {
+      await trips.getByRole('button', { name: 'Back' }).click();
+      await expect(trips).toBeHidden();
+      await expect(card).toHaveCount(0);
+      await phoneCollection(page, 'Trips', isMobile);
+    }
+    answer();
+    await expect(card).toHaveCount(0);
+    await expect(trips).toContainText(/No trips|trip/);
   });
 
   test('On the free plan, Organize shows its suggestions with their real counts, and Move opens the Pro sheet, moving nothing @phone', async ({ page, photos }) => {

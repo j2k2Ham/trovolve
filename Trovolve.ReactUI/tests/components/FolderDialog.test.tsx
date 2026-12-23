@@ -181,7 +181,7 @@ describe('a folder already there', () => {
     open();
     await userEvent.click(button('Folder already there'));
     expect(folders()).toHaveAttribute('aria-busy', 'true');
-    expect(folders()).toHaveTextContent('Loading…');
+    expect(screen.getByText('Opening your folders…')).toBeInTheDocument();
     expect(button('Up')).toBeDisabled();
     waiting.resolve(DISK[ROOT]);
     await waitFor(() => expect(folders()).toHaveAttribute('aria-busy', 'false'));

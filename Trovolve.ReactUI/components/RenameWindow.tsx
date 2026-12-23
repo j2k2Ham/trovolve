@@ -6,6 +6,7 @@ import { files } from '../lib/phoneOrganize';
 import { Segmented } from './ModeSwitch';
 import { Scrim } from './Scrim';
 import type { ToastKind } from './Toaster';
+import { Loading } from './Loading';
 
 interface Props {
   readonly phone: BackupPhoneDto;
@@ -22,7 +23,7 @@ const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
  */
 export function RenameWindow({ phone, notify, onClose }: Props) {
   const [style, setStyle] = useState<FileNaming>(phone.names === 'asOnPhone' ? 'date' : phone.names);
-  const preview = useRenaming(style === 'asOnPhone' ? undefined : phone.id, style).data;
+  const asked = useRenaming(style === 'asOnPhone' ? undefined : phone.id, style), preview = asked.data;
   const [busy, setBusy] = useState(false);
   const close = useRef(onClose);
   useLayoutEffect(() => { close.current = onClose; });
@@ -63,10 +64,10 @@ export function RenameWindow({ phone, notify, onClose }: Props) {
         <div className="flex"><Segmented<FileNaming> label="Names" value={style} onChange={setStyle} options={options} size="medium" /></div>
         {style !== 'asOnPhone' && (
           <div className="overflow-hidden rounded-xl border border-line">
+          {!preview && <Loading says="Reading the files…" failed={asked.error} />}
           <table className="w-full text-[13px]">
             <thead className="label-caps text-left text-t2"><tr><th className="px-4 py-2.5 font-semibold">Now</th><th className="px-4 py-2.5 font-semibold">After</th></tr></thead>
             <tbody>
-              {!preview && <tr><td colSpan={2} className="border-t border-line px-4 py-3 text-t2">Reading the files…</td></tr>}
               {preview?.rows.length === 0 && <tr><td colSpan={2} className="border-t border-line px-4 py-3 text-t2">Every file is named this way already, or does not say when it was taken.</td></tr>}
               {preview?.rows.map(r => (
                 <tr key={r.now} className="border-t border-line"><td className="px-4 py-2.5 font-mono text-t2">{r.now}</td><td className="px-4 py-2.5 font-mono font-semibold">{r.after}</td></tr>

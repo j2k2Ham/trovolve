@@ -4,6 +4,7 @@ import { groupSummary } from '../lib/format';
 import { useHoverCard } from './HoverCard';
 import { PhotoFacts, PhotoThumb } from './PhotoThumb';
 import { SelectAll } from './SelectAll';
+import { PicturesLoading } from './Loading';
 
 interface Props {
   readonly groups: DuplicateGroupDto[];
@@ -50,7 +51,7 @@ export function GroupList({ groups, mode, total, page, totalPages, query, select
   return (
     <section aria-label="Groups" className={`${className} min-h-0 flex-col border-line bg-s1 lg:border-r`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 text-[13px] text-t2 lg:px-5">
-        <span>{total === undefined ? 'Loading…' : <><span className="font-semibold text-t1">{total.toLocaleString()}</span> {total === 1 ? 'group' : 'groups'}</>}</span>
+        {total !== undefined && <span><span className="font-semibold text-t1">{total.toLocaleString()}</span> {total === 1 ? 'group' : 'groups'}</span>}
         {groups.length > 0 && (
           <SelectAll label={totalPages > 1 ? 'Select all on this page' : 'Select all'} checked={chosenHere === groups.length} partial={chosenHere > 0} onChange={onChooseAll}
             title={`Select every group on this page, to delete their ${mode === 'similar' ? 'similar shots' : 'duplicates'} together`} />
@@ -101,6 +102,7 @@ export function GroupList({ groups, mode, total, page, totalPages, query, select
             })}
           </ul>
         )}
+      <PicturesLoading of={`${mode} ${page} ${groups[0]?.key}`} says={mode === 'similar' ? 'Loading similar shots…' : 'Loading your duplicates…'} />
       {hover.card(g => (
         <>
           <div className="mb-2 flex items-start gap-2">

@@ -15,6 +15,7 @@ import { PickArea } from './PickArea';
 import { usePlanGate } from './ProSheet';
 import { LayerScreen, PushedHeader, useInPlace } from './Screens';
 import { ConfirmSheet, Sheet } from './Sheet';
+import { Loading, PicturesLoading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -105,6 +106,7 @@ export function HiddenScreen({ files, notify, onClose }: { readonly files: reado
       {header}
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
         {vault.error !== undefined && <p role="alert" className="px-4 py-10 text-center text-[15px] text-t2">The hidden vault could not be opened: {said(vault.error)}</p>}
+        {vault.error === undefined && !data && <Loading says="Opening Hidden…" />}
         {stage === 'off' && <Closed title="Hidden vault" line={introLine(platform)} />}
         {stage === 'locked' && <Closed title="Hidden is locked" line={items(data!.count)} />}
         {ending && (
@@ -118,17 +120,20 @@ export function HiddenScreen({ files, notify, onClose }: { readonly files: reado
           {data!.items.length === 0
             ? <p className="px-4 py-12 text-center text-[15px] text-t2">Nothing is hidden yet. Add photos to keep them here.</p>
             : (
-              <ul className="grid grid-cols-4 gap-[2px]">
-                {data!.items.map(item => (
-                  <li key={item.id}>
-                    <button type="button" aria-label={item.name} onClick={() => setViewing(item)} className="relative block aspect-square w-full overflow-hidden bg-fill">
-                      {item.isVideo
-                        ? <VideoStill src={vaultThumbnailUrl(item.id)} className="absolute inset-0" />
-                        : <img src={vaultThumbnailUrl(item.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <div className="relative">
+                <PicturesLoading of="hidden" says="Loading your hidden photos and videos…" />
+                <ul className="grid grid-cols-4 gap-[2px]">
+                  {data!.items.map(item => (
+                    <li key={item.id}>
+                      <button type="button" aria-label={item.name} onClick={() => setViewing(item)} className="relative block aspect-square w-full overflow-hidden bg-fill">
+                        {item.isVideo
+                          ? <VideoStill src={vaultThumbnailUrl(item.id)} className="absolute inset-0" />
+                          : <img src={vaultThumbnailUrl(item.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           <div className="flex flex-col gap-3 px-4 py-4">
             <p className="rounded-cell bg-cell px-4 py-3.5 text-[14px] leading-[1.45] text-t2">{infoLine(platform, data!.computer)}</p>

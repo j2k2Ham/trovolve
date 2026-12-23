@@ -18,6 +18,7 @@ import { play } from './PlayButton';
 import { VideoStill } from '../VideoStill';
 import { ShareRow } from './Share';
 import { usePlanGate } from './ProSheet';
+import { Loading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
@@ -72,7 +73,7 @@ export function SwipePanel({ state, library, failed, onRetry, onOpen }: PanelPro
     );
   }
   if (!state) {
-    return <section aria-label="Swipe to clean" className="rounded-[24px] bg-cell p-4"><p role="status" className="text-[15px] text-t2">Drawing today&apos;s set…</p></section>;
+    return <Loading says="Drawing today's set…" />;
   }
   const line = cardLine(state);
   const fan = state.set.filter(c => c.delete === null).slice(0, 3);
@@ -328,7 +329,7 @@ export function SwipeSession({ state, decisions, library, computer, notify, onCl
       )}
 
       {/* Every card is swiped, and the phone is still keeping the last of what was decided. */}
-      {!card && decisions.saving && <p role="status" className="grid flex-1 place-items-center text-[15px] text-t2">Saving your choices…</p>}
+      {!card && decisions.saving && <div className="flex-1"><Loading says="Saving your choices…" /></div>}
 
       <div className="flex justify-center gap-10 pt-4">
         <button type="button" disabled={busy || !!settling || !card} onClick={() => decide(true)} className="flex flex-col items-center gap-1.5 text-[13px] font-semibold text-t2 disabled:opacity-40">

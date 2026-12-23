@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Loading } from '../Loading';
 import { planOrganize } from '../../lib/apiClient';
 import { formatBytes, leaf } from '../../lib/format';
 import {
@@ -225,7 +226,9 @@ export function MovePreview({ kind, root, files, places, name, base: home, direc
             </div>
             <p aria-label="Destination" className="font-mono text-[13px] leading-normal [overflow-wrap:anywhere]">{destination}{separatorOf(root)}</p>
             {/* For thousands of files the service takes a moment to say what is already there. */}
-            {waiting && (
+            {waiting && !answer && <Loading says="Checking what is already there…" />}
+            {/* Asked again as its name is typed, or a file left out: a line, over nothing. */}
+            {waiting && answer && (
               <p role="status" className="flex items-center gap-2 text-[12.5px] text-t3">
                 <span aria-hidden className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-s3 border-t-brand" />Checking what is already there…
               </p>

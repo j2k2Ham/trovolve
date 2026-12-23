@@ -287,12 +287,12 @@ describe('first launch: pairing a computer', () => {
     await userEvent.type(box, '482 917');
     await userEvent.click(screen.getByRole('button', { name: 'Pair' }));
     expect(api.enterPairingCode).toHaveBeenCalledExactlyOnceWith('482 917');
-    expect(screen.getByRole('status')).toHaveTextContent('Looking for the computer showing that code…');
+    expect(screen.getByText('Looking for the computer showing that code…')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pair' })).toBeDisabled();
 
     pairing = pairingAt({ stage: 'connecting', other: 'Studio iMac' });
     rerender(<App />);
-    expect(screen.getByRole('status')).toHaveTextContent('Connecting to Studio iMac…');
+    expect(screen.getByText('Connecting to Studio iMac…')).toBeInTheDocument();
     pairing = pairingAt({ stage: 'comparing', other: 'Studio iMac', check: '271 004' });
     rerender(<App />);
     const compare = cover('Compare the numbers');

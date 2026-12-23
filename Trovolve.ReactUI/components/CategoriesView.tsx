@@ -12,6 +12,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { LimitDialog } from './LimitDialog';
 import { PhotoThumb } from './PhotoThumb';
 import type { ToastAction, ToastKind } from './Toaster';
+import { Loading, PicturesLoading } from './Loading';
 
 /** A category the computer shows here: Clean up's own, less the duplicates, which have their tab. */
 export type ComputerCategory = Exclude<FindId, 'duplicates' | 'similar'>;
@@ -42,14 +43,14 @@ interface Asked { readonly going: readonly PhotoDto[]; readonly staying: readonl
  * Undo puts back.
  */
 export function CategoriesView({ plan, notify }: Props) {
-  const report = useCategories(true).data;
+  const asked = useCategories(true), report = asked.data;
   const rows = findRows(report, undefined, false).filter((r): r is typeof r & { id: ComputerCategory } => r.id !== 'duplicates');
   const [picked, setPicked] = useState<ComputerCategory>();
   const shown = picked ?? rows[0]?.id;
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[clamp(280px,24vw,380px)_1fr]">
       <nav aria-label="Categories" className="flex min-h-0 flex-col gap-1 overflow-y-auto border-line p-3 max-lg:border-b lg:border-r">
-        {!report && <p role="status" className="px-3 py-2 text-[14px] text-t2">Loading…</p>}
+        {!report && <Loading says="Looking through your files…" failed={asked.error} />}
         {rows.map(row => (
           <button key={row.id} type="button" aria-current={row.id === shown ? 'true' : undefined} onClick={() => setPicked(row.id)}
             className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left ${row.id === shown ? 'bg-s2' : 'hover:bg-s1'}`}>
@@ -160,7 +161,7 @@ function FileTile({ photo, on, label, onClick, framed }: { readonly photo: Photo
 
 /** Large videos, screenshots, blurry shots or what messaging apps saved: a grid of files to tick. */
 function FilesPane({ category, plan, notify }: { readonly category: Exclude<ComputerCategory, 'bursts'> } & Props) {
-  const photos = useCategoryPhotos(category).data;
+  const asked = useCategoryPhotos(category), photos = asked.data;
   // Large videos start with none chosen, as each is worth a look; the rest start with all.
   const startChosen = category !== 'largeVideos';
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
@@ -184,7 +185,7 @@ function FilesPane({ category, plan, notify }: { readonly category: Exclude<Comp
         </button>
       </PaneHead>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 lg:px-6">
-        {!photos && <p role="status" className="text-[14px] text-t2">Loading…</p>}
+        {photos ? <PicturesLoading of={category} says={`Loading ${FIND_LABELS[category].toLowerCase()}…`} /> : <Loading says={`Finding ${FIND_LABELS[category].toLowerCase()}…`} failed={asked.error} />}
         {photos && all.length === 0 && <p className="text-[14px] text-t2">Nothing left to review.</p>}
         <ul aria-label={`${FIND_LABELS[category]} files`} className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3">
           {all.map(p => (
@@ -208,7 +209,7 @@ const openExternally = (notify: Props['notify']) => (photo: PhotoDto) => {
 
 /** The bursts, each a row of its shots with the one kept framed; the rest are deleted. */
 function BurstsPane({ plan, notify }: Props) {
-  const bursts = useBursts(true).data;
+  const asked = useBursts(true), bursts = asked.data;
   const [keepers, setKeepers] = useState<ReadonlyMap<string, string>>(new Map());
   const { busy, ask, dialog } = useDeleting(plan, notify);
   const keeperOf = (b: BurstDto) => keepers.get(b.shots[0].id) ?? b.keeper;
@@ -225,7 +226,7 @@ function BurstsPane({ plan, notify }: Props) {
         </button>
       </PaneHead>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 lg:px-6">
-        {!bursts && <p role="status" className="text-[14px] text-t2">Loading…</p>}
+        {bursts ? <PicturesLoading of="bursts" says="Loading bursts…" /> : <Loading says="Finding bursts…" failed={asked.error} />}
         {bursts && all.length === 0 && <p className="text-[14px] text-t2">Nothing left to review.</p>}
         {all.map(b => {
           const first = b.shots[0];

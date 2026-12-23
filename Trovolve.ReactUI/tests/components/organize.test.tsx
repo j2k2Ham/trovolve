@@ -234,7 +234,7 @@ describe('the overlay while a folder is being read', () => {
     const { rerender } = render(<ReadingOverlay folder="PC_backup" />);
     expect(overlay()).toHaveTextContent('Reading dates and places in PC_backup…Looking through the folder…');
     expect(overlay()).toHaveTextContent('a large folder on an external disk can take a few minutes the first time. After that it is quick. Files appear here as they are read. Nothing is compared or moved.');
-    expect(overlay().querySelector('.animate-spin')).not.toBeNull();
+    expect(overlay().querySelector('.loading-mark')).not.toBeNull();
     expect(overlay().querySelector('.reading-sweep')).not.toBeNull();
     expect(within(overlay()).queryByRole('progressbar')).not.toBeInTheDocument();
     // Being read, but the files not yet counted: still nothing to measure against.
@@ -266,7 +266,7 @@ describe('the overlay while a folder is being read', () => {
     expect(overlay().className).not.toContain('absolute');
     const bar = within(overlay()).getByRole('progressbar', { name: 'Files read' });
     expect((bar.firstElementChild as HTMLElement).style.width).toBe('25%');
-    expect(overlay().querySelector('.animate-spin')).not.toBeNull();
+    expect(overlay().querySelector('.loading-mark')).not.toBeNull();
 
     rerender(<ReadingOverlay compact folder="PC_backup" progress={{ reading: false, total: 47980, done: 47980 }} />);
     expect(overlay()).toHaveTextContent('Still reading PC_backup…Putting the list together…');

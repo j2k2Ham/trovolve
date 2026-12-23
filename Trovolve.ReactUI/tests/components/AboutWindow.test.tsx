@@ -67,7 +67,7 @@ describe('About Trovolve', () => {
   it('says it is loading, and why it could not load', () => {
     api.useAbout.mockReturnValue({ data: undefined });
     const { unmount } = render(<AboutWindow onClose={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.getByRole('status')).toHaveTextContent('Looking up this version…');
     unmount();
 
     api.useAbout.mockReturnValue({ data: undefined, error: new Error('The Trovolve service is not answering.') });
@@ -147,7 +147,7 @@ describe('About Trovolve', () => {
     api.useAboutText.mockReturnValue({ data: undefined });
     render(<AboutWindow onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Terms of use' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.getByRole('status')).toHaveTextContent('Opening the terms of use…');
 
     api.useAboutText.mockReturnValue({ data: undefined, error: new Error('There is no document called terms.') });
     await userEvent.click(screen.getByRole('button', { name: 'Privacy policy' }));

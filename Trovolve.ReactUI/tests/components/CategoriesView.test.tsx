@@ -58,7 +58,7 @@ describe('Clean up\'s categories on a computer', () => {
   it('says it is loading, and shows nothing until there is a category', () => {
     report = undefined;
     const { rerender } = render(<CategoriesView notify={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.getByRole('status')).toHaveTextContent('Looking through your files…');
     report = { ...holding({}), categories: [] };
     rerender(<CategoriesView notify={vi.fn()} />);
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
@@ -185,7 +185,7 @@ describe('Clean up\'s categories on a computer', () => {
   it('says when a category is loading or has nothing left', async () => {
     lists.largeVideos = undefined;
     const { rerender } = render(<CategoriesView notify={vi.fn()} />);
-    expect(within(screen.getByRole('region', { name: 'Large videos' })).getByRole('status')).toHaveTextContent('Loading…');
+    expect(within(screen.getByRole('region', { name: 'Large videos' })).getByRole('status')).toHaveTextContent('Finding large videos…');
     lists.largeVideos = [];
     rerender(<CategoriesView notify={vi.fn()} />);
     expect(screen.getByText('Nothing left to review.')).toBeInTheDocument();
@@ -235,7 +235,7 @@ describe('bursts on a computer', () => {
   it('says it is loading, or that none is left', async () => {
     const { rerender } = render(<CategoriesView notify={vi.fn()} />);
     await open();
-    expect(within(screen.getByRole('region', { name: 'Bursts' })).getByRole('status')).toHaveTextContent('Loading…');
+    expect(within(screen.getByRole('region', { name: 'Bursts' })).getByRole('status')).toHaveTextContent('Finding bursts…');
     bursts = [];
     rerender(<CategoriesView notify={vi.fn()} />);
     expect(screen.getByText('Nothing left to review.')).toBeInTheDocument();

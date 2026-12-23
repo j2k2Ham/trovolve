@@ -18,6 +18,7 @@ import { CompareFiles } from './CompareFiles';
 import { play, PlayButton } from './PlayButton';
 import { VideoStill } from '../VideoStill';
 import { useDoubleTap } from '../../lib/doubleTap';
+import { Loading, PicturesLoading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
@@ -106,7 +107,7 @@ interface GridProps {
  */
 export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
   const { ios, platform, tablet } = usePhone();
-  const photos = useCategoryPhotos(category).data;
+  const asked = useCategoryPhotos(category), photos = asked.data;
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const { busy, run, limit } = useDeleting(notify);
   const all = photos ?? [];
@@ -123,10 +124,11 @@ export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
         <button type="button" onClick={() => setKept(everything ? new Set(all.map(p => p.id)) : new Set())}
           className="h-9 shrink-0 rounded-full bg-fill px-3.5 text-[14px] font-semibold">{everything ? 'Deselect all' : 'Select all'}</button>
       )} />
-      {!photos ? <p role="status" className="px-4 py-10 text-center text-[15px] text-t2">Looking for them…</p> : (
+      {!photos ? <Loading says={`Finding ${title.toLowerCase()}…`} failed={asked.error} /> : (
         <>
           <Total photos={chosen} of={`selected from ${counted(category, all.length)}`}
             note={`Found on this ${deviceWord(platform, tablet)}. Nothing was uploaded. Tap a photo to keep it, or tap it twice to see it${category === 'messaging' ? ' or play it' : ''}.`} />
+          <PicturesLoading of={category} says={`Loading ${title.toLowerCase()}…`} />
           {all.length === 0 && <p className="px-4 py-6 text-[15px] text-t2">Nothing left to review.</p>}
           <ul aria-label={title} className={`grid gap-[2px] pb-4 ${tablet ? 'grid-cols-6' : 'grid-cols-4'}`}>
             {all.map(p => {
@@ -159,7 +161,7 @@ export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
  * compare it with the shot kept. Delete N extra shots at the foot.
  */
 export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): void }) {
-  const bursts = useBursts(true).data;
+  const asked = useBursts(true), bursts = asked.data;
   const [keepers, setKeepers] = useState<ReadonlyMap<string, string>>(new Map());
   const [viewing, setViewing] = useState<{ readonly shot: PhotoDto; readonly burst: BurstDto }>();
   const tap = useDoubleTap(keepers, setKeepers);
@@ -171,10 +173,11 @@ export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): vo
   return (
     <>
       <PushedHeader title="Bursts" onBack={onBack} />
-      {!bursts ? <p role="status" className="px-4 py-10 text-center text-[15px] text-t2">Looking for them…</p> : (
+      {!bursts ? <Loading says="Finding bursts…" failed={asked.error} /> : (
         <>
           <Total photos={extra} of={`from ${extra.length.toLocaleString()} extra ${extra.length === 1 ? 'shot' : 'shots'} in ${bursts.length.toLocaleString()} ${bursts.length === 1 ? 'burst' : 'bursts'}`}
             note="Trovolve keeps the sharpest shot in each burst. Tap another shot to keep it instead, or tap a shot twice to compare it." />
+          <PicturesLoading of="bursts" says="Loading bursts…" />
           {bursts.length === 0 && <p className="px-4 py-6 text-[15px] text-t2">Nothing left to review.</p>}
           <div className="flex flex-col gap-3 px-4 pb-4">
             {bursts.map(b => {
@@ -217,7 +220,7 @@ export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): vo
 
 /** 21: the videos over 200 MB, largest first, with Compress all and about what each copy would take. Tap one to compress it. */
 export function LargeVideosScreen({ notify, onBack }: { notify: Notify; onBack?(): void }) {
-  const videos = useCompressVideos(true).data;
+  const asked = useCompressVideos(true), videos = asked.data;
   const compression = useCompression(true).data;
   const [chosen, setChosen] = useState<CompressibleVideoDto>();
   useBackLayer(!!chosen, () => setChosen(undefined));
@@ -235,7 +238,7 @@ export function LargeVideosScreen({ notify, onBack }: { notify: Notify; onBack?(
   return (
     <>
       <PushedHeader title="Large videos" onBack={onBack} />
-      {!videos ? <p role="status" className="px-4 py-10 text-center text-[15px] text-t2">Looking for them…</p> : (
+      {!videos ? <Loading says="Finding large videos…" failed={asked.error} /> : (
         <>
           <Total photos={all.map(v => v.video)} of={`in ${all.length.toLocaleString()} ${all.length === 1 ? 'video' : 'videos'} over 200 MB`} />
           {all.length === 0 && <p className="px-4 py-6 text-[15px] text-t2">Nothing left to review.</p>}
@@ -380,7 +383,10 @@ const QUICK = [['duplicates', 'Duplicates'], ['screenshots', 'Screenshots'], ['b
 export function FreeUpSpace({ notify, onBack }: { notify: Notify; onBack?(): void }) {
   const { ios, platform, tablet } = usePhone();
   const report = useCategories(true).data;
-  const lists = { duplicates: useCategoryPhotos('duplicates').data, screenshots: useCategoryPhotos('screenshots').data, blurry: useCategoryPhotos('blurry').data };
+  const asked = { duplicates: useCategoryPhotos('duplicates'), screenshots: useCategoryPhotos('screenshots'), blurry: useCategoryPhotos('blurry') };
+  const lists = { duplicates: asked.duplicates.data, screenshots: asked.screenshots.data, blurry: asked.blurry.data };
+  // Its figures are of all three: until each is in they would say too little.
+  const finding = QUICK.find(([id]) => !lists[id])?.[0];
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const { busy, run, limit } = useDeleting(notify);
   // Each photo once, though it be both a duplicate's copy and a screenshot.
@@ -393,6 +399,7 @@ export function FreeUpSpace({ notify, onBack }: { notify: Notify; onBack?(): voi
   return (
     <>
       <PushedHeader title="Free up space" onBack={onBack} />
+      {finding && <Loading says="Finding what can go…" failed={asked[finding].error} />}
       <div className="flex flex-col gap-1 px-4 pb-3">
         {total > 0 && <p className="text-[14px] font-semibold text-amber">{`${device} storage is ${percentFull(total, free)}% full`}</p>}
         <p className="font-title text-[46px] font-bold leading-tight tabular-nums">{sizeOf(chosen)}</p>

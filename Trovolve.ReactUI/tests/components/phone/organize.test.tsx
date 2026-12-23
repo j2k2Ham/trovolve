@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { DistanceUnit } from '../../../lib/distance';
@@ -136,12 +136,22 @@ describe('Organize\'s list', () => {
     expect(await screen.findByText('Every photo is in an album.')).toBeInTheDocument();
     reading = { done: 3, total: 9 };
     changed();
-    expect(await screen.findByRole('status')).toHaveTextContent('Reading your photos… 3 of 9');
+    expect(await screen.findByRole('status')).toHaveTextContent('Reading your photos and videos…No albums to suggest yet.3 of 9');
     expect(screen.queryByText(/Every photo/)).not.toBeInTheDocument();
     reading = { done: 0, total: 0 };
     changed();
-    expect(await screen.findByRole('status')).toHaveTextContent('Reading your photos…');
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Reading your photos and videos…No albums to suggest yet.$/);
     view.unmount();
+  });
+
+  it('says how far reading has got above the suggestions there are so far, over nothing', async () => {
+    reading = { done: 3, total: 9 };
+    show();
+    expect(screen.getByRole('status')).toHaveTextContent('Reading your photos… 3 of 9');
+    expect(document.querySelector('[data-loading]')).toBeNull();
+    reading = { done: 0, total: 0 };
+    changed();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^Reading your photos…$/));
   });
 
   it('while reading, a suggestion is not previewed until every file is in', async () => {
@@ -156,7 +166,7 @@ describe('Organize\'s list', () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Show the map' }));
     const map = screen.getByRole('group', { name: 'Map' });
-    const dots = within(map).getAllByRole('button');
+    const dots = within(map).getAllByRole('button', { name: /files?$/ });
     expect(dots.map(d => d.getAttribute('aria-label'))).toEqual(['Anaconda · 4 files', 'Uptown Butte · 1 file']);
     expect(dots[0]).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(dots[1]);
@@ -167,6 +177,34 @@ describe('Organize\'s list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     await userEvent.click(screen.getByRole('button', { name: 'Show the list' }));
     expect(screen.getByRole('list', { name: 'Suggestions' })).toBeInTheDocument();
+  });
+
+  it('opens the map on a page of its own at two taps on it, or by the button in its corner, with the same dots and card', async () => {
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the map' }));
+    const small = screen.getByRole('group', { name: 'Map' });
+    fireEvent.click(small);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(small);
+    const page = screen.getByRole('dialog', { name: 'Map of the suggested albums' });
+    expect(within(page).getByRole('heading', { level: 1 })).toHaveTextContent('2 suggested albums');
+    await userEvent.click(within(within(page).getByRole('group', { name: 'Large map' })).getByRole('button', { name: 'Uptown Butte · 1 file' }));
+    expect(within(small).getByRole('button', { name: 'Uptown Butte · 1 file' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(within(page).getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open the map full screen' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Preview' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Uptown Butte' })).toBeInTheDocument();
+  });
+
+  it('on Android the large map says folders, or one folder', async () => {
+    files = files.filter(f => f.place !== 1).map(f => ({ ...f, folder: f.folder.replace(ROOT, '/Phone') }));
+    show({ platform: 'android' });
+    await userEvent.click(screen.getByRole('button', { name: 'Show the map' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open the map full screen' }));
+    expect(within(screen.getByRole('dialog', { name: 'Map of the suggested folders' })).getByRole('heading', { level: 1 })).toHaveTextContent('1 suggested folder');
   });
 
   it('has no map when nothing has a place', async () => {
@@ -665,7 +703,7 @@ describe('Organize, the rest of the way', () => {
     await userEvent.click(within(screen.getByRole('group', { name: 'Map' })).getByRole('button', { name: 'Uptown Butte · 1 file' }));
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Move 1 file' }));
-    expect(within(screen.getByRole('group', { name: 'Map' })).getAllByRole('button').map(d => d.getAttribute('aria-pressed'))).toEqual(['true']);
+    expect(within(screen.getByRole('group', { name: 'Map' })).getAllByRole('button', { name: /files?$/ }).map(d => d.getAttribute('aria-pressed'))).toEqual(['true']);
   });
 
   it('says a file could not be put back, with no reason given, when the service gives none', async () => {

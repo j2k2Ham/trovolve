@@ -1,4 +1,5 @@
 // Getting to the parts of the page a test is about, as a person would.
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import jpeg from 'jpeg-js';
 import type { Photos } from './app';
@@ -122,4 +123,22 @@ export async function landAndSea(map: Locator) {
     }
     return land > data.length / 80 && sea > data.length / 80;
   }, { message: 'land and sea are on the map' }).toBe(true);
+}
+
+/** Checks what is on the page against the WCAG A and AA rules a checker can find for itself, in both themes, in the phone apps' skins too; or only a part of it. */
+export async function accessible(page: Page, what: string, part = 'html') {
+  for (const theme of ['dark', 'light'] as const) {
+    // The theme's colours change through transitions, which are measured once they have all ended, never part way.
+    await page.evaluate(async light => {
+      document.documentElement.classList.toggle('light', light);
+      const skin = document.documentElement.dataset.skin;
+      if (skin) document.documentElement.dataset.skin = skin.replace(/(dark|light)$/, light ? 'light' : 'dark');
+      // Reading a style makes the browser start the transitions the new theme sets off, so they can be waited for.
+      void getComputedStyle(document.documentElement).color;
+      await Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished));
+    }, theme === 'light');
+    const found = await new AxeBuilder({ page }).include(part).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    const said = found.violations.map(v => `${v.id} (${v.impact}): ${v.help}\n${v.nodes.slice(0, 3).map(n => `  ${n.target.join(' ')}: ${n.failureSummary?.split('\n')[1]?.trim() ?? ''}`).join('\n')}`);
+    expect(said, `${what}, ${theme} theme`).toEqual([]);
+  }
 }

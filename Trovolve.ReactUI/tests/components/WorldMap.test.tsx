@@ -52,7 +52,14 @@ const pins = (points: readonly (MapPoint & { name?: string })[]) => (at: Paramet
 const show = (points: readonly MapPoint[], props: Partial<React.ComponentProps<typeof WorldMap>> = {}) =>
   render(<WorldMap label="Map" points={points} className="relative" {...props}>{props.children ?? pins(points)}</WorldMap>);
 const group = () => screen.getByRole('group', { name: 'Map' });
-const drawn = async () => { await waitFor(() => expect(group()).toHaveAttribute('data-map', 'drawn')); return FakeMap.made.at(-1)!; };
+/** The map once it is drawn and fitted to its places, which comes a moment after: moved before then, it would be fitted back. */
+const drawn = async () => {
+  await waitFor(() => {
+    expect(group()).toHaveAttribute('data-map', 'drawn');
+    expect(FakeMap.made.at(-1)!.jumpTo).toHaveBeenCalled();
+  });
+  return FakeMap.made.at(-1)!;
+};
 /** How far right of the middle a pin is, in pixels; the test browser writes one to the left as a subtraction. */
 const left = (name: string) => {
   const [, sign, pixels] = /50% ([+-]) (-?[\d.]+)px/.exec(within(group()).getByRole('button', { name }).style.left)!;
@@ -204,6 +211,25 @@ describe('The map', () => {
     fireEvent.pointerDown(group(), { clientX: 10, clientY: 10 });
     fireEvent.click(group(), { clientX: 11, clientY: 10 });
     expect(onPress).toHaveBeenCalledOnce();
+  });
+
+  it('answers two clicks close together, once for each two, and not two far apart in time or on what is on it', () => {
+    const onPressTwice = vi.fn();
+    show([butte], { onPressTwice });
+    const at = (ms: number, on: HTMLElement = group()) => {
+      const click = new MouseEvent('click', { bubbles: true });
+      Object.defineProperty(click, 'timeStamp', { value: ms });
+      fireEvent(on, click);
+    };
+    at(1000); at(1400);
+    at(1500, screen.getByRole('button', { name: 'Pin 0' }));
+    expect(onPressTwice).not.toHaveBeenCalled();
+    at(1600);
+    expect(onPressTwice).toHaveBeenCalledOnce();
+    at(1700);
+    expect(onPressTwice).toHaveBeenCalledOnce();
+    at(1800);
+    expect(onPressTwice).toHaveBeenCalledTimes(2);
   });
 
   it('has a scale in the person\'s unit where one is asked for', () => {

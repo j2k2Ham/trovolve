@@ -15,7 +15,8 @@ The first release of {{name}} for iPhone and iPad.
 - Everything that scrolls shows a bar at its edge, which you can drag.
 - **Clean up** finds duplicates, similar shots, large videos, screenshots, bursts and blurry shots, with Swipe to clean and Free up space. What you delete goes to Recently Deleted, where it waits for 30 days.
 - **Organize** suggests albums by place and date, with a preview before anything moves.
-- **Organize** and **Trips** show your places on a map of the world, to move and zoom, that is part of {{name}}: it works with no connection, and sends nothing to anyone.
+- **Organize** and **Trips** show your places on a map of the world, to move and zoom, that is part of {{name}}: it works with no connection, and sends nothing to anyone. Tap Organize's map twice to open it over the whole screen.
+- While photos are being fetched, {{name}}'s mark says so.
 - **Backup** sends your photos and videos to your computer over Wi-Fi, each checked as it arrives, and with Pro to the cloud storage and servers you connect. Safe to delete then frees space on this iPhone or iPad.
 - Widgets for the Home Screen, and Search, Swipe and Back up now from the app icon's menu.
 - The free plan removes 10 photos and videos a day, and backs up 10 a day to your computer.

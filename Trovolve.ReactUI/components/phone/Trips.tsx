@@ -18,6 +18,7 @@ import { usePlanGate } from './ProSheet';
 import { PhotoGrid } from './PhotoGrid';
 import { LayerScreen, PushedHeader, RootHeader, SplitView } from './Screens';
 import { Sheet } from './Sheet';
+import { Loading, PicturesLoading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
@@ -104,7 +105,7 @@ export function TripsScreen({ files, unit, frozen = false, onOpen, notify, onClo
     {naming && trip && <NameSheet trip={trip} notify={notify} onClose={() => setNaming(false)} />}
   </>;
   const said = trips.error !== undefined ? <p role="alert" className="px-4 py-10 text-center text-[15px] text-t2">Trips could not be found: {errorOf(trips.error)}</p>
-    : !data ? <p className="px-4 py-10 text-center text-[15px] text-t2">Finding trips…</p>
+    : !data ? <Loading says="Finding your trips…" />
       : !data.home ? (
         <div className="flex flex-col items-center gap-3 px-4 py-10">
           <p className="text-center text-[15px] leading-[1.4] text-t2">None of your photos say where they were taken, so there are no trips yet.</p>
@@ -300,6 +301,7 @@ function TripView({ trip, onBack, onPhoto, onRename }: { readonly trip: TripDto;
         <button type="button" onClick={onRename} className="mt-2 text-[15px] font-semibold text-acc">Rename</button>
       </div>
       {detail.error !== undefined && <p role="alert" className="px-4 py-8 text-center text-[15px] text-t2">The trip could not be read: {errorOf(detail.error)}</p>}
+      {detail.data ? <PicturesLoading of={trip.id} says="Loading the trip's photos…" /> : detail.error === undefined && <Loading says="Opening the trip…" />}
       {detail.data?.days.map((day, i) => (
         <section key={day.date} aria-label={dayTitle(i, day.date)} className="mt-5">
           <h3 className="px-4 pb-2 text-[15px] font-semibold">{dayTitle(i, day.date)}</h3>

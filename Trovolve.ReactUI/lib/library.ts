@@ -40,6 +40,8 @@ export interface Library {
   readonly listing?: OrganizeFilesDto;
   /** While the library is still being read: how many files of how many have been. */
   readonly reading?: { readonly done: number; readonly total: number };
+  /** The phone has not said yet where its photos are. */
+  readonly finding?: boolean;
   /** What went wrong reading it, if anything did. */
   readonly error?: unknown;
 }
@@ -48,13 +50,13 @@ const NONE: readonly OrganizeFileDto[] = [];
 
 /** The phone's whole library, read as Organize reads a folder, with what has been read shown as it comes. Nothing is asked while `on` is false. */
 export function useLibrary(on: boolean): Library {
-  const root = useSWR<string>(on ? 'trovolve-library-root' : null, libraryRoot, { revalidateOnFocus: false }).data;
+  const top = useSWR<string>(on ? 'trovolve-library-root' : null, libraryRoot, { revalidateOnFocus: false }), root = top.data;
   const whole = useOrganizeFiles(root);
   const reading = root !== undefined && !whole.data && !whole.error;
   const soFar = useOrganizeReading(root, reading);
   const listing = whole.data ?? soFar?.listing;
   const files = useMemo(() => latestFirst(listing?.files ?? NONE), [listing]);
-  return { root, files, listing, reading: reading ? { done: soFar?.done ?? 0, total: soFar?.total ?? 0 } : undefined, error: whole.error };
+  return { root, finding: on && root === undefined && top.error === undefined, files, listing, reading: reading ? { done: soFar?.done ?? 0, total: soFar?.total ?? 0 } : undefined, error: top.error ?? whole.error };
 }
 
 /** Pictures and videos latest first, without the videos of Live Photos, which go wherever their pictures go. */

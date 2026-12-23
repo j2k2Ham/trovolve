@@ -53,7 +53,7 @@ describe('a category\'s grid (19)', () => {
   it('says it is looking until the service has said, then shows every picture chosen, what they take, and where they were found', async () => {
     const notify = vi.fn(), onBack = vi.fn();
     const { again } = show(<CategoryGrid category="screenshots" title="Screenshots" notify={notify} onBack={onBack} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Looking for them…');
+    expect(screen.getByRole('status')).toHaveTextContent('Finding screenshots…');
     expect(foot('Nothing selected')).toBeDisabled();
     expect(screen.queryByRole('button', { name: /select all/i })).not.toBeInTheDocument();
     lists.screenshots = shots();
@@ -155,7 +155,7 @@ describe('Bursts (20)', () => {
 
   it('says it is looking, then one extra shot, or nothing left', () => {
     const { again } = show(<BurstsScreen notify={vi.fn()} onBack={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Looking for them…');
+    expect(screen.getByRole('status')).toHaveTextContent('Finding bursts…');
     bursts = [{ keeper: 'B1', shots: [shot('B1'), shot('B2')] }];
     again(<BurstsScreen notify={vi.fn()} onBack={vi.fn()} />);
     expect(screen.getByText('from 1 extra shot in 1 burst')).toBeInTheDocument();
@@ -233,7 +233,7 @@ describe('Large videos (21) and Compress (22)', () => {
 
   it('says it is looking, then of one video, or that none is left, with nothing to compress', () => {
     const { again } = show(<LargeVideosScreen notify={vi.fn()} onBack={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Looking for them…');
+    expect(screen.getByRole('status')).toHaveTextContent('Finding large videos…');
     videos = [{ video: big(), estimates: { high: null, balanced: null, small: null } }];
     again(<LargeVideosScreen notify={vi.fn()} onBack={vi.fn()} />);
     expect(screen.getByText('in 1 video over 200 MB')).toBeInTheDocument();

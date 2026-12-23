@@ -3,6 +3,7 @@ import { appIconUrl, useAbout, useAboutText } from '../lib/apiClient';
 import { parse, type Block, type Inline, type Question } from '../lib/markdown';
 import type { AboutDocument, AboutDto } from '../types';
 import { WindowShell } from './WindowShell';
+import { Loading } from './Loading';
 
 /** What About shows: Trovolve itself, or one of its documents. */
 export type AboutTopic = 'about' | AboutDocument;
@@ -16,6 +17,12 @@ const TOPICS: { id: Topic; title: string }[] = [
   { id: 'releases', title: 'Release notes' },
   { id: 'notices', title: 'Acknowledgements' },
 ];
+
+/** What is said while a topic is being fetched. */
+const OPENING: Record<Topic, string> = {
+  about: 'Looking up this version…', support: 'Opening the common questions…', privacy: 'Opening the privacy policy…', terms: 'Opening the terms of use…',
+  releases: 'Opening the release notes…', notices: 'Opening the acknowledgements…',
+};
 
 const PROGRAMS: Record<string, string> = { server: 'for Windows and Mac', iphone: 'for iPhone and iPad', android: 'for Android' };
 
@@ -82,16 +89,16 @@ function Markdown({ text }: { readonly text: string }) {
   return <Blocks blocks={parse(text)} />;
 }
 
-function Waiting({ error }: { readonly error?: Error }) {
+function Waiting({ topic, error }: { readonly topic: Topic; readonly error?: Error }) {
   return error
     ? <p role="alert" className="text-[15px] text-rose-t">Trovolve could not show this: {error.message}</p>
-    : <p role="status" className="text-[15px] text-t3">Loading…</p>;
+    : <Loading says={OPENING[topic]} />;
 }
 
 /** One document, asked for only when it is turned to: in About, and the support document in Support. */
 export function DocumentTopic({ document }: { readonly document: AboutDocument }) {
   const { data, error } = useAboutText(document);
-  if (data === undefined) return <Waiting error={error} />;
+  if (data === undefined) return <Waiting topic={document} error={error} />;
   if (document === 'notices') return <pre className="whitespace-pre-wrap break-words font-mono text-[12.5px] leading-relaxed text-t2">{data}</pre>;
   return <Markdown text={data} />;
 }
@@ -161,7 +168,7 @@ export function AboutWindow({ start = 'about', onSupport, onClose }: { readonly 
           <h2 className="text-[24px] font-semibold leading-tight tracking-[-0.01em] lg:text-[30px]">{title}</h2>
           {topic === 'support' && onSupport && <ToSupport onSupport={onSupport} />}
           {topic === 'about'
-            ? (about.data ? <Overview about={about.data} /> : <Waiting error={about.error} />)
+            ? (about.data ? <Overview about={about.data} /> : <Waiting topic="about" error={about.error} />)
             : <DocumentTopic key={topic} document={topic} />}
         </div>
       </article>

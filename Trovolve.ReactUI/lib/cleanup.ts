@@ -25,6 +25,8 @@ export interface CleanUp {
   readonly copy: number;
   /** Opens the list of duplicates or of similar shots, from Find, in place of a category's screen. */
   openList(mode: GroupMode): void;
+  /** Why the groups could not be read, if they could not. */
+  readonly failed?: unknown;
   /** Goes back from the list to Clean up's first screen. */
   closeList(): void;
   /** Opens a category's screen, or Free up space, in place of a list. */
@@ -51,7 +53,7 @@ export function useCleanUp(tablet: boolean): CleanUp {
   const [copy, setCopy] = useState(0);
   const [listing, setListing] = useState(false);
   const [opened, setOpened] = useState<Exclude<CategoryName, 'duplicates'> | 'free'>();
-  const answer = useGroupsThrough(mode, pages).data;
+  const { data: answer, error: failed } = useGroupsThrough(mode, pages);
   // While the other kind is still being read, the groups of the kind before are not shown in its place.
   const data = answer?.mode === mode ? answer : undefined;
   const items = data?.items ?? NONE;
@@ -65,7 +67,7 @@ export function useCleanUp(tablet: boolean): CleanUp {
   // The same each time, as the list watches for its end by it.
   const showMore = useCallback(() => setPages(p => p + 1), []);
   return {
-    mode, data, items, group, listing, opened,
+    mode, data, failed, items, group, listing, opened,
     more: !!data && pages < data.totalPages,
     copy: group ? Math.min(copy, group.members.length - 1) : 0,
     // A list and a category's screen are never open together: on a tablet the one opened before would take the whole screen.
