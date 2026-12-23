@@ -79,7 +79,7 @@ public sealed class LocationsDto
 {
     /// <summary>The computer, the cloud services, then those added, by name.</summary>
     [JsonPropertyName("locations")] public IReadOnlyList<LocationDto> Locations { get; init; } = [];
-    /// <summary>On how many locations a copy must be checked before a photo counts as backed up: 1 or 2.</summary>
+    /// <summary>On how many locations a copy must be checked before a photo counts as backed up: 1 or 2, always 1 on the free plan.</summary>
     [JsonPropertyName("countAt")] public int CountAt { get; init; }
     /// <summary>Locations other than the computer may be on, and Connect to server add more.</summary>
     [JsonPropertyName("pro")] public bool Pro { get; init; }

@@ -130,6 +130,14 @@ describe("Settings' Locations", () => {
     expect(api.turnOnLocation).toHaveBeenCalledWith('dropbox');
   });
 
+  it('offers how many locations a copy is checked on only with Pro, as the free plan has the computer alone', () => {
+    group();
+    expect(screen.queryByText('Checked on')).not.toBeInTheDocument();
+    cleanup();
+    group({ pro: true }, 'pro');
+    expect(screen.getByText('Checked on')).toBeInTheDocument();
+  });
+
   it('opens Connect to server on Pro, or the Pro sheet first on the free plan', async () => {
     const { offered } = group();
     await userEvent.click(screen.getByRole('button', { name: /^Connect to server…/ }));

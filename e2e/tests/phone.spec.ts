@@ -400,6 +400,13 @@ test.describe('on a phone', () => {
     if (isMobile) await pressBack(trips);
     else await phoneTab(page, 'Library');
     await expect(trips).toBeHidden();
+
+    // How far is said in the unit Settings has, the distance itself unchanged.
+    const settings = await phoneSettings(page);
+    await expect(settings.getByRole('button', { name: /^Home / })).toContainText('40 miles');
+    await settings.getByRole('radiogroup', { name: 'Distances' }).getByRole('radio', { name: 'Kilometers' }).click();
+    await expect(settings.getByRole('button', { name: /^Home / })).toContainText('64 km');
+    expect(phone.asked.filter(a => a.startsWith('trips/away'))).toEqual(['trips/away 40']);
   });
 
   test('Fix dates and places gives wrong dates the day chosen and places from the nearest photo, with Undo, and has the computer name the copies by date @phone', async ({ page, isMobile }) => {

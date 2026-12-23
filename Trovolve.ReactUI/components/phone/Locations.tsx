@@ -123,7 +123,8 @@ export function LocationsGroup({ notify, onPair, chosen, onChoose }: {
             : 'Turn on the places that should keep a copy of your photos and videos. The free plan backs up to your computer. Pro adds cloud storage and your own servers.'}
         </p>
       </div>
-      <div className="flex flex-col gap-2">
+      {/* The free plan has the computer alone, so there is nothing to choose (Jamie, 2026-12-23). */}
+      {data.pro && <div className="flex flex-col gap-2">
         <ListGroup header="Safe to delete">
           <ListRow detail={<Segmented<'1' | '2'> label="Count a photo as backed up when its copy is checked on" options={[{ id: '1', label: 'Any location' }, { id: '2', label: '2 locations' }]}
             value={data.countAt === 2 ? '2' : '1'} onChange={v => void act(() => setCountAt(Number(v)))} className="w-[230px]" />}>Checked on</ListRow>
@@ -133,7 +134,7 @@ export function LocationsGroup({ notify, onPair, chosen, onChoose }: {
             ? 'A photo counts as backed up once its copy is checked on 2 locations that are on.'
             : 'A photo counts as backed up once its copy is checked on any location that is on.'}
         </p>
-      </div>
+      </div>}
       {/* Over everything, Settings on a tablet included. */}
       <PlaceContext.Provider value={false}>
         {opened && <LocationScreen location={opened} notify={notify} onEdit={() => { setOpen(undefined); setConnecting(opened); }} onClose={() => setOpen(undefined)} />}

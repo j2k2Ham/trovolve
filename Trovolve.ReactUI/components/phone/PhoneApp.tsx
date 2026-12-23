@@ -300,7 +300,7 @@ export function PhoneApp(props: Props) {
       onTheme={props.onTheme} onUnit={distanceUnit => props.onSettings({ distanceUnit })} onPhotoAccess={() => void openPhotoSettings().catch(e => notify(said(e), 'error'))}
       onScanAgain={() => void scan()} onMoveRemoved={() => setSheet('erase')} onRecent={() => setSheet('recent')} onErrors={props.onErrors} onSupport={props.onSupport} onHelp={props.onHelp}
       onAbout={() => props.onAbout()} onPrivacy={() => props.onAbout('privacy')} onClose={closeSheet} beside={tablet ? subscription : undefined}
-      locations={<LocationsGroup notify={notify} onPair={() => setSheet('pair')} />} home={<HomeGroup notify={notify} />} />
+      locations={<LocationsGroup notify={notify} onPair={() => setSheet('pair')} />} home={<HomeGroup unit={props.settings.distanceUnit} notify={notify} />} />
   );
 
   return (
@@ -316,7 +316,7 @@ export function PhoneApp(props: Props) {
       screens={{
         library: <LibraryScreen library={library} selecting={selecting} onSelecting={choose} startWith={again ? sentLast : undefined} onScrolling={setScrolling} filter={filter} onFilter={setFilter} made={made} notify={notify}
           backup={libraryBackup} safe={safe} onReview={() => setSheet('safe')} onSend={(ids, chosen) => { if (chosen) setSentLast(ids); void send(ids); }} year={year} onYear={() => setWatching(true)}
-          removeLocation={props.settings.removeLocationWhenSharing} searchAsked={searchAsked} collection={place === 'settings' ? undefined : place} onCollection={setPlace} />,
+          unit={props.settings.distanceUnit} removeLocation={props.settings.removeLocationWhenSharing} searchAsked={searchAsked} collection={place === 'settings' ? undefined : place} onCollection={setPlace} />,
         cleanup: <CleanUpScreen cleanUp={cleanUp} root={library.root} status={status} notify={notify} onScanAgain={() => void scan()} swipe={swipe} swipeFailed={swipeAsked.error === undefined ? undefined : said(swipeAsked.error)} onRetrySwipe={() => void swipeAsked.mutate()} library={library} onSwipe={setSwiping}
           lowStorage={notices.state?.lowStorage} onLowStorage={lowStorage => void notices.change({ lowStorage })} />,
         organize: <OrganizeScreen organize={organize} library={library} made={made} onMade={album => setMade(m => [...m, album])} notify={notify}

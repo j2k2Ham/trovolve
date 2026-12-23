@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { applyOrganize, chooseMorePhotos, organizeThumbnailUrl, planOrganize, removeOrganize, undoChange, useFixes, usePhotoAccess, useTrips, useVault } from '../../lib/apiClient';
 import { useBackLayer } from '../../lib/backStack';
+import type { DistanceUnit } from '../../lib/distance';
 import { leaf } from '../../lib/format';
 import {
   albumsOf, deleteQuestion, filterCounts, items, libraryFilters, newAlbumBase, shows,
@@ -65,6 +66,8 @@ interface Props {
   onYear?(): void;
   /** Whether Share photo starts with Remove location on, as Settings has it. */
   readonly removeLocation?: boolean;
+  /** The unit distances are said in. */
+  readonly unit?: DistanceUnit;
   /** Raised each time Search is asked for from outside, as from the app icon's menu: Search opens. */
   readonly searchAsked?: number;
   /** The collection open, if any: over every tab on a phone, in place of the tab on a tablet. */
@@ -80,7 +83,7 @@ interface Props {
  * above them (26). Tapping one opens it; Select chooses several to send, put in an album or folder, or delete, by taps,
  * by drawing a finger across them, or all at once; a finger that stays on one offers what can be done with it alone.
  */
-export function LibraryScreen({ library, selecting, onSelecting, filter, onFilter, made = NO_ALBUMS, notify, onSend, backup, safe, onReview, year, onYear, removeLocation = true, searchAsked = 0, collection: given, onCollection, startWith, onScrolling }: Props) {
+export function LibraryScreen({ library, selecting, onSelecting, filter, onFilter, made = NO_ALBUMS, notify, onSend, backup, safe, onReview, year, onYear, removeLocation = true, unit = 'miles', searchAsked = 0, collection: given, onCollection, startWith, onScrolling }: Props) {
   const { platform, ios, tablet, words, placeSlot } = usePhone();
   const backedUp = useMemo<BackedUp | undefined>(() => (backup?.computer ? { on: new Set(backup.onComputer), waiting: new Set(backup.waiting) } : undefined), [backup]);
   const [bannerHidden, setBannerHidden] = useState(false);
@@ -213,7 +216,7 @@ export function LibraryScreen({ library, selecting, onSelecting, filter, onFilte
   const collections = <>
     {collection === 'fixes' && <FixesScreen notify={notify} onClose={close} />}
     {collection === 'hidden' && <HiddenScreen files={files} notify={notify} onClose={close} />}
-    {collection === 'trips' && <TripsScreen files={files} frozen={viewed !== undefined} notify={notify} onOpen={(f, among) => setViewing({ id: f.id, among })} onClose={close} />}
+    {collection === 'trips' && <TripsScreen files={files} unit={unit} frozen={viewed !== undefined} notify={notify} onOpen={(f, among) => setViewing({ id: f.id, among })} onClose={close} />}
   </>;
   const banner = backup?.computer && safe && safe.checked.count > 0 && !bannerHidden && !selecting && (
     <section aria-label={`On ${backup.computer}`} className={`flex gap-3 rounded-[20px] bg-cell p-4 ${tablet ? 'min-w-0 flex-[1.4]' : 'mx-4 mb-3'}`}>

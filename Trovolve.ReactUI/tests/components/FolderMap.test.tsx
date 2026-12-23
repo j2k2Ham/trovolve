@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FolderMap } from '../../components/organize/FolderMap';
@@ -250,7 +250,7 @@ describe('the map opened large', () => {
     await act(async () => small.click());
 
     expect(mapWindow()).toContainElement(large());
-    expect(FakeMap.made).toHaveLength(2);
+    await waitFor(() => expect(FakeMap.made).toHaveLength(2));
     const big = FakeMap.made[1];
     expect(large()).toContainElement(big.element);
     expect(large()).toHaveClass('h-full');
@@ -278,7 +278,7 @@ describe('the map opened large', () => {
     // By the button in the small map's corner it opens as well: as another map, drawn afresh.
     await userEvent.click(enlarge()!);
     expect(mapWindow()).toBeInTheDocument();
-    expect(FakeMap.made).toHaveLength(3);
+    await waitFor(() => expect(FakeMap.made).toHaveLength(3));
   });
 
   it('turns into the plain map, as the small one does, when Google stops being of use while it is open', async () => {

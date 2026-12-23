@@ -857,13 +857,14 @@ public sealed class PhoneBackup
         => (await _locations.ListAsync(ct)).FirstOrDefault(l => l.Kind == LocationKind.Computer)?.On != false;
 
     // Whether a picture or video counts as backed up: every file of it checked on as many locations that are on as the
-    // person chose (any one, or two), the computer among them while it is on.
+    // person chose (any one, or two), the computer among them while it is on. On the free plan, on the computer.
     private async Task<Func<PhotoItem, bool>> BackedUpAsync(List<PhotoItem> items, HashSet<string> onComputer, CancellationToken ct)
     {
         var computerOn = await ComputerOnAsync(ct);
-        var need = await _locations.CountAtAsync(ct);
+        var pro = (await _plan.CurrentAsync(ct)).Pro;
+        var need = pro ? await _locations.CountAtAsync(ct) : 1;
         var others = new List<IReadOnlyDictionary<string, LocationCopy>>();
-        foreach (var location in (await _locations.ListAsync(ct)).Where(l => l.On && l.Kind != LocationKind.Computer)) others.Add(await _locations.CopiesAsync(location.Id, ct));
+        foreach (var location in (await _locations.ListAsync(ct)).Where(l => pro && l.On && l.Kind != LocationKind.Computer)) others.Add(await _locations.CopiesAsync(location.Id, ct));
         var sums = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var file in items.SelectMany(i => i.Files)) sums[file.Id] = await ChecksumAsync(file, ct);
         bool Held(IReadOnlyDictionary<string, LocationCopy> copies, LibraryFile f) => sums.GetValueOrDefault(f.Id) is { } sha && copies.ContainsKey(sha);

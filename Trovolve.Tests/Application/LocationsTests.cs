@@ -481,8 +481,17 @@ public sealed class LocationsTests : IDisposable
         await Locations.TurnOffAsync(second, ct);
         await Assert.That((await backup.SafeAsync(ct)).Checked.Count).IsEqualTo(0);
         await Assert.That((await backup.RemovableAsync(ct)).Count).IsEqualTo(0);
-        // The computer turned off is not backed up to by itself.
+        // The free plan has the computer alone, so one is enough, and copies elsewhere do not count; Pro finds the choice as it was.
+        _app.Purchases.Clear();
+        await Assert.That((await backup.SafeAsync(ct)).Checked.Count).IsEqualTo(0);
         await PairedAsync(ct);
+        var copies = await _phone.GetRequiredService<ILocationStore>().CopiesAsync(id, ct);
+        await _phone.GetRequiredService<IBackupLedger>().KeepOnComputerAsync([.. copies.Keys], all: true, ct);
+        await Assert.That((await backup.SafeAsync(ct)).Checked.Count).IsEqualTo(3);
+        await Assert.That((await Locations.StateAsync(ct)).CountAt).IsEqualTo(1);
+        Pro();
+        await Assert.That((await Locations.StateAsync(ct)).CountAt).IsEqualTo(2);
+        // The computer turned off is not backed up to by itself.
         await Locations.TurnOffAsync("computer", ct);
         await _phone.GetRequiredService<IBackupLedger>().SaveSettingsAsync(BackupSettings.Default with { Automatic = true, OnlyWhileCharging = false }, ct);
         await Assert.That(await backup.AutomaticAsync(ct)).IsFalse();

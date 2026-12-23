@@ -1,4 +1,5 @@
 import type { TownDto, TripDto } from '../types';
+import { KM_PER_MILE, kmPer, longDistance, type DistanceUnit } from './distance';
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -32,19 +33,23 @@ export const tripLine = (t: TripDto) => `${tripDates(t.start, t.end)} · ${tripC
 export const townName = (t: TownDto) => (t.region ? `${t.town}, ${t.region}` : t.town);
 
 /** What Trips says of how they were found: "Grouped by place and date from photos taken more than 30 miles from home in Bozeman, Montana." */
-export const homeNote = (home: TownDto, miles: number) => `Grouped by place and date from photos taken more than ${milesSaid(miles)} from home in ${townName(home)}.`;
+export const homeNote = (home: TownDto, miles: number, unit: DistanceUnit) => `Grouped by place and date from photos taken more than ${awaySaid(miles, unit)} from home in ${townName(home)}.`;
 
-/** How far from home a trip begins, as it is said: "30 miles". Always miles (Jamie, 2026-11-18). */
-export const milesSaid = (miles: number) => `${miles.toLocaleString()} mile${miles === 1 ? '' : 's'}`;
+/** How far from home a trip begins, kept in miles, said in the unit chosen in Settings (Jamie, 2026-12-23): "30 miles", "48 km". */
+export const awaySaid = (miles: number, unit: DistanceUnit) => longDistance(Math.round(miles * KM_PER_MILE / kmPer(unit)), unit);
 
 /** What Trips says when there is none yet. */
-export const noTrips = (miles: number) => `No trips yet. A trip is at least 10 photos and videos taken more than ${milesSaid(miles)} from home, with no more than two days between them.`;
+export const noTrips = (miles: number, unit: DistanceUnit) => `No trips yet. A trip is at least 10 photos and videos taken more than ${awaySaid(miles, unit)} from home, with no more than two days between them.`;
 
-/** The distances from home the person can choose among, in miles. */
-export const AWAY_STOPS: readonly number[] = [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 150, 200, 300, 500];
+// Round numbers in each unit, all within the 1 to 500 miles the service takes: 1 km is nearer than that, and 805 km is 500 miles.
+const MILE_STOPS: readonly number[] = [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 150, 200, 300, 500];
+const KM_STOPS: readonly number[] = [2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 300, 400, 500, 800].map(km => km / KM_PER_MILE);
+
+/** The distances from home the person can choose among, round in their unit, each in miles. */
+export const awayStops = (unit: DistanceUnit) => (unit === 'km' ? KM_STOPS : MILE_STOPS);
 
 /** Which of the distances offered is nearest the one set, for where the slider stands. */
-export const nearestStop = (miles: number) => AWAY_STOPS.reduce((best, stop, i) => (Math.abs(stop - miles) < Math.abs(AWAY_STOPS[best] - miles) ? i : best), 0);
+export const nearestStop = (miles: number, stops: readonly number[]) => stops.reduce((best, stop, i) => (Math.abs(stop - miles) < Math.abs(stops[best] - miles) ? i : best), 0);
 
 /** A day of a trip, as its heading says: "Day 1 · Jul 18". */
 export function dayTitle(index: number, day: string): string {

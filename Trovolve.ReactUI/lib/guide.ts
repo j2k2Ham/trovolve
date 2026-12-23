@@ -740,7 +740,7 @@ export const GUIDE: GuideTopic[] = [
           'The **Trips** tile under the search field opens **Trips**: the photos and videos you took away from home, grouped by place and date, the latest trip first.',
           'A trip is at least 10 photos and videos taken away from home (more than 30 miles, unless you set another distance), with no more than two days between them. A photo taken at home ends a trip. Each is named after the landmark or town where you took the most, or two towns when you spent time in both.',
           'To call a trip something of your own, open it and choose **Rename**, type the name, and **Save**. Its folder on your computer takes the name too. **Use Trovolve’s name** gives it Trovolve’s again.',
-          'Home is the town where you took photos on the most days, until you set your own. **Set home**, at the top of Trips, or **Home** under **Trips** in Settings, lets you find any town by name, choose one from your photos, or go back to **Where most photos are taken**. The slider there sets how far from home trips begin, from 1 to 500 miles.',
+          'Home is the town where you took photos on the most days, until you set your own. **Set home**, at the top of Trips, or **Home** under **Trips** in Settings, lets you find any town by name, choose one from your photos, or go back to **Where most photos are taken**. The slider there sets how far from home trips begin, up to 500 miles (800 km), in miles or kilometers as **Distances** in Settings says.',
           '**List** shows each trip with its dates and how many photos and videos it has. **Map** shows each trip as a pin with its count, beside **Home**; tap a pin to open the trip. The map is drawn on your phone, and where your photos were taken never leaves it.',
           'Tap a trip to see its cover, its dates and what you took each day. Tap a photo to view it.',
           'Once you have paired a computer, **Make a folder on** your computer puts the trip’s copies there in a folder of their own, named by the month and the place, such as **Pictures/Trovolve/2026-07 Glacier National Park**. Anything of the trip the computer does not have yet is sent first. Nothing changes on your phone. When it is done, Trovolve says where the folder is, and the trip says **Folder created**.',
@@ -1248,7 +1248,7 @@ export const GUIDE: GuideTopic[] = [
         tips: [
           '**Backup** lists the locations that are on, with how far each has got. **Back up now** backs up to them all; **Pause** stops, and what is there stays there.',
           'A copy counts as backed up only when it is checked: by the checksum the location keeps of it, or, where it keeps none (WebDAV and SFTP), by reading it back once. **Check all backups** checks every copy again.',
-          'Under **Safe to delete** in Settings, **Checked on** sets whether a photo counts as backed up once its copy is checked on **Any location** or on **2 locations**.',
+          'With Pro, **Checked on**, under **Safe to delete** in Settings, sets whether a photo counts as backed up once its copy is checked on **Any location** or on **2 locations**. On the free plan it counts once checked on your computer.',
         ],
       },
       {
@@ -1378,8 +1378,8 @@ export const GUIDE: GuideTopic[] = [
       {
         tips: [
           'Your plan, at the top, opens **Subscription**.',
-          '**Locations**: your computer (paired, with its backup folder, or **Not paired yet**: tap it to connect one), Google Drive, OneDrive and Dropbox, each with a switch, and **Connect to server…** to add a server of your own. Tap one for its own page. **Safe to delete**: **Checked on** any location, or on 2.',
-          '**Theme**: **Auto** follows the phone’s own light or dark setting; **Dark** or **Light** keeps one. **Distances**: miles or kilometers, for Organize. **Trips**: **Home**, your town and how far from it trips begin.',
+          '**Locations**: your computer (paired, with its backup folder, or **Not paired yet**: tap it to connect one), Google Drive, OneDrive and Dropbox, each with a switch, and **Connect to server…** to add a server of your own. Tap one for its own page. With Pro, **Safe to delete**: **Checked on** any location, or on 2.',
+          '**Theme**: **Auto** follows the phone’s own light or dark setting; **Dark** or **Light** keeps one. **Distances**: miles or kilometers, for Organize and for how far from home trips begin. **Trips**: **Home**, your town and how far from it trips begin.',
           '**Notifications**: what Trovolve can remind you of, each with a box for **Push** (a notification on this device, which comes even while Trovolve is closed), and for **Email** and **Text**, which come later with a Trovolve account. **Trial ending**, 2 days before a free trial ends; **Plan renewal**, 5 days before the monthly plan renews and 10 before a yearly one; **Swipe to clean**, each day at the **Reminder time** you choose, unless you swiped that day; **Low storage**, when less than a tenth of the storage is free, at most once a week. The first one you turn on, the phone asks whether Trovolve may send notifications.',
           '**Photo access** says what Trovolve may see, and opens the phone’s own settings for Trovolve to change it. **Scan again** reads your library again.',
           '**Trovolve Removed**, while anything still waits there from before, says how much, and **Move to …** sends it to where the phone keeps deleted photos for 30 days.',

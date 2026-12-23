@@ -60,7 +60,7 @@ public sealed record LocationView(string Id, LocationKind Kind, string Name, boo
 
 /// <summary>The locations, how many a copy must be checked on to count as backed up, and what they are doing.</summary>
 /// <param name="Locations">The computer, the cloud services, then those added, by name.</param>
-/// <param name="CountAt">On how many locations a copy must be checked: 1 or 2.</param>
+/// <param name="CountAt">On how many locations a copy must be checked: 1 or 2, always 1 on the free plan, which has the computer alone.</param>
 /// <param name="Pro">The plan backs up to locations other than the computer, and Connect to server adds more.</param>
 /// <param name="Activity">What they are doing, or last did since Trovolve started.</param>
 public sealed record LocationsState(IReadOnlyList<LocationView> Locations, int CountAt, bool Pro, LocationActivity? Activity);
@@ -184,7 +184,8 @@ public sealed class BackupLocations
         if (!pro) await OnlyTheComputerAsync(ct);
         var views = new List<LocationView>();
         foreach (var location in await ListAsync(ct)) views.Add(await ViewAsync(location, ct));
-        return new LocationsState(views, await _store.CountAtAsync(ct), pro, Activity());
+        // With the computer alone, two would never be reached; what was chosen on Pro is kept for when it is back.
+        return new LocationsState(views, pro ? await _store.CountAtAsync(ct) : 1, pro, Activity());
     }
 
     /// <summary>One location in full: where its folder is and how much it holds, asked of it now.</summary>

@@ -1020,7 +1020,7 @@ export interface LocationActivityDto {
 /** The locations, the Safe to delete rule, and what they are doing (`GET /api/locations`). */
 export interface LocationsDto {
   locations: LocationDto[];
-  /** On how many locations a copy must be checked: 1 or 2. */
+  /** On how many locations a copy must be checked: 1 or 2, always 1 on the free plan. */
   countAt: number;
   pro: boolean;
   activity: LocationActivityDto | null;

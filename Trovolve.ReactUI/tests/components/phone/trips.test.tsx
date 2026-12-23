@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomeGroup, TripsCard, TripsScreen, TripsTile } from '../../../components/phone/Trips';
+import type { DistanceUnit } from '../../../lib/distance';
 import type { Platform } from '../../../lib/phone';
 import type { PhotoDto, TownDto, TripDetailDto, TripDto, TripsDto } from '../../../types';
 import { organizeFile, photo, plan } from '../../fixtures';
@@ -48,9 +49,9 @@ beforeEach(() => {
 
 let planGate = gate();
 
-function show(platform: Platform = 'ios', more: { frozen?: boolean; tablet?: boolean } = {}) {
+function show(platform: Platform = 'ios', more: { frozen?: boolean; tablet?: boolean; unit?: DistanceUnit } = {}) {
   const onOpen = vi.fn(), notify = vi.fn(), onClose = vi.fn();
-  const ui = (frozen = more.frozen) => <TripsScreen files={files} frozen={frozen} onOpen={onOpen} notify={notify} onClose={onClose} />;
+  const ui = (frozen = more.frozen) => <TripsScreen files={files} unit={more.unit ?? 'miles'} frozen={frozen} onOpen={onOpen} notify={notify} onClose={onClose} />;
   const view = inFrame(ui(), frame(platform, { tablet: more.tablet }), planGate);
   return { onOpen, notify, onClose, again: (frozen?: boolean) => view.again(ui(frozen)), layer: () => screen.getByRole('dialog') };
 }
@@ -284,17 +285,36 @@ describe('Home, any town and any distance', () => {
   });
 });
 
+describe('Home, in kilometers', () => {
+  it('says the distance as it is until the slider moves, then offers round kilometers, kept in miles', async () => {
+    const { layer } = show('ios', { unit: 'km' });
+    expect(layer()).toHaveTextContent('taken more than 48 km from home in Bozeman, Montana.');
+    await userEvent.click(within(layer()).getByRole('button', { name: 'Set home' }));
+    const sheet = screen.getByRole('dialog', { name: 'Home' });
+    const slider = within(sheet).getByRole('slider', { name: 'How far from home trips begin' });
+    expect(slider).toHaveAttribute('aria-valuetext', '48 km');
+    fireEvent.pointerUp(slider);
+    expect(api.chooseAway).not.toHaveBeenCalled();
+    fireEvent.change(slider, { target: { value: '11' } });
+    expect(sheet).toHaveTextContent('Trips begin100 km from home');
+    fireEvent.pointerUp(slider);
+    expect(api.chooseAway).toHaveBeenCalledExactlyOnceWith(100 / 1.609344);
+  });
+});
+
 describe('Home in Settings', () => {
   it('says where home is and how far from it trips begin, and opens the sheet that sets both; nothing until a home is known', async () => {
     answer = { data: undefined };
-    const ui = <HomeGroup notify={vi.fn()} />;
+    const ui = <HomeGroup unit="miles" notify={vi.fn()} />;
     const { again } = inFrame(ui);
     expect(screen.queryByText('Home')).not.toBeInTheDocument();
     answer = { data: trips({ home: null }) };
-    again(<HomeGroup notify={vi.fn()} />);
+    again(<HomeGroup unit="miles" notify={vi.fn()} />);
     expect(screen.queryByText('Home')).not.toBeInTheDocument();
     answer = { data: trips({ awayMiles: 100 }) };
-    again(<HomeGroup notify={vi.fn()} />);
+    again(<HomeGroup unit="km" notify={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Home Bozeman, Montana · 161 km' })).toBeInTheDocument();
+    again(<HomeGroup unit="miles" notify={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Home Bozeman, Montana · 100 miles' }));
     expect(screen.getByRole('dialog', { name: 'Home' })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
