@@ -463,15 +463,19 @@ describe('first launch: the first scan and what it found', () => {
     expect(screen.getByRole('button', { name: 'Subscribe for $2.99 a month' })).toBeInTheDocument();
   });
 
-  it("offers the design's prices before the store has been asked, saying buying is not available yet", async () => {
+  it("offers product.json's prices while the store has none for sale, saying buying is not available yet; before the plan is known, only going on with Free", async () => {
     localStorage.setItem('trovolve-first-run', 'offer');
-    currentPlan = undefined;
+    currentPlan = plan({ offers: [] });
     const notify = vi.fn();
-    render(<App notify={notify} />);
+    const { rerender } = render(<App notify={notify} />);
     expect(screen.getAllByRole('radio')).toHaveLength(2);
     await userEvent.click(screen.getByRole('button', { name: 'Start 7-day free trial' }));
     expect(notify).toHaveBeenLastCalledWith('Buying Pro is not available in this version of Trovolve yet.', 'info');
     expect(api.buyPlan).not.toHaveBeenCalled();
+    currentPlan = undefined;
+    rerender(<App notify={notify} />);
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Start 7-day free trial' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Continue with Free' })).toBeEnabled();
   });
 });
@@ -489,7 +493,7 @@ describe('first launch: the one-time offer', () => {
       'Unlimited removals every day', 'Automatic backup to Studio iMac', 'Video compression', 'Search, fix dates and the hidden vault',
     ]);
     expect(within(offer).getAllByRole('radio')).toHaveLength(2);
-    expect(offer).toHaveTextContent('Free for 7 days, then $19.99 a year.');
+    expect(offer).toHaveTextContent('Free for 7 days, then $29.99 a year.');
     await userEvent.click(screen.getByRole('button', { name: 'Continue with Free' }));
     expect(onTab).toHaveBeenLastCalledWith('cleanup');
     expect(stage()).toBe('done');

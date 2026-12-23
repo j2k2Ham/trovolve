@@ -55,8 +55,14 @@ describe('the scroll bar', () => {
     expect(handle).toHaveTextContent('December 2023');
     expect(track).toHaveAttribute('data-fast-scroll', 'shown');
     fireEvent.pointerMove(handle, { clientY: 320 });
-    expect(box.scrollTop).toBe(1200);
+    // Half the bar, at nine tenths of the finger's pace.
+    expect(box.scrollTop).toBeCloseTo(1080);
     expect(handle).toHaveTextContent('November 2023');
+    // At the bar's foot a tenth is left, made up as the finger goes on past it.
+    fireEvent.pointerMove(handle, { clientY: 520 });
+    expect(box.scrollTop).toBeCloseTo(2160);
+    fireEvent.pointerMove(handle, { clientY: 550 });
+    expect(box.scrollTop).toBeCloseTo(2280);
     fireEvent.pointerMove(handle, { clientY: 5000 });
     expect(box.scrollTop).toBe(2400);
     expect(handle).toHaveTextContent('October 2023');
@@ -67,6 +73,18 @@ describe('the scroll bar', () => {
     fireEvent.pointerUp(handle);
     expect(handle).toHaveTextContent('');
     expect(track).toHaveAttribute('data-fast-scroll', 'hidden');
+  });
+
+  it('goes on from where the handle was pressed, and up past the bar\'s head to the first photo', () => {
+    const { handle, box } = show();
+    handle.getBoundingClientRect = () => ({ top: 300 }) as DOMRect;
+    fireEvent.pointerDown(handle, { clientY: 320, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientY: 320 });
+    expect(box.scrollTop).toBeCloseTo(1200);
+    fireEvent.pointerMove(handle, { clientY: 120 });
+    expect(box.scrollTop).toBeCloseTo(120);
+    fireEvent.pointerMove(handle, { clientY: 60 });
+    expect(box.scrollTop).toBeCloseTo(0);
   });
 
   it('says no month where there is none', () => {

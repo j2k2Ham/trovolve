@@ -43,7 +43,7 @@ export class Phone {
   readonly asked: string[] = [];
   /**
    * What product.json's timings are for this phone, over the program's own: Swipe to clean goes on at once unless the
-   * test says otherwise, as its 3 seconds would only be waited out.
+   * test says otherwise, as its 2 seconds would only be waited out.
    */
   timings: Partial<Record<'swipeNextSeconds' | 'yearCardSeconds' | 'holdSeconds', number>> = { swipeNextSeconds: 0.2 };
   /** The videos played in the phone's own player, by path. */
@@ -398,6 +398,10 @@ export interface StandInLocation {
 const standIn = (id: string, kind: string, name: string): StandInLocation => ({
   id, kind, name, on: false, connected: false, available: true, account: null, settings: {}, copies: 0, lastBackup: null, lastChecked: null, problem: null,
 });
+
+/** Every plan at the price product.json lists, as the service says them in a plan stood in for. */
+export const LIST_PRICES = ([['yearly', 29.99], ['monthly', 2.99], ['family', 39.99], ['familyMonthly', 3.99]] as const)
+  .map(([kind, amount]) => ({ kind, price: `$${amount}`, amount, currency: 'USD' }));
 
 /** The recovery key the stand-in vault gives when it is turned on. */
 export const RECOVERY_KEY = 'K7QP-2M9X-AB12-CD34-EF56-GH78-JK90-MN12';

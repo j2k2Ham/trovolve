@@ -250,7 +250,7 @@ describe('Home, any town and any distance', () => {
 
   it('finds a town by its name, wherever it is, and makes it home', async () => {
     const { sheet } = await opened();
-    const field = within(sheet).getByRole('searchbox', { name: 'Find a town' });
+    const field = within(sheet).getByRole('searchbox', { name: 'Find a town or ZIP code' });
     await userEvent.type(field, ' Lisb');
     expect(api.useTownSearch).toHaveBeenLastCalledWith('Lisb');
     expect(within(sheet).getByRole('status')).toHaveTextContent('Looking…');
@@ -262,6 +262,24 @@ describe('Home, any town and any distance', () => {
     await userEvent.type(field, '{Backspace}on');
     await userEvent.click(within(sheet).getByRole('button', { name: /^Lisbon.*Portugal/ }));
     expect(api.chooseHome).toHaveBeenCalledWith(expect.objectContaining({ town: 'Lisbon' }));
+  });
+
+  it('finds a town by its ZIP code, and says what is missing from one not whole, or that there is none', async () => {
+    const { sheet } = await opened();
+    const field = within(sheet).getByRole('searchbox', { name: 'Find a town or ZIP code' });
+    api.useTownSearch.mockReturnValue({ data: [] });
+    await userEvent.type(field, '5970');
+    expect(within(sheet).getByRole('status')).toHaveTextContent('Type all 5 digits of the ZIP code.');
+    await userEvent.type(field, '9');
+    expect(within(sheet).getByRole('status')).toHaveTextContent('No ZIP code like that is known. Try the name of the town.');
+    await userEvent.type(field, '-1234');
+    expect(within(sheet).getByRole('status')).toHaveTextContent('No ZIP code like that is known. Try the name of the town.');
+    api.useTownSearch.mockReturnValue({ data: [{ ...home, town: 'Butte', region: 'Montana', country: 'US', latitude: 45.9979 }] });
+    await userEvent.clear(field);
+    await userEvent.type(field, '59701');
+    expect(api.useTownSearch).toHaveBeenLastCalledWith('59701');
+    await userEvent.click(within(sheet).getByRole('button', { name: /^Butte.*US/ }));
+    expect(api.chooseHome).toHaveBeenCalledWith(expect.objectContaining({ town: 'Butte', latitude: 45.9979 }));
   });
 
   it('sets how far from home trips begin once the slider is let go, and puts it back when it could not be kept', async () => {

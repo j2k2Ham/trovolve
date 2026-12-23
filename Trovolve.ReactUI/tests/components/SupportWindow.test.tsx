@@ -11,7 +11,7 @@ vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOrigin
 const about: AboutDto = {
   name: 'Trovolve', version: '0.1.0.76', program: 'server', publisher: 'Lost Creek Forge, LLC', copyright: '© 2026 Lost Creek Forge, LLC',
   supportEmail: 'help@trovolve.example', website: null, privacyPolicyUrl: null, termsUrl: null, supportUrl: null, downloadUrl: null,
-  timings: { swipeNextSeconds: 3, yearCardSeconds: 7, holdSeconds: 2 },
+  timings: { swipeNextSeconds: 2, yearCardSeconds: 7, holdSeconds: 2 },
 };
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 

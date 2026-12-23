@@ -28,7 +28,8 @@ public interface IPlaceNameResolver
     /// <summary>
     /// The towns whose names begin with <paramref name="text"/>, whatever its capitals and accents, at most
     /// <paramref name="most"/>, those named exactly that first. What follows a comma narrows them by region or country:
-    /// "Butte, Mont".
+    /// "Butte, Mont". A ZIP code of the United States, with or without its last four digits, is the town it is in, at the
+    /// code's own position; one not whole yet, or not known, is none.
     /// </summary>
     IReadOnlyList<PlaceMatch> Search(string text, int most);
 }

@@ -24,6 +24,18 @@ public enum PlanKind
     Monthly,
     /// <summary>Pro for up to six people, paid every year.</summary>
     Family,
+    /// <summary>Pro for up to six people, paid every month.</summary>
+    FamilyMonthly,
+}
+
+/// <summary>What is asked of a <see cref="PlanKind"/>.</summary>
+public static class PlanKinds
+{
+    /// <summary>The plan is paid every month, not every year.</summary>
+    public static bool PaidMonthly(this PlanKind kind) => kind is PlanKind.Monthly or PlanKind.FamilyMonthly;
+
+    /// <summary>The plan is Family, however it is paid for.</summary>
+    public static bool IsFamily(this PlanKind kind) => kind is PlanKind.Family or PlanKind.FamilyMonthly;
 }
 
 /// <summary>The plan someone has, and until when.</summary>

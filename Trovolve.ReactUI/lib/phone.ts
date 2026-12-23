@@ -73,7 +73,7 @@ export const WORDS: Record<Platform, Words> = {
 };
 
 /** How long things take on a phone's screens, until the service has said what product.json has. */
-export const TIMINGS: TimingsDto = { swipeNextSeconds: 3, yearCardSeconds: 7, holdSeconds: 2 };
+export const TIMINGS: TimingsDto = { swipeNextSeconds: 2, yearCardSeconds: 7, holdSeconds: 2 };
 
 /** Where the page is: the platform, the form, and their words; and how the shell around the screen stands. */
 export interface PhoneFrame {

@@ -13,9 +13,10 @@ internal sealed class FakeAppStore : IAppStore
     /// <summary>What the store sells, at the prices the design shows.</summary>
     public List<StoreProduct> Products { get; } =
     [
-        new(PlanProducts.Yearly, "$19.99", 19.99m, "USD"),
+        new(PlanProducts.Yearly, "$29.99", 29.99m, "USD"),
         new(PlanProducts.Monthly, "$2.99", 2.99m, "USD"),
-        new(PlanProducts.Family, "$29.99", 29.99m, "USD"),
+        new(PlanProducts.Family, "$39.99", 39.99m, "USD"),
+        new(PlanProducts.FamilyMonthly, "$3.99", 3.99m, "USD"),
     ];
 
     /// <summary>What the person has bought.</summary>

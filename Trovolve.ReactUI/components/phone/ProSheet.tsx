@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 import { appIconUrl, buyPlan, usePlan } from '../../lib/apiClient';
-import { contextLine, forSale, LOCATION_FEATURES, NOT_FOR_SALE, offeredPlans, overLimit, PRO_FEATURES, type OfferedPlan, type ProAsk, type ProReason } from '../../lib/plan';
+import { contextLine, forSale, isFamily, LOCATION_FEATURES, NOT_FOR_SALE, offeredPlans, overLimit, PRO_FEATURES, type OfferedPlan, type ProAsk, type ProReason } from '../../lib/plan';
 import type { PlanDto, PlanKind } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { PhoneButton, Radio } from './Controls';
@@ -87,7 +87,7 @@ interface Props {
 /** What is said once a purchase has gone through: the trial has started, or Pro or Family is on. */
 export function boughtSaid(kind: PlanKind) {
   if (kind === 'yearly') return 'Your 7-day trial has started.';
-  return kind === 'family' ? 'Trovolve Family is on.' : 'Trovolve Pro is on.';
+  return isFamily(kind) ? 'Trovolve Family is on.' : 'Trovolve Pro is on.';
 }
 
 /**
@@ -95,10 +95,10 @@ export function boughtSaid(kind: PlanKind) {
  * and, when it opened because too many were chosen, the button that removes the ones the free plan has left today.
  */
 export function ProSheet({ plan, ask, notify, onBought, onPartial, onClose }: Props) {
-  const plans = offeredPlans(plan.offers, false, plan);
+  const plans = offeredPlans(plan, false);
   const [chosen, setChosen] = useState<PlanKind>('yearly');
   const [busy, setBusy] = useState(false);
-  // The design's prices stand in until the store has priced the plans, so there is always one to choose.
+  // The prices in product.json stand in until the store has priced the plans, so there is always one to choose.
   const selected: OfferedPlan = plans.find(p => p.kind === chosen) ?? plans[0];
   const context = contextLine(ask, plan);
   const left = plan.leftToday ?? 0;

@@ -353,6 +353,11 @@ interface HomeProps {
   onClose(): void;
 }
 
+// Why a search for home found nothing: a ZIP code (in the United States) not whole yet, one that is none, or a town's name.
+const noTown = (typed: string) => (/^\d{1,4}$/.test(typed) ? 'Type all 5 digits of the ZIP code.'
+  : /^\d{5}(-\d{0,4})?$/.test(typed) ? 'No ZIP code like that is known. Try the name of the town.'
+    : 'No town of that name is known. Try the nearest larger one.');
+
 /**
  * Set home (Jamie, 2026-12-23): how far from home a trip begins, and home itself: any town, by its name, one of those
  * photos were taken in, or Trovolve's own choice.
@@ -403,11 +408,11 @@ function HomeSheet({ home, chosen, awayMiles, unit, notify, onClose }: HomeProps
             onChange={e => setStop(Number(e.target.value))} onPointerUp={() => void keep()} onKeyUp={() => void keep()} className="h-8 w-full [accent-color:var(--acc)]" />
           <span className="text-[13px] leading-[1.4] text-t2">Photos taken nearer than this count as taken at home.</span>
         </label>
-        <input type="search" value={typed} onChange={e => setTyped(e.target.value)} aria-label="Find a town" placeholder="Find a town" enterKeyHint="search" autoComplete="off"
+        <input type="search" value={typed} onChange={e => setTyped(e.target.value)} aria-label="Find a town or ZIP code" placeholder="Find a town or ZIP code" enterKeyHint="search" autoComplete="off"
           className="h-12 rounded-cell bg-cell px-4 text-[length:var(--fs-body)] text-t1 outline-none placeholder:text-t2" />
         {looked ? (
           !found ? <p role="status" className="px-1 text-[14px] text-t2">Looking…</p>
-            : found.length === 0 ? <p role="status" className="px-1 text-[14px] text-t2">No town of that name is known. Try the nearest larger one.</p>
+            : found.length === 0 ? <p role="status" className="px-1 text-[14px] text-t2">{noTown(looked)}</p>
               : <ListGroup inSheet>{found.map(t => row(t, t.country))}</ListGroup>
         ) : (
           <ListGroup inSheet>

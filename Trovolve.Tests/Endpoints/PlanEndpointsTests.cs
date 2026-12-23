@@ -39,9 +39,33 @@ public class PlanEndpointsTests
         await Assert.That(plan.GetProperty("trialReminderDays").GetInt32()).IsEqualTo(2);
         await Assert.That(plan.GetProperty("monthlyReminderDays").GetInt32()).IsEqualTo(5);
         await Assert.That(plan.GetProperty("yearlyReminderDays").GetInt32()).IsEqualTo(10);
-        var offers = plan.GetProperty("offers").EnumerateArray()
-            .Select(o => $"{o.GetProperty("kind").GetString()} {o.GetProperty("price").GetString()} {o.GetProperty("amount").GetDecimal()} {o.GetProperty("currency").GetString()}");
-        await Assert.That(offers).IsEquivalentTo(["yearly $19.99 19.99 USD", "monthly $2.99 2.99 USD", "family $29.99 29.99 USD"], CollectionOrdering.Matching);
+        var offers = Priced(plan.GetProperty("offers"));
+        await Assert.That(offers).IsEquivalentTo(Prices, CollectionOrdering.Matching);
+    }
+
+    // What the store asks here, and what product.json lists.
+    private static readonly string[] Prices = ["yearly $29.99 29.99 USD", "monthly $2.99 2.99 USD", "family $39.99 39.99 USD", "familyMonthly $3.99 3.99 USD"];
+
+    private static IEnumerable<string> Priced(JsonElement offers) => offers.EnumerateArray()
+        .Select(o => $"{o.GetProperty("kind").GetString()} {o.GetProperty("price").GetString()} {o.GetProperty("amount").GetDecimal()} {o.GetProperty("currency").GetString()}");
+
+    [Test]
+    public async Task What_Product_Json_Lists_Each_Plan_At_Is_Said_While_The_Store_Has_None_For_Sale(CancellationToken ct)
+    {
+        _app.Products.Clear();
+        var plan = (await _phone.GetAsync(Http.Get("plan"), ct)).Json();
+
+        await Assert.That(plan.GetProperty("offers").GetArrayLength()).IsEqualTo(0);
+        await Assert.That(Priced(plan.GetProperty("listPrices"))).IsEquivalentTo(Prices, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Family_Paid_Every_Month_Is_Bought_By_Its_Own_Name(CancellationToken ct)
+    {
+        var plan = (await _phone.BuyAsync(Http.Post("plan/buy", "{\"kind\":\"familyMonthly\"}").FromClient(), ct)).Json().GetProperty("plan");
+
+        await Assert.That(_app.Bought).IsEquivalentTo([PlanProducts.FamilyMonthly]);
+        await Assert.That((plan.GetProperty("tier").GetString(), plan.GetProperty("kind").GetString())).IsEqualTo(("family", "familyMonthly"));
     }
 
     [Test]

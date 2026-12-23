@@ -115,7 +115,7 @@ public sealed class PlayBillingStore : Java.Lang.Object, IAppStore, IPurchasesUp
     {
         if (trial) return bought.AddDays(7);
         var next = bought;
-        while (next <= now) next = id == PlanProducts.Monthly ? next.AddMonths(1) : next.AddYears(1);
+        while (next <= now) next = PlanProducts.KindOf(id).PaidMonthly() ? next.AddMonths(1) : next.AddYears(1);
         return next;
     }
 

@@ -132,7 +132,7 @@ describe('swiping', () => {
     expect(screen.getByRole('img', { name: 'A photo' })).not.toHaveTextContent(/\d/);
   });
 
-  it('marks to delete or keeps with the buttons and the arrow keys, each card staying 3 seconds with its stamp, and the summary follows the last', async () => {
+  it('marks to delete or keeps with the buttons and the arrow keys, each card staying 2 seconds with its stamp, and the summary follows the last', async () => {
     const { onDone, onClose } = session({ state: swipeState({ set: ['a', 'b', 'c'].map(id => swipeCard(id)) }) });
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await answered();
@@ -145,7 +145,7 @@ describe('swiping', () => {
     fireEvent.pointerDown(photoCard(), { clientX: 0, clientY: 0, pointerId: 1 });
     fireEvent.pointerMove(photoCard(), { clientX: 200, clientY: 0 });
     fireEvent.pointerUp(photoCard(), { clientX: 200, clientY: 0 });
-    await act(async () => { await vi.advanceTimersByTimeAsync(2990); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1990); });
     expect(photoCard()).toHaveAccessibleName(/^IMG_0001/);
     await act(async () => { await vi.advanceTimersByTimeAsync(10); });
     expect(photoCard()).toHaveAccessibleName(/^IMG_0002/);

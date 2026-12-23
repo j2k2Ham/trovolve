@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Trovolve.Domain.Services;
 
 namespace Trovolve.Infrastructure.Places;
@@ -9,14 +10,16 @@ namespace Trovolve.Infrastructure.Places;
 /// Names the nearest town to a position, and the landmark or area a position is at, from lists bundled
 /// with the application, so that where a picture was taken never has to be sent to an online service.
 /// The lists are extracts of GeoNames data, licensed CC BY 4.0, https://www.geonames.org/: "cities1000"
-/// (places of 1,000 people or more) and a selection of sights, parks and districts.
+/// (places of 1,000 people or more), a selection of sights, parks and districts, and the postal codes of the United States.
 /// </summary>
-public sealed class GeoNamesPlaceResolver : IPlaceNameResolver
+public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
 {
     /// <summary>The list of towns built into the program.</summary>
     public const string Towns = "Trovolve.Infrastructure.Places.places.tsv.gz";
     /// <summary>The list of landmarks built into the program.</summary>
     public const string Landmarks = "Trovolve.Infrastructure.Places.landmarks.tsv.gz";
+    /// <summary>The list of ZIP codes built into the program.</summary>
+    public const string Zips = "Trovolve.Infrastructure.Places.zips.tsv.gz";
     /// <summary>Within this distance the picture is said to be in the place; beyond it, near the place.</summary>
     public const double InsideKm = 3;
     /// <summary>Beyond this distance no place is named.</summary>
@@ -25,18 +28,22 @@ public sealed class GeoNamesPlaceResolver : IPlaceNameResolver
 
     private readonly Lazy<Index> _index;
     private readonly Lazy<LandmarkIndex> _landmarks;
+    private readonly Lazy<Dictionary<string, PlaceMatch>> _zips;
 
     /// <summary>Names places from the lists built into the program.</summary>
     public GeoNamesPlaceResolver()
-        : this(() => OpenBundledList(typeof(GeoNamesPlaceResolver).Assembly), () => OpenBundledList(typeof(GeoNamesPlaceResolver).Assembly, Landmarks)) { }
+        : this(() => OpenBundledList(typeof(GeoNamesPlaceResolver).Assembly), () => OpenBundledList(typeof(GeoNamesPlaceResolver).Assembly, Landmarks),
+            () => OpenBundledList(typeof(GeoNamesPlaceResolver).Assembly, Zips)) { }
 
     /// <summary>Names places from the lists given, read the first time a place is asked for.</summary>
     /// <param name="openList">Opens tab-separated lines of name, region, country code, latitude, longitude.</param>
     /// <param name="openLandmarks">Opens tab-separated lines of name, latitude, longitude, reach in metres; none are known without it.</param>
-    public GeoNamesPlaceResolver(Func<TextReader> openList, Func<TextReader>? openLandmarks = null)
+    /// <param name="openZips">Opens tab-separated lines of ZIP code, town, region, country code, latitude, longitude; none are known without it.</param>
+    public GeoNamesPlaceResolver(Func<TextReader> openList, Func<TextReader>? openLandmarks = null, Func<TextReader>? openZips = null)
     {
         _index = new Lazy<Index>(() => Index.Load(openList));
         _landmarks = new Lazy<LandmarkIndex>(() => LandmarkIndex.Load(openLandmarks));
+        _zips = new Lazy<Dictionary<string, PlaceMatch>>(() => LoadZips(openZips));
     }
 
     /// <inheritdoc />
@@ -64,12 +71,33 @@ public sealed class GeoNamesPlaceResolver : IPlaceNameResolver
         var name = (comma < 0 ? text : text[..comma]).Trim();
         var within = comma < 0 ? string.Empty : text[(comma + 1)..].Trim();
         if (name.Length == 0) return [];
+        // Any other name with a number in it ("100 Mile House") is looked for as a town.
+        if (ZipCode().Match(name) is { Success: true } zip) return _zips.Value.TryGetValue(zip.Groups[1].Value, out var coded) ? [coded] : [];
         var towns = _index.Value;
         return [.. Enumerable.Range(0, towns.Town.Count)
             .Where(i => Begins(towns.Town[i], name) && (Begins(towns.Region[i], within) || Begins(towns.Country[i], within)))
             .OrderBy(i => towns.Town[i].Length).ThenBy(i => towns.Town[i], StringComparer.Ordinal).ThenBy(i => towns.Region[i], StringComparer.Ordinal)
             .Take(most)
             .Select(i => new PlaceMatch(towns.Town[i], towns.Region[i], towns.Country[i], towns.Latitude[i], towns.Longitude[i]))];
+    }
+
+    // "59701", or with the four digits that say the street, "59701-1234": the town is the same.
+    [GeneratedRegex(@"^(\d{5})(-\d{4})?$", RegexOptions.CultureInvariant)]
+    private static partial Regex ZipCode();
+
+    // Read only once a ZIP code is asked for, which most people never do.
+    private static Dictionary<string, PlaceMatch> LoadZips(Func<TextReader>? open)
+    {
+        var zips = new Dictionary<string, PlaceMatch>(StringComparer.Ordinal);
+        if (open is null) return zips;
+        using var reader = open();
+        while (reader.ReadLine() is { } line)
+        {
+            var parts = line.Split('\t');
+            if (parts.Length < 6 || !TryPosition(parts[4], parts[5], out var latitude, out var longitude)) continue;
+            zips[parts[0]] = new PlaceMatch(parts[1], parts[2], parts[3], latitude, longitude);
+        }
+        return zips;
     }
 
     private static bool Begins(string name, string start)

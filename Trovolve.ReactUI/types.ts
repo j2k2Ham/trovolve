@@ -415,12 +415,12 @@ export interface ReceiveStateDto {
 
 /** Which plan someone has. */
 export type PlanTier = 'free' | 'trial' | 'pro' | 'family';
-/** How Pro is paid for. */
-export type PlanKind = 'yearly' | 'monthly' | 'family';
+/** What was bought: Pro, or Family, each paid every year ("yearly", "family") or every month. */
+export type PlanKind = 'yearly' | 'monthly' | 'family' | 'familyMonthly';
 /** A plan for sale, priced as the store says (Trovolve.Contracts.Plans.PlanOfferDto). */
 export interface PlanOfferDto {
   kind: PlanKind;
-  /** The price as the store writes it, such as "$19.99". */
+  /** The price as the store writes it, such as "$29.99". */
   price: string;
   /** The price as a number, in `currency`. */
   amount: number;
@@ -454,6 +454,8 @@ export interface PlanDto {
   /** How many more can be removed today; null when there is no limit. */
   leftToday: number | null;
   offers: PlanOfferDto[];
+  /** What every plan is listed at, from product.json, shown while `offers` is empty; nothing can be bought at them. */
+  listPrices: PlanOfferDto[];
   /** In a development build, the plan chosen for testing; null in any other build, which offers none. */
   testPlan: TestPlan | null;
 }

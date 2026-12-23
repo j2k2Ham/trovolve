@@ -168,7 +168,7 @@ interface SessionProps {
  * 13: today's set, one photo at a time: dragged left past {@link DECIDE_AT} pixels it is marked to delete, right it is
  * kept, or Delete and Keep below it; Undo takes back the last. Nothing is deleted here, and no offer interrupts: the
  * foot says what is marked so far and what the free plan has left today. A card decided shows which for
- * `swipeNextSeconds` (product.json, 3), then the next follows: the phone is told meanwhile and never waited for (Jamie,
+ * `swipeNextSeconds` (product.json, 2), then the next follows: the phone is told meanwhile and never waited for (Jamie,
  * 2026-12-23), and should it refuse, the card comes back. A video plays in the phone's own player at a tap.
  */
 export function SwipeSession({ state: known, library, computer, notify, onClose, onDone }: SessionProps) {

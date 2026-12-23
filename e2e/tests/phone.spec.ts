@@ -1,11 +1,17 @@
 import path from 'node:path';
 import { expect, message, test } from '../fixtures/app';
-import { noFix, Phone, RECOVERY_KEY, SAFE } from '../fixtures/phone';
+import { LIST_PRICES, noFix, Phone, RECOVERY_KEY, SAFE } from '../fixtures/phone';
 import { leaveSettings, phoneCollection, phoneSettings, phoneTab, pressBack, question } from '../fixtures/screens';
 import { PLACES } from '../fixtures/media';
 
 /** What scrolls around something on a phone's screen, as a finger drawn over it would scroll. */
 const scroller = (inside: import('@playwright/test').Locator) => inside.evaluateHandle(e => e.closest<HTMLElement>('[data-scrolls]')!);
+/** What scrolls down around something, marked or not. */
+const scrolls = (inside: import('@playwright/test').Locator) => inside.evaluateHandle(e => {
+  let at = e.parentElement!;
+  while (!(at.scrollHeight > at.clientHeight && getComputedStyle(at).overflowY === 'auto')) at = at.parentElement!;
+  return at;
+});
 const backupScreen = (page: import('@playwright/test').Page) => page.getByRole('region', { name: 'Backup', exact: true });
 
 test.describe('on a phone', () => {
@@ -178,7 +184,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Compressing is part of Pro: this phone has it.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.goto('/');
     await phoneTab(page, 'Clean up');
@@ -283,6 +289,12 @@ test.describe('on a phone', () => {
 
     const stories = page.getByRole('dialog', { name: 'Year in review' });
     await expect(stories.getByRole('heading', { level: 2 })).toHaveText('2026');
+    // A tap beside the card counts too, right to the screen's edges, which on a tablet are far from it.
+    const { width, height } = page.viewportSize()!;
+    await page.mouse.click(width - 30, height / 2);
+    await expect(stories.getByRole('heading', { level: 2 })).toHaveText('3 trips');
+    await page.mouse.click(30, height / 2);
+    await expect(stories.getByRole('heading', { level: 2 })).toHaveText('2026');
     await stories.getByRole('button', { name: 'Next card' }).click();
     await expect(stories.getByRole('heading', { level: 2 })).toHaveText('3 trips');
     await expect(stories).toContainText('Most photos: Glacier National Park, with 512.');
@@ -342,7 +354,7 @@ test.describe('on a phone', () => {
     phone.towns = [{ ...home, days: 120 }, { ...home, town: 'Butte', days: 12 }];
     await phone.attach(page);
     // Trip folders are part of Pro: this phone has it.
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] } }));
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
     await page.goto('/');
     await phoneTab(page, 'Library');
     const library = page.getByRole('region', { name: 'Library' });
@@ -391,9 +403,9 @@ test.describe('on a phone', () => {
     await expect(far).toHaveAttribute('aria-valuetext', '30 miles');
     await far.press('ArrowRight');
     await expect.poll(() => phone.asked.filter(a => a.startsWith('trips/away'))).toEqual(['trips/away 40']);
-    await sheet.getByRole('searchbox', { name: 'Find a town' }).fill('Miss');
+    await sheet.getByRole('searchbox', { name: 'Find a town or ZIP code' }).fill('Miss');
     await expect(sheet.getByRole('button', { name: /^Missoula, Montana/ })).toBeVisible();
-    await sheet.getByRole('searchbox', { name: 'Find a town' }).fill('');
+    await sheet.getByRole('searchbox', { name: 'Find a town or ZIP code' }).fill('');
     await sheet.getByRole('button', { name: /^Butte, Montana/ }).click();
     await expect(sheet).toBeHidden();
     expect(phone.asked).toContain('trips/home Butte');
@@ -418,7 +430,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Pro, as fixing is.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.goto('/');
     await phoneTab(page, 'Library');
@@ -457,7 +469,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Pro, as turning the vault on is.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     // Library's ids, which the stand-in vault names what it hides by.
     page.on('response', async answer => {
@@ -507,7 +519,7 @@ test.describe('on a phone', () => {
     // Pro cancelled, three days from its end: said at launch, and in Hidden with Keep Pro.
     await page.unroute(url => url.pathname.endsWith('/api/plan'));
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'monthly', started: null, until: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), renews: false, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 0, leftToday: null, offers: [] },
+      json: { tier: 'pro', kind: 'monthly', started: null, until: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), renews: false, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.reload();
     const ending = page.getByRole('dialog', { name: 'Trovolve Pro ends in 3 days' });
@@ -917,7 +929,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Organizing by place and date is part of Pro: this phone has it. The program standing in for the phone is a
     // computer's, on the free plan, so the suggestion goes to it as a move of the person's own.
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [] } }));
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
     await page.route(url => url.pathname.endsWith('/api/organize/apply'), route => route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), suggested: false }) }));
     await page.goto('/');
     await phoneTab(page, 'Organize');
@@ -1053,9 +1065,9 @@ test.describe('on a phone', () => {
     await expect(swiping).toContainText('1 of 2');
     await expect(swiping).toContainText('2 of 2');
     const took = Date.now() - from;
-    // 3 seconds, as product.json has it; a busy machine only adds to it.
-    expect(took).toBeGreaterThan(2500);
-    expect(took).toBeLessThan(5000);
+    // 2 seconds, as product.json has it; a busy machine only adds to it.
+    expect(took).toBeGreaterThan(1500);
+    expect(took).toBeLessThan(4000);
   });
 
   test('Large videos scrolls to its last, and a video there or in Messaging apps plays in the phone\'s own player @phone', async ({ page }) => {
@@ -1115,6 +1127,53 @@ test.describe('on a phone', () => {
     await expect.poll(() => box.evaluate(b => b.scrollHeight - b.clientHeight - b.scrollTop)).toBeLessThanOrEqual(2);
     await page.mouse.up();
     await expect(bar).toHaveAttribute('data-fast-scroll', 'hidden');
+  });
+
+  test('whatever scrolls shows a bar that can be drawn, a screen and a window among them, and Subscription lists the prices in product.json @phone', async ({ page, photos, isMobile }) => {
+    photos.picture('IMG_1000.JPG', { seed: 1, taken: new Date(2023, 11, 10, 9, 0) });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await page.goto('/');
+    const bar = page.locator('[data-scroll-bar]');
+    const settings = await phoneSettings(page);
+    await expect(bar).toHaveAttribute('data-scroll-bar', 'hidden');
+    await settings.getByRole('switch').first().waitFor();
+    // Once Settings has slid in.
+    await settings.evaluate(s => Promise.all(s.getAnimations({ subtree: true }).map(a => a.finished.catch(() => null))));
+    const box = await scrolls(settings.getByRole('switch').first());
+    await box.evaluate(b => { b.scrollTop = 60; });
+    await expect(bar).toHaveAttribute('data-scroll-bar', 'shown');
+    // Held, it stays, and takes the screen to its foot; let go, it goes.
+    const edge = await box.evaluate(b => b.getBoundingClientRect().right);
+    const held = bar.locator('[data-handle]');
+    // Once it has slid in, it is at the very edge of what scrolls.
+    await expect.poll(async () => { const at = (await held.boundingBox())!; return Math.abs(at.x + at.width - edge); }).toBeLessThanOrEqual(1);
+    const handle = (await held.boundingBox())!;
+    await page.mouse.move(handle.x + handle.width - 6, handle.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width - 6, handle.y + 3000, { steps: 5 });
+    await expect.poll(() => box.evaluate(b => b.scrollHeight - b.clientHeight - b.scrollTop)).toBeLessThanOrEqual(2);
+    await page.waitForTimeout(1500);
+    await expect(bar).toHaveAttribute('data-scroll-bar', 'shown');
+    await page.mouse.up();
+    await expect(bar).toHaveAttribute('data-scroll-bar', 'hidden');
+
+    // Beside Settings on a tablet, over it on a phone: every plan at its own price, though no store has priced any.
+    if (isMobile) {
+      await box.evaluate(b => { b.scrollTop = 0; });
+      await settings.getByRole('button', { name: /^Trovolve Free/ }).click();
+    }
+    const plans = page.getByRole('radiogroup', { name: 'Choose a plan' });
+    await expect(plans.getByRole('radio')).toHaveText([/^Yearly.*\$29\.99$/, /^Monthly.*\$2\.99$/, /^Family yearly.*\$39\.99$/, /^Family monthly.*\$3\.99$/]);
+
+    // A window over everything has one too; a tap that puts it away takes its bar with it.
+    await page.reload();
+    await page.getByRole('button', { name: 'Menu' }).first().click();
+    await page.getByRole('menuitem', { name: 'Help' }).click();
+    const help = page.getByRole('dialog', { name: 'Help' });
+    await (await scrolls(help.getByRole('article').getByRole('heading').first())).evaluate(b => { b.scrollTop = 200; });
+    await expect(bar).toHaveAttribute('data-scroll-bar', 'shown');
   });
 
   test('choosing in Library: Select all, a drag along the tiles, Cancel giving way as it scrolls, and a menu only for a finger that stays @phone', async ({ page, photos }) => {
@@ -1212,6 +1271,13 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('dialog', { name: `${shots[1]}, full screen` })).toBeVisible();
     await swipe(200);
     await expect(page.getByRole('dialog', { name: `${shots[0]}, full screen` })).toBeVisible();
+    // Beside the picture too, which on a tablet is narrower than the screen.
+    const { width, height } = page.viewportSize()!;
+    await page.mouse.move(width - 20, height / 3);
+    await page.mouse.down();
+    await page.mouse.move(width - 140, height / 3, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByRole('dialog', { name: `${shots[1]}, full screen` })).toBeVisible();
   });
 
   test('On the free plan, cloud storage and servers are part of Pro: turning one on opens the Pro sheet, and none is on @phone', async ({ page }) => {

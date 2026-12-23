@@ -9,9 +9,10 @@ The first release of {{name}} for Android.
 ### What's changed
 
 - **Library** shows every photo and video by month, with search, Trips, Fix dates and places, Hidden and Year in review.
-- Trips has a home you set yourself: any town, and how far from it a trip begins.
+- Trips has a home you set yourself: any town, by its name or its ZIP code in the United States, and how far from it a trip begins.
 - Videos show a still from them everywhere, and play in your phone's own player at a double tap.
 - **Library** opens first. Choose photos by drawing a finger across them, or all at once; drag the bar at the edge to scroll fast; swipe from one to the next.
+- Everything that scrolls shows a bar at its edge, which you can drag.
 - **Clean up** finds duplicates, similar shots, large videos, screenshots, bursts, blurry shots and what messaging apps saved, with Swipe to clean and Free up space. What you delete goes to the bin, where it waits for 30 days.
 - **Organize** suggests folders by place and date, with a preview before anything moves.
 - **Backup** sends your photos and videos to your computer over Wi-Fi, each checked as it arrives, and with Pro to the cloud storage and servers you connect. Safe to delete then frees space on this phone or tablet.

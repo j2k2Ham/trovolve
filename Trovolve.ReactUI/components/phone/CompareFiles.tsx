@@ -133,12 +133,15 @@ export function CompareFiles({ shown, other, onStep, notify, onClose }: CompareF
         <span className="w-11 shrink-0" />
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-[calc(var(--safe-b)+12px)]">
-        <div className="relative mx-auto flex h-[58dvh] w-full max-w-[680px] shrink-0 touch-pan-y select-none px-4 py-3" {...swipe}>
-          {other
-            ? <button type="button" aria-label={`Show ${now === other ? shown.label.toLowerCase() : other.label.toLowerCase()}`} onClick={() => setSide(s => (s === 'shown' ? 'other' : 'shown'))}
-                className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">{picture}</button>
-            : <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">{picture}</div>}
-          {now.photo.isVideo && <PlayButton name={now.photo.fileName} onPlay={() => play(now.photo.sourcePath, notify)} />}
+        {/* Swiped anywhere across the screen, though the picture is narrower than a tablet's (Jamie, 2026-12-23). */}
+        <div className="shrink-0 touch-pan-y select-none" {...swipe}>
+          <div className="relative mx-auto flex h-[58dvh] w-full max-w-[680px] px-4 py-3">
+            {other
+              ? <button type="button" aria-label={`Show ${now === other ? shown.label.toLowerCase() : other.label.toLowerCase()}`} onClick={() => setSide(s => (s === 'shown' ? 'other' : 'shown'))}
+                  className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">{picture}</button>
+              : <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">{picture}</div>}
+            {now.photo.isVideo && <PlayButton name={now.photo.fileName} onPlay={() => play(now.photo.sourcePath, notify)} />}
+          </div>
         </div>
         <div className="mx-auto flex w-full max-w-[680px] flex-col gap-4 px-4">
           {other && (

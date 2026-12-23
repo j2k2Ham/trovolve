@@ -42,6 +42,23 @@ rebuilds the file:
 python build_landmarks.py allCountries.zip landmarks.tsv.gz
 ```
 
+## ZIP codes
+
+`zips.tsv.gz` is the third list: every ZIP code of the United States and its territories (Puerto Rico, the U.S. Virgin
+Islands, Guam, American Samoa and the Northern Mariana Islands), from GeoNames' postal codes,
+<https://download.geonames.org/export/zip/allCountries.zip>, under the same licence. It lets a person say where home is
+by its ZIP code. The armed forces' post offices abroad are left out, as they are in no town. Downloaded 2026-12-23:
+41,197 ZIP codes. The codes of every other country would add about 10 MB to each program.
+
+```
+ZIP code    town    region    country code    latitude    longitude
+59701  Butte  Montana  US  45.9979  -112.5988
+```
+
+```
+python build_zips.py allCountries.zip zips.tsv.gz
+```
+
 ## Rebuilding
 
 Download `cities1000.zip` and `admin1CodesASCII.txt` from

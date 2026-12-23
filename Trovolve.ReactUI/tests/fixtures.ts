@@ -59,16 +59,17 @@ export function organizePlace(overrides: Partial<OrganizePlaceDto> = {}): Organi
   return { town: 'Anaconda', state: 'Montana', country: 'US', latitude: 46.1283, longitude: -112.9423, ...overrides };
 }
 
-/** What the store sells, at the prices the design shows. */
+/** What the store sells, at the prices product.json lists. */
 export const OFFERS: PlanOfferDto[] = [
-  { kind: 'yearly', price: '$19.99', amount: 19.99, currency: 'USD' },
+  { kind: 'yearly', price: '$29.99', amount: 29.99, currency: 'USD' },
   { kind: 'monthly', price: '$2.99', amount: 2.99, currency: 'USD' },
-  { kind: 'family', price: '$29.99', amount: 29.99, currency: 'USD' },
+  { kind: 'family', price: '$39.99', amount: 39.99, currency: 'USD' },
+  { kind: 'familyMonthly', price: '$3.99', amount: 3.99, currency: 'USD' },
 ];
 
 /** A plan as the service says it: the free plan with 38 of 50 left today, on an iPhone, unless the test says otherwise. */
 export function plan(overrides: Partial<PlanDto> = {}): PlanDto {
-  return { tier: 'free', kind: null, started: null, until: null, renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 50, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 12, leftToday: 38, offers: OFFERS, testPlan: null, ...overrides };
+  return { tier: 'free', kind: null, started: null, until: null, renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 50, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 12, leftToday: 38, offers: OFFERS, listPrices: OFFERS, testPlan: null, ...overrides };
 }
 
 /** How a phone backs up as it starts: by hand, with videos, keeping favorites and the last 30 days. */

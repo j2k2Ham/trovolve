@@ -188,7 +188,7 @@ public sealed class PhoneNotices
         if (!due) return;
         var kind = trial ? PlanKind.Yearly : plan.Kind;
         var price = (await _subscription.OffersAsync(ct)).FirstOrDefault(o => o.Kind == kind)?.Product.Price;
-        var every = kind == PlanKind.Monthly ? "a month" : "a year";
+        var every = kind.PaidMonthly() ? "a month" : "a year";
         var inDays = InDays(days);
         var notice = (trial, plan.Renews) switch
         {

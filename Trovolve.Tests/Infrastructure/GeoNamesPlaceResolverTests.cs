@@ -1,3 +1,4 @@
+using Trovolve.Domain.Services;
 using Trovolve.Infrastructure.Places;
 
 namespace Trovolve.Tests.Infrastructure;
@@ -44,6 +45,28 @@ public class GeoNamesPlaceResolverTests
         await Assert.That(Bundled.Search("  ", 5)).IsEmpty();
         await Assert.That(Bundled.Search(", Montana", 5)).IsEmpty();
         await Assert.That(Bundled.Search("Zzyzx of nowhere", 5)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("59701", "Butte, Montana, US")]
+    [Arguments(" 59701-1234 ", "Butte, Montana, US")]     // the last four digits say the street
+    [Arguments("10001, NY", "New York, New York, US")]
+    [Arguments("00901", "San Juan, San Juan, PR")]         // the territories have ZIP codes too
+    [Arguments("99999", "")]                               // no such code
+    [Arguments("5970", "")]                                // not whole yet
+    [Arguments("100 mile h", "100 Mile House, British Columbia, CA")]
+    public async Task Finds_A_Town_By_Its_Zip_Code(string typed, string expected, CancellationToken ct)
+        => await Assert.That(string.Join("; ", Bundled.Search(typed, 5).Select(p => $"{p.Town}, {p.Region}, {p.Country}"))).IsEqualTo(expected);
+
+    [Test]
+    public async Task A_Zip_Codes_Town_Is_Where_The_Code_Is_And_A_Row_That_Cannot_Be_Read_Is_Passed_Over(CancellationToken ct)
+    {
+        const string list = "12345\tHome\tState\tUS\t5.5000\t-6.5000\nnot a row\n54321\tBad\tState\tUS\tnorth\twest";
+        var places = new GeoNamesPlaceResolver(() => new StringReader("Home\tState\tUS\t1.0\t1.0"), openZips: () => new StringReader(list));
+        await Assert.That(places.Search("12345", 5)).IsEquivalentTo([new PlaceMatch("Home", "State", "US", 5.5, -6.5)]);
+        await Assert.That(places.Search("54321", 5)).IsEmpty();
+        // With no list of codes, none is known.
+        await Assert.That(new GeoNamesPlaceResolver(() => new StringReader("")).Search("12345", 5)).IsEmpty();
     }
 
     [Test]

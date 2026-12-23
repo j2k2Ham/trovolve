@@ -92,7 +92,7 @@ html[data-app]:not([data-skin]) body { visibility: hidden; animation: shown 0s 3
 html[data-app]:not([data-skin]) [data-launch] { visibility: visible; }
 @keyframes shown { to { visibility: visible; } }
 
-/* Phones scroll without a scrollbar drawn, as their own apps do. */
+/* On a phone Trovolve draws the scroll bar itself, one over everything that scrolls (ScrollBars, and FastScroll in Library). */
 [data-skin] *::-webkit-scrollbar { display: none; }
 [data-skin] * { scrollbar-width: none; }
 

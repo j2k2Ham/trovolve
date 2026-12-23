@@ -8,7 +8,7 @@ import { formatBytes } from '../../lib/format';
 import { saveLastScan } from '../../lib/lastScan';
 import { forSale, NOT_FOR_SALE, offeredPlans } from '../../lib/plan';
 import { downloadLine, usePhone } from '../../lib/phone';
-import type { FindingsDto, PlanKind, ScanProgressSnapshotDto } from '../../types';
+import type { FindingsDto, PlanDto, PlanKind, ScanProgressSnapshotDto } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { TrovolveWordmark } from '../TrovolveBrand';
 import { PhoneButton } from './Controls';
@@ -417,24 +417,25 @@ function Result({ onOffer, onDone }: { onOffer(): void; onDone(): void }) {
   );
 }
 
-/** 07, shown once after the first scan: freeing all of it with Pro, the plans at the store's prices (the design's until it has priced them), and Continue with Free. */
+/** 07, shown once after the first scan: freeing all of it with Pro, the plans at the store's prices (product.json's until it has priced them), and Continue with Free. */
 function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) {
   const plan = usePlan().data;
   const found = useFound(true, false).data;
   const paired = usePairing(true).data;
-  const plans = offeredPlans(plan?.offers ?? [], false, plan);
+  // None before the plan is known, a moment at most.
+  const plans = plan ? offeredPlans(plan, false) : [];
   const [chosen, setChosen] = useState<PlanKind>('yearly');
   const [busy, setBusy] = useState(false);
-  const selected = plans.find(p => p.kind === chosen) ?? plans[0];
+  const selected = plans.find(p => p.kind === chosen) ?? plans.at(0);
   const freed = (found?.items ?? []).reduce((n, f) => n + f.bytes, 0);
   const computer = paired?.stage === 'paired' && paired.other ? paired.other : 'your computer';
 
-  async function buy() {
-    if (!plan || !forSale(plan)) { notify(NOT_FOR_SALE, 'info'); return; }
+  async function buy(offered: PlanDto, kind: PlanKind) {
+    if (!forSale(offered)) { notify(NOT_FOR_SALE, 'info'); return; }
     setBusy(true);
     try {
-      const result = await buyPlan(selected.kind);
-      if (result.outcome === 'bought') { notify(boughtSaid(selected.kind), 'ok'); onDone(); }
+      const result = await buyPlan(kind);
+      if (result.outcome === 'bought') { notify(boughtSaid(kind), 'ok'); onDone(); }
       else if (result.outcome === 'pending') { notify('The purchase is waiting for approval. Pro turns on once it is approved.', 'info'); onDone(); }
     } catch (e) {
       notify(said(e), 'error');
@@ -445,9 +446,9 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
 
   return (
     <Cover label="Trovolve Pro" foot={<>
-      <PhoneButton disabled={busy} onClick={() => void buy()}>{selected.button}</PhoneButton>
+      {plan && selected && <PhoneButton disabled={busy} onClick={() => void buy(plan, selected.kind)}>{selected.button}</PhoneButton>}
       <PhoneButton kind="text" disabled={busy} onClick={onDone}>Continue with Free</PhoneButton>
-      <p className="px-2 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>
+      {selected && <p className="px-2 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>}
     </>}>
       <div className="flex flex-col gap-4">
         <div className="flex justify-end">
@@ -461,7 +462,7 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
           ))}
         </ul>
         <div role="radiogroup" aria-label="Plans" className="flex flex-col gap-2">
-          {plans.map(p => <PlanCard key={p.kind} plan={p} on={p.kind === selected.kind} onChoose={() => setChosen(p.kind)} />)}
+          {plans.map(p => <PlanCard key={p.kind} plan={p} on={p === selected} onChoose={() => setChosen(p.kind)} />)}
         </div>
       </div>
     </Cover>

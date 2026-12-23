@@ -118,7 +118,7 @@ export function YearStories({ review, notify, onClose }: { readonly review: Year
   return createPortal(
     <section role="dialog" aria-modal aria-label="Year in review" className="fixed inset-0 z-40 flex animate-fade-in flex-col font-ui"
       style={{ background: slide.background, color: CARD_COLOURS.text }}>
-      <div className="mx-auto flex min-h-0 w-full max-w-[480px] flex-1 flex-col px-4 pb-[calc(var(--safe-b)+16px)] pt-[calc(var(--safe-t)+8px)]">
+      <div className="mx-auto w-full max-w-[480px] px-4 pt-[calc(var(--safe-t)+8px)]">
         <div role="progressbar" aria-label="Cards" aria-valuemin={1} aria-valuemax={slides.length} aria-valuenow={at + 1} className="flex gap-1">
           {/* A dash for each card, empty but seen until its turn, filling while it shows, and full once it has. */}
           {slides.map((s, i) => (
@@ -132,20 +132,21 @@ export function YearStories({ review, notify, onClose }: { readonly review: Year
           <span className="flex-1 text-[14px] font-bold">Trovolve</span>
           <button type="button" aria-label="Close" onClick={() => close.current()} className="grid h-9 w-9 place-items-center rounded-full"><CloseIcon size={20} /></button>
         </div>
-        {/* The page does not pan under a finger here, so a swipe across reaches the cards whole. */}
-        <div className="relative flex min-h-0 flex-1 touch-none flex-col justify-center" onClickCapture={onClickCapture}
-          onPointerDown={e => { setHeld(true); onPointerDown(e); }} onPointerUp={e => { setHeld(false); onPointerUp(e); }} onPointerCancel={() => { setHeld(false); onPointerCancel(); }} onPointerLeave={() => setHeld(false)}>
-          <Slide slide={slide} />
-          {/* Taps beside the card's text: back on the left 30%, on on the rest. */}
-          <button type="button" aria-label="Previous card" onClick={() => go(-1)} className="absolute inset-y-0 left-0 w-[30%] opacity-0" />
-          <button type="button" aria-label="Next card" onClick={() => go(1)} className="absolute inset-y-0 right-0 w-[70%] opacity-0" />
-        </div>
-        <div className="flex flex-col items-center gap-2">
-          <button type="button" disabled={busy} onClick={() => void share()} className="flex h-11 items-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-black disabled:opacity-60">
-            <ShareIcon size={18} />Share
-          </button>
-          <p className="text-[12.5px] font-semibold">No photos are on these cards.</p>
-        </div>
+      </div>
+      {/* As wide as the screen, though the card is not: on a tablet the sides are where a tap falls (Jamie, 2026-12-23).
+          The page does not pan under a finger here, so a swipe across reaches the cards whole. */}
+      <div className="relative flex min-h-0 w-full flex-1 touch-none flex-col justify-center" onClickCapture={onClickCapture}
+        onPointerDown={e => { setHeld(true); onPointerDown(e); }} onPointerUp={e => { setHeld(false); onPointerUp(e); }} onPointerCancel={() => { setHeld(false); onPointerCancel(); }} onPointerLeave={() => setHeld(false)}>
+        <div className="mx-auto w-full max-w-[480px] px-4"><Slide slide={slide} /></div>
+        {/* Taps beside the card's text: back on the left 30%, on on the rest. */}
+        <button type="button" aria-label="Previous card" onClick={() => go(-1)} className="absolute inset-y-0 left-0 w-[30%] opacity-0" />
+        <button type="button" aria-label="Next card" onClick={() => go(1)} className="absolute inset-y-0 right-0 w-[70%] opacity-0" />
+      </div>
+      <div className="mx-auto flex w-full max-w-[480px] flex-col items-center gap-2 px-4 pb-[calc(var(--safe-b)+16px)]">
+        <button type="button" disabled={busy} onClick={() => void share()} className="flex h-11 items-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-black disabled:opacity-60">
+          <ShareIcon size={18} />Share
+        </button>
+        <p className="text-[12.5px] font-semibold">No photos are on these cards.</p>
       </div>
     </section>,
     document.body,

@@ -8,6 +8,7 @@ import { GroupList } from '../components/GroupList';
 import { AboutWindow, type AboutTopic } from '../components/AboutWindow';
 import { CategoriesView } from '../components/CategoriesView';
 import { HelpWindow } from '../components/HelpWindow';
+import { ScrollBars } from '../components/phone/ScrollBars';
 import { PhoneWindows } from '../components/WindowShell';
 import { SupportWindow } from '../components/SupportWindow';
 import { LimitDialog } from '../components/LimitDialog';
@@ -622,6 +623,7 @@ export default function HomePage() {
           onAccept={() => void backupNote.accept().catch((e: Error) => push(`Trovolve could not keep your answer: ${e.message}`, 'error'))} />
       )}
       <PhoneWindows.Provider value={platform}>
+        {platform && <ScrollBars />}
         {helpOpen && <HelpWindow platform={platform ?? 'computer'} onGo={goTo} onClose={() => setHelpOpen(false)} />}
         {/* Support takes About's place, as the guide and the errors take Support's. */}
         {aboutOpen && <AboutWindow start={aboutOpen} onSupport={() => { setAboutOpen(undefined); setSupportOpen(true); }} onClose={() => setAboutOpen(undefined)} />}

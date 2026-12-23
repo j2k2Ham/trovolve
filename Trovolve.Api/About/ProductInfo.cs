@@ -34,7 +34,7 @@ public sealed record ProductInfo(string Name, string Publisher, string Copyright
     }
 }
 
-/// <summary>The free plan's limits and the trial's reminder in product.json, set by those who make Trovolve (Jamie, 2026-12-22).</summary>
+/// <summary>The free plan's limits, the reminders, the page's timings and the plans' prices in product.json, set by those who make Trovolve (Jamie, 2026-12-22).</summary>
 public static class ProductLimits
 {
     /// <summary>The limits in product.json as it was built into this program.</summary>
@@ -42,9 +42,10 @@ public static class ProductLimits
 
     /// <summary>
     /// The limits in product.json, each a whole number of photos and videos a day, and how many days before a trial ends
-    /// its reminder comes; none below one; and how long the page waits in three places, in seconds.
+    /// its reminder comes; none below one; how long the page waits in three places, in seconds; and what each plan is listed at,
+    /// in US dollars.
     /// </summary>
-    /// <exception cref="InvalidDataException">One is missing, not a whole number of one or more, or too short a time.</exception>
+    /// <exception cref="InvalidDataException">One is missing, not a whole number of one or more, too short a time, or not a price.</exception>
     public static ProductSettings Read(Stream json)
     {
         using var document = JsonDocument.Parse(json);
@@ -53,6 +54,8 @@ public static class ProductLimits
             ? n : throw new InvalidDataException($"product.json has no {name}: a whole number of {of}, one or more.");
         double Seconds(string name, double least) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.GetDouble() >= least
             ? value.GetDouble() : throw new InvalidDataException($"product.json has no {name}: a number of seconds, {least.ToString(CultureInfo.InvariantCulture)} or more.");
+        decimal Price(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var price) && price > 0 && decimal.Round(price, 2) == price
+            ? price : throw new InvalidDataException($"product.json has no {name}: a price in US dollars and cents, above nothing.");
         return new ProductSettings(Whole("freeRemovalsPerDay", "photos and videos a day"), Whole("freeBackupsPerDay", "photos and videos a day"),
             Whole("trialReminderDays", "days before a trial ends"),
             Whole("monthlyReminderDays", "days before the monthly plan renews"),
@@ -61,6 +64,7 @@ public static class ProductLimits
             Whole("proSwipeSetSize", "photos and videos in a day's set to swipe on Pro"))
         {
             SwipeNextSeconds = Seconds("swipeNextSeconds", 0), YearCardSeconds = Seconds("yearCardSeconds", 1), HoldSeconds = Seconds("holdSeconds", 0.1),
+            Prices = new PlanPrices(Price("proMonthlyPrice"), Price("proYearlyPrice"), Price("familyMonthlyPrice"), Price("familyYearlyPrice")),
         };
     }
 }
