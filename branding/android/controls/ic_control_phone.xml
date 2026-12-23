@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trovolve control icon: Phone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#006874" android:fillType="evenOdd" android:pathData="M9.6 3H14.4A2.6 2.6 0 0 1 17 5.6V18.4A2.6 2.6 0 0 1 14.4 21H9.6A2.6 2.6 0 0 1 7 18.4V5.6A2.6 2.6 0 0 1 9.6 3ZM9.8 5.2H14.2A1 1 0 0 1 15.2 6.2V17.8A1 1 0 0 1 14.2 18.8H9.8A1 1 0 0 1 8.8 17.8V6.2A1 1 0 0 1 9.8 5.2Z" />
+  <path android:fillColor="#006874" android:fillAlpha="0.3" android:pathData="M9.8 5.2H14.2A1 1 0 0 1 15.2 6.2V17.8A1 1 0 0 1 14.2 18.8H9.8A1 1 0 0 1 8.8 17.8V6.2A1 1 0 0 1 9.8 5.2Z" />
+</vector>
