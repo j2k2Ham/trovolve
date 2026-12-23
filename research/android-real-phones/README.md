@@ -57,6 +57,15 @@ In [scores83.md](scores83.md): on a Pixel 5 (Android 11), a Galaxy S24 (Android 
 ADR 0003's route meets its bar against Magick.NET, the reader gives the emulator's very measures, and a 48-megapixel
 HEIC fits.
 
+## What issue #161 found (2026-12-23)
+
+In [scores161.md](scores161.md), with its own probe (`Measure161`, `Tone161`), pack and scoring (`m161/`) and workflow
+(`research-test-lab-161.yml`): on a Galaxy S24 (Qualcomm), a Galaxy A35 (Exynos), a Pixel 8a (Tensor) and a Galaxy A16
+(MediaTek Helio G99), the maker's hardware decoder behind Trovolve's reader decodes 10-bit 4:2:0 and 8-bit files wider
+than 4096 on all but the MediaTek, and asked for P010 gives the same measures on all three, to ADR 0003's bar; PQ and HLG
+through #92's BT.2446 A on the phone keep #92's verdicts. Nothing decodes 4:2:2 or 4:4:4. ImageDecoder decodes a
+different set of 10-bit and wide files on each phone.
+
 ## What it costs
 
 The project is on Firebase's free plan (Spark) with no billing account: a few runs a day on real phones and more on
