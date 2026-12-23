@@ -144,6 +144,19 @@ describe("a pushed screen's header", () => {
     });
   }
 
+  it('comes back at once when it no longer hides, as when choosing in Library ends scrolled down, and hides afresh the next time', () => {
+    const at = (hides: boolean) => <Screen label="Library"><RootHeader title="Library" hides={hides} /><p>the photos</p></Screen>;
+    const { again } = inFrame(at(true));
+    scrollTo(200);
+    expect(header()).toHaveAttribute('inert');
+    again(at(false));
+    expect(header()).not.toHaveAttribute('inert');
+    again(at(true));
+    expect(header()).not.toHaveAttribute('inert');
+    scrollTo(400);
+    expect(header()).toHaveAttribute('inert');
+  });
+
   it('stays where it is with no back button, and shows on a screen that does not scroll', () => {
     const { again } = inFrame(<PushedHeader title="Anaconda" onBack={vi.fn()} />);
     expect(header()).not.toHaveClass('-translate-y-full');
@@ -575,6 +588,35 @@ describe('Trovolve on a phone', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await userEvent.click(screen.getByRole('button', { name: 'Keep' }));
     expect(await screen.findByRole('dialog', { name: 'Swipe summary' })).toBeInTheDocument();
+    api.useSwipe.mockReturnValue({});
+  });
+
+  it('counts what was swiped though closed before the phone answered: the summary shows, no photo decided comes back, and a refusal brings it back', async () => {
+    width(false);
+    api.useSwipe.mockReturnValue({ data: swipeState({ set: [swipeCard('a'), swipeCard('b'), swipeCard('c')] }) });
+    api.decideSwipe.mockReset();
+    let refuse: (why: Error) => void = () => {};
+    api.decideSwipe.mockImplementation(() => new Promise<void>((...[, no]) => { refuse = no; }));
+    render(<App />);
+    const cards = () => within(screen.getByRole('dialog', { name: 'Swipe to clean' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(cards().getByText('1 of 3')).toBeInTheDocument();
+    await userEvent.click(cards().getByRole('button', { name: 'Delete' }));
+    await userEvent.click(cards().getByRole('button', { name: 'Close' }));
+    // Marked, though the phone has not said so yet.
+    const summary = await screen.findByRole('dialog', { name: 'Swipe summary' });
+    await userEvent.click(within(summary).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('region', { name: 'Swipe to clean' })).toHaveTextContent('1 of 3 reviewed');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(cards().getByText('2 of 3')).toBeInTheDocument();
+    await userEvent.click(cards().getByRole('button', { name: 'Close' }));
+    // Refused after all: said, and the photo is there to swipe again.
+    await act(async () => { refuse(new Error('The phone is busy.')); });
+    expect(notify).toHaveBeenCalledWith('The phone is busy.', 'error');
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Swipe summary' })).getByRole('button', { name: 'Close' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(cards().getByText('1 of 3')).toBeInTheDocument();
+    expect(api.decideSwipe).toHaveBeenCalledExactlyOnceWith('a', true);
     api.useSwipe.mockReturnValue({});
   });
 

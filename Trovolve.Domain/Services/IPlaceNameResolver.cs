@@ -26,10 +26,10 @@ public interface IPlaceNameResolver
     PlaceMatch? Locate(double latitude, double longitude);
 
     /// <summary>
-    /// The towns whose names begin with <paramref name="text"/>, whatever its capitals and accents, at most
-    /// <paramref name="most"/>, those named exactly that first. What follows a comma narrows them by region or country:
+    /// The towns whose names begin with <paramref name="text"/>, whatever its capitals and accents, those
+    /// named exactly that first. What follows a comma narrows them by region or country:
     /// "Butte, Mont". A ZIP code of the United States, with or without its last four digits, is the town it is in, at the
     /// code's own position; one not whole yet, or not known, is none.
     /// </summary>
-    IReadOnlyList<PlaceMatch> Search(string text, int most);
+    IReadOnlyList<PlaceMatch> Search(string text);
 }

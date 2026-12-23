@@ -108,9 +108,10 @@ public sealed class Trips
     public async Task<IReadOnlyList<TownChoice>> SearchTownsAsync(string text, CancellationToken ct)
     {
         var days = (await TownsAsync(ct)).ToDictionary(t => (t.Town.Town, t.Town.Region, t.Town.Country), t => t.Days);
-        return [.. _places.Search(text, MostTowns)
+        return [.. _places.Search(text)
             .Select(p => new TownChoice(new HomeTown(p.Town, p.Region, p.Country, p.Latitude, p.Longitude), days.GetValueOrDefault((p.Town, p.Region, p.Country))))
-            .OrderByDescending(t => t.Days)];
+            // Among all that match: the town most photographed may be far down them.
+            .OrderByDescending(t => t.Days).Take(MostTowns)];
     }
 
     /// <summary>Sets how far from home is away, in miles: the edge of home, inside which a photo is no part of a trip.</summary>

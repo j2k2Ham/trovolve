@@ -3,6 +3,9 @@ import { useRef } from 'react';
 /** How far a finger moves across before letting go goes to the next (to the left) or back (to the right), in pixels. */
 export const SWIPE_AT = 50;
 
+/** How little a finger moves for letting go to count as a tap, in pixels. */
+export const TAP_WITHIN = 8;
+
 /**
  * Going to the next or the one before by a swipe across, as a phone's own photos do: the handlers for what is swiped,
  * which needs `touch-pan-y` (or `touch-none`) so that the page does not take the movement for its own. A mouse dragged

@@ -99,12 +99,17 @@ export function TripsScreen({ files, unit, frozen = false, onOpen, notify, onClo
   }
 
   const sheets = <>
-    {choosing && data?.home && <HomeSheet home={data.home} chosen={data.homeChosen} awayMiles={data.awayMiles} unit={unit} notify={notify} onClose={() => setChoosing(false)} />}
+    {choosing && data && <HomeSheet home={data.home} chosen={data.homeChosen} awayMiles={data.awayMiles} unit={unit} notify={notify} onClose={() => setChoosing(false)} />}
     {naming && trip && <NameSheet trip={trip} notify={notify} onClose={() => setNaming(false)} />}
   </>;
   const said = trips.error !== undefined ? <p role="alert" className="px-4 py-10 text-center text-[15px] text-t2">Trips could not be found: {errorOf(trips.error)}</p>
     : !data ? <p className="px-4 py-10 text-center text-[15px] text-t2">Finding trips…</p>
-      : !data.home ? <p className="px-4 py-10 text-center text-[15px] leading-[1.4] text-t2">None of your photos say where they were taken, so there are no trips yet.</p>
+      : !data.home ? (
+        <div className="flex flex-col items-center gap-3 px-4 py-10">
+          <p className="text-center text-[15px] leading-[1.4] text-t2">None of your photos say where they were taken, so there are no trips yet.</p>
+          <button type="button" onClick={() => setChoosing(true)} className="text-[14.5px] font-semibold text-acc">Set home</button>
+        </div>
+      )
         : data.trips.length === 0 ? <p className="px-4 py-8 text-center text-[15px] leading-[1.4] text-t2">{noTrips(data.awayMiles, unit)}</p> : undefined;
 
   // T4: on a tablet the trips are listed beside the map, the one chosen in a card over it; a trip opens in the map's place.
@@ -342,7 +347,8 @@ function FolderFooter({ trip, trips, device, notify }: FooterProps) {
 }
 
 interface HomeProps {
-  readonly home: TownDto;
+  /** None while no photo says where it was taken and the person has chosen none. */
+  readonly home: TownDto | null;
   /** The person chose it, rather than Trovolve working it out. */
   readonly chosen: boolean;
   /** How far from home a trip begins, in miles. */
@@ -371,7 +377,7 @@ function HomeSheet({ home, chosen, awayMiles, unit, notify, onClose }: HomeProps
   // Where the slider was moved to, kept once let go of; until then the distance set is said as it is, between two stops or not.
   const [stop, setStop] = useState<number>();
   const stops = awayStops(unit);
-  const isHome = (t: TownDto) => chosen && t.town === home.town && t.region === home.region && t.country === home.country;
+  const isHome = (t: TownDto) => chosen && t.town === home!.town && t.region === home!.region && t.country === home!.country;
   const said = awaySaid(stop === undefined ? awayMiles : stops[stop], unit);
 
   async function pick(town: TownDto | null) {
@@ -416,7 +422,7 @@ function HomeSheet({ home, chosen, awayMiles, unit, notify, onClose }: HomeProps
               : <ListGroup inSheet>{found.map(t => row(t, t.country))}</ListGroup>
         ) : (
           <ListGroup inSheet>
-            <ListRow disabled={busy} onClick={() => void pick(null)} detail={chosen ? undefined : townName(home)}>
+            <ListRow disabled={busy} onClick={() => void pick(null)} detail={chosen || !home ? undefined : townName(home)}>
               <span className="flex items-center gap-3"><Radio on={!chosen} />Where most photos are taken</span>
             </ListRow>
             {towns?.map(t => row(t, `${t.days.toLocaleString()} day${t.days === 1 ? '' : 's'}`))}
@@ -427,14 +433,14 @@ function HomeSheet({ home, chosen, awayMiles, unit, notify, onClose }: HomeProps
   );
 }
 
-/** Settings' Trips: where home is and how far from it trips begin, opening the sheet that sets both; nothing until a home is known. */
+/** Settings' Trips: where home is and how far from it trips begin, opening the sheet that sets both; nothing until the trips are known. */
 export function HomeGroup({ unit, notify }: { readonly unit: DistanceUnit; notify: Notify }) {
   const trips = useTrips(true).data;
   const [open, setOpen] = useState(false);
-  if (!trips?.home) return null;
+  if (!trips) return null;
   return (
     <ListGroup header="Trips">
-      <ListRow chevron detail={`${townName(trips.home)} · ${awaySaid(trips.awayMiles, unit)}`} onClick={() => setOpen(true)}>Home</ListRow>
+      <ListRow chevron detail={`${trips.home ? townName(trips.home) : 'Not set'} · ${awaySaid(trips.awayMiles, unit)}`} onClick={() => setOpen(true)}>Home</ListRow>
       {open && createPortal(<HomeSheet home={trips.home} chosen={trips.homeChosen} awayMiles={trips.awayMiles} unit={unit} notify={notify} onClose={() => setOpen(false)} />, document.body)}
     </ListGroup>
   );

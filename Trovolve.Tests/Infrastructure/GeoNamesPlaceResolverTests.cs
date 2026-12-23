@@ -36,15 +36,15 @@ public class GeoNamesPlaceResolverTests
     [Test]
     public async Task Finds_Towns_By_How_Their_Names_Begin_Narrowed_By_A_Region_Or_Country(CancellationToken ct)
     {
-        var butte = Bundled.Search(" butte , mont", 5);
+        var butte = Bundled.Search(" butte , mont");
         await Assert.That((butte[0].Town, butte[0].Region, butte[0].Country)).IsEqualTo(("Butte", "Montana", "US"));
-        // Named exactly that first, whatever the capitals and accents; no more than asked.
-        var zurich = Bundled.Search("ZURICH", 3);
-        await Assert.That((zurich[0].Town, zurich.Count)).IsEqualTo(("Zürich", 3));
-        await Assert.That(Bundled.Search("paris, fr", 20).All(p => p.Country == "FR")).IsTrue();
-        await Assert.That(Bundled.Search("  ", 5)).IsEmpty();
-        await Assert.That(Bundled.Search(", Montana", 5)).IsEmpty();
-        await Assert.That(Bundled.Search("Zzyzx of nowhere", 5)).IsEmpty();
+        // Named exactly that first, whatever the capitals and accents.
+        var zurich = Bundled.Search("ZURICH");
+        await Assert.That(zurich[0].Town).IsEqualTo("Zürich");
+        await Assert.That(Bundled.Search("paris, fr").All(p => p.Country == "FR")).IsTrue();
+        await Assert.That(Bundled.Search("  ")).IsEmpty();
+        await Assert.That(Bundled.Search(", Montana")).IsEmpty();
+        await Assert.That(Bundled.Search("Zzyzx of nowhere")).IsEmpty();
     }
 
     [Test]
@@ -56,17 +56,17 @@ public class GeoNamesPlaceResolverTests
     [Arguments("5970", "")]                                // not whole yet
     [Arguments("100 mile h", "100 Mile House, British Columbia, CA")]
     public async Task Finds_A_Town_By_Its_Zip_Code(string typed, string expected, CancellationToken ct)
-        => await Assert.That(string.Join("; ", Bundled.Search(typed, 5).Select(p => $"{p.Town}, {p.Region}, {p.Country}"))).IsEqualTo(expected);
+        => await Assert.That(string.Join("; ", Bundled.Search(typed).Select(p => $"{p.Town}, {p.Region}, {p.Country}"))).IsEqualTo(expected);
 
     [Test]
     public async Task A_Zip_Codes_Town_Is_Where_The_Code_Is_And_A_Row_That_Cannot_Be_Read_Is_Passed_Over(CancellationToken ct)
     {
         const string list = "12345\tHome\tState\tUS\t5.5000\t-6.5000\nnot a row\n54321\tBad\tState\tUS\tnorth\twest";
         var places = new GeoNamesPlaceResolver(() => new StringReader("Home\tState\tUS\t1.0\t1.0"), openZips: () => new StringReader(list));
-        await Assert.That(places.Search("12345", 5)).IsEquivalentTo([new PlaceMatch("Home", "State", "US", 5.5, -6.5)]);
-        await Assert.That(places.Search("54321", 5)).IsEmpty();
+        await Assert.That(places.Search("12345")).IsEquivalentTo([new PlaceMatch("Home", "State", "US", 5.5, -6.5)]);
+        await Assert.That(places.Search("54321")).IsEmpty();
         // With no list of codes, none is known.
-        await Assert.That(new GeoNamesPlaceResolver(() => new StringReader("")).Search("12345", 5)).IsEmpty();
+        await Assert.That(new GeoNamesPlaceResolver(() => new StringReader("")).Search("12345")).IsEmpty();
     }
 
     [Test]

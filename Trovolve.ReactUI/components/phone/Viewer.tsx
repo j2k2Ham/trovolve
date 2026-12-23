@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { organizeImageUrl, organizeThumbnailUrl, setFavorite, sharePhoto, usePhotoDetails } from '../../lib/apiClient';
 import { useBackLayer } from '../../lib/backStack';
+import { useTapTwice } from '../../lib/doubleTap';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { clockTime, takenAt, whereIs } from '../../lib/library';
 import { joinPath, placeInFull, shortDate } from '../../lib/organize';
@@ -38,7 +39,8 @@ interface Props {
  * Delete below: a glass capsule of icons on iOS, a bar with labels on Android. Info shows what the file is, with Send
  * and Add to album (Move to folder); Share opens Share photo. Opened from Organize's preview it has no Send, Add to album
  * or Delete, as the file there is on its way somewhere already. A swipe across goes to the next file or the one before,
- * and a video has Play over its still, for the phone's own player (Jamie, 2026-12-23).
+ * and a video has Play over its still, for the phone's own player; two taps anywhere on it play it too, the first of which
+ * may be the tap that opened it (Jamie, 2026-12-23).
  */
 export function Viewer({ file, places, root, removeLocation, notify, onClose, onSend, onPut, onDelete, onStep }: Props) {
   const { ios, words } = usePhone();
@@ -57,6 +59,8 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, onStep]);
   const swipe = useSideSwipe(by => onStep?.(by));
+  // A video tapped twice in Library plays: the first tap opened it here.
+  const { screen, taps } = useTapTwice(() => { if (file.isVideo) play(path, notify); });
   const place = file.place == null ? undefined : placeInFull(places[file.place]);
   // The heart follows a tap at once, as the phone's photos app can take a while to say it changed; kept with the file
   // it was for, and put back should the phone refuse.
@@ -91,7 +95,7 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
   ];
 
   return (
-    <div role="dialog" aria-modal aria-label={file.name} className="fixed inset-0 z-40 flex animate-fade-in flex-col bg-stage font-ui text-white">
+    <div ref={screen} {...taps} role="dialog" aria-modal aria-label={file.name} className="fixed inset-0 z-40 flex animate-fade-in flex-col bg-stage font-ui text-white">
       <div className={`flex items-center gap-3 pb-2 pt-[calc(var(--safe-t)+8px)] ${ios ? 'px-3' : 'px-1'}`}>
         <button type="button" aria-label="Back" onClick={onClose} className={`grid shrink-0 place-items-center rounded-full ${ios ? 'h-11 w-11 bg-white/[.14]' : 'h-12 w-12'}`}>
           {ios ? <ChevronBackIcon /> : <ArrowBackIcon size={24} />}
@@ -102,7 +106,7 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
         </div>
         {ios && <span className="w-11 shrink-0" />}
       </div>
-      <div className="relative flex min-h-0 flex-1 touch-pan-y select-none items-center justify-center" {...swipe}>
+      <div className="relative flex min-h-0 flex-1 touch-pan-y select-none items-center justify-center" data-taps {...swipe}>
         {file.isVideo
           ? <>
             <VideoStill key={file.id} src={organizeImageUrl(file.id)} play={0} fit="contain" className="absolute inset-0 mx-auto max-w-[680px]" />

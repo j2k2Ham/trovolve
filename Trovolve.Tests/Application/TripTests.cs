@@ -187,8 +187,11 @@ public class TripTests
     public async Task Any_Town_Can_Be_Searched_For_As_Home_Those_Photographed_First(CancellationToken ct)
     {
         await HomeDaysAsync(3);
-        _places.Setup(p => p.Search("Ho", 20)).Returns([new PlaceMatch("Hope", "State", "US", 5, 0), new PlaceMatch("Home", "State", "US", 0, 0)]);
-        await Assert.That((await Trips.SearchTownsAsync("Ho", ct)).Select(t => (t.Town.Town, t.Days))).IsEquivalentTo([("Home", 3), ("Hope", 0)], CollectionOrdering.Matching);
+        // Home is the last of more towns than are shown, and still comes first.
+        _places.Setup(p => p.Search("Ho")).Returns([.. Enumerable.Range(1, 25).Select(i => new PlaceMatch($"Hope {i}", "State", "US", 5, i)), new PlaceMatch("Home", "State", "US", 0, 0)]);
+        var found = await Trips.SearchTownsAsync("Ho", ct);
+        await Assert.That(found.Take(3).Select(t => (t.Town.Town, t.Days))).IsEquivalentTo([("Home", 3), ("Hope 1", 0), ("Hope 2", 0)], CollectionOrdering.Matching);
+        await Assert.That(found.Count).IsEqualTo(20);
     }
 
     [Test]

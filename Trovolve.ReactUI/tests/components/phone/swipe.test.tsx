@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SwipePanel, SwipeSession, SwipeSummary } from '../../../components/phone/Swipe';
+import { SwipePanel, SwipeSession, SwipeSummary, useSwipeDecisions, type SwipeDecisions } from '../../../components/phone/Swipe';
 import type { Library } from '../../../lib/library';
 import type { SwipeStateDto } from '../../../types';
 import { organizeFile, organizePlace, plan, swipeCard, swipeState } from '../../fixtures';
@@ -77,6 +77,9 @@ describe('the Swipe to clean card on Clean up', () => {
   });
 });
 
+/** Decisions of which none waits, for what is shown without swiping. */
+const NONE_WAITING: SwipeDecisions = { saving: false, decide: async () => true, settled: async () => {} };
+
 interface SessionOptions { state?: SwipeStateDto; computer?: string | null; left?: number | null; known?: boolean; platform?: 'ios' | 'android' }
 
 // Swiping as the app holds it: what the phone keeps of a decision comes back as the set's own.
@@ -86,7 +89,8 @@ function session({ state = swipeState({ set: [swipeCard('a', { onComputer: true,
   function Holder() {
     const [now, setNow] = React.useState(state);
     React.useEffect(() => { keep = (id, del) => setNow(s => ({ ...s, set: s.set.map(c => (c.id === id ? { ...c, delete: del } : c)) })); }, []);
-    return <SwipeSession state={now} library={LIBRARY} computer={computer} notify={notify} onClose={onClose} onDone={onDone} />;
+    const decisions = useSwipeDecisions(now, notify);
+    return <SwipeSession state={decisions.state!} decisions={decisions} library={LIBRARY} computer={computer} notify={notify} onClose={onClose} onDone={onDone} />;
   }
   api.decideSwipe.mockImplementation(async (id: string, del: boolean) => keep(id, del));
   const view = inFrame(<Holder />, frame(platform), gate({ plan: known ? plan({ leftToday: left, tier: left === null ? 'pro' : 'free' }) : undefined }));
@@ -286,15 +290,15 @@ describe('swiping', () => {
   });
 });
 
-interface SummaryOptions { state?: SwipeStateDto; left?: number | null; known?: boolean; platform?: 'ios' | 'android'; remove?: ReturnType<typeof gate>['remove']; onShare?(card: unknown): void }
+interface SummaryOptions { state?: SwipeStateDto; left?: number | null; known?: boolean; platform?: 'ios' | 'android'; settled?(): Promise<void>; remove?: ReturnType<typeof gate>['remove']; onShare?(card: unknown): void }
 
 function summary({ state = swipeState({
   set: [swipeCard('a', { delete: true, bytes: 3 * MB }), swipeCard('b', { delete: false }), swipeCard('c', { delete: true, spared: true })],
   earlier: [swipeCard('unknown', { delete: true, bytes: 2 * MB })], streak: 7,
-}), left = 50, known = true, platform = 'ios', remove, onShare }: SummaryOptions = {}) {
+}), left = 50, known = true, platform = 'ios', settled = async () => {}, remove, onShare }: SummaryOptions = {}) {
   const notify = vi.fn(), onClose = vi.fn();
   const planGate = gate({ plan: known ? plan({ leftToday: left, tier: left === null ? 'pro' : 'free' }) : undefined, ...(remove ? { remove } : {}) });
-  const view = inFrame(<SwipeSummary state={state} library={LIBRARY} notify={notify} onClose={onClose} onShare={onShare} />, frame(platform), planGate);
+  const view = inFrame(<SwipeSummary state={state} settled={settled} library={LIBRARY} notify={notify} onClose={onClose} onShare={onShare} />, frame(platform), planGate);
   return { ...view, notify, onClose, planGate };
 }
 
@@ -347,6 +351,21 @@ describe('the swipe summary', () => {
     expect(screen.queryByRole('region', { name: 'Marked to delete' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('deletes, and keeps one marked, only once the phone has answered for everything swiped, as only then it knows what is marked', async () => {
+    api.deleteSwiped.mockResolvedValue({ deleted: 2, bytes: 5 * MB, left: 0 });
+    let answer = () => {};
+    const phone = new Promise<void>(r => { answer = r; });
+    summary({ settled: () => phone });
+    await userEvent.click(screen.getByRole('button', { name: 'IMG_0001.JPG: marked to delete' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete 2 items' }));
+    expect(api.spareSwipe).not.toHaveBeenCalled();
+    expect(api.deleteSwiped).not.toHaveBeenCalled();
+    answer();
+    expect(await screen.findByText('Space freed')).toBeInTheDocument();
+    expect(api.spareSwipe).toHaveBeenCalledExactlyOnceWith('a', true);
+    expect(api.deleteSwiped).toHaveBeenCalledOnce();
   });
 
   it('after a deletion, says what stays marked, or that the rest of today\'s set waits', async () => {
@@ -418,7 +437,7 @@ describe('the swipe summary', () => {
 describe('swiping on a tablet (T3)', () => {
   it('shows beside the column what is marked and what it frees, the latest marked, the streak, and the free plan\'s line, amber once more are marked than are left', () => {
     const state = (set: ReturnType<typeof swipeCard>[]) => swipeState({ set: [...set, swipeCard('c')], streak: 2 });
-    const ui = (s: SwipeStateDto) => <SwipeSession state={s} library={LIBRARY} computer="Studio iMac" notify={vi.fn()} onClose={vi.fn()} onDone={vi.fn()} />;
+    const ui = (s: SwipeStateDto) => <SwipeSession state={s} decisions={NONE_WAITING} library={LIBRARY} computer="Studio iMac" notify={vi.fn()} onClose={vi.fn()} onDone={vi.fn()} />;
     const { again } = inFrame(ui(state([swipeCard('a', { delete: true }), swipeCard('b', { delete: true })])), frame('ios', { tablet: true }), gate({ plan: plan({ leftToday: 1, tier: 'free' }) }));
     const panel = () => screen.getByRole('complementary', { name: 'Marked to delete' });
     expect(panel()).toHaveTextContent('2 items so far · confirmed at the end');
@@ -439,7 +458,7 @@ describe('swiping on a tablet (T3)', () => {
   });
 
   it('says nothing of a limit on Pro', () => {
-    inFrame(<SwipeSession state={swipeState({ set: [swipeCard('a')] })} library={LIBRARY} notify={vi.fn()} onClose={vi.fn()} onDone={vi.fn()} />, frame('android', { tablet: true }),
+    inFrame(<SwipeSession state={swipeState({ set: [swipeCard('a')] })} decisions={NONE_WAITING} library={LIBRARY} notify={vi.fn()} onClose={vi.fn()} onDone={vi.fn()} />, frame('android', { tablet: true }),
       gate({ plan: plan({ leftToday: null, tier: 'pro' }) }));
     expect(screen.queryByText(/^Free plan:/)).not.toBeInTheDocument();
   });

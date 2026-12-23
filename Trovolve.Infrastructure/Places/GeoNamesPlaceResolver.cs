@@ -65,7 +65,7 @@ public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<PlaceMatch> Search(string text, int most)
+    public IReadOnlyList<PlaceMatch> Search(string text)
     {
         var comma = text.IndexOf(',');
         var name = (comma < 0 ? text : text[..comma]).Trim();
@@ -77,7 +77,6 @@ public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
         return [.. Enumerable.Range(0, towns.Town.Count)
             .Where(i => Begins(towns.Town[i], name) && (Begins(towns.Region[i], within) || Begins(towns.Country[i], within)))
             .OrderBy(i => towns.Town[i].Length).ThenBy(i => towns.Town[i], StringComparer.Ordinal).ThenBy(i => towns.Region[i], StringComparer.Ordinal)
-            .Take(most)
             .Select(i => new PlaceMatch(towns.Town[i], towns.Region[i], towns.Country[i], towns.Latitude[i], towns.Longitude[i]))];
     }
 

@@ -84,7 +84,7 @@ describe('Trips (29–31)', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('says so while finding them, when they could not be found, when no photo has a place, and when there are none', () => {
+  it('says so while finding them, when they could not be found, when no photo has a place, with Set home all the same, and when there are none', async () => {
     answer = { data: undefined };
     const { again, layer } = show();
     expect(layer()).toHaveTextContent('Finding trips…');
@@ -97,6 +97,9 @@ describe('Trips (29–31)', () => {
     answer = { data: trips({ home: null, trips: [] }) };
     again();
     expect(layer()).toHaveTextContent('None of your photos say where they were taken, so there are no trips yet.');
+    await userEvent.click(within(layer()).getByRole('button', { name: 'Set home' }));
+    expect(screen.getByRole('dialog', { name: 'Home' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Home' }), { key: 'Escape' });
     answer = { data: trips({ trips: [] }) };
     again();
     expect(layer()).toHaveTextContent('No trips yet. A trip is at least 10 photos and videos taken more than 30 miles from home');
@@ -321,14 +324,18 @@ describe('Home, in kilometers', () => {
 });
 
 describe('Home in Settings', () => {
-  it('says where home is and how far from it trips begin, and opens the sheet that sets both; nothing until a home is known', async () => {
+  it('says where home is and how far from it trips begin, and opens the sheet that sets both; nothing until the trips are known', async () => {
     answer = { data: undefined };
     const ui = <HomeGroup unit="miles" notify={vi.fn()} />;
     const { again } = inFrame(ui);
     expect(screen.queryByText('Home')).not.toBeInTheDocument();
     answer = { data: trips({ home: null }) };
     again(<HomeGroup unit="miles" notify={vi.fn()} />);
-    expect(screen.queryByText('Home')).not.toBeInTheDocument();
+    // No photo says where it was taken: a home can still be set.
+    await userEvent.click(screen.getByRole('button', { name: 'Home Not set · 30 miles' }));
+    const sheet = screen.getByRole('dialog', { name: 'Home' });
+    expect(within(sheet).getByRole('button', { name: /^Where most photos are taken/ })).toHaveTextContent(/^Where most photos are taken$/);
+    fireEvent.keyDown(window, { key: 'Escape' });
     answer = { data: trips({ awayMiles: 100 }) };
     again(<HomeGroup unit="km" notify={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Home Bozeman, Montana · 161 km' })).toBeInTheDocument();

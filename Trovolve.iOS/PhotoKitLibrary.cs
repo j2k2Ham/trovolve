@@ -204,42 +204,52 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
     // The video as iOS plays it, edits and all, fetched from iCloud when it is kept there.
     private static async Task<AVAsset> VideoAsync(PHAsset original, CancellationToken ct)
     {
-        var got = new TaskCompletionSource<AVAsset>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var options = new PHVideoRequestOptions { NetworkAccessAllowed = true, DeliveryMode = PHVideoRequestOptionsDeliveryMode.HighQualityFormat };
-        var request = PHImageManager.DefaultManager.RequestAVAsset(original, options, (asset, _, _) =>
+        return await FetchedAsync<AVAsset>((got, heard) =>
         {
-            if (asset is null) got.TrySetException(new IOException("The video could not be fetched from iCloud. Check the phone's connection and try again."));
-            else got.TrySetResult(asset);
-        });
-        await using (ct.Register(() =>
+            options.ProgressHandler = (double _, NSError? _, out bool stop, NSDictionary? _) => { stop = false; heard(); };
+            return PHImageManager.DefaultManager.RequestAVAsset(original, options, (asset, _, _) =>
+            {
+                if (asset is null) got.TrySetException(NotFetched());
+                else got.TrySetResult(asset);
+            });
+        }, ct);
+    }
+
+    private static IOException NotFetched() => new("The video could not be fetched from iCloud. Check the phone's connection and try again.");
+
+    // What Photos answers, given up once nothing has arrived from iCloud for a minute. The request is told what to answer,
+    // and what to call each time more arrives; Photos is told to stop once no one waits for it.
+    private static async Task<T> FetchedAsync<T>(Func<TaskCompletionSource<T>, Action, int> ask, CancellationToken ct)
+    {
+        var got = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var wait = new CloudWait(CloudSilence, TimeProvider.System);
+        var request = ask(got, wait.Heard);
+        try { return await wait.AnswerAsync(got.Task, ct); }
+        finally
         {
-            PHImageManager.DefaultManager.CancelImageRequest(request);
-            got.TrySetCanceled(ct);
-        }))
-            return await got.Task;
+            if (got.TrySetCanceled(CancellationToken.None)) PHImageManager.DefaultManager.CancelImageRequest(request);
+        }
     }
 
     /// <summary>
     /// A still of a video as Photos shows it, its longer side about the size asked, as a JPEG; fetched from iCloud when
-    /// it is kept there. Null when Photos has none to give.
+    /// it is kept there, and given up after a minute with nothing arriving. Null when Photos has none to give.
     /// </summary>
     public async Task<byte[]?> FrameAsync(string id, int maxEdge, CancellationToken ct)
     {
         var asset = AssetOf(id);
-        var got = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
         // The high-quality format answers once; the others answer first with a blurred still.
         using var options = new PHImageRequestOptions { NetworkAccessAllowed = true, DeliveryMode = PHImageRequestOptionsDeliveryMode.HighQualityFormat, ResizeMode = PHImageRequestOptionsResizeMode.Fast };
-        var request = PHImageManager.DefaultManager.RequestImageForAsset(asset, new CGSize(maxEdge, maxEdge), PHImageContentMode.AspectFit, options, (image, _) =>
+        return await FetchedAsync<byte[]?>((got, heard) =>
         {
-            using var jpeg = image?.AsJPEG(0.8f);
-            got.TrySetResult(jpeg?.ToArray());
-        });
-        await using (ct.Register(() =>
-        {
-            PHImageManager.DefaultManager.CancelImageRequest(request);
-            got.TrySetCanceled(ct);
-        }))
-            return await got.Task;
+            options.ProgressHandler = (double _, NSError? _, out bool stop, NSDictionary? _) => { stop = false; heard(); };
+            return PHImageManager.DefaultManager.RequestImageForAsset(asset, new CGSize(maxEdge, maxEdge), PHImageContentMode.AspectFit, options, (image, _) =>
+            {
+                using var jpeg = image?.AsJPEG(0.8f);
+                got.TrySetResult(jpeg?.ToArray());
+            });
+        }, ct);
     }
 
     /// <summary>
@@ -250,20 +260,16 @@ public sealed class PhotoKitLibrary(string dataFolder) : IPhotoLibrary
     {
         var asset = AssetOf(id);
         var page = PageViewController.Shown ?? throw new IOException("Trovolve has to be open on the screen to play a video.");
-        var got = new TaskCompletionSource<AVPlayerItem>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var options = new PHVideoRequestOptions { NetworkAccessAllowed = true, DeliveryMode = PHVideoRequestOptionsDeliveryMode.Automatic };
-        var request = PHImageManager.DefaultManager.RequestPlayerItem(asset, options, (item, _) =>
+        var video = await FetchedAsync<AVPlayerItem>((got, heard) =>
         {
-            if (item is null) got.TrySetException(new IOException("The video could not be fetched from iCloud. Check the phone's connection and try again."));
-            else got.TrySetResult(item);
-        });
-        AVPlayerItem video;
-        await using (ct.Register(() =>
-        {
-            PHImageManager.DefaultManager.CancelImageRequest(request);
-            got.TrySetCanceled(ct);
-        }))
-            video = await got.Task;
+            options.ProgressHandler = (double _, NSError? _, out bool stop, NSDictionary? _) => { stop = false; heard(); };
+            return PHImageManager.DefaultManager.RequestPlayerItem(asset, options, (item, _) =>
+            {
+                if (item is null) got.TrySetException(NotFetched());
+                else got.TrySetResult(item);
+            });
+        }, ct);
         var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         page.InvokeOnMainThread(() =>
         {

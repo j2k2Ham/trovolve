@@ -31,7 +31,7 @@ import { items, MoveRemoved, SettingsSheet } from './SettingsSheet';
 import { PlanProvider, usePlanSheet, type SubscribeAsk } from './ProSheet';
 import { SubscriptionScreen } from './Subscription';
 import { HomeGroup } from './Trips';
-import { SwipeSession, SwipeSummary } from './Swipe';
+import { SwipeSession, SwipeSummary, useSwipeDecisions } from './Swipe';
 import { marked } from '../../lib/swipe';
 import { testPlanSaid } from '../../lib/testPlans';
 
@@ -155,7 +155,8 @@ export function PhoneApp(props: Props) {
   const sentInPane = form === 'tablet' && props.tab === 'backup';
   // Swipe to clean: today's set, asked once the tabs show; swiping and its summary cover everything while they show.
   const swipeAsked = useSwipe(ready);
-  const swipe = swipeAsked.data;
+  const decisions = useSwipeDecisions(swipeAsked.data, notify);
+  const swipe = decisions.state;
   const [swiping, setSwiping] = useState<'cards' | 'summary'>();
   const stopSwiping = () => setSwiping(swipe && marked(swipe).length > 0 ? 'summary' : undefined);
   useBackLayer(sheet === 'pair', () => setSheet(undefined));
@@ -339,9 +340,9 @@ export function PhoneApp(props: Props) {
             onPro={() => gate.subscribe()} onDone={() => { setFreed(undefined); props.onTab('library'); }} />
         )}
         {swiping === 'cards' && swipe && (
-          <SwipeSession state={swipe} library={library} computer={backup?.computer} notify={notify} onClose={stopSwiping} onDone={() => setSwiping('summary')} />
+          <SwipeSession state={swipe} decisions={decisions} library={library} computer={backup?.computer} notify={notify} onClose={stopSwiping} onDone={() => setSwiping('summary')} />
         )}
-        {swiping === 'summary' && swipe && <SwipeSummary state={swipe} library={library} notify={notify} onClose={() => setSwiping(undefined)} onShare={setSharing} />}
+        {swiping === 'summary' && swipe && <SwipeSummary state={swipe} settled={decisions.settled} library={library} notify={notify} onClose={() => setSwiping(undefined)} onShare={setSharing} />}
         {watching && year?.year != null && <YearStories review={year} notify={notify} onClose={() => setWatching(false)} />}
         {sharing && <ShareSheet card={sharing} notify={notify} onClose={() => setSharing(undefined)} />}
         {sending && <SendToSheet locations={sendable} count={sending.length} chosen={chosenLast} onSend={l => void sendTo(l, sending)} onClose={() => setSending(undefined)} />}

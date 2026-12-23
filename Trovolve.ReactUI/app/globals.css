@@ -128,6 +128,9 @@ body { background: var(--bg); color: var(--t1); font-size: 14px; line-height: 1.
 /* A text field drawn without an outline of its own shows the ring on the frame it sits in. */
 :where(label, div):has(> input.outline-none:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
 
+/* A file just opened full screen by a tap: a second tap is meant for the file, not for a button that came under the finger (lib/doubleTap.ts). */
+[data-opening] button { pointer-events: none; }
+
 /* For whoever has asked their system for less motion: nothing slides, sweeps or fades. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

@@ -24,7 +24,8 @@ export function useHidingHeader(on: boolean, background: string) {
       last = top;
     };
     box.addEventListener('scroll', onScroll, { passive: true });
-    return () => box.removeEventListener('scroll', onScroll);
+    // No longer hiding, as when choosing in Library ends, it is there again, to be seen and pressed.
+    return () => { box.removeEventListener('scroll', onScroll); setHidden(false); };
   }, [on]);
   const sliding = on ? `sticky top-0 z-10 ${background} transition-[transform,opacity] duration-200 ${hidden ? '-translate-y-full opacity-0' : ''}` : '';
   return { headerRef, hidden, sliding };

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -452,6 +452,59 @@ describe('the viewer', () => {
     expect(sheet('IMG_9043.HEIC')).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a video tapped twice plays, wherever on it the second tap is, the first being the one that opened it or not; a photo does not, nor a finger moved', async () => {
+    show();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(10_000);
+    const tap = (over: HTMLElement, moved = 0) => {
+      fireEvent.pointerDown(over, { clientX: 20, clientY: 300 });
+      fireEvent.pointerUp(over, { clientX: 20 + moved, clientY: 300 });
+    };
+    await userEvent.click(tile('IMG_9080.MOV'));
+    const over = within(sheet('IMG_9080.MOV')).getByRole('button', { name: 'Play IMG_9080.MOV' }).parentElement!;
+    now.mockReturnValue(10_200);
+    tap(over, 30);
+    expect(api.playVideo).not.toHaveBeenCalled();
+    tap(over);
+    expect(api.playVideo).toHaveBeenCalledExactlyOnceWith('/Photo Library/IMG_9080.MOV');
+    // A third tap begins again; one too late counts as the first of the next two.
+    now.mockReturnValue(10_300);
+    tap(over);
+    now.mockReturnValue(10_650);
+    tap(over);
+    expect(api.playVideo).toHaveBeenCalledOnce();
+    now.mockReturnValue(10_999);
+    tap(over);
+    expect(api.playVideo).toHaveBeenCalledTimes(2);
+    const opened = () => waitFor(() => expect(sheet('IMG_9080.MOV')).not.toHaveAttribute('data-opening'));
+    await opened();
+    // Play answers for itself, once; and taps on what is around the video, as its toolbar, are not for it.
+    tap(within(over).getByRole('button', { name: 'Play IMG_9080.MOV' }));
+    tap(within(over).getByRole('button', { name: 'Play IMG_9080.MOV' }));
+    tap(within(sheet('IMG_9080.MOV')).getByRole('toolbar'));
+    tap(within(sheet('IMG_9080.MOV')).getByRole('toolbar'));
+    expect(api.playVideo).toHaveBeenCalledTimes(2);
+    // Let go without having been put down here, it is no tap.
+    fireEvent.pointerUp(over, { clientX: 20, clientY: 300 });
+    expect(api.playVideo).toHaveBeenCalledTimes(2);
+    await userEvent.keyboard('{Escape}');
+
+    // As it opens, the second tap may come over a button, the tile having been where it now stands: it plays all the same,
+    // and until the time for it has passed the buttons take no finger.
+    await userEvent.click(tile('IMG_9080.MOV'));
+    expect(sheet('IMG_9080.MOV')).toHaveAttribute('data-opening');
+    tap(within(sheet('IMG_9080.MOV')).getByRole('button', { name: 'Delete' }));
+    expect(api.playVideo).toHaveBeenCalledTimes(3);
+    await opened();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(tile('IMG_9154.HEIC'));
+    const photo = within(sheet('IMG_9154.HEIC')).getByRole('img', { name: 'IMG_9154.HEIC' });
+    tap(photo);
+    tap(photo);
+    expect(api.playVideo).toHaveBeenCalledTimes(3);
+    now.mockRestore();
   });
 
   it('on Android, a bar with labels; a video plays from its button; Info sends or moves the one file shown, and Delete asks first', async () => {

@@ -6,6 +6,7 @@ import { items, type Library } from '../../lib/library';
 import { pathOf, placeInFull, shortDate } from '../../lib/organize';
 import { deviceWord, usePhone } from '../../lib/phone';
 import type { ResultCard } from '../../lib/shareCard';
+import { TAP_WITHIN } from '../../lib/sideSwipe';
 import {
   bytesOf, cardLine, dayLetter, dayName, kept, marked, markedAll, nextCard, overNotice, reviewed, runningLine, streakLine, summaryFoot, summaryKicker, swipeLimit, withWaiting, type SwipeWaiting,
 } from '../../lib/swipe';
@@ -24,9 +25,6 @@ const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** How far a card is dragged before letting go of it decides: left deletes, right keeps. */
 export const DECIDE_AT = 100;
-
-/** How little a finger moves for letting go to count as a tap, which plays a video. */
-const TAP_WITHIN = 8;
 
 /** The library's file for a card, by its id, once Library has read it. */
 const fileOf = (library: Library, id: string) => library.files.find(f => f.id === id);
@@ -152,8 +150,49 @@ function MarkedPanel({ state, library, limit }: { readonly state: SwipeStateDto;
 
 const roundButton = 'grid h-[var(--ib)] w-[var(--ib)] shrink-0 place-items-center rounded-full bg-fill text-t1 disabled:opacity-35';
 
+/** What is decided while swiping, and how it stands with the phone. */
+export interface SwipeDecisions {
+  /** Today, with the decisions the phone has still to answer for; undefined until today is known. */
+  readonly state?: SwipeStateDto;
+  /** The phone has still to answer for some of them. */
+  readonly saving: boolean;
+  /** Decides on a photo at once, and tells the phone; false once the phone has refused it, which is said. */
+  decide(id: string, del: boolean): Promise<boolean>;
+  /** Done once the phone has answered for everything decided so far. */
+  settled(): Promise<void>;
+}
+
+/**
+ * The decisions of Swipe to clean, kept for as long as the app is open rather than while swiping shows: closed before the
+ * phone has answered, the summary still counts them, and opened again, no photo decided comes back. The phone is told in
+ * the order they were made, each once the one before it is answered.
+ */
+export function useSwipeDecisions(known: SwipeStateDto | undefined, notify: Notify): SwipeDecisions {
+  const [waiting, setWaiting] = useState<readonly SwipeWaiting[]>([]);
+  const told = useRef<Promise<unknown>>(Promise.resolve());
+  return {
+    state: known && withWaiting(known, waiting),
+    saving: waiting.length > 0,
+    decide(id, del) {
+      const made = { id, delete: del };
+      setWaiting(w => [...w, made]);
+      const answer = told.current.then(async () => {
+        let kept = true;
+        try { await decideSwipe(id, del); } catch (e) { kept = false; notify(said(e), 'error'); }
+        setWaiting(w => w.filter(x => x !== made));
+        return kept;
+      });
+      told.current = answer;
+      return answer;
+    },
+    async settled() { await told.current; },
+  };
+}
+
 interface SessionProps {
   readonly state: SwipeStateDto;
+  /** What is decided here, kept by whoever shows this, as it outlives it. */
+  readonly decisions: SwipeDecisions;
   readonly library: Library;
   /** The computer backups go to, for the flag on a photo it holds. */
   readonly computer?: string | null;
@@ -171,17 +210,13 @@ interface SessionProps {
  * `swipeNextSeconds` (product.json, 2), then the next follows: the phone is told meanwhile and never waited for (Jamie,
  * 2026-12-23), and should it refuse, the card comes back. A video plays in the phone's own player at a tap.
  */
-export function SwipeSession({ state: known, library, computer, notify, onClose, onDone }: SessionProps) {
+export function SwipeSession({ state, decisions, library, computer, notify, onClose, onDone }: SessionProps) {
   const { words, tablet, timings } = usePhone();
   const gate = usePlanGate();
   const [drag, setDrag] = useState<{ x: number; y: number; from?: { x: number; y: number } }>({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
-  // What was decided here and the phone has still to answer for, and the card just decided, shown with its stamp.
-  const [waiting, setWaiting] = useState<readonly SwipeWaiting[]>([]);
+  // The card just decided, shown with its stamp.
   const [settling, setSettling] = useState<SwipeWaiting>();
-  // The decisions are told in the order they were made, each once the one before it is answered.
-  const told = useRef<Promise<void>>(Promise.resolve());
-  const state = withWaiting(known, waiting);
   const next = nextCard(state);
   const card = settling ? state.set.find(c => c.id === settling.id) : next;
   const n = state.set.length, done = reviewed(state);
@@ -197,31 +232,22 @@ export function SwipeSession({ state: known, library, computer, notify, onClose,
     if (!card || settling || busy) return;
     const made = { id: card.id, delete: del };
     setDrag({ x: 0, y: 0 });
-    setWaiting(w => [...w, made]);
     setSettling(made);
     setDecided(true);
-    told.current = told.current.then(async () => {
-      try {
-        await decideSwipe(made.id, del);
-      } catch (e) {
-        // Not kept by the phone: the card comes back to be swiped again.
-        notify(said(e), 'error');
-        setSettling(s => (s === made ? undefined : s));
-      }
-      setWaiting(w => w.filter(x => x !== made));
-    });
+    // Not kept by the phone: the card comes back to be swiped again.
+    void decisions.decide(made.id, del).then(kept => { if (!kept) setSettling(s => (s === made ? undefined : s)); });
   }
 
   async function undo() {
     setBusy(true);
     setSettling(undefined);
-    await told.current;
+    await decisions.settled();
     try { await undoSwipe(); } catch (e) { notify(said(e), 'error'); } finally { setBusy(false); }
   }
 
   // The set is through once its last card has been shown and the phone has kept every decision made here.
   const [decided, setDecided] = useState(false);
-  const through = decided && !busy && !card && waiting.length === 0;
+  const through = decided && !busy && !card && !decisions.saving;
   const whenDone = useEffectEvent(onDone);
   useEffect(() => { if (through) whenDone(); }, [through]);
 
@@ -302,7 +328,7 @@ export function SwipeSession({ state: known, library, computer, notify, onClose,
       )}
 
       {/* Every card is swiped, and the phone is still keeping the last of what was decided. */}
-      {!card && waiting.length > 0 && <p role="status" className="grid flex-1 place-items-center text-[15px] text-t2">Saving your choices…</p>}
+      {!card && decisions.saving && <p role="status" className="grid flex-1 place-items-center text-[15px] text-t2">Saving your choices…</p>}
 
       <div className="flex justify-center gap-10 pt-4">
         <button type="button" disabled={busy || !!settling || !card} onClick={() => decide(true)} className="flex flex-col items-center gap-1.5 text-[13px] font-semibold text-t2 disabled:opacity-40">
@@ -324,6 +350,8 @@ export function SwipeSession({ state: known, library, computer, notify, onClose,
 
 interface SummaryProps {
   readonly state: SwipeStateDto;
+  /** Done once the phone has answered for everything swiped: only then does it know what is marked. */
+  settled(): Promise<void>;
   readonly library: Library;
   notify: Notify;
   onClose(): void;
@@ -336,7 +364,7 @@ interface SummaryProps {
  * (tap one to keep it), and the one confirmation that deletes them, to the phone's own bin after its question. Over the
  * free plan's removals left today, the largest that fit go now and the rest stay marked; Pro deletes them all.
  */
-export function SwipeSummary({ state, library, notify, onClose, onShare }: SummaryProps) {
+export function SwipeSummary({ state, settled, library, notify, onClose, onShare }: SummaryProps) {
   const { words, platform, tablet } = usePhone();
   const gate = usePlanGate();
   const [busy, setBusy] = useState(false);
@@ -353,11 +381,13 @@ export function SwipeSummary({ state, library, notify, onClose, onShare }: Summa
 
   async function remove(atMost?: number) {
     setBusy(true);
+    await settled();
     try { setFreed(await deleteSwiped(atMost)); } catch (e) { notify(said(e), 'error'); } finally { setBusy(false); }
   }
   // More than the free plan has left today: the Pro sheet, whose purchase deletes them all and whose other button the largest that fit.
   const withPro = () => gate.remove(going.length, 'items', allowed => void remove(allowed < going.length ? allowed : undefined), true);
   async function spare(card: SwipeCardDto) {
+    await settled();
     try { await spareSwipe(card.id, !card.spared); } catch (e) { notify(said(e), 'error'); }
   }
 

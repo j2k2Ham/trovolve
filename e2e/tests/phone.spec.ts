@@ -1070,6 +1070,79 @@ test.describe('on a phone', () => {
     expect(took).toBeLessThan(4000);
   });
 
+  test('Swipe to clean closed before the phone has kept a decision still counts it, and deletes only once it is kept @phone', async ({ page, photos }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1 });
+    photos.picture('IMG_0002.JPG', { seed: 2 });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    // The phone takes its time over what was decided.
+    let answer = () => {};
+    const slow = new Promise<void>(r => { answer = r; });
+    await page.route('**/api/swipe/decide', async route => { await slow; await route.fallback(); });
+    await page.goto('/');
+    await phoneTab(page, 'Clean up');
+    const panel = page.getByRole('region', { name: 'Swipe to clean' });
+    await panel.getByRole('button', { name: 'Start' }).click();
+    const swiping = page.getByRole('dialog', { name: 'Swipe to clean' });
+    await swiping.getByRole('button', { name: 'Delete' }).click();
+    await expect(swiping).toContainText('2 of 2');
+    await swiping.getByRole('button', { name: 'Close' }).click();
+    const summary = page.getByRole('dialog', { name: 'Swipe summary' });
+    await expect(summary).toContainText('ready to free from 1 item');
+    await summary.getByRole('button', { name: 'Delete 1 item' }).click();
+    // A moment for a deletion that did not wait to have been asked for.
+    await page.waitForTimeout(300);
+    expect(phone.asked.filter(a => a.startsWith('swipe/'))).toEqual([]);
+    answer();
+    await expect(summary).toContainText('Space freed');
+    expect(phone.asked.filter(a => a.startsWith('swipe/')).map(a => a.split(' ')[0])).toEqual(['swipe/decide', 'swipe/delete']);
+  });
+
+  test('A video tapped twice in Library plays, wherever on it the finger is @phone', async ({ page, photos }) => {
+    photos.movie('IMG_0001.MOV', { seconds: 4 });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await page.goto('/');
+    const tile = page.getByRole('region', { name: 'Library' }).getByRole('button', { name: 'IMG_0001.MOV' });
+    await tile.dblclick({ timeout: 60_000 });
+    const viewer = page.getByRole('dialog', { name: 'IMG_0001.MOV' });
+    await expect(viewer).toBeVisible();
+    await expect.poll(() => phone.played.length).toBe(1);
+    expect(phone.played[0]).toMatch(/IMG_0001\.MOV$/);
+
+    // The second tap over Delete, which came under the finger as the video opened: it plays, and nothing is asked.
+    const under = (await viewer.getByRole('button', { name: 'Delete' }).boundingBox())!;
+    await viewer.getByRole('button', { name: 'Back' }).click();
+    await expect(viewer).toBeHidden();
+    await tile.click();
+    await page.mouse.click(under.x + under.width / 2, under.y + under.height / 2);
+    await expect.poll(() => phone.played.length).toBe(2);
+    await expect(page.getByRole('dialog', { name: 'Delete 1 item?' })).toHaveCount(0);
+    // A moment later, Delete is Delete.
+    await viewer.getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByRole('dialog', { name: 'Delete 1 item?' })).toBeVisible();
+  });
+
+  test('With no photo that says where it was taken, home can still be set in Trips @phone', async ({ page, photos, isMobile }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1 });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await page.goto('/');
+    await phoneTab(page, 'Library');
+    await expect(page.getByRole('button', { name: 'IMG_0001.JPG' })).toBeVisible({ timeout: 60_000 });
+    const trips = await phoneCollection(page, 'Trips', isMobile);
+    await expect(trips).toContainText('None of your photos say where they were taken, so there are no trips yet.');
+    await trips.getByRole('button', { name: 'Set home' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Home' });
+    await sheet.getByRole('searchbox', { name: 'Find a town or ZIP code' }).fill('Miss');
+    await sheet.getByRole('button', { name: /^Missoula, Montana/ }).click();
+    await expect(sheet).toBeHidden();
+    expect(phone.asked).toContain('trips/home Missoula');
+  });
+
   test('Large videos scrolls to its last, and a video there or in Messaging apps plays in the phone\'s own player @phone', async ({ page }) => {
     const MB = 1024 ** 2;
     const phone = new Phone();
@@ -1218,6 +1291,12 @@ test.describe('on a phone', () => {
     await expect(library.getByRole('button', { name: /^(Cancel|Stop selecting)$/, includeHidden: true })).not.toBeInViewport();
     await box.evaluate(b => { b.scrollTop = 120; });
     await expect(library.getByRole('button', { name: /^(Cancel|Stop selecting)$/ })).toBeInViewport();
+    // Choosing ended while it is away, the header is back at once, and its buttons answer.
+    await box.evaluate(b => { b.scrollTop = 200; });
+    await expect(library.getByRole('button', { name: /^(Cancel|Stop selecting)$/, includeHidden: true })).not.toBeInViewport();
+    await page.goBack();
+    await library.getByRole('button', { name: 'Select' }).click();
+    await expect(everything).toBeVisible();
     await box.evaluate(b => { b.scrollTop = 0; });
 
     // A finger that stays 2 seconds on one opens what can be done with it; a second does not.
