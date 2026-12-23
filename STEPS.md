@@ -303,7 +303,7 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
     - **A video or its still kept in iCloud could be waited for for ever** on an iPhone. A minute with nothing arriving gives it up, as for pictures (`CloudWait`, shared and tested) (#126).
     - Checked: service 1,323 tests at 100% (8,914 lines, 4,947 branches), built with `-warnaserror`; page 1,351 tests at 100% (7,459 statements, 6,775 branches), lint and tsc clean; end to end 150 of 152 here, 2 skipped on purpose (new: Swipe to clean closed while the phone is slow, a video tapped twice with the second tap over Delete, home set with no located photo, and Library's buttons after choosing ends scrolled down); the Android app's code compiled here and the iPhone app built, both with no warnings.
     - Not checked: a video kept in iCloud on a real iPhone with no connection; the taps by a finger; the Android app on a phone.
-    - Not confirmed by Jamie: **Not set**; the viewer's buttons taking no finger for the first 350 ms.
+    - Confirmed by Jamie (2026-12-23): **Not set**; the viewer's buttons taking no finger for the first 350 ms. Installed and started on Jamie's iPhone and iPad.
 
 ### Phone and tablet design (Jamie, 2026-11-10)
 
