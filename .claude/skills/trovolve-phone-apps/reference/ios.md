@@ -30,11 +30,14 @@
   - `NSLocalNetworkUsageDescription`, and `NSBonjourServices` (`_trovolve._tcp`)
   - `PHPhotoLibraryPreventAutomaticLimitedAccessAlert`
   - `ITSAppUsesNonExemptEncryption` is true (Jamie, 2026-11-23): the app encrypts what it sends to a computer and seals the hidden vault (AES-GCM, ECDH, HKDF, through iOS's own cryptography), and bundles SSH.NET and BouncyCastle for SFTP, standard algorithms beyond the OS's. App Store Connect asks the export questions for each build until Apple gives an `ITSEncryptionExportComplianceCode`; STEPS.md has the answers.
+- **How much of the app the self-check runs:** `scripts/ios_coverage.sh <work folder> <udid> <page folder>` on a Mac, about two minutes, on a simulator of its own just erased and booted. It builds in a copy, interpreted and untrimmed: counters in a library compiled ahead of time crash the app at its start. 61% of lines and 43% of branches on 2026-12-23.
+  - A step of the self-check never does what waits on the person: deleting, the camera, notifications, unlocking Hidden. A player or share sheet a step opens is put away with the message `close` before the next, as iOS shows only one at a time.
+  - Paths on a phone use `/`. The Keychain outlives an uninstall, so the vault's step needs a simulator just erased.
 - **`PrivacyInfo.xcprivacy`:** App Store Connect refuses an upload without it.
 - **`iphone.yml`:**
   - Pins Xcode 26.6, .NET SDK 10.0.401 and the iOS workload set 10.0.401; each workload release needs one Xcode.
   - The rest of Trovolve is on .NET 11, whose iOS workload (27.2.11039, workload set 11.0.100.1) needs Xcode 27.2, which GitHub's `macos-26` machines lack (2026-11-25). So the workflow rewrites `global.json` for the .NET 10 SDK and builds with `-p:TrovolveSharedTargets=net10.0`. Once an image has Xcode 27.2: `net11.0-ios` (`$(TrovolveTarget)-ios`), SDK 11.0.100, workload set 11.0.100.1, and both steps go.
-  - Makes a HEIC, an exact copy of it and a JPEG with `sips`, and adds them to the simulator's library.
+  - Makes a HEIC, an exact copy of it and a JPEG with `sips`, and with `Native/SelfCheckSamples.swift` a video, a photo on a camera's default date and two photos ten minutes apart, one with a place; adds them all to the simulator's library.
   - Grants photo access, then rewrites the TCC row to 2/2/2, because simctl's grant reads as never asked on Xcode 26.
   - Launches the app with `TROVOLVE_SELF_CHECK=1` and waits for `self-check.json` to say `"finished":true`.
   - Fails when the widget extension crashed (`TrovolveWidgets-*.ips`), and says how many times it started: being registered with iOS is not enough.

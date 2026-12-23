@@ -141,98 +141,52 @@ public sealed class LocationsTests : IDisposable
     }
 
     [Test]
-    public async Task A_Cloud_Service_Is_Signed_In_To_As_It_Is_Turned_On_And_The_Free_Plan_Keeps_One_On_Besides_The_Computer(CancellationToken ct)
+    public async Task The_Free_Plan_Backs_Up_To_The_Computer_Alone_And_Pro_Signs_In_To_Cloud_Services(CancellationToken ct)
     {
+        const string pro = "Backing up to cloud storage and your own servers is part of Pro. The free plan backs up to your computer.";
         await PairedAsync(ct);
-        // The free plan backs up to the computer and one location besides: Google Drive goes on beside it.
+        // Refused before anything is signed in to; the computer goes off and on as the person likes.
+        await SaysAsync("POST", "locations/google-drive/on", HttpStatusCode.PaymentRequired, pro, ct);
+        await SaysAsync("POST", "locations/google-drive/send", HttpStatusCode.PaymentRequired, pro, ct, new { ids = new[] { "x" } });
+        await Assert.That(_signIn.Opened).IsEmpty();
+        await SaysAsync("POST", "locations/computer/off", HttpStatusCode.NoContent, null, ct);
+        await SaysAsync("POST", "locations/computer/on", HttpStatusCode.NoContent, null, ct);
+
+        // On Pro each service is signed in to as it is turned on, once.
+        Pro();
         await SaysAsync("POST", "locations/google-drive/on", HttpStatusCode.NoContent, null, ct);
         await Assert.That(_signIn.Opened.Single().Start.AbsoluteUri).IsEqualTo("https://sign-in.example/google-drive");
         var drive = (await Locations.StateAsync(ct)).Locations.Single(l => l.Id == "google-drive");
         await Assert.That((drive.Connected, drive.On, drive.Account)).IsEqualTo((true, true, "alex.m@gmail.com"));
-        // A second besides the computer is offered in Google Drive's place.
-        await SaysAsync("POST", "locations/dropbox/on", HttpStatusCode.PaymentRequired, "The free plan backs up to your computer and one other location, and Google Drive is on.", ct);
-        var limit = await Assert.ThrowsAsync<LocationLimitException>(() => Locations.TurnOnAsync("dropbox", ct));
-        await Assert.That((limit!.Current, limit.Wanted, limit.Held)).IsEqualTo(("Google Drive", "dropbox", false));
-        // Signed in already: Use instead asks nothing more, and the computer stays on.
-        await SaysAsync("POST", "locations/dropbox/instead", HttpStatusCode.NoContent, null, ct);
-        await Assert.That((await Locations.StateAsync(ct)).Locations.Where(l => l.On).Select(l => l.Id)).IsEquivalentTo(["computer", "dropbox"]);
-        await Assert.That(_signIn.Opened).Count().IsEqualTo(2);
-        // Before any backup has gone to it, the one on goes off, and another goes on in its place.
-        await SaysAsync("POST", "locations/dropbox/off", HttpStatusCode.NoContent, null, ct);
-        await SaysAsync("POST", "locations/google-drive/on", HttpStatusCode.NoContent, null, ct);
-        await SaysAsync("POST", "locations/google-drive/off", HttpStatusCode.NoContent, null, ct);
-        await SaysAsync("POST", "locations/dropbox/on", HttpStatusCode.NoContent, null, ct);
-        await Assert.That((await Locations.StateAsync(ct)).Locations.Where(l => l.On).Select(l => l.Id)).IsEquivalentTo(["computer", "dropbox"]);
-        // The computer goes off and on whatever else is on.
-        await SaysAsync("POST", "locations/computer/off", HttpStatusCode.NoContent, null, ct);
-        await SaysAsync("POST", "locations/computer/on", HttpStatusCode.NoContent, null, ct);
+        await Locations.TurnOnAsync("dropbox", ct);
+        var archive = await AddS3Async(ct);
+        await Assert.That((await Locations.StateAsync(ct)).Locations.Count(l => l.On)).IsEqualTo(4);
 
-        // On Pro all are on; when Pro ends, the computer stays, and of the rest the one used last.
-        Pro();
-        await Locations.TurnOnAsync("google-drive", ct);
-        await Assert.That((await Locations.StateAsync(ct)).Locations.Count(l => l.On)).IsEqualTo(3);
-        var dropbox = (await Store.ListAsync(ct)).Single(l => l.Id == "dropbox");
-        await Store.SaveAsync(dropbox with { LastUsed = TestClock.Day.AddDays(1) }, ct);
+        // When Pro ends the computer stays, and every other is turned off, still signed in; none goes on again.
         _app.Purchases.Clear();
-        await Assert.That((await Locations.StateAsync(ct)).Locations.Where(l => l.On).Select(l => l.Id)).IsEquivalentTo(["computer", "dropbox"]);
-
+        var after = (await Locations.StateAsync(ct)).Locations;
+        await Assert.That(after.Where(l => l.On).Select(l => l.Id)).IsEquivalentTo(["computer"]);
+        await Assert.That(after.Single(l => l.Id == "google-drive").Connected).IsTrue();
+        await SaysAsync("POST", $"locations/{archive}/on", HttpStatusCode.PaymentRequired, pro, ct);
+        // Off, signed out of and removed on any plan.
+        await SaysAsync("POST", "locations/dropbox/off", HttpStatusCode.NoContent, null, ct);
+        await SaysAsync("POST", $"locations/{archive}/remove", HttpStatusCode.NoContent, null, ct);
         // Signed out: its tokens and what it held are forgotten; only a cloud service is signed out of.
         await SaysAsync("POST", "locations/google-drive/disconnect", HttpStatusCode.NoContent, null, ct);
         await Assert.That(_secrets.Kept.ContainsKey("google-drive")).IsFalse();
         await Assert.That((await Locations.StateAsync(ct)).Locations.Single(l => l.Id == "google-drive").Connected).IsFalse();
         await SaysAsync("POST", "locations/computer/disconnect", HttpStatusCode.Conflict, "Only a cloud service is signed out of.", ct);
-    }
 
-    [Test]
-    public async Task Once_Backups_Have_Gone_To_A_Location_Besides_The_Computer_The_Free_Plan_Is_Held_To_It_And_Only_Pro_Adds_Another(CancellationToken ct)
-    {
-        // Backed up to: the computer is never held, and goes off and on as the person likes.
-        await _phone.GetRequiredService<IBackupLedger>().SaveComputerAsync(new BackupComputer("computer-1", "Studio iMac", "Pictures/Trovolve", null, TestClock.Day), ct);
-        await Assert.That((await JsonAsync("locations", ct)).GetProperty("held").ValueKind).IsEqualTo(JsonValueKind.Null);
-        await SaysAsync("POST", "locations/computer/off", HttpStatusCode.NoContent, null, ct);
-        await SaysAsync("POST", "locations/computer/on", HttpStatusCode.NoContent, null, ct);
-
-        // Google Drive goes on beside it; once backed up to, the free plan is held to it.
-        await Locations.TurnOnAsync("google-drive", ct);
-        var drive = (await Store.ListAsync(ct)).Single(l => l.Id == "google-drive");
-        await Store.SaveAsync(drive with { LastBackup = TestClock.Day }, ct);
-        await Assert.That((await JsonAsync("locations", ct)).GetProperty("held").GetString()).IsEqualTo("google-drive");
-        await SaysAsync("POST", "locations/dropbox/on", HttpStatusCode.PaymentRequired, "The free plan backs up to your computer and one other location, and your backups are on Google Drive.", ct);
-        var limit = await Assert.ThrowsAsync<LocationLimitException>(() => Locations.TurnOnAsync("dropbox", ct));
-        await Assert.That(limit!.Held).IsTrue();
-        await SaysAsync("POST", "locations/dropbox/instead", HttpStatusCode.PaymentRequired, "your backups are on Google Drive", ct);
-        await SaysAsync("POST", "locations/google-drive/off", HttpStatusCode.PaymentRequired,
-            "Google Drive is the only location besides your computer the free plan can use, as your backups are there.", ct);
-        await SaysAsync("POST", "locations/google-drive/disconnect", HttpStatusCode.PaymentRequired, "Google Drive is the only location besides your computer", ct);
-        // The computer is still free to go off and on.
-        await SaysAsync("POST", "locations/computer/off", HttpStatusCode.NoContent, null, ct);
-        await SaysAsync("POST", "locations/computer/on", HttpStatusCode.NoContent, null, ct);
-        await Assert.That((await Locations.StateAsync(ct)).Locations.Where(l => l.On).Select(l => l.Id)).IsEquivalentTo(["computer", "google-drive"]);
-
-        // On Pro nothing is held: another goes on, and any goes off.
+        // On Pro again, one still signed in goes on with nothing asked.
         Pro();
-        await Assert.That((await JsonAsync("locations", ct)).GetProperty("held").ValueKind).IsEqualTo(JsonValueKind.Null);
         await Locations.TurnOnAsync("dropbox", ct);
-        var archive = await AddS3Async(ct);
-        await SaysAsync("POST", "locations/google-drive/off", HttpStatusCode.NoContent, null, ct);
-        await SaysAsync("POST", "locations/dropbox/off", HttpStatusCode.NoContent, null, ct);
-
-        // A server backed up to, once Pro ends, is held and cannot be removed; one not held is signed out of as before.
-        var server = (await Store.ListAsync(ct)).Single(l => l.Id == archive);
-        await Store.SaveAsync(server with { LastBackup = TestClock.Day }, ct);
-        _app.Purchases.Clear();
-        await Assert.That((await Locations.StateAsync(ct)).Held).IsEqualTo(archive);
-        await SaysAsync("POST", $"locations/{archive}/remove", HttpStatusCode.PaymentRequired, "Archive is the only location besides your computer", ct);
-        await SaysAsync("POST", "locations/dropbox/disconnect", HttpStatusCode.NoContent, null, ct);
-        // On Pro again, it is removed.
-        Pro();
-        await SaysAsync("POST", $"locations/{archive}/remove", HttpStatusCode.NoContent, null, ct);
-        await Assert.That((await Locations.StateAsync(ct)).Locations.Any(l => l.Id == archive)).IsFalse();
+        await Assert.That(_signIn.Opened).Count().IsEqualTo(2);
     }
 
     [Test]
     public async Task Signing_In_Closed_Refused_Or_Not_Yet_Possible_Changes_Nothing_And_Says_Why(CancellationToken ct)
     {
+        Pro();
         _signIn.Back = _ => null;
         await SaysAsync("POST", "locations/dropbox/on", HttpStatusCode.Conflict, "Signing in was closed. Nothing changed.", ct);
         _signIn.Back = start => new Uri("com.lostcreekforge.trovolve.auth:/dropbox?error=access_denied");
@@ -303,7 +257,7 @@ public sealed class LocationsTests : IDisposable
     {
         var locations = new BackupLocations(Store, _secrets, folders, _accounts, _signIn, _phone.GetRequiredService<PhoneBackup>(), _phone.GetRequiredService<IBackupLedger>(),
             _phone.GetRequiredService<OrganizeLibrary>(), _phone.GetRequiredService<IPhotoFileSystem>(), (IPhotoChangesTogether)_phone.GetRequiredService<IPhotoFileSystem>(),
-            _phone.GetRequiredService<Subscription>(), _phone.GetRequiredService<DailyRemovals>(), _phone.GetRequiredService<DailyBackups>(), _device, In("Photo Library"), new TestClock(), NullLogger<BackupLocations>.Instance);
+            _phone.GetRequiredService<Subscription>(), _phone.GetRequiredService<DailyRemovals>(), _device, In("Photo Library"), new TestClock(), NullLogger<BackupLocations>.Instance);
         var failed = await Assert.ThrowsAsync<IOException>(() => locations.ConnectServerAsync(new ServerConnection(null, LocationKind.AmazonS3, "Archive", S3Settings,
             new Dictionary<string, string> { ["secret"] = "s" }), ct));
         return failed!.Message;
@@ -372,27 +326,6 @@ public sealed class LocationsTests : IDisposable
         await Locations.BackupAsync(ct);
         await Locations.Running;
         await Assert.That(_folders.Folders[s3].Files).Count().IsEqualTo(4);
-    }
-
-    [Test]
-    public async Task On_The_Free_Plan_A_Location_Takes_What_Is_Left_Of_The_Days_Ten_And_The_Rest_Wait(CancellationToken ct)
-    {
-        Pictures();
-        Pro();
-        var s3 = await AddS3Async(ct);
-        _app.Purchases.Clear();
-        var store = _phone.GetRequiredService<IPlanStore>();
-        var today = DateOnly.FromDateTime(TestClock.Day.LocalDateTime);
-        // Nine backed up already today, and one of the library's among them, which goes again without counting.
-        var first = (await _phone.GetRequiredService<OrganizeLibrary>().ListAsync(In("Photo Library"), ct)).OrderBy(f => f.Name).First();
-        await store.AddBackedUpAsync(today, [first.Path, .. Enumerable.Range(1, 8).Select(n => $"elsewhere {n}")], ct);
-
-        await Locations.BackupAsync(ct);
-        await Locations.Running;
-        var part = (await JsonAsync("locations", ct)).GetProperty("activity").GetProperty("locations").EnumerateArray().Single(p => p.GetProperty("id").GetString() == s3);
-        await Assert.That((part.GetProperty("done").GetInt32(), part.GetProperty("held").GetInt32())).IsEqualTo((2, 1));
-        await Assert.That(_folders.Folders[s3].Files).Count().IsEqualTo(2);
-        await Assert.That((await store.BackedUpOnAsync(today, ct)).Count).IsEqualTo(10);
     }
 
     [Test]
@@ -548,8 +481,17 @@ public sealed class LocationsTests : IDisposable
         await Locations.TurnOffAsync(second, ct);
         await Assert.That((await backup.SafeAsync(ct)).Checked.Count).IsEqualTo(0);
         await Assert.That((await backup.RemovableAsync(ct)).Count).IsEqualTo(0);
-        // The computer turned off is not backed up to by itself.
+        // The free plan has the computer alone, so one is enough, and copies elsewhere do not count; Pro finds the choice as it was.
+        _app.Purchases.Clear();
+        await Assert.That((await backup.SafeAsync(ct)).Checked.Count).IsEqualTo(0);
         await PairedAsync(ct);
+        var copies = await _phone.GetRequiredService<ILocationStore>().CopiesAsync(id, ct);
+        await _phone.GetRequiredService<IBackupLedger>().KeepOnComputerAsync([.. copies.Keys], all: true, ct);
+        await Assert.That((await backup.SafeAsync(ct)).Checked.Count).IsEqualTo(3);
+        await Assert.That((await Locations.StateAsync(ct)).CountAt).IsEqualTo(1);
+        Pro();
+        await Assert.That((await Locations.StateAsync(ct)).CountAt).IsEqualTo(2);
+        // The computer turned off is not backed up to by itself.
         await Locations.TurnOffAsync("computer", ct);
         await _phone.GetRequiredService<IBackupLedger>().SaveSettingsAsync(BackupSettings.Default with { Automatic = true, OnlyWhileCharging = false }, ct);
         await Assert.That(await backup.AutomaticAsync(ct)).IsFalse();

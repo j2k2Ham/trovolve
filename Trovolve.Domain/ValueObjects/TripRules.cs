@@ -1,17 +1,22 @@
 namespace Trovolve.Domain.ValueObjects;
 
 /// <summary>
-/// What makes a trip, as Jamie set it (2026-11-18): photos taken more than 30 miles from home are away; those taken away
+/// What makes a trip, as Jamie set it (2026-11-18): photos taken more than 30 miles from home, or as far as the person chose, are away; those taken away
 /// are one trip until a photo at home, or more than two days without one away; and a trip has at least ten photos and
 /// videos, so a day trip with that many counts.
 /// </summary>
 public static class TripRules
 {
-    /// <summary>How far from home a photo has to be taken to be away, in miles.</summary>
+    /// <summary>How far from home a photo has to be taken to be away, in miles, unless the person chose another distance.</summary>
     public const double AwayMiles = 30;
 
-    /// <summary>The same, in kilometres, as distances are worked out.</summary>
-    public const double AwayKm = AwayMiles * 1.609344;
+    /// <summary>The nearest home's edge can be set, in miles.</summary>
+    public const double NearestAway = 1;
+
+    /// <summary>The farthest home's edge can be set, in miles.</summary>
+    public const double FarthestAway = 500;
+
+    private const double KmPerMile = 1.609344;
 
     /// <summary>The fewest photos and videos a trip has.</summary>
     public const int Fewest = 10;
@@ -41,8 +46,9 @@ public static class TripRules
     /// <param name="when">When it was taken.</param>
     /// <param name="homeLatitude">Where home is: degrees north.</param>
     /// <param name="homeLongitude">Where home is: degrees east.</param>
+    /// <param name="awayMiles">How far from home is away, in miles.</param>
     public static IReadOnlyList<IReadOnlyList<T>> Find<T>(IEnumerable<T> photos, Func<T, (double Latitude, double Longitude)> at, Func<T, DateTime> when,
-        double homeLatitude, double homeLongitude)
+        double homeLatitude, double homeLongitude, double awayMiles)
     {
         var trips = new List<IReadOnlyList<T>>();
         List<T>? trip = null;
@@ -50,7 +56,7 @@ public static class TripRules
         foreach (var photo in photos.OrderBy(when))
         {
             var (latitude, longitude) = at(photo);
-            if (Km(homeLatitude, homeLongitude, latitude, longitude) <= AwayKm)
+            if (Km(homeLatitude, homeLongitude, latitude, longitude) <= awayMiles * KmPerMile)
             {
                 // Back home: the trip is over.
                 trip = null;

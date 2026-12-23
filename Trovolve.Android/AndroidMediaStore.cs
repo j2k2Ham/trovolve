@@ -152,6 +152,43 @@ public sealed class AndroidMediaStore(Context context) : IMediaStore
         finally { File.Delete(encoded); }
     }
 
+    /// <summary>A still of a video as Android's gallery shows it, its longer side about the size asked, as a JPEG; null when Android can make none.</summary>
+    public async Task<byte[]?> FrameAsync(string id, int maxEdge, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var stop = new CancellationSignal();
+        await using var stopping = ct.Register(stop.Cancel);
+        try
+        {
+            using var still = Resolver.LoadThumbnail(UriOf(id), new Android.Util.Size(maxEdge, maxEdge), stop);
+            using var jpeg = new MemoryStream();
+            await still.CompressAsync(Bitmap.CompressFormat.Jpeg!, 80, jpeg);
+            return jpeg.ToArray();
+        }
+        catch (Android.OS.OperationCanceledException) { throw new System.OperationCanceledException(ct); }
+        // Android throws this for a video it cannot decode: it is shown with a play mark alone.
+        catch (Java.IO.IOException) { return null; }
+    }
+
+    /// <summary>Opens a video in the player the person has chosen for videos, over Trovolve, allowed to read that one file.</summary>
+    public Task PlayAsync(string id, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var screen = MainActivity.Shown ?? throw new IOException("Trovolve has to be open on the screen to play a video.");
+        var view = new Intent(Intent.ActionView).SetDataAndType(UriOf(id), "video/*")!.AddFlags(ActivityFlags.GrantReadUriPermission)!;
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        screen.RunOnUiThread(() =>
+        {
+            try
+            {
+                screen.StartActivity(view);
+                opened.SetResult();
+            }
+            catch (ActivityNotFoundException) { opened.SetException(new IOException("This phone has no app that plays videos.")); }
+        });
+        return opened.Task;
+    }
+
     // Media3 runs on the main thread's looper: it is made, started, asked how far it has got and cancelled there.
     private async Task EncodeAsync(AndroidUri source, string encoded, VideoTarget target, IProgress<double> progress, CancellationToken ct)
     {

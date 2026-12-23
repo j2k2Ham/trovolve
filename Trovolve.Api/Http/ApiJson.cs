@@ -123,6 +123,7 @@ internal sealed record RemovedAnswer(
 
 /// <summary>Every type the endpoints read or write, for which the compiler writes the JSON code.</summary>
 [JsonSerializable(typeof(Trovolve.Contracts.About.AboutDto))]
+[JsonSerializable(typeof(Trovolve.Contracts.About.TimingsDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.BackupSettingsDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.BackupTileDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.BackupStateDto))]
@@ -214,6 +215,7 @@ internal sealed record RemovedAnswer(
 [JsonSerializable(typeof(Trovolve.Contracts.Cleaning.SearchResultDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Cleaning.PhotoDetailsDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Cleaning.FavoriteRequest))]
+[JsonSerializable(typeof(Trovolve.Contracts.Cleaning.PlayRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Cleaning.SharePhotoRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Organizing.SwipeCardDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Organizing.SwipeDayDto))]
@@ -238,6 +240,7 @@ internal sealed record RemovedAnswer(
 [JsonSerializable(typeof(Trovolve.Contracts.Organize.TripDetailDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Organize.TripNameRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Organize.HomeRequest))]
+[JsonSerializable(typeof(Trovolve.Contracts.Organize.AwayRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Organize.VaultItemDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Organize.VaultRestoreDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Organize.VaultDto))]

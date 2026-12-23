@@ -197,7 +197,7 @@ public sealed class NoticesTests : IDisposable
         await PhoneAsync("POST", "notices", ct, new { trialReminder = true });
         var (notice, at) = _notifier.Scheduled[Trovolve.Domain.Services.Notices.TrialReminder];
         await Assert.That((notice.Title, notice.Body, notice.Opens, at))
-            .IsEqualTo(("Your free trial ends in 2 days", "Then $19.99 a year, unless you cancel. Cancel any time in Settings.", Trovolve.Domain.Services.Notices.Subscription, end.AddDays(-2)));
+            .IsEqualTo(("Your free trial ends in 2 days", "Then $29.99 a year, unless you cancel. Cancel any time in Settings.", Trovolve.Domain.Services.Notices.Subscription, end.AddDays(-2)));
 
         // The store out of reach, the price is not said.
         _app.Unreachable = true;
@@ -271,13 +271,20 @@ public sealed class NoticesTests : IDisposable
         await Notices.RemindAsync(ct);
         var (notice, at) = _notifier.Scheduled[Trovolve.Domain.Services.Notices.RenewalReminder];
         await Assert.That((notice.Title, notice.Body, at))
-            .IsEqualTo(("Trovolve Pro renews in 1 day", "It renews at $19.99 a year, unless you cancel. Cancel any time in Settings.", renews.AddDays(-1)));
+            .IsEqualTo(("Trovolve Pro renews in 1 day", "It renews at $29.99 a year, unless you cancel. Cancel any time in Settings.", renews.AddDays(-1)));
         _app.Purchases.Clear();
         _app.Purchases.Add(new StorePurchase(PlanProducts.Family, TestClock.Day, renews, Trial: false));
         await Notices.RemindAsync(ct);
         notice = _notifier.Scheduled[Trovolve.Domain.Services.Notices.RenewalReminder].Notice;
         await Assert.That((notice.Title, notice.Body))
-            .IsEqualTo(("Trovolve Family renews in 1 day", "It renews at $29.99 a year, unless you cancel. Cancel any time in Settings."));
+            .IsEqualTo(("Trovolve Family renews in 1 day", "It renews at $39.99 a year, unless you cancel. Cancel any time in Settings."));
+        // Family paid every month is reminded of as the monthly plan is.
+        _app.Purchases.Clear();
+        _app.Purchases.Add(new StorePurchase(PlanProducts.FamilyMonthly, TestClock.Day, TestClock.Day.AddMonths(1), Trial: false));
+        await Notices.RemindAsync(ct);
+        (notice, at) = _notifier.Scheduled[Trovolve.Domain.Services.Notices.RenewalReminder];
+        await Assert.That((notice.Title, notice.Body, at))
+            .IsEqualTo(("Trovolve Family renews in 5 days", "It renews at $3.99 a month, unless you cancel. Cancel any time in Settings.", TestClock.Day.AddMonths(1).AddDays(-5)));
     }
 
     [Test]

@@ -122,7 +122,7 @@
     <!-- Signed with the App Group it shares with the app; a build for a phone is signed again, with the app, by the publish. -->
     <Exec Command="codesign --force --sign - --entitlements Native/Widgets/TrovolveWidgets.entitlements &quot;$(WidgetsBundle)&quot;" />
   </Target>
-  <Target Name="RequireThePage" BeforeTargets="Build" Condition="!Exists('..\Trovolve.ReactUI\out\index.html')">
+  <Target Name="RequireThePage" BeforeTargets="Build" Condition="!Exists('$(TrovolvePage)\index.html')">
     <Error Text="Build the page first: in Trovolve.ReactUI, run npm ci, then npm run build with NEXT_PUBLIC_API_BASE set to /api." />
   </Target>
   <!-- Apple's iOS 27 SDK renames calls the app makes, the old names marked as such; GitHub's Macs have an earlier SDK,

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 const HEADER_SLACK = 4;
 
 /**
- * A header that slides up out of sight as what holds it scrolls down, and back as it scrolls up (Jamie, 2026-12-22);
+ * A header that slides up out of sight, fading, as what holds it scrolls down, and back as it scrolls up (Jamie, 2026-12-22);
  * near the top it always shows. Only what scrolls (marked `data-scrolls`) moves it, and only while `on`.
  * `sliding` is the header's classes: it stays at the top, over what scrolls under it, on `background`.
  */
@@ -24,8 +24,9 @@ export function useHidingHeader(on: boolean, background: string) {
       last = top;
     };
     box.addEventListener('scroll', onScroll, { passive: true });
-    return () => box.removeEventListener('scroll', onScroll);
+    // No longer hiding, as when choosing in Library ends, it is there again, to be seen and pressed.
+    return () => { box.removeEventListener('scroll', onScroll); setHidden(false); };
   }, [on]);
-  const sliding = on ? `sticky top-0 z-10 ${background} transition-transform duration-200 ${hidden ? '-translate-y-full' : ''}` : '';
+  const sliding = on ? `sticky top-0 z-10 ${background} transition-[transform,opacity] duration-200 ${hidden ? '-translate-y-full opacity-0' : ''}` : '';
   return { headerRef, hidden, sliding };
 }

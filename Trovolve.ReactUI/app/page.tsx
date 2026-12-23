@@ -8,6 +8,7 @@ import { GroupList } from '../components/GroupList';
 import { AboutWindow, type AboutTopic } from '../components/AboutWindow';
 import { CategoriesView } from '../components/CategoriesView';
 import { HelpWindow } from '../components/HelpWindow';
+import { ScrollBars } from '../components/phone/ScrollBars';
 import { PhoneWindows } from '../components/WindowShell';
 import { SupportWindow } from '../components/SupportWindow';
 import { LimitDialog } from '../components/LimitDialog';
@@ -121,8 +122,8 @@ export default function HomePage() {
     setTab(next === 'organize' ? 'organize' : 'cleanup');
     if (next === 'organize') setOrganizing(true);
   };
-  // On a phone, the tab showing. Clean up and Organize are the two areas; turning to the tab showing goes back to its first screen.
-  const [tab, setTab] = useState<TabId>('cleanup');
+  // On a phone, the tab showing: Library as the app opens (Jamie, 2026-12-23). Clean up and Organize are the two areas; turning to the tab showing goes back to its first screen.
+  const [tab, setTab] = useState<TabId>('library');
   const turnToTab = (next: TabId) => {
     if (next === tab) { setReviewing(false); return; }
     if (next === 'cleanup') turnTo('clean');
@@ -510,7 +511,7 @@ export default function HomePage() {
       {platform ? (
         <PhoneApp platform={platform} tab={tab} status={status.data}
           notice={offlineNotice} toasts={toasts} removeToast={remove}
-          theme={themeChoice} version={about?.version} errorCount={errors.length} onTheme={setTheme} settings={settings} onSettings={changeSettings} onTab={turnToTab}
+          theme={themeChoice} version={about?.version} timings={about?.timings} errorCount={errors.length} onTheme={setTheme} settings={settings} onSettings={changeSettings} onTab={turnToTab}
           scanning={scanning} progress={progress.data} onStarted={started} onStopScan={() => void stop()} notify={push}
           onErrors={() => setErrorsOpen(true)} onSupport={() => setSupportOpen(true)} onHelp={() => setHelpOpen(true)} onAbout={topic => setAboutOpen(topic ?? 'about')} reading={aboutOpen !== undefined} />
       ) : (
@@ -622,6 +623,7 @@ export default function HomePage() {
           onAccept={() => void backupNote.accept().catch((e: Error) => push(`Trovolve could not keep your answer: ${e.message}`, 'error'))} />
       )}
       <PhoneWindows.Provider value={platform}>
+        {platform && <ScrollBars />}
         {helpOpen && <HelpWindow platform={platform ?? 'computer'} onGo={goTo} onClose={() => setHelpOpen(false)} />}
         {/* Support takes About's place, as the guide and the errors take Support's. */}
         {aboutOpen && <AboutWindow start={aboutOpen} onSupport={() => { setAboutOpen(undefined); setSupportOpen(true); }} onClose={() => setAboutOpen(undefined)} />}

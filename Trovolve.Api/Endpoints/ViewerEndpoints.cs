@@ -11,7 +11,7 @@ using Trovolve.Domain.Services;
 namespace Trovolve.Api.Endpoints;
 
 /// <summary>
-/// What a phone's Library and viewer ask: search, a picture's camera and favorite mark, marking a favorite, and sharing a
+/// What a phone's Library and viewer ask: search, a picture's camera and favorite mark, marking a favorite, playing a video, and sharing a
 /// copy without its place and camera details. Only a phone has them.
 /// </summary>
 internal sealed class ViewerEndpoints
@@ -22,6 +22,7 @@ internal sealed class ViewerEndpoints
     private readonly IFavoritePhotos? _favorites;
     private readonly ISharingCopies? _copies;
     private readonly IShareSheet? _share;
+    private readonly IVideoPlayer? _player;
     private readonly IPhotoRepository _repo;
     private readonly PhotoDtoMapper _mapper;
 
@@ -30,14 +31,16 @@ internal sealed class ViewerEndpoints
     /// <param name="favorites">The phone's favorites; null on a computer.</param>
     /// <param name="copies">Copies to share; null on a computer.</param>
     /// <param name="share">The phone's share sheet; null on a computer.</param>
+    /// <param name="player">The phone's video player; null on a computer.</param>
     /// <param name="repo">What the scans recorded, for a picture's camera.</param>
     /// <param name="mapper">Makes a photo into what the page is sent.</param>
-    public ViewerEndpoints(PhotoSearch? search, IFavoritePhotos? favorites, ISharingCopies? copies, IShareSheet? share, IPhotoRepository repo, PhotoDtoMapper mapper)
+    public ViewerEndpoints(PhotoSearch? search, IFavoritePhotos? favorites, ISharingCopies? copies, IShareSheet? share, IVideoPlayer? player, IPhotoRepository repo, PhotoDtoMapper mapper)
     {
         _search = search;
         _favorites = favorites;
         _copies = copies;
         _share = share;
+        _player = player;
         _repo = repo;
         _mapper = mapper;
     }
@@ -75,6 +78,20 @@ internal sealed class ViewerEndpoints
         {
             _favorites!.SetFavorite(asked.Path, asked.Favorite);
             return await Answers.JsonAsync(req, new PhotoDetailsDto { Camera = (await _repo.GetByPathAsync(asked.Path, ct))?.CameraModel, Favorite = asked.Favorite }, ct);
+        }
+        catch (IOException ex) { return await Answers.RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
+    }
+
+    /// <summary>POST /api/viewer/play: plays a video in the phone's own player, over the page.</summary>
+    public async Task<ApiResponse> PlayAsync(ApiRequest req, CancellationToken ct)
+    {
+        if (Refused(req, _player, ct) is { } refused) return await refused;
+        if (await req.ReadJsonAsync<PlayRequest>(Json, ct) is not { Path.Length: > 0 } asked)
+            return await Answers.RefuseAsync(req, HttpStatusCode.BadRequest, "Say which video.", ct);
+        try
+        {
+            await _player!.PlayAsync(asked.Path, ct);
+            return req.CreateResponse(HttpStatusCode.NoContent);
         }
         catch (IOException ex) { return await Answers.RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
     }

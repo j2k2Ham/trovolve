@@ -60,7 +60,7 @@ function Harness({ initial, ...props }: Partial<React.ComponentProps<typeof Move
   const [companions, setCompanions] = React.useState(true);
   return (
     <MovePreview kind="Suggested folder" root={ROOT} files={FILES} places={[]} name={name} split="year" subfolderOf={byYear} merge="" mode={mode} companions={companions} busy={false} asking={false} placeOf={() => undefined}
-      onName={setName} onMode={setMode} onCompanions={setCompanions} onMove={vi.fn()} onDelete={vi.fn()} onClose={vi.fn()} {...props} />
+      onOpen={vi.fn()} onName={setName} onMode={setMode} onCompanions={setCompanions} onMove={vi.fn()} onDelete={vi.fn()} onClose={vi.fn()} {...props} />
   );
 }
 
@@ -105,6 +105,15 @@ describe('the preview', () => {
     expect(side()).not.toHaveTextContent('Live Photo');
     expect(moveButton()).toHaveTextContent('Move 4 files');
     expect(side()).toHaveTextContent('You can undo this afterwards from Recently moved.');
+  });
+
+  it('opens a file at a double-click, which leaves it moving', async () => {
+    const onOpen = vi.fn();
+    open({ onOpen });
+    await ready();
+    await userEvent.dblClick(tiles()[1]);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(FILES[1]);
+    expect(tiles()[1]).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('carries the move out with the files that are left in, each under the name it arrives by', async () => {
@@ -632,7 +641,7 @@ describe('the name already taken window', () => {
 
   it('says a detail is the same when it is, shows a video as a still, and uses what the service knows of a place', () => {
     show(1, { placeOf: () => undefined });
-    expect(clashWindow().querySelector('img')).toBeNull();
+    expect([...clashWindow().querySelectorAll('img')].every(i => /\/organize\/files\/[^/]+\/image$/.test(i.src))).toBe(true);
     expect(rows()).toEqual(['TakenJun 9, 2023Same', 'Size98.0 MBSame', 'Video1920 × 1080Same', 'PlaceNo locationAnaconda, Montana, US', 'FolderTop levelAnaconda\\2023']);
     expect(within(clashWindow()).getAllByRole('row')[1]).not.toHaveClass('bg-diff');
     expect(within(clashWindow()).getAllByRole('row')[4]).toHaveClass('bg-diff');

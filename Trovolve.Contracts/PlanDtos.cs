@@ -7,7 +7,7 @@ public sealed class PlanDto
 {
     /// <summary>Which plan: "free", "trial", "pro" or "family".</summary>
     [JsonPropertyName("tier")] public string Tier { get; init; } = "free";
-    /// <summary>How it is paid for: "yearly", "monthly" or "family"; null on the free plan.</summary>
+    /// <summary>How it is paid for: "yearly", "monthly", "family" (paid every year) or "familyMonthly"; null on the free plan.</summary>
     [JsonPropertyName("kind")] public string? Kind { get; init; }
     /// <summary>When the plan, or its trial, began (ISO 8601), when known.</summary>
     [JsonPropertyName("started")] public string? Started { get; init; }
@@ -35,6 +35,8 @@ public sealed class PlanDto
     [JsonPropertyName("leftToday")] public int? LeftToday { get; init; }
     /// <summary>The plans for sale, with the store's prices; empty on a computer, or when the store has not answered.</summary>
     [JsonPropertyName("offers")] public IReadOnlyList<PlanOfferDto> Offers { get; init; } = [];
+    /// <summary>What every plan is listed at, from product.json, for the page to show while <see cref="Offers"/> is empty; nothing can be bought at them.</summary>
+    [JsonPropertyName("listPrices")] public IReadOnlyList<PlanOfferDto> ListPrices { get; init; } = [];
     /// <summary>
     /// In a development build, the plan chosen for testing: "asBought", "free", "trial", "monthly", "yearly", "trialCancelled" or "monthlyCancelled".
     /// Null in any other build, which offers none.
@@ -45,9 +47,9 @@ public sealed class PlanDto
 /// <summary>A plan for sale, priced as the store says.</summary>
 public sealed class PlanOfferDto
 {
-    /// <summary>The plan: "yearly", "monthly" or "family".</summary>
+    /// <summary>The plan: "yearly", "monthly", "family" (paid every year) or "familyMonthly".</summary>
     [JsonPropertyName("kind")] public string Kind { get; init; } = string.Empty;
-    /// <summary>The price as the store writes it, such as "$19.99".</summary>
+    /// <summary>The price as the store writes it, such as "$29.99".</summary>
     [JsonPropertyName("price")] public string Price { get; init; } = string.Empty;
     /// <summary>The price as a number, in <see cref="Currency"/>.</summary>
     [JsonPropertyName("amount")] public decimal Amount { get; init; }
@@ -65,7 +67,7 @@ public sealed class PlanTestRequest
 /// <summary>A plan to buy.</summary>
 public sealed class PlanBuyRequest
 {
-    /// <summary>The plan: "yearly", "monthly" or "family".</summary>
+    /// <summary>The plan: "yearly", "monthly", "family" (paid every year) or "familyMonthly".</summary>
     [JsonPropertyName("kind")] public string Kind { get; init; } = string.Empty;
 }
 

@@ -111,8 +111,9 @@ describe('the guide itself', () => {
       expect(ids('report a problem', platform)).toEqual(['phone-settings']);
       expect(ids('email support', platform)).toEqual(['phone-settings']);
       expect(ids('dupes', platform)).toEqual(['phone-cleanup']);
-      expect(ids('trip', platform)).toEqual(['phone-start', 'library', 'phone-organize', 'phone-plan']);
+      expect(ids('trip', platform)).toEqual(['phone-start', 'library', 'phone-organize', 'phone-plan', 'phone-settings']);
       expect(ids('vacation', platform)).toEqual(['library']);
+      for (const asked of ['play video', 'home town', 'drag to select', 'scroll bar']) expect(ids(asked, platform)).toContain('library');
       expect(ids('travel map', platform)).toEqual(['library']);
       expect(ids('camera roll', platform)).toEqual(['library']);
       expect(ids('dark mode', platform)).toEqual(['phone-settings']);

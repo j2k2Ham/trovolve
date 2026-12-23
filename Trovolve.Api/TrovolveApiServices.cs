@@ -44,6 +44,7 @@ public static class TrovolveApiServices
         s.AddSingleton<AboutEndpoints>();
         s.AddSingleton<FoldersEndpoints>();
         s.AddSingleton<LibraryEndpoints>();
+        s.AddSingleton<VideoPreviews>();
         s.AddSingleton<PhotosEndpoints>();
         s.AddSingleton<DuplicateGroupsEndpoints>();
         s.AddSingleton<ScanStatusEndpoints>();
@@ -67,7 +68,7 @@ public static class TrovolveApiServices
         s.AddSingleton(sp => new CompressionEndpoints(sp.GetService<VideoCompression>(), sp.GetRequiredService<PhotoDtoMapper>()));
         s.AddSingleton(sp => new NoticeEndpoints(sp.GetService<PhoneNotices>()));
         s.AddSingleton(sp => new YearEndpoints(sp.GetService<YearInReview>(), sp.GetService<IShareSheet>()));
-        s.AddSingleton(sp => new ViewerEndpoints(sp.GetService<PhotoSearch>(), sp.GetService<IFavoritePhotos>(), sp.GetService<ISharingCopies>(), sp.GetService<IShareSheet>(),
+        s.AddSingleton(sp => new ViewerEndpoints(sp.GetService<PhotoSearch>(), sp.GetService<IFavoritePhotos>(), sp.GetService<ISharingCopies>(), sp.GetService<IShareSheet>(), sp.GetService<IVideoPlayer>(),
             sp.GetRequiredService<IPhotoRepository>(), sp.GetRequiredService<PhotoDtoMapper>()));
         // Only a phone fixes dates and places.
         s.AddSingleton(sp => new FixEndpoints(sp.GetService<PhotoFixes>(), sp.GetService<PhoneBackup>(), sp.GetRequiredService<IPhotoRepository>(), sp.GetRequiredService<PhotoDtoMapper>()));

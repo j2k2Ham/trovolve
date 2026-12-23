@@ -7,26 +7,28 @@ import type { ComparedFile } from '../../lib/categories';
 import { formatBytes } from '../../lib/format';
 import { usePhone } from '../../lib/phone';
 import type { PhotoDto } from '../../types';
+import type { ToastKind } from '../Toaster';
+import { VideoStill } from '../VideoStill';
+import { play, PlayButton } from './PlayButton';
+import { useSideSwipe } from '../../lib/sideSwipe';
 import { BestIcon, CloseIcon } from './Icons';
-
-/** A white play mark, its size by half its height. */
-export const Play = ({ size }: { readonly size: number }) => (
-  <span aria-hidden className="ml-[2px] h-0 w-0 border-l-white border-y-transparent" style={{ borderTopWidth: size, borderBottomWidth: size, borderLeftWidth: size * 1.6 }} />
-);
 
 /** A label over a picture; the one that stays has the brand's Best copy beside its word. */
 export const Badge = ({ label, icon, className }: { readonly label: string; readonly icon?: boolean; readonly className: string }) => (
   <span aria-hidden className={`absolute flex h-6 max-w-[calc(100%-16px)] items-center gap-1 truncate rounded-full px-2.5 text-[11.5px] font-semibold ${className}`}>{icon && <BestIcon size={13} />}{label}</span>
 );
 
-/** The whole picture over its small preview, which shows at once while the whole one arrives; a play mark for a video. */
-export function Full({ photo, fit }: { readonly photo: PhotoDto; readonly fit: 'cover' | 'contain' }) {
-  if (photo.isVideo) return <span className="absolute inset-0 grid place-items-center bg-[#1c2124]"><span className="grid h-12 w-12 place-items-center rounded-full bg-black/40"><Play size={8} /></span></span>;
+/**
+ * The whole picture over its small preview, which shows at once while the whole one arrives; for a video its still, under
+ * a play mark where it is `marked` (elsewhere its Play button stands there).
+ */
+export function Full({ photo, fit, marked }: { readonly photo: PhotoDto; readonly fit: 'cover' | 'contain'; readonly marked?: boolean }) {
+  if (photo.isVideo) return <VideoStill src={imageUrl(photo.id)} fit={fit} play={marked ? 12 : 0} className="absolute inset-0" />;
   const f = fit === 'cover' ? 'object-cover' : 'object-contain';
   return (
     <>
-      <img src={thumbnailUrl(photo.id)} alt="" className={`absolute inset-0 h-full w-full ${f}`} />
-      <img key={photo.id} src={imageUrl(photo.id)} alt="" className={`absolute inset-0 h-full w-full ${f}`} />
+      <img src={thumbnailUrl(photo.id)} alt="" draggable={false} className={`absolute inset-0 h-full w-full ${f}`} />
+      <img key={photo.id} src={imageUrl(photo.id)} alt="" draggable={false} className={`absolute inset-0 h-full w-full ${f}`} />
     </>
   );
 }
@@ -78,23 +80,37 @@ interface CompareFilesProps {
   readonly shown: Compared;
   /** What it is compared with, such as the shot a burst keeps; none for a file on its own, whose details alone are shown. */
   readonly other?: Compared;
+  /** Shows the file after this one (1) or before it (-1), by a swipe or the arrow keys. */
+  onStep(by: 1 | -1): void;
+  notify(message: string, kind: ToastKind): void;
   onClose(): void;
 }
 
 /**
  * A file opened by a double tap in Clean up (Jamie, 2026-12-22), full screen on black: the picture, flipped by a tap to
- * the file it is compared with and back, and its details, what differs from the other first. Nothing about which is
- * kept changes here.
+ * the file it is compared with and back, and its details, what differs from the other first; a swipe across goes to the
+ * next file or the one before (Jamie, 2026-12-23). A video has Play over its still. Nothing about which is kept changes here.
  */
-export function CompareFiles({ shown, other, onClose }: CompareFilesProps) {
+export function CompareFiles({ shown, other, onStep, notify, onClose }: CompareFilesProps) {
   const { ios, words } = usePhone();
   const [side, setSide] = useState<'shown' | 'other'>('shown');
+  // The next file starts on itself, not on what it is compared with.
+  const [seen, setSeen] = useState(shown.photo.id);
+  if (seen !== shown.photo.id) {
+    setSeen(shown.photo.id);
+    setSide('shown');
+  }
   useBackLayer(true, onClose);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowRight') onStep(1);
+      else if (e.key === 'ArrowLeft') onStep(-1);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, onStep]);
+  const swipe = useSideSwipe(onStep);
   const now = side === 'other' && other ? other : shown;
   const rows = detailRows(other?.photo ?? shown.photo, shown.photo, undefined, words);
   const differ = other ? rows.filter(r => r.differs) : [];
@@ -117,11 +133,15 @@ export function CompareFiles({ shown, other, onClose }: CompareFilesProps) {
         <span className="w-11 shrink-0" />
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-[calc(var(--safe-b)+12px)]">
-        <div className="mx-auto flex h-[58dvh] w-full max-w-[680px] shrink-0 px-4 py-3">
-          {other
-            ? <button type="button" aria-label={`Show ${now === other ? shown.label.toLowerCase() : other.label.toLowerCase()}`} onClick={() => setSide(s => (s === 'shown' ? 'other' : 'shown'))}
-                className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">{picture}</button>
-            : <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">{picture}</div>}
+        {/* Swiped anywhere across the screen, though the picture is narrower than a tablet's (Jamie, 2026-12-23). */}
+        <div className="shrink-0 touch-pan-y select-none" {...swipe}>
+          <div className="relative mx-auto flex h-[58dvh] w-full max-w-[680px] px-4 py-3">
+            {other
+              ? <button type="button" aria-label={`Show ${now === other ? shown.label.toLowerCase() : other.label.toLowerCase()}`} onClick={() => setSide(s => (s === 'shown' ? 'other' : 'shown'))}
+                  className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">{picture}</button>
+              : <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">{picture}</div>}
+            {now.photo.isVideo && <PlayButton name={now.photo.fileName} onPlay={() => play(now.photo.sourcePath, notify)} />}
+          </div>
         </div>
         <div className="mx-auto flex w-full max-w-[680px] flex-col gap-4 px-4">
           {other && (

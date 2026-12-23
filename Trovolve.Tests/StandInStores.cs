@@ -354,6 +354,23 @@ internal sealed class MemoryUsageStore : IUsageStore
 internal sealed class MemoryTripStore : ITripStore
 {
     private HomeTown? _home;
+    private double? _away;
+
+    /// <inheritdoc />
+    public Task<double?> AwayMilesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(_away);
+    }
+
+    /// <inheritdoc />
+    public Task SaveAwayMilesAsync(double miles, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _away = miles;
+        return Task.CompletedTask;
+    }
+
     private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
 
     /// <inheritdoc />

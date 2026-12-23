@@ -3,6 +3,7 @@ using Android.Graphics;
 using Android.Runtime;
 using Android.Util;
 using Trovolve.Domain.Services;
+using Trovolve.Domain.ValueObjects;
 using Xamarin.Google.MLKit.Common;
 using Xamarin.Google.MLKit.Vision.Common;
 using Xamarin.Google.MLKit.Vision.Label;
@@ -43,7 +44,7 @@ public sealed class AndroidImageAnalyzer : IImageAnalyzer
         // Decoded at the size sharpness is measured at (ImageFingerprint.SharpnessEdge), so it is measured as it is.
         var sharpness = ImageFingerprint.Sharpness(Rgb(work), work.Width, work.Height);
         var labels = await LabelsAsync(work, ct);
-        return new ImageAnalysis(size.Width, size.Height, FormatOf(type), null, ImageFingerprint.PerceptualHash(signature), signature, Jpeg(thumbnail, 82), sharpness, labels);
+        return new ImageAnalysis(size.Width, size.Height, PictureTypes.FormatOf(type), null, ImageFingerprint.PerceptualHash(signature), signature, Jpeg(thumbnail, 82), sharpness, labels);
     }
 
     // What ML Kit sees in the picture, as words ("dog", "beach"). Null while Google Play services is still fetching its
@@ -131,16 +132,4 @@ public sealed class AndroidImageAnalyzer : IImageAnalyzer
         if (!image.Compress(Bitmap.CompressFormat.Jpeg!, quality, output)) throw new UnreadableImageException("The JPEG could not be written.");
         return output.ToArray();
     }
-
-    private static string FormatOf(string? type) => type switch
-    {
-        "image/jpeg" => "JPEG",
-        "image/heic" => "HEIC",
-        "image/heif" => "HEIF",
-        "image/png" => "PNG",
-        "image/gif" => "GIF",
-        "image/webp" => "WEBP",
-        null => "UNKNOWN",
-        _ => type[(type.IndexOf('/') + 1)..].ToUpperInvariant(),
-    };
 }

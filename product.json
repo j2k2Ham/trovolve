@@ -15,5 +15,12 @@
   "monthlyReminderDays": 5,
   "yearlyReminderDays": 10,
   "freeSwipeSetSize": 10,
-  "proSwipeSetSize": 50
+  "proSwipeSetSize": 50,
+  "swipeNextSeconds": 2,
+  "yearCardSeconds": 7,
+  "holdSeconds": 2,
+  "proMonthlyPrice": 2.99,
+  "proYearlyPrice": 29.99,
+  "familyMonthlyPrice": 3.99,
+  "familyYearlyPrice": 39.99
 }

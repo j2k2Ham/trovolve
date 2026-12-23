@@ -30,8 +30,8 @@ public sealed record SwipeWeekDay(DateOnly Date, bool Swiped);
 public sealed record SwipeState(DateOnly Date, IReadOnlyList<SwipeCard> Set, IReadOnlyList<SwipeCard> Earlier, IReadOnlyList<SwipeWeekDay> Week, int Streak, SwipeFreed? Freed, int Unswiped);
 
 /// <summary>
-/// Swipe to clean: a set of photos and videos a day, drawn at random among those never swiped, the same all day,
-/// each kept or marked to delete one at a time. Nothing is deleted while swiping: what is marked is deleted together
+/// Swipe to clean: a set of photos and videos a day, the same all day: first those left over from the set before, then
+/// others drawn at random among those never swiped; each kept or marked to delete one at a time. Nothing is deleted while swiping: what is marked is deleted together
 /// at the end, after the phone's own question, to its Recently Deleted or bin, the largest first and no more than the
 /// day's free removals allow; the rest stay marked for another day.
 /// </summary>
@@ -209,21 +209,31 @@ public sealed class SwipeToClean
         var product = await _settings.GetAsync(ct);
         // A free trial is Pro with an end: only the free plan has the smaller set (Jamie, 2026-12-22).
         var size = (await _removals.TodayAsync(ct)).Unlimited ? product.ProSwipeSetSize : product.FreeSwipeSetSize;
-        var day = await _store.DayAsync(ct) is { } kept && kept.Date == today ? kept : null;
+        var last = await _store.DayAsync(ct);
+        var day = last?.Date == today ? last : null;
         if (day is not null && day.Set.Count == size) return (day, items);
         var swiped = await _store.SwipedAsync(ct);
         var inSet = day?.Set.ToHashSet(StringComparer.Ordinal) ?? [];
         // Drawn the same way all day, should the day's record be lost; from a fixed order, so that the draw is the same.
         var unswiped = items.Select(i => i.Key).Where(k => !swiped.Contains(k) && !inSet.Contains(k)).Order(StringComparer.Ordinal).ToArray();
         new Random(today.DayNumber).Shuffle(unswiped);
+        // What was drawn and never swiped comes first, then new photos fill the set (Jamie, 2026-12-23). One deleted some
+        // other way since, or swiped, no longer waits.
+        var left = (day is not null ? day.Waiting : last is not null ? [.. Undecided(last), .. last.Waiting] : []).Intersect(unswiped, StringComparer.Ordinal).ToList();
+        var next = left.Union(unswiped, StringComparer.Ordinal).ToList();
         // A set drawn earlier today for another plan, or before product.json said otherwise, grows or shrinks to the size
         // now; what was swiped of it stays.
-        var drawn = day is null ? new SwipeDay(today, [.. unswiped.Take(size)], [], [], null)
-            : day.Set.Count < size ? day with { Set = [.. day.Set, .. unswiped.Take(size - day.Set.Count)] }
-            : day with { Set = Cut(day, size) };
+        var set = day is null ? [.. next.Take(size)]
+            : day.Set.Count < size ? [.. day.Set, .. next.Take(size - day.Set.Count)]
+            : Cut(day, size);
+        // Those cut from a set wait before those that waited already.
+        var drawn = (day ?? new SwipeDay(today, [], [], [], null)) with { Set = set, Waiting = [.. (day?.Set ?? []).Concat(left).Except(set, StringComparer.Ordinal)] };
         if (day is null || drawn.Set.Count != day.Set.Count) await _store.SaveDayAsync(drawn, ct);
         return (drawn, items);
     }
+
+    // The photos of a day's set never swiped, in order.
+    private static IEnumerable<string> Undecided(SwipeDay day) => day.Set.Except(day.Decisions.Select(d => d.Key), StringComparer.Ordinal);
 
     // The first of a set drawn larger, up to `size`, and every photo swiped of it already.
     private static List<string> Cut(SwipeDay day, int size)

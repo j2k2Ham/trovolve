@@ -98,6 +98,14 @@ public interface IPhotoLibrary
     /// <exception cref="IOException">The video could not be fetched, read or written; nothing is kept.</exception>
     Task<long> CompressAsync(string id, VideoTarget target, IProgress<double> progress, CancellationToken ct);
 
+    /// <summary>A JPEG of a frame of the video <paramref name="id"/>, about so many pixels on its long side, as Photos shows it; null when it has none.</summary>
+    /// <exception cref="IOException">The video is no longer in the library.</exception>
+    Task<byte[]?> FrameAsync(string id, int maxEdge, CancellationToken ct);
+
+    /// <summary>Plays the video <paramref name="id"/> in iOS's own player, over the page, from iCloud when it is kept there; done once the player is shown.</summary>
+    /// <exception cref="IOException">It is not there, or could not be played.</exception>
+    Task PlayAsync(string id, CancellationToken ct);
+
     /// <summary>Marks a picture or video a favorite in Photos, or takes the mark away.</summary>
     /// <exception cref="IOException">The library could not change it.</exception>
     void SetFavorite(string id, bool favorite);

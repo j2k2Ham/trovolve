@@ -11,9 +11,10 @@
     <ProjectReference Include="..\Trovolve.Application\Trovolve.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Place names for where a picture was taken: GeoNames cities1000, CC BY 4.0 (see Places/README.md). -->
+    <!-- Place names for where a picture was taken: GeoNames cities1000 and postal codes, CC BY 4.0 (see Places/README.md). -->
     <EmbeddedResource Include="Places\places.tsv.gz" />
     <EmbeddedResource Include="Places\landmarks.tsv.gz" />
+    <EmbeddedResource Include="Places\zips.tsv.gz" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MetadataExtractor" Version="2.9.3" />

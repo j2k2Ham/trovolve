@@ -65,11 +65,13 @@ interface Props {
   readonly beside?: React.ReactNode;
   /** The places backups go, the computer among them, with their switches. */
   readonly locations?: React.ReactNode;
+  /** Home, for Trips, and how far from it they begin. */
+  readonly home?: React.ReactNode;
 }
 
 /**
  * Settings, from the gear, over every tab: the plan, which opens Subscription; the locations backups go to, the
- * computer among them; the theme and the unit of distance; the notifications; the
+ * computer among them; home, for Trips; the theme and the unit of distance; the notifications; the
  * photos Trovolve may see and scanning again; while anything waits in Trovolve Removed from before, what does and
  * moving it to the phone's bin; what was moved and what went wrong; sharing without the place; and help, about and privacy.
  */
@@ -84,6 +86,7 @@ export function SettingsSheet(p: Props) {
       <div className="flex flex-col gap-5 px-4 pb-6 pt-2">
         {p.plan && <PlanSummary plan={p.plan} on={inPlace} onOpen={p.onSubscription} />}
         {p.locations}
+        {p.home}
         <ListGroup header="Appearance">
           <ListRow detail={<Segmented<ThemeChoice> label="Theme" options={THEMES} value={p.theme} onChange={p.onTheme} className="w-[220px]" />}>Theme</ListRow>
           <ListRow detail={<Segmented<DistanceUnit> label="Distances" options={UNITS} value={p.unit} onChange={p.onUnit} className="w-[220px]" />}>Distances</ListRow>

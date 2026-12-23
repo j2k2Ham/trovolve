@@ -2,6 +2,7 @@ using System.Net;
 using Trovolve.Api.About;
 using Trovolve.Api.Http;
 using Trovolve.Contracts.About;
+using Trovolve.Domain.Configuration;
 
 namespace Trovolve.Api.Endpoints;
 
@@ -10,10 +11,12 @@ internal sealed class AboutEndpoints
 {
     private readonly ProductInfo _product;
     private readonly ProgramInfo _program;
+    private readonly IProductSettingsSource _settings;
 
-    /// <summary>About the product and the program answering.</summary>
-    public AboutEndpoints(ProductInfo product, ProgramInfo program)
+    /// <summary>About the product and the program answering, with the timings in <paramref name="settings"/> the page keeps to.</summary>
+    public AboutEndpoints(ProductInfo product, ProgramInfo program, IProductSettingsSource settings)
     {
+        _settings = settings;
         _product = product;
         _program = program;
     }
@@ -21,12 +24,14 @@ internal sealed class AboutEndpoints
     /// <summary>GET /api/about: who makes Trovolve, how to reach them, and this program's version.</summary>
     public async Task<ApiResponse> GetAsync(ApiRequest req, CancellationToken ct)
     {
+        var settings = await _settings.GetAsync(ct);
         var resp = req.CreateResponse();
         await resp.WriteAsJsonAsync(new AboutDto
         {
             Name = _product.Name, Version = _program.Version, Program = _program.Program, Publisher = _product.Publisher, Copyright = _product.Copyright,
             SupportEmail = _product.SupportEmail, Website = _product.Website, PrivacyPolicyUrl = _product.PrivacyPolicyUrl, TermsUrl = _product.TermsUrl, SupportUrl = _product.SupportUrl,
             DownloadUrl = _product.DownloadUrl,
+            Timings = new TimingsDto { SwipeNextSeconds = settings.SwipeNextSeconds, YearCardSeconds = settings.YearCardSeconds, HoldSeconds = settings.HoldSeconds },
         }, ct);
         return resp;
     }

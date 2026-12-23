@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ResultCardView, ShareRow, ShareSheet } from '../../../components/phone/Share';
-import { SWIPE_AT, YearCard, YearStories } from '../../../components/phone/YearInReview';
+import { YearCard, YearStories } from '../../../components/phone/YearInReview';
+import { SWIPE_AT } from '../../../lib/sideSwipe';
 import type { YearReviewDto } from '../../../types';
 import { frame, inFrame } from './frame';
 
@@ -86,7 +87,9 @@ describe('Year in review (41–44)', () => {
     const now = () => within(stories).getByRole('heading', { level: 2 }).textContent;
     const at = () => within(stories).getByRole('progressbar', { name: 'Cards' }).getAttribute('aria-valuenow');
     expect([now(), at()]).toEqual(['2026', '1']);
-    expect(within(stories).getByRole('button', { name: 'Previous card' })).toBeDisabled();
+    // Back on the first stays there, as on does on the last.
+    await userEvent.click(within(stories).getByRole('button', { name: 'Previous card' }));
+    expect(at()).toBe('1');
     await userEvent.click(within(stories).getByRole('button', { name: 'Next card' }));
     expect(now()).toBe('3 trips');
     await userEvent.click(within(stories).getByRole('button', { name: 'Next card' }));
@@ -97,7 +100,8 @@ describe('Year in review (41–44)', () => {
     expect(stories).toHaveTextContent('freed on your phone this year');
     await userEvent.keyboard('{ArrowRight}');
     expect(now()).toBe('That was 2026');
-    expect(within(stories).getByRole('button', { name: 'Next card' })).toBeDisabled();
+    await userEvent.click(within(stories).getByRole('button', { name: 'Next card' }));
+    expect(now()).toBe('That was 2026');
     await userEvent.keyboard('{ArrowRight}');
     expect(at()).toBe('5');
     await userEvent.keyboard('{ArrowLeft}');
@@ -120,7 +124,7 @@ describe('Year in review (41–44)', () => {
     const stories = screen.getByRole('dialog', { name: 'Year in review' });
     const now = () => within(stories).getByRole('heading', { level: 2 }).textContent;
     const next = within(stories).getByRole('button', { name: 'Next card' });
-    const swipe = (from: number, to: number) => { fireEvent.pointerDown(next, { clientX: from }); fireEvent.pointerUp(next, { clientX: to }); };
+    const swipe = (from: number, to: number) => { fireEvent.pointerDown(next, { clientX: from, clientY: 0 }); fireEvent.pointerUp(next, { clientX: to, clientY: 0 }); };
     swipe(300, 300 - SWIPE_AT);
     expect(now()).toBe('3 trips');
     swipe(300, 380);
@@ -134,11 +138,43 @@ describe('Year in review (41–44)', () => {
     fireEvent.click(next);
     expect(now()).toBe('July');
     // Let go with no finger down, or a move the browser took over, is nothing.
-    fireEvent.pointerUp(next, { clientX: 0 });
-    fireEvent.pointerDown(next, { clientX: 300 });
+    fireEvent.pointerUp(next, { clientX: 0, clientY: 0 });
+    fireEvent.pointerDown(next, { clientX: 300, clientY: 0 });
     fireEvent.pointerCancel(next);
-    fireEvent.pointerUp(next, { clientX: 0 });
+    fireEvent.pointerUp(next, { clientX: 0, clientY: 0 });
     expect(now()).toBe('July');
+  });
+
+  it('goes on by itself, each dash filling over 7 seconds; a tap starts the card afresh, a finger held down makes it wait, and the last stays', async () => {
+    vi.useFakeTimers();
+    try {
+      inFrame(<YearStories review={review()} notify={vi.fn()} onClose={vi.fn()} />);
+      const stories = screen.getByRole('dialog', { name: 'Year in review' });
+      const at = () => within(stories).getByRole('progressbar', { name: 'Cards' }).getAttribute('aria-valuenow');
+      const dashes = () => [...stories.querySelectorAll<HTMLElement>('[data-dash]')].map(d => Math.round(parseFloat(d.style.width)));
+      const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      expect(dashes()).toEqual([0, 0, 0, 0, 0]);
+      await pass(3500);
+      expect(dashes()).toEqual([50, 0, 0, 0, 0]);
+      await pass(3500);
+      expect([at(), dashes()]).toEqual(['2', [100, 0, 0, 0, 0]]);
+      await pass(3500);
+      fireEvent.click(within(stories).getByRole('button', { name: 'Previous card' }));
+      expect([at(), dashes()]).toEqual(['1', [0, 0, 0, 0, 0]]);
+      const next = within(stories).getByRole('button', { name: 'Next card' });
+      for (const let_go of [fireEvent.pointerUp, fireEvent.pointerCancel, fireEvent.pointerLeave]) {
+        fireEvent.pointerDown(next, { clientX: 300, clientY: 0 });
+        await pass(20_000);
+        expect(dashes()).toEqual([0, 0, 0, 0, 0]);
+        let_go(next, { clientX: 300, clientY: 0 });
+      }
+      await pass(35_000);
+      expect([at(), dashes()]).toEqual(['5', [100, 100, 100, 100, 100]]);
+      await pass(20_000);
+      expect([at(), dashes()]).toEqual(['5', [100, 100, 100, 100, 100]]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shares the card showing, drawn as a story, and says why it could not", async () => {

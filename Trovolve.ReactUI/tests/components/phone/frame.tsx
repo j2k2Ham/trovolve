@@ -1,14 +1,14 @@
 import { render } from '@testing-library/react';
 import React from 'react';
 import { vi } from 'vitest';
-import { PhoneContext, WORDS, type PhoneFrame, type Platform } from '../../../lib/phone';
+import { PhoneContext, TIMINGS, WORDS, type PhoneFrame, type Platform } from '../../../lib/phone';
 import { PlanProvider, type PlanGate } from '../../../components/phone/ProSheet';
 
 /** A phone's frame for a part drawn on its own: an iPhone unless the test says otherwise. */
 export function frame(platform: Platform = 'ios', more: Partial<PhoneFrame> = {}): PhoneFrame {
   return {
     platform, form: 'phone', ios: platform === 'ios', tablet: false, words: WORDS[platform], sidebarHidden: false, foot: 'tabs',
-    openMenu: vi.fn(), placeSlot: null, ...more,
+    openMenu: vi.fn(), placeSlot: null, timings: TIMINGS, ...more,
   };
 }
 

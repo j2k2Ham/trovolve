@@ -45,15 +45,20 @@ interface RootHeaderProps {
   readonly noGear?: boolean;
   /** What stands at the right of the title on a tablet, such as Library's search field. */
   readonly side?: React.ReactNode;
+  /** What stands under the title and goes with it, such as Select all. */
+  readonly under?: React.ReactNode;
+  /** Slides away as the screen scrolls down and back as it scrolls up, as while choosing in Library. */
+  readonly hides?: boolean;
 }
 
 /**
  * The header of a tab's first screen. On an iPhone a row of round glass buttons over a large title; on Android a bar
  * with the title on the left and its buttons on the right; either way the subtitle under it.
  */
-export function RootHeader({ title, subtitle, textAction, onStop, buttons, noGear, side }: RootHeaderProps) {
+export function RootHeader({ title, subtitle, textAction, onStop, buttons, noGear, side, under, hides = false }: RootHeaderProps) {
   const { ios } = usePhone();
   const top = useHeaderTop();
+  const { headerRef, hidden, sliding } = useHidingHeader(hides, 'bg-bg');
   const text = textAction && <HeaderTextButton onClick={textAction.run}>{textAction.label}</HeaderTextButton>;
   if (ios) {
     const named = <>
@@ -61,14 +66,15 @@ export function RootHeader({ title, subtitle, textAction, onStop, buttons, noGea
       {subtitle && <p className="text-[length:var(--fs-sub)] text-t2">{subtitle}</p>}
     </>;
     return (
-      <header className={`flex flex-col gap-0.5 px-4 pb-3 ${top}`}>
+      <header ref={headerRef} inert={hidden} className={`flex flex-col gap-0.5 px-4 pb-3 ${top} ${sliding}`}>
         <div className="flex h-[50px] items-center justify-end gap-2">{text}{buttons}{!noGear && <GearButton />}</div>
         {side ? <div className="flex items-center gap-4"><div className="flex min-w-0 flex-1 flex-col gap-0.5">{named}</div>{side}</div> : named}
+        {under}
       </header>
     );
   }
   return (
-    <header>
+    <header ref={headerRef} inert={hidden} className={sliding}>
       <div className="flex h-16 items-center gap-[2px] pl-4 pr-1">
         {onStop && <span className="-ml-3"><IconButton label="Stop selecting" onClick={onStop}><CloseIcon /></IconButton></span>}
         <h1 className="min-w-0 flex-1 truncate font-title text-[length:var(--h1)] font-normal">{title}</h1>
@@ -76,6 +82,7 @@ export function RootHeader({ title, subtitle, textAction, onStop, buttons, noGea
         {side && <span className="pr-3">{side}</span>}
       </div>
       {subtitle && <p className="px-4 pb-3 text-[length:var(--fs-sub)] text-t2">{subtitle}</p>}
+      {under && <div className="flex px-4 pb-2">{under}</div>}
     </header>
   );
 }
@@ -89,16 +96,18 @@ interface PushedHeaderProps {
   readonly gear?: boolean;
   /** What stands on the header's right in place of the gear, such as Select all. */
   readonly trailing?: React.ReactNode;
+  /** Slides away as the screen scrolls, as one with a back button does. */
+  readonly hides?: boolean;
 }
 
 /**
  * The header of a screen pushed over a tab's first one, or of a tablet's detail beside the list. On an iPhone a round
  * back button and the title in the middle; on Android a back arrow and the title beside it.
  */
-export function PushedHeader({ title, subtitle, onBack, gear, trailing }: PushedHeaderProps) {
+export function PushedHeader({ title, subtitle, onBack, gear, trailing, hides = false }: PushedHeaderProps) {
   const { ios } = usePhone();
   const top = useHeaderTop();
-  const { headerRef, hidden, sliding } = useHidingHeader(!!onBack, 'bg-bg');
+  const { headerRef, hidden, sliding } = useHidingHeader(!!onBack || hides, 'bg-bg');
   // A screen's column gives way where it is too tall, and a header with a height of its own would give way first: on
   // an iPhone, under the status bar, its title then lay over the screen's words (Jamie, 2026-12-21, Organize's Show more).
   if (ios) {
@@ -137,16 +146,21 @@ interface ScreenProps {
   readonly fixed?: boolean;
 }
 
+// What is in a column that scrolls keeps its own height: one that hides what overflows, as a rounded list does, would
+// otherwise give way to fit, and be cut short with nothing to scroll (Jamie, 2026-12-23, Large videos).
+// A child that fills what is left (`flex-1`) still does: it starts from nothing and only grows.
+const WHOLE = '[&>*]:shrink-0';
+
 /** A screen that scrolls, header and all, and leaves room at its foot for the bar there. */
 export function Screen({ children, label, fixed }: ScreenProps) {
   const { ios, tablet, foot } = usePhone();
   const room = tablet ? 'pb-10' : foot === 'none' ? '' : ios ? 'pb-[120px]' : 'pb-[104px]';
-  return <section aria-label={label} data-scrolls={fixed ? undefined : ''} className={`flex min-h-0 min-w-0 flex-1 flex-col ${fixed ? 'overflow-hidden' : 'overflow-y-auto'} ${room}`}>{children}</section>;
+  return <section aria-label={label} data-scrolls={fixed ? undefined : ''} className={`flex min-h-0 min-w-0 flex-1 flex-col ${fixed ? 'overflow-hidden' : `overflow-y-auto ${WHOLE}`} ${room}`}>{children}</section>;
 }
 
 /** A screen pushed over a tab's first one on a phone: it slides in from the right, and the tab bar goes while it shows. */
 export function PushedScreen({ children, label }: { readonly children: React.ReactNode; readonly label: string }) {
-  return <section aria-label={label} data-scrolls="" className="flex min-h-0 min-w-0 flex-1 animate-push-in flex-col overflow-y-auto">{children}</section>;
+  return <section aria-label={label} data-scrolls="" className={`flex min-h-0 min-w-0 flex-1 animate-push-in flex-col overflow-y-auto ${WHOLE}`}>{children}</section>;
 }
 
 /**
@@ -158,8 +172,8 @@ export function SplitView({ list, detail, narrow }: { readonly list: React.React
   const width = narrow ? 'w-[380px]' : ios ? 'w-[360px]' : 'w-[400px]';
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      <div className={`flex min-h-0 shrink-0 flex-col overflow-y-auto border-r border-sep ${width}`}>{list}</div>
-      <div data-scrolls="" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">{detail}</div>
+      <div className={`flex min-h-0 shrink-0 flex-col overflow-y-auto border-r border-sep ${WHOLE} ${width}`}>{list}</div>
+      <div data-scrolls="" className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto ${WHOLE}`}>{detail}</div>
     </div>
   );
 }
@@ -196,14 +210,14 @@ export function LayerScreen({ label, children, footer, frozen = false, onBack }:
     return (
       <section aria-label={label} className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* What it opens, such as a picker, goes over everything again. */}
-        <PlaceContext.Provider value={false}><div data-scrolls className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div></PlaceContext.Provider>
+        <PlaceContext.Provider value={false}><div data-scrolls className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${WHOLE}`}>{children}</div></PlaceContext.Provider>
         {footer && <div className="flex shrink-0 flex-col gap-2 border-t border-sep px-4 pb-4 pt-3">{footer}</div>}
       </section>
     );
   }
   return (
     <section role="dialog" aria-modal aria-label={label} className={`fixed inset-x-0 z-40 flex animate-push-in flex-col bg-bg font-ui text-t1 ${ios ? 'inset-y-0' : 'bottom-[var(--safe-b)] top-[var(--safe-t)]'}`}>
-      <div data-scrolls="" className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+      <div data-scrolls="" className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${WHOLE}`}>{children}</div>
       {footer && (
         <div className={`flex shrink-0 flex-col gap-2 border-t border-sep px-4 pt-3 ${ios ? 'pb-[calc(var(--safe-b)+12px)]' : 'pb-4'}`}>{footer}</div>
       )}

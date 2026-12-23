@@ -9,7 +9,7 @@ export interface PhotoDto {
   width: number;
   height: number;
   format?: string;
-  /** A video: matched only as an identical file, shown without a picture. */
+  /** A video: matched only as an identical file, shown by a still from it. */
   isVideo: boolean;
   durationSeconds?: number;
   /** Local time where the picture was taken, without a zone. */
@@ -338,6 +338,18 @@ export interface AboutDto {
   supportUrl: string | null;
   /** Where Trovolve for Mac and PC is downloaded from; null until the web site has it. */
   downloadUrl: string | null;
+  /** How long the page waits in the few places it does, as product.json has it. */
+  timings: TimingsDto;
+}
+
+/** How long the page waits, in seconds (Trovolve.Contracts.About.TimingsDto). */
+export interface TimingsDto {
+  /** Swipe to clean: how long a decided card stays, with its stamp, before the next. */
+  swipeNextSeconds: number;
+  /** Year in review: how long each card shows before the next. */
+  yearCardSeconds: number;
+  /** Library while choosing: how long a finger rests on a file before its menu opens. */
+  holdSeconds: number;
 }
 
 /**
@@ -403,12 +415,12 @@ export interface ReceiveStateDto {
 
 /** Which plan someone has. */
 export type PlanTier = 'free' | 'trial' | 'pro' | 'family';
-/** How Pro is paid for. */
-export type PlanKind = 'yearly' | 'monthly' | 'family';
+/** What was bought: Pro, or Family, each paid every year ("yearly", "family") or every month. */
+export type PlanKind = 'yearly' | 'monthly' | 'family' | 'familyMonthly';
 /** A plan for sale, priced as the store says (Trovolve.Contracts.Plans.PlanOfferDto). */
 export interface PlanOfferDto {
   kind: PlanKind;
-  /** The price as the store writes it, such as "$19.99". */
+  /** The price as the store writes it, such as "$29.99". */
   price: string;
   /** The price as a number, in `currency`. */
   amount: number;
@@ -442,6 +454,8 @@ export interface PlanDto {
   /** How many more can be removed today; null when there is no limit. */
   leftToday: number | null;
   offers: PlanOfferDto[];
+  /** What every plan is listed at, from product.json, shown while `offers` is empty; nothing can be bought at them. */
+  listPrices: PlanOfferDto[];
   /** In a development build, the plan chosen for testing; null in any other build, which offers none. */
   testPlan: TestPlan | null;
 }
@@ -847,6 +861,8 @@ export interface TripsDto {
   home: TownDto | null;
   /** The person chose home; otherwise Trovolve worked it out. */
   homeChosen: boolean;
+  /** How far from home, in miles, a photo must be taken to be of a trip. */
+  awayMiles: number;
   trips: TripDto[];
   /** The computer the phone backs up to; null when it has been paired with none. */
   computer: string | null;
@@ -984,8 +1000,6 @@ export interface LocationProgressDto {
   bytes: number;
   totalBytes: number;
   problem: string | null;
-  /** Photos and videos left waiting for tomorrow, as today's free backups were used. */
-  held: number;
 }
 
 /** What sending to a location did. */
@@ -1008,12 +1022,10 @@ export interface LocationActivityDto {
 /** The locations, the Safe to delete rule, and what they are doing (`GET /api/locations`). */
 export interface LocationsDto {
   locations: LocationDto[];
-  /** On how many locations a copy must be checked: 1 or 2. */
+  /** On how many locations a copy must be checked: 1 or 2, always 1 on the free plan. */
   countAt: number;
   pro: boolean;
   activity: LocationActivityDto | null;
-  /** On the free plan, the id of the location backups have gone to, which the plan is held to; null on Pro or before the first backup. */
-  held: string | null;
 }
 
 /** A location in full (`GET /api/locations/{id}`). */

@@ -1,7 +1,7 @@
 import type { PlanDto, PlanKind, PlanOfferDto } from '../types';
 
 /** The plans, in the order they are offered. */
-export const PLAN_KINDS: readonly PlanKind[] = ['yearly', 'monthly', 'family'];
+export const PLAN_KINDS: readonly PlanKind[] = ['yearly', 'monthly', 'family', 'familyMonthly'];
 
 /** What opened the Pro sheet, which says why it is there. */
 export type ProReason = 'limit' | 'backups' | 'auto' | 'compress' | 'search' | 'fix' | 'vault' | 'location' | 'server' | 'organize' | 'trips' | 'none';
@@ -9,8 +9,8 @@ export type ProReason = 'limit' | 'backups' | 'auto' | 'compress' | 'search' | '
 /** What Pro adds, as the Pro sheet lists it. */
 export const PRO_FEATURES: readonly string[] = ['Unlimited removals and backups every day', 'Automatic backup to your computer', 'Video compression'];
 
-/** What Pro adds, as the Pro sheet lists it when it opens for a second location or Connect to server. */
-export const LOCATION_FEATURES: readonly string[] = ['Back up to as many locations as you like', 'Your own servers: S3, Azure, WebDAV and SFTP', 'Automatic backup', 'Unlimited removals every day'];
+/** What Pro adds, as the Pro sheet lists it when it opens for a cloud service or Connect to server. */
+export const LOCATION_FEATURES: readonly string[] = ['Back up to Google Drive, OneDrive and Dropbox', 'Your own servers: S3, Azure, WebDAV and SFTP', 'Automatic backup', 'Unlimited removals every day'];
 
 /** What a trial includes, as the Subscription page lists it. */
 export const TRIAL_FEATURES: readonly string[] = [
@@ -23,6 +23,7 @@ export const COMPARISON: readonly (readonly [string, string | boolean | null, st
   ['Removals each day', '10', 'Unlimited'],
   ['Backups each day', '10', 'Unlimited'],
   ['Send photos to your computer', true, true],
+  ['Cloud storage and your own servers', null, true],
   ['Automatic backup', null, true],
   ['Video compression', null, true],
   ['Search what is in photos', null, true],
@@ -45,22 +46,21 @@ export interface OfferedPlan {
   readonly fine: string;
 }
 
-const NAMES: Record<PlanKind, string> = { yearly: 'Yearly', monthly: 'Monthly', family: 'Family' };
+const NAMES: Record<PlanKind, string> = { yearly: 'Yearly', monthly: 'Monthly', family: 'Family yearly', familyMonthly: 'Family monthly' };
 
-/** What a plan is called: "Yearly". */
+/** What a plan is called: "Yearly", "Family monthly". */
 export const planName = (kind: PlanKind) => NAMES[kind];
 
-/**
- * The plans at the design's prices, shown while the store has priced none, as before Trovolve's products are in it
- * (Jamie, 2026-12-22: the Subscription page works but for buying). Nothing can be bought at them.
- */
-export const LIST_OFFERS: readonly PlanOfferDto[] = [
-  { kind: 'yearly', price: '$19.99', amount: 19.99, currency: 'USD' },
-  { kind: 'monthly', price: '$2.99', amount: 2.99, currency: 'USD' },
-  { kind: 'family', price: '$29.99', amount: 29.99, currency: 'USD' },
-];
+/** Whether a plan is paid every month, not every year. */
+export const paidMonthly = (kind: PlanKind | null) => kind === 'monthly' || kind === 'familyMonthly';
 
-/** Whether the store has priced the plans, so that one can be bought; until then the design's prices stand in. */
+/** Whether a plan is Family, however it is paid for. */
+export const isFamily = (kind: PlanKind) => kind === 'family' || kind === 'familyMonthly';
+
+/** How often a plan is paid, after its price: "a month" or "a year". */
+export const every = (kind: PlanKind) => (paidMonthly(kind) ? 'a month' : 'a year');
+
+/** Whether the store has priced the plans, so that one can be bought; until then product.json's stand in. */
 export const forSale = (plan: PlanDto) => plan.offers.length > 0;
 
 /** How long before a trial ends or a plan renews its reminder comes, in words: "10 days", "1 day". */
@@ -69,35 +69,40 @@ export const daysBefore = (days: number) => `${days} ${days === 1 ? 'day' : 'day
 /** What is said when a plan is chosen to buy while the store has none for sale. */
 export const NOT_FOR_SALE = 'Buying Pro is not available in this version of Trovolve yet.';
 
+/** What a plan says of its prices, and of how many days before a trial ends or a plan renews its reminder comes. */
+export type PlanPrices = Pick<PlanDto, 'offers' | 'listPrices' | 'trialReminderDays' | 'monthlyReminderDays' | 'yearlyReminderDays'>;
+
 /**
- * The plans for sale, each with the store's own price and the words the design gives it. Every number comes from the
- * store: the monthly cost of the yearly plan and how much it saves are worked out from its prices. A plan the store has
- * not priced is left out, and Family is offered only where asked for. While the store has priced none, the design's
- * prices stand in (`LIST_OFFERS`). The fine print says when each is reminded of, from the plan's `trialReminderDays`,
- * `monthlyReminderDays` and `yearlyReminderDays`, once the service has said them.
+ * The plans for sale, each with the store's own price and the words the design gives it. How much a yearly plan saves is
+ * worked out from its price and the monthly one's. A plan the store has not priced is left out, and Family is offered only
+ * where asked for. While the store has priced none, the prices in product.json stand in (`listPrices`), as before
+ * Trovolve's products are in it: nothing can be bought at them. The fine print says when each is reminded of.
  */
-export function offeredPlans(given: readonly PlanOfferDto[], withFamily: boolean, days?: Pick<PlanDto, 'trialReminderDays' | 'monthlyReminderDays' | 'yearlyReminderDays'>): OfferedPlan[] {
-  const offers = given.length > 0 ? given : LIST_OFFERS;
+export function offeredPlans(plan: PlanPrices, withFamily: boolean): OfferedPlan[] {
+  const offers = plan.offers.length > 0 ? plan.offers : plan.listPrices;
   const of = (kind: PlanKind) => offers.find(o => o.kind === kind);
-  const monthly = of('monthly');
+  const saving = (yearly: PlanOfferDto, monthly: PlanOfferDto | undefined) => {
+    const saves = monthly && monthly.currency === yearly.currency ? Math.round((1 - yearly.amount / (monthly.amount * 12)) * 100) : 0;
+    return saves > 0 ? `Save ${saves}%` : undefined;
+  };
   const plans: OfferedPlan[] = [];
-  const before = (n: number | undefined) => (n === undefined ? '' : `${daysBefore(n)} `);
-  const renewal = (n: number | undefined) => `We remind you ${before(n)}before it renews.`;
   for (const kind of PLAN_KINDS) {
     const offer = of(kind);
-    if (!offer || (kind === 'family' && !withFamily)) continue;
-    const price = offer.price;
+    if (!offer || (isFamily(kind) && !withFamily)) continue;
+    const price = offer.price, name = NAMES[kind];
+    const renews = `Renews every ${paidMonthly(kind) ? 'month' : 'year'}. We remind you ${daysBefore(paidMonthly(kind) ? plan.monthlyReminderDays : plan.yearlyReminderDays)} before it renews. Cancel any time in Settings.`;
     if (kind === 'yearly') {
-      const saves = monthly && monthly.currency === offer.currency ? Math.round((1 - offer.amount / (monthly.amount * 12)) * 100) : 0;
       plans.push({
-        kind, name: NAMES[kind], sub: `7-day free trial, then ${price} a year.`, price, badge: saves > 0 ? `Save ${saves}%` : undefined,
-        button: 'Start 7-day free trial',
-        fine: `Free for 7 days, then ${price} a year. We remind you ${before(days?.trialReminderDays)}before the trial ends. Cancel any time in Settings.`,
+        kind, name, sub: `7-day free trial, then ${price} a year.`, price, badge: saving(offer, of('monthly')), button: 'Start 7-day free trial',
+        fine: `Free for 7 days, then ${price} a year. We remind you ${daysBefore(plan.trialReminderDays)} before the trial ends. Cancel any time in Settings.`,
       });
     } else if (kind === 'monthly') {
-      plans.push({ kind, name: NAMES[kind], sub: 'Billed every month', price, button: `Subscribe for ${price} a month`, fine: `Renews every month. ${renewal(days?.monthlyReminderDays)} Cancel any time in Settings.` });
+      plans.push({ kind, name, sub: 'Billed every month', price, button: `Subscribe for ${price} a month`, fine: renews });
     } else {
-      plans.push({ kind, name: NAMES[kind], sub: 'Pro for up to 6 people', price, button: `Start Family for ${price} a year`, fine: `Renews every year. ${renewal(days?.yearlyReminderDays)} Cancel any time in Settings.` });
+      plans.push({
+        kind, name, sub: `Pro for up to 6 people, billed every ${paidMonthly(kind) ? 'month' : 'year'}`, price, badge: kind === 'family' ? saving(offer, of('familyMonthly')) : undefined,
+        button: `Start Family for ${price} ${every(kind)}`, fine: renews,
+      });
     }
   }
   return plans;
@@ -109,10 +114,6 @@ export interface ProAsk {
   /** For the limit: how many were chosen, and what they are called ("items", "duplicates"). */
   readonly count?: number;
   readonly label?: string;
-  /** For a second location besides the computer: the one that is on. */
-  readonly current?: string;
-  /** For a second location: backups have gone to the one that is on, so the free plan is held to it. */
-  readonly held?: boolean;
 }
 
 /** The line at the top of the Pro sheet that says why it opened; none when it was opened for its own sake. */
@@ -133,9 +134,7 @@ export function contextLine(ask: ProAsk, plan: Pick<PlanDto, 'leftToday' | 'remo
     case 'search': return 'Searching for what is in photos is part of Pro. Searching by date and place stays free.';
     case 'fix': return 'Fixing dates, places and file names is part of Pro.';
     case 'vault': return 'The hidden vault is part of Pro.';
-    case 'location': return ask.held
-      ? `The free plan backs up to your computer and one other location, and your backups are on ${ask.current}. Pro adds as many as you like.`
-      : `The free plan backs up to your computer and one other location, and ${ask.current} is on. Pro adds as many as you like.`;
+    case 'location': return 'Backing up to cloud storage and your own servers is part of Pro. The free plan backs up to your computer.';
     case 'server': return 'Connecting your own server, like Amazon S3, Azure or a home NAS, is part of Pro.';
     case 'organize': return 'Organizing by place and date is part of Pro. Choosing photos yourself in Library and moving them stays free.';
     case 'trips': return 'Trip folders on your computer are part of Pro. Seeing your trips stays free.';
@@ -182,7 +181,7 @@ export interface PlanEnding {
 export function planEnding(plan: PlanDto | undefined, now: Date): PlanEnding | null {
   if (!plan || plan.tier === 'free' || plan.renews || !plan.until) return null;
   const days = daysLeft(plan.until, now);
-  const within = plan.tier === 'trial' ? plan.trialReminderDays : plan.kind === 'monthly' ? plan.monthlyReminderDays : plan.yearlyReminderDays;
+  const within = plan.tier === 'trial' ? plan.trialReminderDays : paidMonthly(plan.kind) ? plan.monthlyReminderDays : plan.yearlyReminderDays;
   const what = plan.tier === 'trial' ? 'Your free trial' : plan.tier === 'family' ? 'Trovolve Family' : 'Trovolve Pro';
   return { until: plan.until, days, soon: days <= within, what };
 }

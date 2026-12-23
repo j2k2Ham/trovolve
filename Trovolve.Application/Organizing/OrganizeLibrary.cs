@@ -33,8 +33,15 @@ public sealed record LibraryFile(string Id, string Path, long SizeBytes, DateTim
     /// by its size and the instant it was last changed: those stay with it when it is moved, and a copy that shares
     /// them shares the picture too.
     /// </summary>
-    public string PreviewKey => ContentHash
-        ?? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{System.IO.Path.GetExtension(Path).ToUpperInvariant()}|{SizeBytes}|{ModifiedUtc.Ticks}")));
+    public string PreviewKey => PreviewKeyOf(Path, ContentHash, SizeBytes, ModifiedUtc);
+
+    /// <summary>What the preview of a file is kept under (<see cref="PreviewKey"/>), as the scan's records know the file too.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="contentHash">The hash of its bytes; null when not worked out, as a video no other shares a size with.</param>
+    /// <param name="bytes">Its size.</param>
+    /// <param name="modifiedUtc">When it was last changed; null when that is not known.</param>
+    public static string PreviewKeyOf(string path, string? contentHash, long bytes, DateTime? modifiedUtc) => contentHash
+        ?? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{System.IO.Path.GetExtension(path).ToUpperInvariant()}|{bytes}|{modifiedUtc.GetValueOrDefault().Ticks}")));
 }
 
 /// <summary>How far the reading of a folder has got, with some of the files it has found.</summary>

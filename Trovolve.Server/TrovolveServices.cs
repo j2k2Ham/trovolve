@@ -42,6 +42,7 @@ internal static class TrovolveServices
         s.AddSingleton<IPhotoFileSystem, DiskFileSystem>();
         s.AddSingleton<IImageAnalyzer, MagickImageAnalyzer>();
         s.AddSingleton<ISystemViewer, ShellSystemViewer>();
+        s.AddSingleton<IVideoFrames, ComputerVideoFrames>();
         // The computer's Recycle Bin or Trash; turned off, as by the end-to-end tests, none at all.
         s.AddSingleton<IRecycleBin>(sp => sp.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.UseRecycleBin
             ? new ComputerRecycleBin() : new ComputerRecycleBin(_ => false, () => [], _ => { }));

@@ -1,3 +1,4 @@
+import type { TimingsDto } from '../types';
 import { createContext, useContext, useSyncExternalStore } from 'react';
 
 /** Which phone the page is in: an iPhone or iPad, or an Android phone or tablet. */
@@ -71,6 +72,9 @@ export const WORDS: Record<Platform, Words> = {
   android: { album: 'folder', Album: 'Folder', albums: 'folders', library: 'Phone', separator: '/', removed: 'Pictures/Trovolve Removed', bin: 'the bin', put: 'Move to folder', store: 'Google Play', account: 'Google account' },
 };
 
+/** How long things take on a phone's screens, until the service has said what product.json has. */
+export const TIMINGS: TimingsDto = { swipeNextSeconds: 2, yearCardSeconds: 7, holdSeconds: 2 };
+
 /** Where the page is: the platform, the form, and their words; and how the shell around the screen stands. */
 export interface PhoneFrame {
   readonly platform: Platform;
@@ -84,6 +88,8 @@ export interface PhoneFrame {
   readonly foot: Foot;
   /** Opens the menu (with Settings, Support, Help and About), from the button of any screen that has it. */
   openMenu(from: HTMLElement): void;
+  /** How long a swiped card, a card of Year in review and a hold take, from product.json. */
+  readonly timings: TimingsDto;
   /** What a tablet shows in place of a tab, if anything. */
   readonly place?: Place;
   /** Where on a tablet a collection is drawn in place of the tab, once there is one to show. */

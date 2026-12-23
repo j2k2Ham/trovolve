@@ -2,7 +2,7 @@ namespace Trovolve.Domain.Services;
 
 /// <summary>Something the store sells, priced as the store says for the person's own country.</summary>
 /// <param name="Id">The store's id for it.</param>
-/// <param name="Price">The price as the store writes it, such as "$19.99".</param>
+/// <param name="Price">The price as the store writes it, such as "$29.99".</param>
 /// <param name="Amount">The price as a number, in <paramref name="Currency"/>.</param>
 /// <param name="Currency">The currency's ISO 4217 code, such as "USD".</param>
 public sealed record StoreProduct(string Id, string Price, decimal Amount, string Currency);

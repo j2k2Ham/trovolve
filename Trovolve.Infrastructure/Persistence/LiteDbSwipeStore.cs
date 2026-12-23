@@ -34,7 +34,7 @@ internal sealed class LiteDbSwipeStore : ISwipeStore
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(_day.FindById(DayId) is { } d
             ? new SwipeDay(DateOnly.FromDayNumber(d.DayNumber), d.Set, [.. d.Decisions.Select(x => new SwipeDecision(x.Key, x.Delete))], d.Spared,
-                d.FreedDeleted is { } deleted ? new SwipeFreed(deleted, d.FreedBytes, d.FreedLeft) : null)
+                d.FreedDeleted is { } deleted ? new SwipeFreed(deleted, d.FreedBytes, d.FreedLeft) : null) { Waiting = d.Waiting }
             : null);
     }
 
@@ -46,6 +46,7 @@ internal sealed class LiteDbSwipeStore : ISwipeStore
         {
             Id = DayId, DayNumber = day.Date.DayNumber, Set = [.. day.Set], Decisions = [.. day.Decisions.Select(d => new DecisionDocument { Key = d.Key, Delete = d.Delete })],
             Spared = [.. day.Spared], FreedDeleted = day.Freed?.Deleted, FreedBytes = day.Freed?.Bytes ?? 0, FreedLeft = day.Freed?.Left ?? 0,
+            Waiting = [.. day.Waiting],
         });
         return Task.CompletedTask;
     }
@@ -119,6 +120,8 @@ internal sealed class LiteDbSwipeStore : ISwipeStore
         public long FreedBytes { get; set; }
         /// <summary>How many stayed marked.</summary>
         public int FreedLeft { get; set; }
+        /// <summary>The photos left over from sets before, with no room in this one, by their keys, in order.</summary>
+        public List<string> Waiting { get; set; } = [];
     }
 
     /// <summary>One decision of the day.</summary>

@@ -4,7 +4,8 @@ import { datesLine, dayWritten, items, namesLine, placesNote } from '../../lib/f
 import { deviceWord, usePhone } from '../../lib/phone';
 import type { FixesDto, PhotoDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
-import { CalendarIcon, CheckIcon, FixIcon, ImageIcon, PinIcon, VideoIcon } from './Icons';
+import { VideoStill } from '../VideoStill';
+import { CalendarIcon, CheckIcon, FixIcon, ImageIcon, PinIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
 import { CollectionTile } from './CollectionTile';
 import { LayerScreen, PushedHeader, useInPlace } from './Screens';
@@ -29,7 +30,7 @@ function Thumbs({ photos }: { readonly photos: readonly PhotoDto[] }) {
     <div aria-hidden className="grid grid-cols-6 gap-[3px] overflow-hidden rounded-[10px]">
       {photos.map(p => (
         <span key={p.id} className="relative aspect-square bg-fill">
-          {p.isVideo ? <span className="absolute inset-0 grid place-items-center text-t2"><VideoIcon size={16} /></span>
+          {p.isVideo ? <VideoStill src={thumbnailUrl(p.id)} play={5} className="absolute inset-0" />
             : <img src={thumbnailUrl(p.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
         </span>
       ))}

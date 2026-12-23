@@ -137,7 +137,7 @@ export async function prefetchGroups(mode: GroupMode, filter: string, page: numb
   try {
     const ahead = json<GroupsPageDto>(url);
     await mutate(url, ahead, { revalidate: false });
-    for (const group of (await ahead).items) if (!group.keeper.isVideo) new Image().src = thumbnailUrl(group.keeper.id);
+    for (const group of (await ahead).items) new Image().src = thumbnailUrl(group.keeper.id);
   } catch {
     // Only a head start: the page asks for itself when it is turned to, and reports what goes wrong then.
   }
@@ -686,6 +686,9 @@ export async function setFavorite(path: string, favorite: boolean): Promise<Phot
 /** Hands a copy of a picture or video to the phone's share sheet, without where it was taken and the camera's details as asked. */
 export const sharePhoto = (path: string, removeLocation: boolean, removeCamera: boolean) => post(`${API_BASE}/share/photo`, JSON.stringify({ path, removeLocation, removeCamera }));
 
+/** On a phone: plays a video in the phone's own player, over the page. */
+export const playVideo = (path: string) => post(`${API_BASE}/viewer/play`, JSON.stringify({ path }));
+
 const tripsUrl = `${API_BASE}/trips`;
 
 /**
@@ -706,12 +709,23 @@ export function useTowns(on: boolean) {
   return useSWR<TownDto[]>(on ? `${tripsUrl}/towns` : null, json);
 }
 
-// Trips and every trip asked for, which a new home changes.
+/** On a phone: the towns anywhere whose name starts as typed, the largest first, to choose home from; nothing is asked while `typed` is empty. */
+export function useTownSearch(typed: string) {
+  return useSWR<TownDto[]>(typed ? `${tripsUrl}/towns?q=${encodeURIComponent(typed)}` : null, json, { keepPreviousData: true });
+}
+
+// Trips and every trip asked for, which a new home or distance changes.
 const refreshTrips = () => mutate((key: unknown) => typeof key === 'string' && key.startsWith(tripsUrl));
 
 /** Makes `town` home for Trips, or with null lets Trovolve work it out again. */
 export async function chooseHome(town: TownDto | null): Promise<void> {
   await post(`${tripsUrl}/home`, JSON.stringify({ town }));
+  await refreshTrips();
+}
+
+/** Sets how far from home, in miles, a photo must be taken to be of a trip. */
+export async function chooseAway(miles: number): Promise<void> {
+  await post(`${tripsUrl}/away`, JSON.stringify({ miles }));
   await refreshTrips();
 }
 
@@ -866,14 +880,11 @@ async function changeLocations(path: string, body: unknown = {}): Promise<void> 
   try { await post(`${locationsUrl}/${path}`, JSON.stringify(body)); } finally { await mutate(locationsUrl); }
 }
 
-/** Turns a location on, signing in to a cloud service first if need be; refused with 402 on the free plan with another on. */
+/** Turns a location on, signing in to a cloud service first if need be; refused with 402 on the free plan, which backs up to the computer alone. */
 export const turnOnLocation = (id: string) => changeLocations(`${encodeURIComponent(id)}/on`);
 
 /** Turns a location off. Nothing there is deleted. */
 export const turnOffLocation = (id: string) => changeLocations(`${encodeURIComponent(id)}/off`);
-
-/** On the free plan, turns this location on in place of the one that is on. */
-export const locationInstead = (id: string) => changeLocations(`${encodeURIComponent(id)}/instead`);
 
 /** Signs out of a cloud service. Nothing there is deleted. */
 export const disconnectLocation = (id: string) => changeLocations(`${encodeURIComponent(id)}/disconnect`);

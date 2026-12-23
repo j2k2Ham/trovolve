@@ -5,7 +5,7 @@ import { shortDistance } from '../../lib/distance';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { newAlbumBase, whereIs, type Album, type Library } from '../../lib/library';
 import {
-  checkFolderName, dateRange, joinPath, mapLayout, monthOf, RADII, relativeFolder, resolveNames, shortDate, type Clash, type ClashChoice, type Suggestion,
+  checkFolderName, dateRange, joinPath, mapLayout, monthOf, pathOf, RADII, relativeFolder, resolveNames, shortDate, type Clash, type ClashChoice, type Suggestion,
 } from '../../lib/organize';
 import { usePhone } from '../../lib/phone';
 import {
@@ -13,9 +13,11 @@ import {
 } from '../../lib/phoneOrganize';
 import type { OrganizeBatchDto, OrganizeFileDto, OrganizePlanDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
+import { VideoStill } from '../VideoStill';
 import { Chip, IconButton, ListGroup, ListRow, PhoneButton, Radio, Segmented, StickyFooter } from './Controls';
 import { ChevronIcon, DoneIcon, ListIcon, MapIcon, PlusIcon, SlidersIcon, TrashIcon } from './Icons';
 import { NewAlbumSheet } from './Library';
+import { play } from './PlayButton';
 import { PushedHeader, PushedScreen, RootHeader, Screen, SplitView } from './Screens';
 import { usePlanGate } from './ProSheet';
 import { Viewer } from './Viewer';
@@ -158,12 +160,12 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
   );
 }
 
-/** Up to four of a suggestion's pictures, two by two; a dark tile with a play mark for a video. */
+/** Up to four of a suggestion's pictures, two by two; a video's still under a play mark. */
 function Mosaic({ of, size = 60 }: { readonly of: readonly OrganizeFileDto[]; readonly size?: number }) {
   return (
     <span aria-hidden className="grid shrink-0 grid-cols-2 gap-[2px] overflow-hidden rounded-xl bg-fill" style={{ width: size, height: size }}>
       {of.slice(0, 4).map(f => (f.isVideo
-        ? <span key={f.id} className="grid place-items-center bg-[#1c2124]"><span className="ml-[2px] h-0 w-0 border-y-[4px] border-l-[6px] border-y-transparent border-l-white" /></span>
+        ? <VideoStill key={f.id} src={organizeThumbnailUrl(f.id)} play={4} className="h-full w-full" />
         : <img key={f.id} src={organizeThumbnailUrl(f.id)} alt="" loading="lazy" className="h-full w-full object-cover" />))}
     </span>
   );
@@ -388,12 +390,15 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
   const viewed = s.files.find(f => f.id === viewing);
   const lastTap = useRef<{ id: string; at: number }>(undefined);
 
-  // Each tap leaves the file where it is or takes it again, so a double tap changes nothing but opens it.
+  // Each tap leaves the file where it is or takes it again, so a double tap changes nothing but opens it; a video plays.
   function tap(id: string, now: number) {
     setExcluded(x => ({ ...x, [id]: !x[id] }));
     const last = lastTap.current;
     lastTap.current = last?.id === id && now - last.at < DOUBLE_TAP_MS ? undefined : { id, at: now };
-    if (lastTap.current === undefined) setViewing(id);
+    if (lastTap.current !== undefined) return;
+    setViewing(id);
+    const file = s.files.find(f => f.id === id)!;
+    if (file.isVideo) play(pathOf(file), notify);
   }
 
   const named = checkFolderName(s.name);
@@ -447,7 +452,7 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
     <>
       <PushedHeader title={s.name || `New ${words.album}`} subtitle="Preview. Nothing moves until you tap Move." onBack={onBack} gear={tablet} />
       <div className="flex flex-col gap-4 px-4">
-        <p className="text-[15px] text-t2">{going.length.toLocaleString()} of {files(movable.length)} will move. Tap a file to leave it where it is, or tap it twice to see it.</p>
+        <p className="text-[15px] text-t2">{going.length.toLocaleString()} of {files(movable.length)} will move. Tap a file to leave it where it is, or tap it twice to see it or play it.</p>
         <div className={ios ? 'overflow-hidden rounded-cell bg-cell [&>*+*]:border-t-[0.5px] [&>*+*]:border-sep' : 'flex flex-col gap-[2px] overflow-hidden rounded-[20px] [&>*]:rounded-[4px] [&>*]:bg-cell'}>
           <label className={label}>
             <span className="w-[100px] shrink-0 text-[15px] text-t2">{words.Album} name</span>
@@ -491,7 +496,7 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
                 <li key={f.id}>
                   <button type="button" aria-label={f.name} aria-pressed={!excluded[f.id]} onClick={e => tap(f.id, e.timeStamp)} className="relative block aspect-square w-full touch-manipulation overflow-hidden bg-fill">
                     {f.isVideo
-                      ? <span aria-hidden className="absolute inset-0 bg-[#1c2124]" />
+                      ? <VideoStill src={organizeThumbnailUrl(f.id)} className="absolute inset-0" />
                       : <img src={organizeThumbnailUrl(f.id)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
                     {f.durationSeconds != null && <span className="absolute bottom-1 right-1.5 text-[12px] font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]">{formatDuration(f.durationSeconds)}</span>}
                     {excluded[f.id] && (
@@ -607,7 +612,7 @@ function NamesSheet({ clashes, root, busy, onBusy, notify, onChoice, onDone, onC
     <div className="flex min-w-0 flex-col gap-1">
       <span className="text-[13px] font-semibold uppercase tracking-[.02em] text-t2">{heading}</span>
       <span className="relative block aspect-square overflow-hidden rounded-[14px] bg-fill">
-        {side.isVideo ? <span aria-hidden className="absolute inset-0 bg-[#1c2124]" /> : <img src={organizeThumbnailUrl(side.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+        {side.isVideo ? <VideoStill src={organizeThumbnailUrl(side.id)} className="absolute inset-0" /> : <img src={organizeThumbnailUrl(side.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
       </span>
       <span className="truncate pt-1 font-code text-[12.5px]">{side.name}</span>
       <span className="truncate text-[13px] text-t2">{side.where}</span>

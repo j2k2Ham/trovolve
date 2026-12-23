@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 import { appIconUrl, buyPlan, usePlan } from '../../lib/apiClient';
-import { contextLine, forSale, LOCATION_FEATURES, NOT_FOR_SALE, offeredPlans, overLimit, PRO_FEATURES, type OfferedPlan, type ProAsk, type ProReason } from '../../lib/plan';
+import { contextLine, forSale, isFamily, LOCATION_FEATURES, NOT_FOR_SALE, offeredPlans, overLimit, PRO_FEATURES, type OfferedPlan, type ProAsk, type ProReason } from '../../lib/plan';
 import type { PlanDto, PlanKind } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { PhoneButton, Radio } from './Controls';
@@ -17,11 +17,8 @@ export interface PlanGate {
    * `largest` says the L that go are the largest, as the partial button then says.
    */
   remove(count: number, label: string, run: (allowed: number) => void, largest?: boolean): void;
-  /**
-   * Opens the Pro sheet, for its own sake or for a Pro feature, carrying on with `then` once Pro is bought. For a second
-   * location, `instead` names the one on and, until backups have gone there, offers to use the new one in its place.
-   */
-  offer(reason: ProReason, then?: () => void, instead?: Instead): void;
+  /** Opens the Pro sheet, for its own sake or for a Pro feature, carrying on with `then` once Pro is bought. */
+  offer(reason: ProReason, then?: () => void): void;
   /**
    * Opens the Subscription page, as every Get Pro does (Jamie, 2026-12-22), saying why when it is for a Pro feature, and
    * carrying on with `then` once Pro is bought.
@@ -33,16 +30,6 @@ export interface PlanGate {
 export interface SubscribeAsk {
   readonly reason?: ProReason;
   readonly then?: () => void;
-}
-
-/** A second location on the free plan: the one that is on, and the new one to use in its place. */
-export interface Instead {
-  /** The location that is on. */
-  readonly current: string;
-  /** The new one's name, for "Use Dropbox instead". */
-  readonly wanted: string;
-  /** Turns the new one on in place of the one that is on; none once backups have gone there, as the free plan is then held to it. */
-  run?(): void;
 }
 
 const PlanContext = createContext<PlanGate | null>(null);
@@ -63,8 +50,6 @@ interface Asked extends ProAsk {
   /** Removes the ones the free plan has left today. */
   readonly partial?: (allowed: number) => void;
   readonly largest?: boolean;
-  /** Uses the new location in place of the one that is on. */
-  readonly instead?: Instead;
 }
 
 /** The gate the phone layout gives its screens, and the Pro sheet it opens, to be drawn over everything. */
@@ -77,14 +62,13 @@ export function usePlanSheet(notify: (message: string, kind: ToastKind) => void,
       if (!overLimit(plan, count)) run(count);
       else setAsked({ reason: 'limit', count, label, then: () => run(count), partial: run, largest });
     },
-    offer(reason, then, instead) { setAsked({ reason, then, instead, current: instead?.current, held: instead !== undefined && !instead.run }); },
+    offer(reason, then) { setAsked({ reason, then }); },
     subscribe(reason, then) { onSubscribe({ reason, then }); },
   };
   const sheet = asked && plan && (
     <ProSheet plan={plan} ask={asked} notify={notify} onClose={() => setAsked(undefined)}
       onBought={() => { setAsked(undefined); asked.then?.(); }}
-      onPartial={asked.partial && plan.leftToday ? () => { setAsked(undefined); asked.partial!(plan.leftToday!); } : undefined}
-      onInstead={asked.instead?.run && (() => { setAsked(undefined); asked.instead!.run!(); })} />
+      onPartial={asked.partial && plan.leftToday ? () => { setAsked(undefined); asked.partial!(plan.leftToday!); } : undefined} />
   );
   return { gate, sheet };
 }
@@ -97,26 +81,24 @@ interface Props {
   onBought(): void;
   /** Removes as many as the free plan has left today; absent when none are left, or the sheet is not about removing. */
   readonly onPartial?: () => void;
-  /** Uses the new location in place of the one that is on; absent when the sheet is not about a second location. */
-  readonly onInstead?: () => void;
   onClose(): void;
 }
 
 /** What is said once a purchase has gone through: the trial has started, or Pro or Family is on. */
 export function boughtSaid(kind: PlanKind) {
   if (kind === 'yearly') return 'Your 7-day trial has started.';
-  return kind === 'family' ? 'Trovolve Family is on.' : 'Trovolve Pro is on.';
+  return isFamily(kind) ? 'Trovolve Family is on.' : 'Trovolve Pro is on.';
 }
 
 /**
  * The Pro sheet: why it opened, what Pro adds, the plans at the store's prices, the button that buys the one chosen,
  * and, when it opened because too many were chosen, the button that removes the ones the free plan has left today.
  */
-export function ProSheet({ plan, ask, notify, onBought, onPartial, onInstead, onClose }: Props) {
-  const plans = offeredPlans(plan.offers, false, plan);
+export function ProSheet({ plan, ask, notify, onBought, onPartial, onClose }: Props) {
+  const plans = offeredPlans(plan, false);
   const [chosen, setChosen] = useState<PlanKind>('yearly');
   const [busy, setBusy] = useState(false);
-  // The design's prices stand in until the store has priced the plans, so there is always one to choose.
+  // The prices in product.json stand in until the store has priced the plans, so there is always one to choose.
   const selected: OfferedPlan = plans.find(p => p.kind === chosen) ?? plans[0];
   const context = contextLine(ask, plan);
   const left = plan.leftToday ?? 0;
@@ -163,7 +145,6 @@ export function ProSheet({ plan, ask, notify, onBought, onPartial, onInstead, on
         {onPartial && (
           <PhoneButton kind="text" disabled={busy} onClick={onPartial}>{ask.largest ? `Remove the ${left.toLocaleString()} largest now` : `Delete ${left.toLocaleString()} now`}</PhoneButton>
         )}
-        {onInstead && <PhoneButton kind="text" disabled={busy} onClick={onInstead}>Use {ask.instead!.wanted} instead</PhoneButton>}
         <PhoneButton kind="text" disabled={busy} onClick={onClose}>Not now</PhoneButton>
         <p className="px-2 pb-1 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>
       </div>

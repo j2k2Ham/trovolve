@@ -53,6 +53,13 @@ public interface IMediaStore
     /// <exception cref="IOException">The video could not be read or written; nothing is kept.</exception>
     Task<long> CompressAsync(string id, VideoTarget target, IProgress<double> progress, CancellationToken ct);
 
+    /// <summary>A JPEG of a frame of the video <paramref name="id"/>, about so many pixels on its long side, as Android shows it; null when it has none.</summary>
+    Task<byte[]?> FrameAsync(string id, int maxEdge, CancellationToken ct);
+
+    /// <summary>Plays the video <paramref name="id"/> in the phone's own player; done once it is asked for.</summary>
+    /// <exception cref="IOException">The phone has no app that plays it.</exception>
+    Task PlayAsync(string id, CancellationToken ct);
+
     /// <summary>Marks a picture or video a favorite, or takes the mark away, after Android asks the person.</summary>
     /// <exception cref="IOException">The person said no, or the phone could not change it.</exception>
     void SetFavorite(string id, bool favorite);

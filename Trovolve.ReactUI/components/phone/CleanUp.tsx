@@ -20,7 +20,9 @@ import { PushedHeader, PushedScreen, RootHeader, Screen, SplitView } from './Scr
 import { usePlanGate } from './ProSheet';
 import { ConfirmSheet } from './Sheet';
 import { SwipePanel } from './Swipe';
-import { Badge, Details, Full, Play } from './CompareFiles';
+import { Badge, Details, Full } from './CompareFiles';
+import { play, PlayButton } from './PlayButton';
+import { VideoStill } from '../VideoStill';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -206,7 +208,7 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
       {/* Drawn over the whole page, tabs and all: inside the tab they would be under the shell's bars. */}
       {createPortal(<>
         {comparing && group && member && (
-          <Compare group={group} member={member} index={copy} mode={mode} side={comparing} root={root} busy={busy} onSide={setComparing} onClose={() => setComparing(undefined)}
+          <Compare group={group} member={member} index={copy} mode={mode} side={comparing} root={root} busy={busy} notify={notify} onSide={setComparing} onClose={() => setComparing(undefined)}
             onStep={by => { cleanUp.chooseCopy((copy + by + group.members.length) % group.members.length); setComparing('copy'); }}
             onDelete={() => askCopy(group, member)} />
         )}
@@ -320,9 +322,9 @@ function GroupRows({ groups, mode, selected, onOpen }: { readonly groups: readon
   );
 }
 
-/** A small preview, or a dark tile with a play mark for a video, which has none. */
+/** A small preview; a video's is its still, under a play mark. */
 function Small({ photo, className }: { readonly photo: PhotoDto; readonly className: string }) {
-  if (photo.isVideo) return <span className={`grid place-items-center bg-[#1c2124] ${className}`}><Play size={7} /></span>;
+  if (photo.isVideo) return <VideoStill src={thumbnailUrl(photo.id)} play={5} className={className} />;
   return <img src={thumbnailUrl(photo.id)} alt="" loading="lazy" className={`bg-fill object-cover ${className}`} />;
 }
 
@@ -406,7 +408,7 @@ function Picture({ photo, label, keeper, where, onOpen }: PictureProps) {
     <div className="flex min-w-0 flex-col gap-1">
       <button type="button" aria-label={`See ${photo.fileName} full screen`} onClick={onOpen}
         className={`relative w-full overflow-hidden rounded-2xl bg-fill ${photo.isVideo ? 'aspect-[16/11]' : 'aspect-[3/4]'}`}>
-        <Full photo={photo} fit="cover" />
+        <Full photo={photo} fit="cover" marked />
         {keeper && <span aria-hidden className="absolute inset-0 rounded-2xl shadow-[inset_0_0_0_2.5px_var(--keep)]" />}
         <Badge label={label} icon={keeper} className={`left-2 top-2 ${keeper ? 'bg-keep text-on-keep' : 'bg-black/55 text-white'}`} />
         <Badge label={`${photo.format ?? '?'} · ${formatBytes(photo.fileSizeBytes)}`} className="bottom-2 right-2 bg-black/55 text-white" />
@@ -430,10 +432,11 @@ interface CompareProps {
   onStep(by: number): void;
   onDelete(): void;
   onClose(): void;
+  notify: Notify;
 }
 
 /** The original or a copy full screen, on black: tapping the picture flips between the two, in the same spot. */
-function Compare({ group, member, index, mode, side, root, busy, onSide, onStep, onDelete, onClose }: CompareProps) {
+function Compare({ group, member, index, mode, side, root, busy, onSide, onStep, onDelete, onClose, notify }: CompareProps) {
   const { words } = usePhone();
   useBackLayer(true, onClose);
   useEffect(() => {
@@ -466,6 +469,7 @@ function Compare({ group, member, index, mode, side, root, busy, onSide, onStep,
           <Badge label={label} className={`left-2.5 top-2.5 ${original ? 'bg-keep text-on-keep' : 'bg-white/[.22] text-white'}`} />
           <Badge label={`${shown.format ?? '?'} · ${formatBytes(shown.fileSizeBytes)}`} className="bottom-2.5 right-2.5 bg-black/55 text-white" />
         </button>
+        {shown.isVideo && <PlayButton name={shown.fileName} onPlay={() => play(shown.sourcePath, notify)} />}
         {n > 1 && step(-1, `Previous ${similar ? 'shot' : 'copy'}`, ChevronBackIcon, 'left-6')}
         {n > 1 && step(1, `Next ${similar ? 'shot' : 'copy'}`, ChevronIcon, 'right-6')}
       </div>

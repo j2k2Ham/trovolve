@@ -772,6 +772,16 @@ public sealed class BackupTests : IDisposable
         await Assert.That((await PhoneAsync("GET", "trips", ct)).GetProperty("homeChosen").GetBoolean()).IsFalse();
         await Assert.That(await AskAsync("POST", "trips/home", ct, new { town = new { town = "" } })).IsEqualTo((HttpStatusCode.BadRequest, "Say which town is home."));
         await Assert.That((await AskAsync("POST", "trips/home", ct, "not a request")).Status).IsEqualTo(HttpStatusCode.BadRequest);
+        // Any town can be home, found by its name, and home reaches as far as the person says.
+        var found = await PhoneAsync("GET", "trips/towns?q=butte,%20mont", ct);
+        await Assert.That((found[0].GetProperty("town").GetString(), found[0].GetProperty("region").GetString(), found[0].GetProperty("days").GetInt32())).IsEqualTo(("Butte", "Montana", 3));
+        await Assert.That((await PhoneAsync("GET", "trips", ct)).GetProperty("awayMiles").GetDouble()).IsEqualTo(30);
+        await Assert.That((await AskAsync("POST", "trips/away", ct, new { miles = 400 })).Status).IsEqualTo(HttpStatusCode.NoContent);
+        var wide = await PhoneAsync("GET", "trips", ct);
+        await Assert.That((wide.GetProperty("awayMiles").GetDouble(), wide.GetProperty("trips").GetArrayLength())).IsEqualTo((400, 0));
+        foreach (var body in new object[] { new { miles = 0 }, "not a request" })
+            await Assert.That(await AskAsync("POST", "trips/away", ct, body)).IsEqualTo((HttpStatusCode.BadRequest, "Choose a distance from 1 to 500 miles."));
+        await AskAsync("POST", "trips/away", ct, new { miles = 30 });
 
         // The next backup sends the rest, and none of the trip's copies again.
         var after = await BackedUpAsync(ct);
@@ -947,7 +957,7 @@ public sealed class BackupTests : IDisposable
     {
         var computer = await new TestApi().SendAsync(Http.Get("trips").FromClient(), ct, "trips");
         await Assert.That((computer.StatusCode, computer.Text())).IsEqualTo((HttpStatusCode.NotFound, "Only a phone has Trips."));
-        foreach (var (method, path) in new[] { ("GET", "trips"), ("GET", "trips/towns"), ("POST", "trips/home"), ("GET", "trips/x"), ("POST", "trips/x/folder"), ("POST", "trips/x/name") })
+        foreach (var (method, path) in new[] { ("GET", "trips"), ("GET", "trips/towns"), ("POST", "trips/home"), ("POST", "trips/away"), ("GET", "trips/x"), ("POST", "trips/x/folder"), ("POST", "trips/x/name") })
         {
             var stranger = await _router.AnswerAsync(method, new Uri("app://trovolve/api/" + path), [], null, ct);
             await Assert.That(stranger.Status).IsEqualTo((int)HttpStatusCode.Unauthorized);

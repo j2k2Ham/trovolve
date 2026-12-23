@@ -69,9 +69,10 @@ describe('Search', () => {
     expect(within(search).getByRole('heading', { name: '360 photos' })).toBeInTheDocument();
     const matches = within(search).getByRole('list', { name: 'Matches' });
     expect(within(matches).getByRole('button', { name: 'IMG_1.HEIC' }).querySelector('img')).toHaveAttribute('src', 'http://localhost:7071/api/photos/p1/thumbnail');
-    expect(within(matches).getByRole('button', { name: 'IMG_2.MOV' }).querySelector('img')).toBeNull();
+    expect(within(matches).getByRole('button', { name: 'IMG_2.MOV' }).querySelector('img')).toHaveAttribute('src', 'http://localhost:7071/api/photos/p2/thumbnail');
     await userEvent.click(within(matches).getByRole('button', { name: 'IMG_1.HEIC' }));
-    expect(onOpen).toHaveBeenCalledWith(files[0]);
+    // With every match the library holds, which a swipe goes through.
+    expect(onOpen).toHaveBeenCalledWith(files[0], [files[0]]);
     await userEvent.click(within(matches).getByRole('button', { name: 'IMG_3.HEIC' }));
     expect(notify).toHaveBeenCalledWith('Trovolve is still reading IMG_3.HEIC. Try again in a moment.', 'info');
   });

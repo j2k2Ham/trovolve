@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { appIconUrl, buyPlan, manageSubscription, restorePurchases, useAbout } from '../../lib/apiClient';
-import { comparison, contextLine, daysBefore, daysLeft, forSale, NOT_FOR_SALE, offeredPlans, planDate, planDay, planName, priceOf, theStore, TRIAL_FEATURES, type OfferedPlan } from '../../lib/plan';
+import { comparison, contextLine, daysBefore, daysLeft, every, forSale, NOT_FOR_SALE, offeredPlans, paidMonthly, planDate, planDay, planName, priceOf, theStore, TRIAL_FEATURES, type OfferedPlan } from '../../lib/plan';
 import { downloadLine, usePhone } from '../../lib/phone';
 import type { PlanDto, PlanKind } from '../../types';
 import type { ProReason } from '../../lib/plan';
@@ -25,6 +25,9 @@ interface Props {
   onBack(): void;
 }
 
+// What was bought on Pro or Family; a plan the store did not name is taken for the yearly one, as Settings says it.
+const kindOf = (plan: PlanDto): PlanKind => plan.kind ?? (plan.tier === 'family' ? 'family' : 'yearly');
+
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
@@ -37,12 +40,11 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onB
   const inPlace = useInPlace();
   const download = useAbout().data?.downloadUrl;
   const store = plan.store ?? words.store;
-  const plans = offeredPlans(plan.offers, true, plan);
-  // A plan the store did not name is taken for the yearly one, as Settings says it.
-  const current: PlanKind | undefined = plan.tier === 'family' ? 'family' : plan.tier === 'pro' ? plan.kind ?? 'yearly' : undefined;
+  const plans = offeredPlans(plan, true);
+  const current: PlanKind | undefined = plan.tier === 'family' || plan.tier === 'pro' ? kindOf(plan) : undefined;
   const [chosen, setChosen] = useState<PlanKind>(current ?? 'yearly');
   const [busy, setBusy] = useState(false);
-  // The design's prices stand in until the store has priced the plans, so there is always one to choose.
+  // The prices in product.json stand in until the store has priced the plans, so there is always one to choose.
   const selected: OfferedPlan = plans.find(p => p.kind === chosen) ?? plans[0];
 
   async function act(run: () => Promise<void>) {
@@ -283,14 +285,14 @@ function reminderAt(until: string | null, days: number) {
 }
 
 function PaidPlan({ plan, store, plans, current, chosen, onChoose, remind, onRemind }: PlansProps & { readonly plan: PlanDto; readonly store: string; readonly current?: PlanKind; readonly remind: boolean; onRemind(on: boolean): void }) {
-  const kind = plan.kind ?? 'yearly';
+  const kind = kindOf(plan);
   const price = priceOf(plan, kind);
   const covers = plan.tier === 'family' ? 'Up to 6 people' : 'Phone, tablet and computer';
-  const remindDays = kind === 'monthly' ? plan.monthlyReminderDays : plan.yearlyReminderDays;
+  const remindDays = paidMonthly(kind) ? plan.monthlyReminderDays : plan.yearlyReminderDays;
   const reminder = reminderAt(plan.until, remindDays);
   const rows: [string, string][] = [
     ...(plan.until ? [[plan.renews ? 'Renews' : 'Ends', planDate(plan.until)] as [string, string]] : []),
-    ...(price ? [['Price', `${price} ${kind === 'monthly' ? 'a month' : 'a year'}`] as [string, string]] : []),
+    ...(price ? [['Price', `${price} ${every(kind)}`] as [string, string]] : []),
     ['Billed through', store], ['Covers', covers],
   ];
   return (

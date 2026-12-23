@@ -21,6 +21,19 @@ export const reviewed = (s: SwipeStateDto) => s.set.filter(c => c.delete !== nul
 /** How many were kept: today's kept, and those marked then kept on the summary. */
 export const kept = (s: SwipeStateDto) => s.set.filter(c => c.delete === false).length + markedAll(s).filter(c => c.spared).length;
 
+/** A decision made on a card and not yet said by the phone to be kept: the photo, and whether it goes. */
+export interface SwipeWaiting {
+  readonly id: string;
+  readonly delete: boolean;
+}
+
+/** Today as it stands with the decisions the phone has still to answer for, so that a card never waits for the phone. */
+export function withWaiting(s: SwipeStateDto, waiting: readonly SwipeWaiting[]): SwipeStateDto {
+  if (waiting.length === 0) return s;
+  const said = new Map(waiting.map(w => [w.id, w.delete]));
+  return { ...s, set: s.set.map(c => (c.delete === null && said.has(c.id) ? { ...c, delete: said.get(c.id)! } : c)) };
+}
+
 /** The next photo to swipe, if any is left in today's set. */
 export const nextCard = (s: SwipeStateDto) => s.set.find(c => c.delete === null);
 

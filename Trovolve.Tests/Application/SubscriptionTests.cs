@@ -178,7 +178,7 @@ public class SubscriptionTests
         _app.Products.RemoveAll(p => p.Id == PlanProducts.Family);
         var offers = await TestPlans.Subscription(_phone).OffersAsync(ct);
 
-        await Assert.That(offers.Select(o => $"{o.Kind} {o.Product.Price}")).IsEquivalentTo(["Yearly $19.99", "Monthly $2.99"], CollectionOrdering.Matching);
+        await Assert.That(offers.Select(o => $"{o.Kind} {o.Product.Price}")).IsEquivalentTo(["Yearly $29.99", "Monthly $2.99", "FamilyMonthly $3.99"], CollectionOrdering.Matching);
     }
 
     [Test]

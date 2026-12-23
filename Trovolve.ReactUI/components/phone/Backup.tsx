@@ -48,6 +48,8 @@ interface BackupProps {
   readonly files?: readonly OrganizeFileDto[];
   /** On a tablet: sends what Send now chose, asking where when other locations are on. */
   onSend?(ids: string[]): void;
+  /** On a tablet: what was chosen and sent last, which Send now starts with. */
+  readonly sentLast?: readonly string[];
   /** On a tablet: what a send to a location did, shown beside the list (T9). */
   readonly sent?: React.ReactNode;
 }
@@ -60,7 +62,7 @@ type Pane = { readonly kind: 'location'; readonly id: string } | { readonly kind
  * pictures, and the button that backs up, pauses or carries on; then automatic backup, which is part of Pro, and Send
  * now, which sends what the person chooses.
  */
-export function BackupScreen({ state, notify, onChoose, onPair, locations, onSettings, files, onSend, sent }: BackupProps) {
+export function BackupScreen({ state, notify, onChoose, onPair, locations, onSettings, files, onSend, sent, sentLast }: BackupProps) {
   const { platform, tablet } = usePhone();
   const download = useAbout().data?.downloadUrl;
   const gate = usePlanGate();
@@ -89,10 +91,10 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
   const progress = shown && locations?.activity?.stage === 'running' ? locations.activity.locations.find(p => p.id === shown.id) : undefined;
   const detail = split && (
     <PlaceContext.Provider value>
-      {sent ?? (pane?.kind === 'pick' ? <SendPicker files={files ?? []} onClose={() => setPane(undefined)} onSend={ids => { setPane(undefined); onSend?.(ids); }} />
+      {sent ?? (pane?.kind === 'pick' ? <SendPicker files={files ?? []} startWith={sentLast} onClose={() => setPane(undefined)} onSend={ids => { setPane(undefined); onSend?.(ids); }} />
         : pane?.kind === 'connect' ? <ConnectServerScreen key={pane.editing?.id ?? 'new'} editing={pane.editing} notify={notify} onClose={() => setPane(undefined)} />
           : shown && (
-            <LocationScreen key={shown.id} location={shown} held={shown.id === locations.held} notify={notify} onClose={() => setPane(undefined)} onEdit={() => setPane({ kind: 'connect', editing: shown })}
+            <LocationScreen key={shown.id} location={shown} notify={notify} onClose={() => setPane(undefined)} onEdit={() => setPane({ kind: 'connect', editing: shown })}
               actions={shown.on && shown.kind !== 'computer' && (
                 <div className="flex flex-col gap-2">
                   {progress && <p role="status" className={`px-1 text-[13.5px] ${progress.problem ? 'text-danger-t' : 'text-t2'}`}>{progressLine(progress)}</p>}
@@ -182,7 +184,7 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
         </ListGroup>
       </div>
   );
-  const header = <RootHeader title="Backup" subtitle="Copies photos and videos to your computer, cloud storage and your own locations" />;
+  const header = <RootHeader title="Backup" subtitle={pro ? 'Copies photos and videos to your computer, cloud storage and your own locations' : 'Copies photos and videos to your computer'} />;
   if (split) return <Screen label="Backup" fixed><SplitView narrow list={<>{header}{column}</>} detail={detail} /></Screen>;
   return <Screen label="Backup">{header}{column}</Screen>;
 }

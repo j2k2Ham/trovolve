@@ -106,3 +106,9 @@ export function burstPair(burst: BurstDto, shot: PhotoDto, keeper: string): { sh
   const next = burst.shots.find(s => s.id !== keeper);
   return { shown: { photo: shot, label: 'Kept' }, other: next && { photo: next, label: 'Next shot' } };
 }
+
+/** The one after (1) or before (-1) the one found in a list; at either end, the same one again. */
+export function beside<T>(list: readonly T[], isIt: (one: T) => boolean, by: 1 | -1): T {
+  const at = list.findIndex(isIt);
+  return list[Math.min(list.length - 1, Math.max(0, at + by))];
+}

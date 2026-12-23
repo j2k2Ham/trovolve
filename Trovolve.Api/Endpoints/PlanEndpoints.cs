@@ -132,7 +132,7 @@ internal sealed class PlanEndpoints
         return new PlanDto
         {
             Tier = plan.Tier.ToString().ToLowerInvariant(),
-            Kind = plan.Kind == PlanKind.None ? null : plan.Kind.ToString().ToLowerInvariant(),
+            Kind = plan.Kind == PlanKind.None ? null : Name(plan.Kind),
             Started = plan.Started?.ToString("O", CultureInfo.InvariantCulture),
             Until = plan.Until?.ToString("O", CultureInfo.InvariantCulture),
             Renews = plan.Renews,
@@ -145,10 +145,14 @@ internal sealed class PlanEndpoints
             YearlyReminderDays = product.YearlyReminderDays,
             RemovedToday = today.Used,
             LeftToday = today.Left,
-            Offers = [.. offers.Select(o => new PlanOfferDto { Kind = o.Kind.ToString().ToLowerInvariant(), Price = o.Product.Price, Amount = o.Product.Amount, Currency = o.Product.Currency })],
+            Offers = [.. offers.Select(o => new PlanOfferDto { Kind = Name(o.Kind), Price = o.Product.Price, Amount = o.Product.Amount, Currency = o.Product.Currency })],
+            ListPrices = [.. product.Prices.Listed.Select(p => new PlanOfferDto { Kind = Name(p.Kind), Price = p.Price.ToString("$0.00", CultureInfo.InvariantCulture), Amount = p.Price, Currency = "USD" })],
             TestPlan = await _subscription.TestPlanAsync(ct) is { } test ? JsonNamingPolicy.CamelCase.ConvertName(test.ToString()) : null,
         };
     }
+
+    // As the page names it: "yearly", "familyMonthly".
+    private static string Name(PlanKind kind) => JsonNamingPolicy.CamelCase.ConvertName(kind.ToString());
 
     private static async Task<ApiResponse> RefuseAsync(ApiRequest req, HttpStatusCode status, string why, CancellationToken ct)
     {

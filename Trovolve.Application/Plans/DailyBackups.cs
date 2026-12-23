@@ -36,7 +36,7 @@ public sealed record BackupAllowance(int PerDay, IReadOnlySet<string> Today, boo
 
 /// <summary>
 /// The free plan's limit on backups each day (Jamie, 2026-12-22): photos and videos, a Live Photo as one, each counted
-/// once however many locations it goes to that day. What is over the limit waits for the next day, or for Pro. The count
+/// once that day. What is over the limit waits for the next day, or for Pro. The count
 /// starts again at local midnight.
 /// </summary>
 /// <param name="store">Where what was backed up today is kept.</param>

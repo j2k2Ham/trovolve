@@ -1657,7 +1657,9 @@ describe('on a phone or tablet', () => {
     api.useAbout.mockReturnValue({ data: { program: 'iphone', version: '1.4.0' } } as never);
     open();
     expect(screen.queryByRole('group', { name: 'Area' })).not.toBeInTheDocument();
-    expect(within(tabs()).getByRole('button', { name: 'Clean up' })).toHaveAttribute('aria-current', 'page');
+    // It opens on Library (Jamie, 2026-12-23).
+    expect(within(tabs()).getByRole('button', { name: 'Library' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(within(tabs()).getByRole('button', { name: 'Clean up' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Clean up' })).toBeInTheDocument();
     expect(screen.getByText('Daily swipes, duplicates and similar shots')).toBeInTheDocument();
     await userEvent.click(within(tabs()).getByRole('button', { name: 'Organize' }));
@@ -1702,6 +1704,7 @@ describe('on a phone or tablet', () => {
   it('reviews a group on a screen of its own, which Back, on the phone or on the screen, takes back to the list', async () => {
     api.useAbout.mockReturnValue({ data: { program: 'iphone' } } as never);
     open();
+    await userEvent.click(within(tabs()).getByRole('button', { name: 'Clean up' }));
     await userEvent.click(within(screen.getByRole('region', { name: 'Find' })).getByRole('button', { name: /^Duplicates/ }));
     const row = () => within(screen.getByRole('list', { name: 'Groups' })).getAllByRole('button')[0];
     await userEvent.click(row());
@@ -1825,7 +1828,7 @@ describe('on a phone or tablet', () => {
     api.useAbout.mockReturnValue({ data: { program: 'android' } } as never);
     statusNow = { error: new Error('down') };
     open();
-    expect(screen.getByRole('alert')).toHaveTextContent('The Trovolve service is not answering');
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent('The Trovolve service is not answering');
     api.startScan.mockRejectedValue(new Error('There is no room.'));
     await scanAgain();
     expect(within(messages()).getByText('The scan could not start: There is no room.')).toBeInTheDocument();
