@@ -24,7 +24,24 @@ writes Display P3, so it does not use the option.
   `mBA` table for B2A0–B2A2; 60,140 bytes; 12 copies carry 3 distinct profiles. Jamie's library holds none yet. Trovolve's
   conversion of #88 reads A2B1 (relative colorimetric), which this profile has.
 
-Which way of sharing on a real iPhone uses the option (Messages, Mail, AirDrop and their settings) waits for the iPhone.
+## Which ways of sharing on a real iPhone write them
+
+2026-12-23, on Jamie's iPhone 18 Pro Max (iOS 27), the four originals of 3043, 3049, 3070 and 3125 put back on it
+byte for byte (and their iPhone JPEGs), each way's result saved to Photos and copied to the Mac by cable with
+ImageCaptureCore, which never converts for a Mac:
+
+| Way | What arrives | Profile |
+|---|---|---|
+| Mail, **Large** | JPEG, half each side (2856 × 2142; 2016 × 1512) | **Apple Poppy Output Profile**, all four, one profile |
+| Mail, **Actual Size** | JPEG, full size | Display P3 |
+| Messages, saved from the conversation | the HEIC original, byte for byte | Display P3 (the original's) |
+| The cable to a Mac, Transfer **Automatic** | the HEIC original, byte for byte, even when the Mac asks for converted pictures (`ICMediaPresentationConvertedAssets`) | Display P3 |
+
+So Mail's Large writes Poppy into a JPEG, the blurred 3125 too (which ImageIO's option left in sRGB); its profile is
+byte for byte the one the simulator wrote for 3049 and 3070. Mail offered no Image Size line under Cc/Bcc in iOS 27; it
+asked on Send. Not tried: AirDrop (this Mac has no Apple Account), Mail's Small and Medium, a Shortcut with the option,
+and the cable to **Windows** with Automatic, which converts HEIC to JPEG for a PC and may write a sharing profile:
+the way Jamie's own pictures reach the PC, and where the library's 43 Wide Color Sharing JPEGs may have come from.
 
 ## The copies
 
@@ -49,55 +66,69 @@ number in any (`sharing93/private93.py`: check_set.py's markers, EXIF's GPS poin
 | IMG_3043 | Poppy | 0.286 | 0.293 |
 | IMG_3049 | Poppy | 0.298 | 0.306 |
 | IMG_3070 | Poppy | 0.243 | 0.245 |
+| IMG_3043 | Poppy, Mail Large | 0.292 | 0.294 |
+| IMG_3049 | Poppy, Mail Large | 0.308 | 0.307 |
+| IMG_3070 | Poppy, Mail Large | 0.242 | 0.247 |
+| IMG_3125 | Poppy, Mail Large | 0.250 | 0.253 |
 
-Same-capture pairs holding a copy: 17, none over 0.40. Through ImageIO on this Mac (unchanged by #88) the copies read
-0.056–0.249 from Magick.NET (its hardware JPEG, #68), sharpness within 0.1%, and every verdict of the 100 pairs holding
-a copy is Magick.NET's. Windows' own table conversion (#88) is not built yet; the lasting check will hold it to these.
+Same-capture pairs holding a copy: 32 (the four Mail copies among them, 2026-12-23), none over 0.40. Through ImageIO
+on this Mac (unchanged by #88) the copies read 0.043–0.255 from Magick.NET (its hardware JPEG, #68), sharpness within
+0.3%, and every verdict of the 174 pairs holding a copy is Magick.NET's. Windows' own table conversion (#88) is not built yet; the lasting check will hold it to these.
 
-The full output follows.
+The full output follows (2026-12-23, the twelve copies).
 
 # Issue #82: other profiles and formats
 
-8 copies; decoders: imageio, magick. Same-capture pairs held to 0.40; verdicts to Magick.NET's.
+12 copies; decoders: imageio, magick. Same-capture pairs held to 0.40; verdicts to Magick.NET's.
 
 
 ## imageio
 
 | Copy | Decoded | Note | Same file vs Magick.NET (affLuma) | Sharpness / Magick.NET | vs original: affLuma, verdict (Magick.NET's) | vs iPhone JPEG: affLuma, verdict (Magick.NET's) |
 |---|---|---|---|---|---|---|
+| sharing/IMG_3043.mail-large.jpg | 2856x2142 |  | 0.043 | 1.003 | 0.297, duplicate (duplicate, 0.292) | 0.301, duplicate (duplicate, 0.294) |
 | sharing/IMG_3043.poppy-ios.jpg | 5712x4284 |  | 0.179 | 1.001 | 0.278, duplicate (duplicate, 0.286) | 0.278, duplicate (duplicate, 0.293) |
 | sharing/IMG_3043.wcs-ios.jpg | 5712x4284 |  | 0.174 | 1.000 | 0.272, duplicate (duplicate, 0.279) | 0.274, duplicate (duplicate, 0.284) |
+| sharing/IMG_3049.mail-large.jpg | 2142x2856 |  | 0.215 | 1.000 | 0.284, duplicate (duplicate, 0.308) | 0.284, duplicate (duplicate, 0.307) |
 | sharing/IMG_3049.poppy-ios.jpg | 4284x5712 |  | 0.200 | 1.001 | 0.275, duplicate (duplicate, 0.298) | 0.283, duplicate (duplicate, 0.306) |
 | sharing/IMG_3049.wcs-ios.jpg | 4284x5712 |  | 0.205 | 1.000 | 0.291, duplicate (duplicate, 0.317) | 0.290, duplicate (duplicate, 0.313) |
+| sharing/IMG_3070.mail-large.jpg | 2142x2856 |  | 0.255 | 1.000 | 0.243, duplicate (duplicate, 0.242) | 0.243, duplicate (duplicate, 0.247) |
 | sharing/IMG_3070.poppy-ios.jpg | 4284x5712 |  | 0.246 | 1.000 | 0.241, duplicate (duplicate, 0.243) | 0.237, duplicate (duplicate, 0.245) |
 | sharing/IMG_3070.wcs-ios.jpg | 4284x5712 |  | 0.249 | 1.000 | 0.242, duplicate (duplicate, 0.246) | 0.242, duplicate (duplicate, 0.249) |
+| sharing/IMG_3125.mail-large.jpg | 1512x2016 |  | 0.242 | 0.999 | 0.239, duplicate (duplicate, 0.250) | 0.244, duplicate (duplicate, 0.253) |
 | sharing/IMG_3125.wcs-ios.jpg | 3024x4032 |  | 0.226 | 1.000 | 0.246, duplicate (duplicate, 0.251) | 0.245, duplicate (duplicate, 0.254) |
 | sharing/IMG_3148.wcs-ios.jpg | 1320x2868 |  | 0.056 | 1.000 | 0.173, duplicate (duplicate, 0.160) |  |
 
 | Kind | Decoded | Same file vs Magick.NET, median / max | Sharpness ratio, min–max | Same-capture pairs over the limit | affLuma to the original, max |
 |---|---|---|---|---|---|
+| mail-large.jpg | 4 of 4 | 0.242 / 0.255 | 0.999–1.003 | 0 of 8 | 0.297 |
 | poppy-ios.jpg | 3 of 3 | 0.200 / 0.246 | 1.000–1.001 | 0 of 6 | 0.278 |
 | wcs-ios.jpg | 5 of 5 | 0.205 / 0.249 | 1.000–1.000 | 0 of 9 | 0.291 |
 
-Same-capture pairs holding a copy: 17; over 0.40 here but not through Magick.NET 0, the reverse 0; over through both 0.
+Same-capture pairs holding a copy: 32; over 0.40 here but not through Magick.NET 0, the reverse 0; over through both 0.
 Copies whose sharpness is not within 10% of Magick.NET's: 0.
 
-Pairs holding a copy, verdict unlike Magick.NET's: 0 of 100 (0 within 2% of a limit).
+Pairs holding a copy, verdict unlike Magick.NET's: 0 of 174 (0 within 2% of a limit).
 
 ## magick
 
 | Copy | Decoded | Note | Same file vs Magick.NET (affLuma) | Sharpness / Magick.NET | vs original: affLuma, verdict (Magick.NET's) | vs iPhone JPEG: affLuma, verdict (Magick.NET's) |
 |---|---|---|---|---|---|---|
+| sharing/IMG_3043.mail-large.jpg | 2856x2142 |  | 0.000 | 1.000 | 0.292, duplicate (duplicate, 0.292) | 0.294, duplicate (duplicate, 0.294) |
 | sharing/IMG_3043.poppy-ios.jpg | 5712x4284 |  | 0.000 | 1.000 | 0.286, duplicate (duplicate, 0.286) | 0.293, duplicate (duplicate, 0.293) |
 | sharing/IMG_3043.wcs-ios.jpg | 5712x4284 |  | 0.000 | 1.000 | 0.279, duplicate (duplicate, 0.279) | 0.284, duplicate (duplicate, 0.284) |
+| sharing/IMG_3049.mail-large.jpg | 2142x2856 |  | 0.000 | 1.000 | 0.308, duplicate (duplicate, 0.308) | 0.307, duplicate (duplicate, 0.307) |
 | sharing/IMG_3049.poppy-ios.jpg | 4284x5712 |  | 0.000 | 1.000 | 0.298, duplicate (duplicate, 0.298) | 0.306, duplicate (duplicate, 0.306) |
 | sharing/IMG_3049.wcs-ios.jpg | 4284x5712 |  | 0.000 | 1.000 | 0.317, duplicate (duplicate, 0.317) | 0.313, duplicate (duplicate, 0.313) |
+| sharing/IMG_3070.mail-large.jpg | 2142x2856 |  | 0.000 | 1.000 | 0.242, duplicate (duplicate, 0.242) | 0.247, duplicate (duplicate, 0.247) |
 | sharing/IMG_3070.poppy-ios.jpg | 4284x5712 |  | 0.000 | 1.000 | 0.243, duplicate (duplicate, 0.243) | 0.245, duplicate (duplicate, 0.245) |
 | sharing/IMG_3070.wcs-ios.jpg | 4284x5712 |  | 0.000 | 1.000 | 0.246, duplicate (duplicate, 0.246) | 0.249, duplicate (duplicate, 0.249) |
+| sharing/IMG_3125.mail-large.jpg | 1512x2016 |  | 0.000 | 1.000 | 0.250, duplicate (duplicate, 0.250) | 0.253, duplicate (duplicate, 0.253) |
 | sharing/IMG_3125.wcs-ios.jpg | 3024x4032 |  | 0.000 | 1.000 | 0.251, duplicate (duplicate, 0.251) | 0.254, duplicate (duplicate, 0.254) |
 | sharing/IMG_3148.wcs-ios.jpg | 1320x2868 |  | 0.000 | 1.000 | 0.160, duplicate (duplicate, 0.160) |  |
 
 | Kind | Decoded | Same file vs Magick.NET, median / max | Sharpness ratio, min–max | Same-capture pairs over the limit | affLuma to the original, max |
 |---|---|---|---|---|---|
+| mail-large.jpg | 4 of 4 | 0.000 / 0.000 | 1.000–1.000 | 0 of 8 | 0.308 |
 | poppy-ios.jpg | 3 of 3 | 0.000 / 0.000 | 1.000–1.000 | 0 of 6 | 0.298 |
 | wcs-ios.jpg | 5 of 5 | 0.000 / 0.000 | 1.000–1.000 | 0 of 9 | 0.317 |

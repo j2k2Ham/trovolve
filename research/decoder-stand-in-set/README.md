@@ -190,7 +190,7 @@ ImageIO's public option `kCGImageDestinationOptimizeColorForSharing` writes Appl
 library's one table-based profile (#88), into a colourful Display P3 JPEG or PNG, on macOS 27.3 and iOS 27.3 alike; a
 colourful HEIC gets a new table-based profile instead, Apple Poppy Output Profile (ICC v4, output class, the same `mAB`
 A2B tables plus `mBA` B2A tables); anything within sRGB becomes sRGB. Eight copies made so in the iOS simulator (five
-Wide Color Sharing, three Poppy) are `sharing-copies.zip` on the pre-release (`other/sharing/`,
+Wide Color Sharing, three Poppy), and four by Mail, are `sharing-copies.zip` on the pre-release (`other/sharing/`,
 `sharing93/SHARING-SHA256SUMS`, no location, owner or serial number), each a duplicate of its original through
-Magick.NET (affLuma 0.160–0.317). Which ways of sharing on a real iPhone use the option waits for the iPhone. In
+Magick.NET (affLuma 0.160–0.317). On a real iPhone (2026-12-23) Mail's **Large** writes Poppy into a half-size JPEG; Mail's Actual Size, Messages and the cable to a Mac keep Display P3 (Messages and the cable the HEIC itself). Four Mail copies join the eight (`mail-large`), each a duplicate through Magick.NET (0.242–0.308). AirDrop and the cable to Windows are not tried. In
 `scores/93-sharing-profile.md`; `sharing93/` has the tool and the profile readers.
