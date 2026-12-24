@@ -22,6 +22,7 @@ public sealed class WicPictureDecoder : IPictureDecoder
     private static readonly Guid Video = new("73646976-0000-0010-8000-00aa00389b71");
     private static readonly Guid Hevc = new("43564548-0000-0010-8000-00aa00389b71");
     private const int ComponentNotFound = unchecked((int)0x88982F50);
+    private const int ComponentFailedToStart = unchecked((int)0x88982F8B);
     private const int ExifColorSpace = 2, Srgb = 1, AdobeRgb = 2;
     private const short UnsignedShort = 18;
 
@@ -45,6 +46,8 @@ public sealed class WicPictureDecoder : IPictureDecoder
         void Check(int result, bool readerFound = true)
         {
             if (result >= 0) return;
+            // HEIF Image Extensions open an AVIF file, then fail to start the AV1 decoder where that extension is missing.
+            if (result == ComponentFailedToStart && format == PictureFormat.Avif) readerFound = false;
             // Windows' own error, its words and number, kept with the one Trovolve knows a picture it cannot read by.
             var windows = Marshal.GetExceptionForHR(result) ?? new COMException($"Windows could not read the picture (0x{result:X8}).", result);
             throw new UnreadableImageException(WindowsExtensions.Missing(format, readerFound, format != PictureFormat.Heic || HevcInstalled.Value) ?? windows.Message, windows);
