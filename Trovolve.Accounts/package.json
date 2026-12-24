@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test --experimental-test-coverage --test-coverage-include=src/*.ts --test-coverage-lines=100 --test-coverage-branches=100 tests/*.test.ts",
-    "check": "tsc"
+    "check": "tsc",
+    "migrate": "node --env-file=.env.local migrate.ts"
   },
   "dependencies": {
     "@neon/config": "^1.19.0",
@@ -13,6 +14,7 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "typescript": "^5.9.3"

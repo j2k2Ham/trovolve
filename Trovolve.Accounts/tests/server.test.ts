@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test } from "node:test";
+import type { Accounts } from "../src/accounts.ts";
 import type { Email } from "../src/emails.ts";
 import { accountsServer, type Outside } from "../src/handler.ts";
 import { resend } from "../src/resend.ts";
@@ -24,12 +25,13 @@ function notice(type: string, change: Record<string, string | null> = {}, event 
 }
 
 /** The server with the outside world stood in for, and what it sent and logged. */
-function server(change: Partial<Outside> = {}) {
+function server(accounts: Partial<Accounts> = {}, change: Partial<Outside> = {}) {
   const sent: { email: Email; id: string }[] = [];
   const log: string[] = [];
   const answer = accountsServer({
     fetchKeys: async () => ({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1" }] }),
-    hasPassword: async () => false,
+    accounts: { hasPassword: async () => false, ...accounts } as Accounts,
+    issuer: "https://neon",
     send: async (email, id) => void sent.push({ email, id }),
     now: () => NOW,
     log: (line) => log.push(line),
@@ -99,6 +101,21 @@ test("a notice that is not Neon's is refused", async () => {
 
 test("a browser coming back from Google is handed on", async () => {
   assert.equal((await server().answer(new Request("https://x/return?port=47999"))).status, 302);
+});
+
+test("a device is answered, with Neon's pass checked", async () => {
+  const { answer } = server({ account: async (key) => (key === "k" ? { email: "a@b.c" } : null) });
+  assert.equal((await answer(new Request("https://x/account", { headers: { authorization: "Bearer k" } }))).status, 200);
+  assert.equal((await answer(new Request("https://x/devices", { headers: { authorization: "Bearer a.b.c" } }))).status, 401);
+});
+
+test("a database that fails is said without what it was given", async () => {
+  const failing = (error: Error) => server({ account: async () => { throw error; } });
+  for (const [error, said] of [[Object.assign(new Error("a@b.c"), { code: "57P01" }), "57P01"], [new TypeError("a@b.c"), "TypeError"]] as const) {
+    const { answer, log } = failing(error);
+    assert.equal((await answer(new Request("https://x/account"))).status, 503);
+    assert.deepEqual(log, [`GET device: failed: ${said}`]);
+  }
 });
 
 test("anything else is not found", async () => {

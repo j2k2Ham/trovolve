@@ -368,13 +368,25 @@ Trovolve is free, with two limits: the free plan removes **10 photos and videos 
 
 ### Accounts
 
-**Being built** ([#190](https://github.com/j2k2Ham/trovolve/issues/190)): today only the server that sends the emails exists, and no program has a sign-in yet, so the plan still works as described above. Decided by Jamie (2026-12-24): the free plan needs no account, and every other plan needs one, a free trial too; a computer paired with a phone that has Pro gets it without signing in; signing out stops Pro on that device; an account is signed in on 3 phones and tablets at most (`devicesPerAccount` in `product.json`), computers not counting.
+**Being built** ([#190](https://github.com/j2k2Ham/trovolve/issues/190)): today only the server exists (on `production`, only its part that sends the emails), and no program has a sign-in yet, so the plan still works as described above. Decided by Jamie (2026-12-24): the free plan needs no account, and every other plan needs one, a free trial too; a computer paired with a phone that has Pro gets it without signing in; signing out stops Pro on that device; an account is signed in on 3 phones and tablets at most (`devicesPerAccount` in `product.json`), computers not counting.
 
 - Accounts are Neon Auth's, in Postgres on Neon, with two branches: `production` and `development`. Nothing about photos is kept there.
 - `Trovolve.Accounts/src` is a Neon Function. Neon hands it every code to send (its signed `send.otp` webhook, at `/neon-auth`), and it sends the email through Resend. **An account with a password is sent no sign-in code**, but an email saying that it uses a password. When it cannot look the account up, it sends nothing.
 - **Coming back from Google or Apple** (`src/return.ts`, `GET /return?port=…`): Neon returns only to a web address it was told of, so this page hands the browser on to the program waiting on that port of the same computer, and nowhere else. The answer the browser carries works once, and only with the secret that program kept when it began the sign-in. The phones' way back is not built yet.
-- **The device limit** (`src/devices.ts`) reads `devicesPerAccount` from `product.json`, which also fills the number into the terms and the FAQ. Nothing calls it yet: the server keeps no devices until signing in is built.
-- In `Trovolve.Accounts`: `npm test` runs its tests and fails below 100% of lines and branches (all but `index.ts`, which only joins it to Postgres, Resend and Neon), and `npm run check` checks its types.
+- **Accounts and devices** (`src/accounts.ts`, answered by `src/routes.ts`), in three tables of Trovolve's own: `accounts`, `sign_ins` (which Neon Auth users belong to which account) and `devices`. A device signs in with the 15-minute pass Neon gives a signed-in person, and is given a key of its own, kept there only as its SHA-256, which lasts until it signs out, is removed, the password changes, or the account is closed or deleted. `devicesPerAccount` in `product.json` is how many phones and tablets may be signed in; computers do not count.
+
+  | Address | With | Does |
+  |---|---|---|
+  | `POST /devices` | pass | Signs a device in (`id`, its own lasting UUID; `kind`; `name`) and gives its `key`. 409 with the `devices` that fill the account |
+  | `GET /devices` | pass | The devices signed in |
+  | `DELETE /devices/{id}` | pass | Signs one out |
+  | `DELETE /account` | pass | Deletes the account with every sign-in and device; 403 `sign_in_again` unless the person signed in within 10 minutes |
+  | `GET /account` | key | The account's email; the plan, once subscriptions are built |
+  | `DELETE /device` | key | Signs this device out |
+
+  A pass or key that opens nothing is answered 401 `signed_out`.
+- **The tables** are changed by the files in `migrations`, each made once: `npm run migrate -- development`, before deploying. A file already made is never edited; a change is a new file. **Production has none yet**: it needs them before this version is deployed there, or no sign-in code will be sent.
+- In `Trovolve.Accounts`: `npm test` runs its tests and fails below 100% of lines and branches (all but `index.ts` and `migrate.ts`, which only join it to Postgres, Resend and Neon), with its SQL run on a Postgres in memory (PGlite), and `npm run check` checks its types; `accounts.yml` runs both on GitHub.
 - To deploy, with `RESEND_API_KEY` in a settings file that git ignores: `neon deploy --env .env.local` for `development`; `neon deploy --branch production --env .env.production.local --no-env-pull` for production, where `--no-env-pull` keeps the local settings on `development`.
 - A deploy does not carry Neon Auth's own settings. Each branch needs `require_email_verification` and `revoke_sessions_on_password_reset` on, `auto_sign_in_after_verification` off (with it on, a code that confirms an email signs in an account with a password), the webhook to its own function, and that function's address among its trusted domains (on `development` only so far).
 
