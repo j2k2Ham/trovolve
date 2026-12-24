@@ -1,6 +1,6 @@
 import { expect, test } from '../fixtures/app';
 import { PLACES } from '../fixtures/media';
-import { accessible, menu, openOrganize, suggestions } from '../fixtures/screens';
+import { accessible, menu, openOrganize, preview, suggestions } from '../fixtures/screens';
 
 // Each screen, in both themes, against the WCAG A and AA rules a checker can find for itself: contrast, names,
 // roles, landmarks. A person still has to try what no checker can, as with the keyboard and a screen reader.
@@ -43,6 +43,8 @@ test.describe('every screen can be used with assistive technology and read in ei
     await openOrganize(page, photos.root);
     await accessible(page, 'Organize');
     await suggestions(page).getByRole('button', { name: 'Preview Butte' }).click();
+    // Move brightens once the names taken are known; until then it cannot be pressed, and part way it is not yet its own colour.
+    await expect(preview(page).getByRole('button', { name: 'Move 1 file' })).toBeEnabled();
     await accessible(page, 'The preview');
     await page.keyboard.press('Escape');
     await page.getByRole('list', { name: 'Files' }).getByRole('button').first().click();
