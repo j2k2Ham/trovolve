@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { applyOrganize, organizeThumbnailUrl, planOrganize, removeOrganize, undoChange, useOrganizeBatches } from '../../lib/apiClient';
 import { shortDistance } from '../../lib/distance';
@@ -26,7 +26,7 @@ import { usePlanGate } from './ProSheet';
 import { Viewer } from './Viewer';
 import { Sheet } from './Sheet';
 import { limitLine } from '../../lib/plan';
-import { DOUBLE_TAP_MS } from '../../lib/doubleTap';
+import { useDoubleTap } from '../../lib/doubleTap';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -415,18 +415,11 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
   const [shownRows, setShownRows] = useState<Readonly<Record<string, number>>>({});
   const [viewing, setViewing] = useState<string>();
   const viewed = s.files.find(f => f.id === viewing);
-  const lastTap = useRef<{ id: string; at: number }>(undefined);
+  const tap = useDoubleTap(excluded, setExcluded);
 
   // Each tap leaves the file where it is or takes it again, so a double tap changes nothing but opens it; a video plays.
-  function tap(id: string, now: number) {
-    setExcluded(x => ({ ...x, [id]: !x[id] }));
-    const last = lastTap.current;
-    lastTap.current = last?.id === id && now - last.at < DOUBLE_TAP_MS ? undefined : { id, at: now };
-    if (lastTap.current !== undefined) return;
-    setViewing(id);
-    const file = s.files.find(f => f.id === id)!;
-    if (file.isVideo) play(pathOf(file), notify);
-  }
+  const leaveOrTake = (id: string) => setExcluded(x => ({ ...x, [id]: !x[id] }));
+  const see = (file: OrganizeFileDto) => { setViewing(file.id); if (file.isVideo) play(pathOf(file), notify); };
 
   const named = checkFolderName(s.name);
   const folderName = named.error === undefined ? named.name : undefined;
@@ -524,7 +517,7 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
             <ul className={`grid gap-[2px] ${tablet ? 'grid-cols-6' : 'grid-cols-4'}`}>
               {section.files.slice(0, rowsNow * columns).map(f => (
                 <li key={f.id}>
-                  <button type="button" aria-label={f.name} aria-pressed={!excluded[f.id]} onClick={e => tap(f.id, e.timeStamp)} className="relative block aspect-square w-full touch-manipulation overflow-hidden bg-fill">
+                  <button type="button" aria-label={f.name} aria-pressed={!excluded[f.id]} onClick={() => tap(() => leaveOrTake(f.id), () => see(f))} className="relative block aspect-square w-full touch-manipulation overflow-hidden bg-fill">
                     {f.isVideo
                       ? <VideoStill src={organizeThumbnailUrl(f.id)} className="absolute inset-0" />
                       : <img src={organizeThumbnailUrl(f.id)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}

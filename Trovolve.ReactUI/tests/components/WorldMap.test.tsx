@@ -213,23 +213,55 @@ describe('The map', () => {
     expect(onPress).toHaveBeenCalledOnce();
   });
 
-  it('answers two clicks close together, once for each two, and not two far apart in time or on what is on it', () => {
-    const onPressTwice = vi.fn();
-    show([butte], { onPressTwice });
-    const at = (ms: number, on: HTMLElement = group()) => {
-      const click = new MouseEvent('click', { bubbles: true });
-      Object.defineProperty(click, 'timeStamp', { value: ms });
-      fireEvent(on, click);
+  describe('two taps on it', () => {
+    /** One event of a finger's, at a time and place of its own. */
+    const event = (type: string, ms: number, x: number, on: HTMLElement) => {
+      const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 0 });
+      Object.defineProperty(e, 'timeStamp', { value: ms });
+      fireEvent(on, e);
     };
-    at(1000); at(1400);
-    at(1500, screen.getByRole('button', { name: 'Pin 0' }));
-    expect(onPressTwice).not.toHaveBeenCalled();
-    at(1600);
-    expect(onPressTwice).toHaveBeenCalledOnce();
-    at(1700);
-    expect(onPressTwice).toHaveBeenCalledOnce();
-    at(1800);
-    expect(onPressTwice).toHaveBeenCalledTimes(2);
+    const tap = (ms: number, { x = 0, to = x, click = true, on = group() }: { x?: number; to?: number; click?: boolean; on?: HTMLElement } = {}) => {
+      event('pointerdown', ms, x, on);
+      event('pointerup', ms + 50, to, on);
+      if (click) event('click', ms + 60, to, on);
+    };
+    let onPressTwice: ReturnType<typeof vi.fn<() => void>>;
+    beforeEach(() => {
+      onPressTwice = vi.fn();
+      show([butte], { onPressTwice, corner: <button type="button">Enlarge</button> });
+    });
+
+    it('count when one click is sent for both, as an iPad does', () => {
+      tap(1000, { click: false });
+      expect(onPressTwice).not.toHaveBeenCalled();
+      tap(1070, { x: 12, to: 18 });
+      expect(onPressTwice).toHaveBeenCalledOnce();
+    });
+
+    it('count when each has a click of its own, once for each two', () => {
+      tap(1000); tap(1300);
+      expect(onPressTwice).toHaveBeenCalledOnce();
+      tap(1500);
+      expect(onPressTwice).toHaveBeenCalledOnce();
+      tap(1700);
+      expect(onPressTwice).toHaveBeenCalledTimes(2);
+    });
+
+    it('count on a pin, and not on the buttons over the map', () => {
+      const pin = screen.getByRole('button', { name: 'Pin 0' }), enlarge = screen.getByRole('button', { name: 'Enlarge' });
+      tap(1000, { on: enlarge }); tap(1200, { on: enlarge });
+      expect(onPressTwice).not.toHaveBeenCalled();
+      tap(3000, { on: pin }); tap(3200, { on: pin });
+      expect(onPressTwice).toHaveBeenCalledOnce();
+    });
+
+    it('do not count far apart in time or place, nor when either was a drag', () => {
+      tap(1000); tap(1400);
+      tap(3000); tap(3200, { x: 60 });
+      tap(5000, { to: 30 }); tap(5200, { x: 30 });
+      tap(7000); tap(7200, { to: 30 });
+      expect(onPressTwice).not.toHaveBeenCalled();
+    });
   });
 
   it('has a scale in the person\'s unit where one is asked for', () => {

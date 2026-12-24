@@ -4,9 +4,6 @@ export const LOADING_AFTER = 300;
 /** How soon after one loading card goes another carries straight on from it, in milliseconds. */
 export const LOADING_CARRIES = 400;
 
-/** How long the pictures first seen are waited for, in milliseconds, before the screen is left to fill in by itself. */
-export const PICTURES_WAIT = 4000;
-
 /** When a loading card came, by the page's clock, and how long it holds back. */
 export interface LoadingStart {
   readonly at: number;

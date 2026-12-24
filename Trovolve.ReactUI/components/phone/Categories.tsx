@@ -135,7 +135,7 @@ export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
               const on = !kept.has(p.id);
               return (
                 <li key={p.id}>
-                  <button type="button" aria-pressed={on} aria-label={`${p.fileName}: ${on ? 'to delete' : 'kept'}`} onClick={e => tap(p.id, e.timeStamp, () => toggle(p.id), () => see(p))} className="relative block aspect-square w-full touch-manipulation">
+                  <button type="button" aria-pressed={on} aria-label={`${p.fileName}: ${on ? 'to delete' : 'kept'}`} onClick={() => tap(() => toggle(p.id), () => see(p))} className="relative block aspect-square w-full touch-manipulation">
                     <Tile photo={p} className={`h-full w-full ${on ? '' : 'opacity-40'}`} />
                     <span aria-hidden className={`absolute grid h-6 w-6 place-items-center rounded-full border-2 border-white ${ios ? 'bottom-1.5 right-1.5' : 'left-1.5 top-1.5'} ${on ? 'bg-acc' : 'bg-black/30'}`}>
                       {on && <TickIcon size={12} />}
@@ -193,7 +193,7 @@ export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): vo
                       const keeps = s.id === keeperOf(b);
                       return (
                         <li key={s.id} className="relative">
-                          <button type="button" aria-pressed={keeps} aria-label={`${s.fileName}: ${keeps ? 'kept' : 'to delete'}`} onClick={e => tap(s.id, e.timeStamp, () => setKeepers(m => new Map(m).set(first.id, s.id)), () => setViewing({ shot: s, burst: b }))}
+                          <button type="button" aria-pressed={keeps} aria-label={`${s.fileName}: ${keeps ? 'kept' : 'to delete'}`} onClick={() => tap(() => setKeepers(m => new Map(m).set(first.id, s.id)), () => setViewing({ shot: s, burst: b }))}
                             className={`relative block aspect-[3/4] w-full touch-manipulation overflow-hidden rounded-[8px] ${keeps ? 'ring-[2.5px] ring-keep' : ''}`}>
                             <Tile photo={s} className={`h-full w-full ${keeps ? '' : 'opacity-50'}`} />
                           </button>

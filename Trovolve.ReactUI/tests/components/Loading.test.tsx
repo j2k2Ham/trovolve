@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Loading, LoadingMark, PicturesLoading } from '../../components/Loading';
-import { LOADING_AFTER, LOADING_CARRIES, PICTURES_WAIT } from '../../lib/loading';
+import { LOADING_AFTER, LOADING_CARRIES } from '../../lib/loading';
 
 const card = () => document.querySelector<HTMLElement>('[data-loading]');
 const holdsBack = () => card()!.style.animationDelay;
@@ -130,6 +130,8 @@ describe('waiting for the pictures first seen', () => {
     vi.spyOn(HTMLImageElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLImageElement) { return boxes[this.alt] ?? box(0, 0, 0); });
     vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) { return done.has(this.alt); });
   });
+  // A picture that has come, or failed, is complete by the time it says so.
+  const came = (name: string, how: 'load' | 'error' = 'load') => { done.add(name); fireEvent[how](screen.getByAltText(name)); };
   const grid = (of: string, ...names: string[]) => <div data-testid="scrolls"><PicturesLoading of={of} says="Loading the trip's photos…" />{names.map(n => <img key={n} alt={n} src="x" />)}</div>;
 
   it('shows the card until each one on the screen has come or failed, whatever is still coming out of sight', () => {
@@ -139,9 +141,12 @@ describe('waiting for the pictures first seen', () => {
     expect(card()).toBeNull();
     pass(20);
     expect(screen.getByRole('status')).toHaveTextContent('Loading the trip\'s photos…');
-    fireEvent.load(screen.getByAltText('a'));
+    came('a');
     expect(card()).not.toBeNull();
-    fireEvent.error(screen.getByAltText('b'));
+    // On no timer: however long the last takes.
+    pass(10 * 60_000);
+    expect(card()).not.toBeNull();
+    came('b', 'error');
     expect(card()).toBeNull();
   });
 
@@ -156,7 +161,37 @@ describe('waiting for the pictures first seen', () => {
     expect(card()).not.toBeNull();
   });
 
-  it('waits no longer once the person scrolls on, or after a while', () => {
+  it('waits for no picture taken away or moved out of sight before it came, and for one that takes its place', async () => {
+    boxes = { a: box(0), b: box(0, 100), c: box(0) };
+    const { rerender } = render(grid('all', 'a', 'b'));
+    pass(20);
+    // More of the library is read: a newer one takes a's place, and b goes below what is seen, where it is not fetched.
+    boxes = { ...boxes, b: box(window.innerHeight) };
+    rerender(grid('all', 'c', 'b'));
+    await act(async () => {});
+    expect(card()).not.toBeNull();
+    came('c');
+    expect(card()).toBeNull();
+    rerender(grid('again', 'd'));
+    boxes = { d: box(0) };
+    pass(20);
+    expect(card()).not.toBeNull();
+    rerender(grid('again'));
+    await act(async () => {});
+    expect(card()).toBeNull();
+  });
+
+  it('waits only for what can be seen in the box the grid scrolls in, not for what is on the page beyond it', () => {
+    boxes = { a: box(0), b: box(300) };
+    vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockReturnValue(box(0, 0, 200));
+    render(<div style={{ overflowY: 'auto' }}>{grid('all', 'a', 'b')}</div>);
+    pass(20);
+    expect(card()).not.toBeNull();
+    came('a');
+    expect(card()).toBeNull();
+  });
+
+  it('waits no longer once the person scrolls on', () => {
     boxes = { a: box(0), b: box(0) };
     const { rerender } = render(grid('all', 'a'));
     pass(20);
@@ -168,7 +203,5 @@ describe('waiting for the pictures first seen', () => {
     rerender(grid('videos', 'b'));
     pass(20);
     expect(card()).not.toBeNull();
-    pass(PICTURES_WAIT);
-    expect(card()).toBeNull();
   });
 });

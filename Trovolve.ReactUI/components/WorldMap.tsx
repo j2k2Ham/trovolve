@@ -3,7 +3,7 @@ import type { Map as LibreMap } from 'maplibre-gl';
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAbout } from '../lib/apiClient';
-import { DOUBLE_TAP_MS } from '../lib/doubleTap';
+import { endsTwoTaps } from '../lib/doubleTap';
 import { shortDistance, type DistanceUnit } from '../lib/distance';
 import { loadMapLibrary } from '../lib/mapLibrary';
 import { LOOK_PAST, fitView, mapColors, mapFonts, mapStyle, offsetIn, scaleOf, zoomOf, type MapPoint, type MapView } from '../lib/worldMap';
@@ -29,7 +29,7 @@ interface Props {
   readonly unit?: DistanceUnit;
   /** A click on the map itself: not on what is drawn on it, and not the end of a drag. */
   onPress?(): void;
-  /** Two taps or clicks on the map itself, which then do not zoom it. */
+  /** Two taps or clicks on the map, on something drawn on it too, but not on its buttons; they then do not zoom it. */
   onPressTwice?(): void;
   /** What stands in the corner at the top right. */
   readonly corner?: React.ReactNode;
@@ -61,7 +61,6 @@ export function WorldMap({ label, points, padding = 60, className, unit, onPress
   // Once the person has moved the map it stays where they put it, until it is given other places.
   const theirs = useRef(false);
   const pressed = useRef({ x: 0, y: 0 });
-  const pressedAt = useRef(-Infinity);
   const places = points.map(p => `${p.latitude},${p.longitude}`).join(' ');
   const view = moved ?? fitView(points, size, padding, zoom);
 
@@ -135,12 +134,10 @@ export function WorldMap({ label, points, padding = 60, className, unit, onPress
     return { style: { left: `calc(50% + ${x.toFixed(1)}px)`, top: `calc(50% + ${y.toFixed(1)}px)` }, across: 0.5 + x / size.width };
   }
   function press(e: React.MouseEvent) {
+    const on = e.target as Element;
+    if (endsTwoTaps() && !on.closest('[data-controls]')) onPressTwice?.();
     const still = Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) < 4;
-    if (!still || (e.target as Element).closest('button, a')) return;
-    onPress?.();
-    const twice = e.timeStamp - pressedAt.current < DOUBLE_TAP_MS;
-    pressedAt.current = twice ? -Infinity : e.timeStamp;
-    if (twice) onPressTwice?.();
+    if (still && !on.closest('button, a')) onPress?.();
   }
   function nearer(by: 1 | -1) {
     theirs.current = true;
@@ -165,9 +162,9 @@ export function WorldMap({ label, points, padding = 60, className, unit, onPress
           <span className="h-1 border border-t-0 border-t2" />{shortDistance(scale.distance, unit)}
         </span>
       )}
-      {corner && <div className="absolute right-2.5 top-2.5 z-10">{corner}</div>}
+      {corner && <div data-controls className="absolute right-2.5 top-2.5 z-10">{corner}</div>}
       {map && (
-        <div className="absolute bottom-2 right-2.5 z-10 flex flex-col items-end gap-1.5">
+        <div data-controls className="absolute bottom-2 right-2.5 z-10 flex flex-col items-end gap-1.5">
           <button type="button" aria-label="Zoom in" title="Zoom in" disabled={view.zoom >= zoom + LOOK_PAST} onClick={() => nearer(1)} className={`${round} disabled:opacity-50`}>+</button>
           <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => nearer(-1)} className={round}>−</button>
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="rounded bg-bg px-1.5 py-0.5 text-[11px] text-t2">© OpenStreetMap</a>

@@ -190,7 +190,7 @@ function FilesPane({ category, plan, notify }: { readonly category: Exclude<Comp
         <ul aria-label={`${FIND_LABELS[category]} files`} className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3">
           {all.map(p => (
             <li key={p.id} className="flex flex-col">
-              <FileTile photo={p} on={isOn(p)} label={`${p.fileName}: ${isOn(p) ? 'to delete' : 'kept'}`} onClick={e => click(p.id, e.timeStamp, () => flip(p.id), () => setSeeing(p))} />
+              <FileTile photo={p} on={isOn(p)} label={`${p.fileName}: ${isOn(p) ? 'to delete' : 'kept'}`} onClick={() => click(() => flip(p.id), () => setSeeing(p))} />
               {category === 'largeVideos' && <span className="text-[12px] text-t3">{[formatBytes(p.fileSizeBytes), resolution(p.width, p.height)].filter(Boolean).join(' · ')}</span>}
             </li>
           ))}
@@ -239,7 +239,7 @@ function BurstsPane({ plan, notify }: Props) {
                   const keeps = s.id === keeperOf(b);
                   return (
                     <li key={s.id}>
-                      <FileTile photo={s} on={!keeps} framed={keeps} label={`${s.fileName}: ${keeps ? 'kept' : 'to delete'}`} onClick={e => click(s.id, e.timeStamp, () => setKeepers(m => new Map(m).set(first.id, s.id)), () => setSeeing({ shot: s, burst: b }))} />
+                      <FileTile photo={s} on={!keeps} framed={keeps} label={`${s.fileName}: ${keeps ? 'kept' : 'to delete'}`} onClick={() => click(() => setKeepers(m => new Map(m).set(first.id, s.id)), () => setSeeing({ shot: s, burst: b }))} />
                     </li>
                   );
                 })}

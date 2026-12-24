@@ -202,7 +202,7 @@ describe('Organize\'s list', () => {
     const small = screen.getByRole('group', { name: 'Map' });
     fireEvent.click(small);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.click(small);
+    await userEvent.dblClick(small);
     const page = screen.getByRole('dialog', { name: 'Map of the suggested albums' });
     expect(within(page).getByRole('heading', { level: 1 })).toHaveTextContent('2 suggested albums');
     await userEvent.click(within(within(page).getByRole('group', { name: 'Large map' })).getByRole('button', { name: 'Uptown Butte · 1 file' }));
