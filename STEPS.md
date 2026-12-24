@@ -375,7 +375,7 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
     - Cancelling at Apple, simulated, comes back with the reason, unlike Google's through Neon's shared sign-in.
     - Sign in with Apple is now on the iPhone app's App ID, so its provisioning profiles need making again before the next build for a device.
     - Not checked: Apple on an address that already has an account; Hide My Email, whose private address takes email only from senders registered with Apple; the iPhone's own Apple sheet; `production`, which has no Apple yet.
-    - Decided by Jamie (2026-12-24): a signed-in person can connect Apple or Google from **Settings › Account**, whatever its email, so that both open the one account. Not tried with Neon yet.
+    - Decided by Jamie (2026-12-24): a signed-in person can connect Apple or Google from **Settings › Account**, whatever its email, so that both open the one account. **Neon refuses it when the emails differ** (`email_does_not_match`, tried by Jamie the same day on `development`: Apple to an account made with another email, both while that Apple sign-in had an account of its own and after it was deleted at Jamie's word). No setting for it was found in Neon's documentation or API. So Trovolve's own server joins them (Jamie, 2026-12-24): it keeps which sign-ins belong to one Trovolve account, which holds the plan and the devices. Not built.
     - Registered with Apple for its private email addresses (by Jamie, 2026-12-24): `trovolve.com` and `send.trovolve.com`, both passing its SPF check. Not checked: an email arriving at a private address.
 
 ### Phone and tablet design (Jamie, 2026-11-10)
