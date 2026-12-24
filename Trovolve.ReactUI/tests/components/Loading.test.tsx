@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Loading, LoadingMark, PicturesLoading } from '../../components/Loading';
 import { LOADING_AFTER, LOADING_CARRIES } from '../../lib/loading';
@@ -7,7 +7,8 @@ const card = () => document.querySelector<HTMLElement>('[data-loading]');
 const holdsBack = () => card()!.style.animationDelay;
 
 beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+// The cards go while the test's own clock runs: by the real one, a slow run's, the last was seen after the next test begins.
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 /** Lets time go by, with whatever was to happen in it. */
 const pass = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });

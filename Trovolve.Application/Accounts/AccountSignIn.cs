@@ -1,0 +1,255 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
+using Trovolve.Domain.Repositories;
+using Trovolve.Domain.Services;
+
+namespace Trovolve.Application.Accounts;
+
+/// <summary>What came of asking something of the account that needs the person proven.</summary>
+public enum AccountAnswer
+{
+    /// <summary>It was done.</summary>
+    Done,
+    /// <summary>The person must sign in again first: they last did too long ago.</summary>
+    SignInAgain,
+    /// <summary>This device is no longer signed in: it was removed from another, or the account was deleted.</summary>
+    SignedOut,
+}
+
+/// <summary>The devices an account is signed in on, when they could be listed.</summary>
+/// <param name="Answer">Whether they could.</param>
+/// <param name="Devices">The devices, latest first; empty when they could not.</param>
+/// <param name="Self">This device's own id among them.</param>
+public sealed record AccountDevices(AccountAnswer Answer, IReadOnlyList<AccountDevice> Devices, string Self);
+
+/// <summary>What a device calls itself as it signs in.</summary>
+/// <param name="Kind">"phone", "tablet" or "computer".</param>
+/// <param name="Name">Its name, unless the person gave it one of their own.</param>
+public sealed record AccountDeviceKind(string Kind, string Name);
+
+/// <summary>
+/// The person's Trovolve account on this device (Jamie, 2026-12-24): signing in with an emailed code, the devices signed
+/// in, signing out and deleting the account. What keeps the device signed in stays here, sealed by the system
+/// (<see cref="IAccountSecrets"/>), and is never given to the page.
+/// </summary>
+public sealed class AccountSignIn
+{
+    private readonly IAccountServer _server;
+    private readonly IAccountSecrets _secrets;
+    private readonly IPairingStore _self;
+    private readonly AccountDeviceKind _device;
+    private readonly ILogger<AccountSignIn> _log;
+    // One thing at a time, so that a device just signed in anew is not taken for signed out by a question asked with its last key.
+    private readonly SemaphoreSlim _turn = new(1, 1);
+    private readonly Lock _reading = new();
+    // Read from the system once: a Mac may ask the person each time.
+    private bool _read;
+    private Kept? _kept;
+
+    /// <summary>The account as <paramref name="server"/> keeps it, with this device's sign-in in <paramref name="secrets"/>.</summary>
+    /// <param name="server">The servers that keep accounts.</param>
+    /// <param name="secrets">Where this device's sign-in is kept.</param>
+    /// <param name="self">This device's own id, and the name its person gave it.</param>
+    /// <param name="device">What this device is.</param>
+    /// <param name="log">The program's log, which is never given an email address.</param>
+    public AccountSignIn(IAccountServer server, IAccountSecrets secrets, IPairingStore self, AccountDeviceKind device, ILogger<AccountSignIn> log)
+    {
+        _server = server;
+        _secrets = secrets;
+        _self = self;
+        _device = device;
+        _log = log;
+    }
+
+    /// <summary>Whether this build has accounts, and this device a safe place for a sign-in.</summary>
+    public bool Available => _server.Available && _secrets.Available;
+
+    /// <summary>The email this device is signed in with; null when it is not. Answered from this device alone.</summary>
+    public string? Email => Current()?.Email;
+
+    /// <summary>Has a sign-in code emailed.</summary>
+    /// <exception cref="AccountException">It could not be, and why.</exception>
+    public Task SendCodeAsync(string email, CancellationToken ct) => _server.SendCodeAsync(Address(email), ct);
+
+    /// <summary>Signs this device in with an emailed code, or in again to the same account.</summary>
+    /// <exception cref="AccountException">It could not be, and why.</exception>
+    public async Task SignInAsync(string email, string code, CancellationToken ct)
+    {
+        var address = Address(email);
+        var digits = string.Concat(code.Where(char.IsAsciiDigit));
+        if (digits.Length != 6) throw new AccountException("Type the 6 digits of the code in the email.");
+        await _turn.WaitAsync(ct);
+        try
+        {
+            if (Current() is { } before && !string.Equals(before.Email, address, StringComparison.OrdinalIgnoreCase))
+                throw new AccountException("Sign out first, then sign in with another email address.");
+            var person = await _server.SignInAsync(address, digits, ct);
+            // The code works once and is used now, so what follows is finished whoever has stopped waiting.
+            await FinishAsync(person, CancellationToken.None);
+        }
+        finally { _turn.Release(); }
+        TrovolveLog.AccountSignedIn(_log);
+    }
+
+    /// <summary>The devices the account is signed in on. Learning that this one no longer is, this device forgets its sign-in.</summary>
+    /// <exception cref="AccountException">They could not be asked for, and why.</exception>
+    public async Task<AccountDevices> DevicesAsync(CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try { return await ListAsync(ct); }
+        finally { _turn.Release(); }
+    }
+
+    /// <summary>Signs another device out of the account, and lists those left.</summary>
+    /// <exception cref="AccountException">It could not be, and why.</exception>
+    public async Task<AccountDevices> RemoveAsync(string id, CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try
+        {
+            // The listing says so itself when the person must sign in again, or this device is signed out.
+            if (Current() is { } kept && await _server.PassAsync(kept.Session, ct) is { } pass) await _server.RemoveDeviceAsync(pass, id, ct);
+            return await ListAsync(ct);
+        }
+        finally { _turn.Release(); }
+    }
+
+    /// <summary>
+    /// Signs this device out. False when the server could not be told: the device is signed out all the same, and stays on
+    /// the account's list until it is removed there.
+    /// </summary>
+    /// <exception cref="AccountException">This device would not forget its sign-in.</exception>
+    public async Task<bool> SignOutAsync(CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try
+        {
+            if (Current() is not { } kept) return true;
+            var told = true;
+            try
+            {
+                // Signed out on the server and here, or here at least: not stopped between the two.
+                await _server.SignOutAsync(kept.Key, CancellationToken.None);
+                await _server.EndSessionAsync(kept.Session, CancellationToken.None);
+            }
+            catch (AccountException ex)
+            {
+                TrovolveLog.AccountFailed(_log, ex, "Signing out on the server");
+                told = false;
+            }
+            Forget();
+            TrovolveLog.AccountSignedOut(_log);
+            return told;
+        }
+        finally { _turn.Release(); }
+    }
+
+    /// <summary>Deletes the account, with every device's sign-in. No photo, backup or subscription is touched.</summary>
+    /// <exception cref="AccountException">It could not be, and why.</exception>
+    public async Task<AccountAnswer> DeleteAsync(CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try
+        {
+            if (Current() is not { } kept) return AccountAnswer.SignedOut;
+            // Deleted there and forgotten here: not stopped between the two.
+            if (await _server.PassAsync(kept.Session, ct) is not { } pass || !await _server.DeleteAccountAsync(pass, CancellationToken.None)) return AccountAnswer.SignInAgain;
+            Forget();
+            TrovolveLog.AccountDeleted(_log);
+            return AccountAnswer.Done;
+        }
+        finally { _turn.Release(); }
+    }
+
+    private async Task FinishAsync(AccountSession person, CancellationToken ct)
+    {
+        try
+        {
+            var pass = await _server.PassAsync(person.Session, ct) ?? throw new AccountException("The new session gave no pass.");
+            var id = Guid.Parse(await _self.SelfIdAsync(ct)).ToString("D");
+            var key = await _server.AddDeviceAsync(pass, id, _device.Kind, await _self.SelfNameAsync(ct) ?? _device.Name, ct);
+            Keep(new Kept(person.Email, key, person.Session));
+        }
+        catch (Exception ex) when (ex is AccountException or IOException or UnauthorizedAccessException)
+        {
+            TrovolveLog.AccountFailed(_log, ex, "Signing in");
+            throw new AccountException("The code was right, but Trovolve could not finish signing in. Ask for another code and try again.", ex);
+        }
+    }
+
+    private async Task<AccountDevices> ListAsync(CancellationToken ct)
+    {
+        var self = Guid.Parse(await _self.SelfIdAsync(ct)).ToString("D");
+        if (Current() is not { } kept) return new(AccountAnswer.SignedOut, [], self);
+        if (!await _server.OpensAsync(kept.Key, ct))
+        {
+            Forget();
+            TrovolveLog.AccountSignedOut(_log);
+            return new(AccountAnswer.SignedOut, [], self);
+        }
+        var devices = await _server.PassAsync(kept.Session, ct) is { } pass ? await _server.DevicesAsync(pass, ct) : null;
+        return devices is null ? new(AccountAnswer.SignInAgain, [], self) : new(AccountAnswer.Done, devices, self);
+    }
+
+    /// <summary>The address without the spaces around it; refused when it cannot be one.</summary>
+    private static string Address(string email)
+    {
+        var address = email.Trim();
+        var at = address.IndexOf('@');
+        if (at < 1 || at != address.LastIndexOf('@') || address.IndexOf('.', at) < 0 || address.EndsWith('.') || address.Any(char.IsWhiteSpace))
+            throw new AccountException("Type a whole email address, such as name@example.com.");
+        return address;
+    }
+
+    private Kept? Current()
+    {
+        lock (_reading)
+        {
+            if (_read) return _kept;
+            _kept = _secrets.Read() is { } text ? Opened(text) : null;
+            _read = true;
+            return _kept;
+        }
+    }
+
+    private static Kept? Opened(string text)
+    {
+        try { return JsonSerializer.Deserialize(text, AccountJson.Default.Kept); }
+        // Not something Trovolve wrote: the same as nothing kept, and the person signs in again.
+        catch (JsonException) { return null; }
+    }
+
+    private void Keep(Kept kept)
+    {
+        lock (_reading)
+        {
+            _secrets.Save(JsonSerializer.Serialize(kept, AccountJson.Default.Kept));
+            (_kept, _read) = (kept, true);
+        }
+    }
+
+    private void Forget()
+    {
+        lock (_reading)
+        {
+            try { _secrets.Forget(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                TrovolveLog.AccountFailed(_log, ex, "Forgetting the sign-in");
+                throw new AccountException("This device would not forget your sign-in. Try again.", ex);
+            }
+            _kept = null;
+        }
+    }
+
+    /// <summary>What keeps this device signed in.</summary>
+    /// <param name="Email">The account's email.</param>
+    /// <param name="Key">The device's own key.</param>
+    /// <param name="Session">The person's session, which outlives its use by some days.</param>
+    internal sealed record Kept(string Email, string Key, string Session);
+}
+
+/// <summary>The kept sign-in's JSON, written by code made when Trovolve is built, so that a phone's trimmed app keeps it.</summary>
+[JsonSerializable(typeof(AccountSignIn.Kept))]
+internal sealed partial class AccountJson : JsonSerializerContext;

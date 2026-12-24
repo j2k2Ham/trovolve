@@ -1,0 +1,82 @@
+namespace Trovolve.Domain.Services;
+
+/// <summary>What was asked of a person's account could not be done; the message says why and what to do, for the person to read.</summary>
+public sealed class AccountException : Exception
+{
+    /// <summary>Says why in <paramref name="message"/>.</summary>
+    public AccountException(string message) : base(message) { }
+
+    /// <summary>Says why in <paramref name="message"/>, with the error behind it for the log.</summary>
+    public AccountException(string message, Exception inner) : base(message, inner) { }
+}
+
+/// <summary>A device signed in to an account.</summary>
+/// <param name="Id">The device's own lasting id.</param>
+/// <param name="Kind">"phone", "tablet" or "computer".</param>
+/// <param name="Name">What its person calls it.</param>
+/// <param name="SeenAt">When it last asked for the account.</param>
+public sealed record AccountDevice(string Id, string Kind, string Name, DateTimeOffset SeenAt);
+
+/// <summary>A person just signed in.</summary>
+/// <param name="Email">The account's email, as the server writes it.</param>
+/// <param name="Session">What proves who they are for the next days: a secret.</param>
+public sealed record AccountSession(string Email, string Session);
+
+/// <summary>
+/// The servers that keep accounts, asked by the device's own service and never by the page. A session proves who the
+/// person is; from it comes a pass, good for some minutes, that signs devices in and out; a device's key lasts until it
+/// is signed out, and does no more than read the account.
+/// </summary>
+/// <remarks>Each method throws <see cref="AccountException"/> when the server cannot be reached or refuses.</remarks>
+public interface IAccountServer
+{
+    /// <summary>Whether this build has servers to ask.</summary>
+    bool Available { get; }
+
+    /// <summary>Has a sign-in code emailed. Whether the address has an account is never said.</summary>
+    Task SendCodeAsync(string email, CancellationToken ct);
+
+    /// <summary>Signs in with an emailed code, making the account at its first.</summary>
+    Task<AccountSession> SignInAsync(string email, string code, CancellationToken ct);
+
+    /// <summary>A pass for the person of this session; null once the session is over.</summary>
+    Task<string?> PassAsync(string session, CancellationToken ct);
+
+    /// <summary>Ends a session.</summary>
+    Task EndSessionAsync(string session, CancellationToken ct);
+
+    /// <summary>Signs a device in, and gives its key.</summary>
+    Task<string> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct);
+
+    /// <summary>The devices signed in, latest first; null when the pass opens nothing any more.</summary>
+    Task<IReadOnlyList<AccountDevice>?> DevicesAsync(string pass, CancellationToken ct);
+
+    /// <summary>Signs another device out; false when the pass opens nothing any more.</summary>
+    Task<bool> RemoveDeviceAsync(string pass, string id, CancellationToken ct);
+
+    /// <summary>Deletes the account; false when the person must sign in again first.</summary>
+    Task<bool> DeleteAccountAsync(string pass, CancellationToken ct);
+
+    /// <summary>Whether a device's key still opens its account.</summary>
+    Task<bool> OpensAsync(string key, CancellationToken ct);
+
+    /// <summary>Signs out the device whose key this is.</summary>
+    Task SignOutAsync(string key, CancellationToken ct);
+}
+
+/// <summary>Where the device keeps its sign-in: sealed by the system for this person alone, never in the database.</summary>
+/// <remarks>Saving and forgetting throw <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when the system refuses.</remarks>
+public interface IAccountSecrets
+{
+    /// <summary>Whether the system has such a place.</summary>
+    bool Available { get; }
+
+    /// <summary>What was kept; null when there is nothing, or nothing that can still be opened.</summary>
+    string? Read();
+
+    /// <summary>Keeps it, in place of what was there.</summary>
+    void Save(string secret);
+
+    /// <summary>Forgets it. Nothing when there is none.</summary>
+    void Forget();
+}

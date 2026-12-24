@@ -1,0 +1,211 @@
+import { useSyncExternalStore } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SettingsWindow } from '../../components/SettingsWindow';
+import type { AccountAnswer, AccountDeviceDto, AccountDevicesDto, AccountDto } from '../../types';
+import { deferred } from '../deferred';
+
+// The account as the service keeps it, told to the page whenever it changes, as SWR would.
+const store = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const at: { account: unknown; devices: unknown } = { account: undefined, devices: {} };
+  return { at, listeners, subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); } };
+});
+const api = vi.hoisted(() => ({
+  useAccount: vi.fn(), useAccountDevices: vi.fn(), refreshAccount: vi.fn(), sendAccountCode: vi.fn(), signInToAccount: vi.fn(),
+  signOutOfAccount: vi.fn(), removeAccountDevice: vi.fn(), deleteAccount: vi.fn(), usePlan: vi.fn(() => ({})),
+}));
+vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
+
+const pc: AccountDeviceDto = { id: 'pc', kind: 'computer', name: 'Study PC', seenAt: '2026-12-24T10:00:00Z', thisOne: true };
+const phone: AccountDeviceDto = { id: 'ph', kind: 'phone', name: "Jo's iPhone", seenAt: '2026-12-20T10:00:00Z', thisOne: false };
+const notify = vi.fn();
+const onClose = vi.fn();
+const retry = vi.fn();
+
+const accountIs = (email: string | null) => { store.at.account = { available: true, email } satisfies AccountDto; store.listeners.forEach(l => l()); };
+const devicesAre = (state: AccountAnswer, ...devices: AccountDeviceDto[]) => { store.at.devices = { data: { state, devices } satisfies AccountDevicesDto, mutate: retry }; store.listeners.forEach(l => l()); };
+const button = (name: string) => screen.getByRole('button', { name });
+const press = (name: string) => userEvent.click(button(name));
+const settings = () => render(<SettingsWindow settings={{ eraseAskTwice: true, distanceUnit: 'miles', phonesSeen: false, removeLocationWhenSharing: true }} onChange={vi.fn()} notify={notify} onClose={onClose} />);
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  api.usePlan.mockReturnValue({});
+  api.useAccount.mockImplementation(() => ({ data: useSyncExternalStore(store.subscribe, () => store.at.account) }));
+  api.useAccountDevices.mockImplementation(() => useSyncExternalStore(store.subscribe, () => store.at.devices));
+  api.signInToAccount.mockImplementation(async (email: string) => { accountIs(email); return store.at.account; });
+  store.at.account = { available: true, email: null };
+  devicesAre('done', pc, phone);
+});
+
+describe('Account in Settings', () => {
+  it('is not there before the service has said, nor where there are no accounts', () => {
+    store.at.account = undefined;
+    const { rerender } = settings();
+    expect(screen.queryByText('Account')).toBeNull();
+    act(() => { store.at.account = { available: false, email: null }; store.listeners.forEach(l => l()); });
+    rerender(<div />);
+    settings();
+    expect(screen.queryByText('Account')).toBeNull();
+  });
+
+  it('signs in with an emailed code', async () => {
+    settings();
+    await userEvent.type(screen.getByLabelText('Email address'), 'jo@example.com');
+    await press('Email me a code');
+    expect(api.sendAccountCode).toHaveBeenCalledWith('jo@example.com');
+    expect(screen.getByRole('status')).toHaveTextContent('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes.');
+    expect(screen.getByLabelText('Code')).toHaveFocus();
+    await userEvent.type(screen.getByLabelText('Code'), '123456{Enter}');
+    expect(api.signInToAccount).toHaveBeenCalledWith('jo@example.com', '123456');
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Signed in as jo@example.com.', 'ok'));
+    expect(screen.getByText('jo@example.com')).toBeInTheDocument();
+  });
+
+  it('says what went wrong, sends another code, and goes back to another address', async () => {
+    api.sendAccountCode.mockRejectedValueOnce(new Error('Type a whole email address, such as name@example.com.'));
+    settings();
+    await userEvent.type(screen.getByLabelText('Email address'), 'jo');
+    await press('Email me a code');
+    expect(notify).toHaveBeenCalledWith('Type a whole email address, such as name@example.com.', 'error');
+    await press('Email me a code');
+    api.signInToAccount.mockRejectedValueOnce('That is not the code.');
+    await userEvent.type(screen.getByLabelText('Code'), '111111');
+    await press('Sign in');
+    expect(notify).toHaveBeenLastCalledWith('That is not the code.', 'error');
+    await press('Email another code');
+    expect(api.sendAccountCode).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(screen.getByLabelText('Code')).toHaveValue(''));
+    await press('Use another address');
+    expect(screen.getByLabelText('Email address')).toHaveValue('jo');
+  });
+
+  it('lists the devices, and signs another out after a question that has Escape to itself', async () => {
+    accountIs('jo@example.com');
+    settings();
+    const [mine, other] = screen.getAllByRole('listitem');
+    expect(mine).toHaveTextContent('Study PCComputer · This computer');
+    expect(within(mine).queryByRole('button')).toBeNull();
+    expect(other).toHaveTextContent(/Jo's iPhonePhone · Last used .*2026/);
+
+    await press("Remove Jo's iPhone");
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    api.removeAccountDevice.mockImplementation(async () => { devicesAre('done', pc); return 'done'; });
+    await press("Remove Jo's iPhone");
+    expect(screen.getByRole('alertdialog', { name: "Sign out Jo's iPhone?" })).toHaveTextContent('That phone is signed out of your account. Nothing on it is deleted.');
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign out' }));
+    expect(api.removeAccountDevice).toHaveBeenCalledWith('ph');
+    expect(notify).toHaveBeenCalledWith("Signed out Jo's iPhone.", 'ok');
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('asks to sign in again when a device cannot be removed without it', async () => {
+    accountIs('jo@example.com');
+    settings();
+    api.removeAccountDevice.mockImplementation(async () => { devicesAre('signInAgain'); return 'signInAgain'; });
+    await press("Remove Jo's iPhone");
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign out' }));
+    expect(notify).not.toHaveBeenCalled();
+    await press('Sign in again');
+    await press('Cancel');
+    await press('Sign in again');
+    // The account's own address, which cannot be another.
+    expect(screen.queryByLabelText('Email address')).toBeNull();
+    await press('Email me a code');
+    expect(api.sendAccountCode).toHaveBeenCalledWith('jo@example.com');
+    api.signInToAccount.mockImplementation(async () => { devicesAre('done', pc); return store.at.account; });
+    await userEvent.type(screen.getByLabelText('Code'), '123456{Enter}');
+    expect(await screen.findByRole('listitem')).toHaveTextContent('Study PC');
+  });
+
+  it('says so while the devices are looked for, and why when they cannot be had', async () => {
+    accountIs('jo@example.com');
+    store.at.devices = {};
+    settings();
+    expect(screen.getByRole('status')).toHaveTextContent('Finding your devices…');
+    act(() => { store.at.devices = { error: new Error('Trovolve could not reach your account.'), mutate: retry }; store.listeners.forEach(l => l()); });
+    expect(screen.getByText('Trovolve could not reach your account.')).toBeInTheDocument();
+    await press('Try again');
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it('says when this computer was signed out from another device', () => {
+    accountIs('jo@example.com');
+    devicesAre('signedOut');
+    api.refreshAccount.mockImplementation(async () => accountIs(null));
+    settings();
+    expect(notify).toHaveBeenCalledExactlyOnceWith('This computer was signed out of your account from another device.', 'ok');
+    expect(button('Email me a code')).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, 'Signed out.'],
+    [false, 'Signed out here. Trovolve could not reach your account, which lists this computer until you remove it there.'],
+  ])('signs out after a question (server told: %s)', async (told, words) => {
+    accountIs('jo@example.com');
+    const answer = deferred<boolean>();
+    api.signOutOfAccount.mockReturnValue(answer.promise);
+    settings();
+    await press('Sign out…');
+    await press('Sign out');
+    expect(button('Working…')).toBeDisabled();
+    await act(async () => { accountIs(null); answer.resolve(told); });
+    expect(notify).toHaveBeenCalledWith(words, 'ok');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(button('Email me a code')).toBeInTheDocument();
+  });
+
+  it('says why when signing out fails, and stays signed in', async () => {
+    accountIs('jo@example.com');
+    api.signOutOfAccount.mockRejectedValue(new Error('This device would not forget your sign-in. Try again.'));
+    settings();
+    await press('Sign out…');
+    await press('Sign out');
+    expect(notify).toHaveBeenCalledWith('This device would not forget your sign-in. Try again.', 'error');
+    await press('Sign out…');
+    await press('Cancel');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('deletes the account after a question, signing in once more first when it must', async () => {
+    accountIs('jo@example.com');
+    api.deleteAccount.mockResolvedValue('signInAgain');
+    settings();
+    await press('Delete account…');
+    const question = screen.getByRole('alertdialog', { name: 'Delete your Trovolve account?' });
+    expect(question).toHaveTextContent('The account of jo@example.com is deleted for good, and every device is signed out.');
+    expect(question).toHaveTextContent('A subscription is not cancelled by this.');
+    await press('Cancel');
+    expect(api.deleteAccount).not.toHaveBeenCalled();
+    await press('Delete account…');
+    await press('Delete account');
+    expect(screen.getByText(/sign in once more/)).toBeInTheDocument();
+    await press('Cancel');
+    await press('Delete account…');
+    await press('Delete account');
+
+    await press('Email me a code');
+    api.deleteAccount.mockImplementation(async () => { accountIs(null); return 'done'; });
+    await userEvent.type(screen.getByLabelText('Code'), '123456');
+    await press('Delete account');
+    await waitFor(() => expect(notify).toHaveBeenLastCalledWith('Your Trovolve account was deleted.', 'ok'));
+    expect(button('Email me a code')).toBeInTheDocument();
+  });
+
+  it('says so when the account to delete is one this computer was signed out of', async () => {
+    accountIs('jo@example.com');
+    api.deleteAccount.mockResolvedValue('signedOut');
+    settings();
+    await press('Delete account…');
+    await press('Delete account');
+    expect(notify).toHaveBeenCalledWith('This computer was signed out of your account from another device.', 'ok');
+    expect(api.refreshAccount).toHaveBeenCalledOnce();
+  });
+});

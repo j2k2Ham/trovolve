@@ -495,10 +495,32 @@ export const GUIDE: GuideTopic[] = [
           '**Support** opens beneath itself (or press the right arrow) to show **Errors** and the **Support page**. While there are errors, Support says how many.',
           '**Errors** lists everything that went wrong, with the time, until you clear it. While there are any, a red count shows at the top of the page too.',
           'The **Support page** opens the guide or the errors, and has **Email support**: an email to Trovolve’s support with its version and your system already in it, and the last three errors, if any. **Copy details** copies the same, for a message written elsewhere. Beside them are answers to common questions.',
-          '**Settings** has the switch for the second question before moving files to the Recycle Bin, **Continue where you left off**, and **Distances**: miles, or kilometers, for Organize and its map. Settings are kept in this browser.',
+          '**Settings** has your **Account**, the switch for the second question before moving files to the Recycle Bin, **Continue where you left off**, and **Distances**: miles, or kilometers, for Organize and its map. Settings are kept in this browser.',
           '**Continue where you left off** (on unless you turn it off): when Trovolve opens, Clean up shows your last results and Organize your last folder. Turned off, each time Trovolve opens it forgets the last results, as **Clear results** does, and the folders chosen, and starts on the scan screen; your photos are not touched. A reload of the page carries on where it was either way. After your first scan, or the first folder Organize reads, Trovolve asks which you want, once.',
           '**Help** opens this guide.',
           '**About Trovolve** shows the version of Trovolve you are running and who makes it, and holds the support document too, with answers to frequently asked questions (press a question to open its answer) and **Open Support** to reach the Support page, the **Release notes** (what changed in each version, and what is known not to work yet), the **Privacy policy**, the **Terms of use**, and the **Acknowledgements** of what others made that Trovolve uses.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'account',
+    only: COMPUTER,
+    title: 'Your Trovolve account',
+    summary: 'Signing in with an emailed code, the devices signed in, signing out, and deleting the account.',
+    go: { label: 'Open Settings', place: 'settings' },
+    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'devices', 'delete account'],
+    sections: [
+      {
+        text: [
+          'The free plan needs no account, and a computer paired with a phone or tablet that has Pro does not need to sign in either. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Account**, your version of Trovolve has none yet.',
+        ],
+        tips: [
+          '**To sign in**, open **Settings**, type your email address under **Account** and press **Email me a code**. Type the code from the email and press **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If you have no account, this makes one. You must be at least 13.',
+          '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted.',
+          'You stay signed in when Trovolve closes. A week after you signed in, Trovolve asks for a new code before it shows your devices.',
+          '**Sign out…** signs this computer out. Your photos, backups and settings stay as they are.',
+          '**Delete account…** deletes the account for good and signs every device out. If you signed in more than 10 minutes ago, Trovolve asks for a new code first. Your photos and backups are not touched. A subscription is not cancelled: cancel it on the phone or tablet you bought it on.',
         ],
       },
     ],

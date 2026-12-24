@@ -1,0 +1,123 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { AccountServers, CODE } from '../fixtures/accounts';
+import { expect, message, test as base } from '../fixtures/app';
+import { accessible, menu, question } from '../fixtures/screens';
+
+// The program beside servers of the test's own: they are up before it starts, as their address is in its settings.
+const test = base.extend<{ servers: AccountServers }>({
+  servers: async ({}, use) => {
+    const servers = new AccountServers();
+    await use(servers);
+  },
+  settings: async ({ servers }, use) => {
+    const url = await servers.start();
+    await use({ Accounts__AuthUrl: url, Accounts__ServerUrl: url });
+    await servers.stop();
+  },
+});
+
+const PHONE = { id: 'phone', kind: 'phone', name: "Jo's iPhone", seenAt: '2026-12-20T10:00:00Z' };
+
+async function settings(page: Page) {
+  await menu(page, 'Settings');
+  return page.getByRole('dialog', { name: 'Settings' });
+}
+
+async function signIn(page: Page) {
+  const window = await settings(page);
+  await window.getByLabel('Email address').fill('jo@example.com');
+  await window.getByRole('button', { name: 'Email me a code' }).click();
+  await window.getByLabel('Code').fill(CODE);
+  await window.getByRole('button', { name: 'Sign in' }).click();
+  await expect(message(page, 'Signed in as jo@example.com.')).toBeVisible();
+  return window;
+}
+
+test.describe('the account, in Settings on a computer', () => {
+  // Linux, which only the checks run on, has nowhere safe to keep a sign-in; a Mac's is the Keychain of whoever runs this.
+  test.skip(process.platform !== 'win32', 'The sign-in is sealed by Windows here.');
+
+  test('signs in with an emailed code, stays signed in after a reload, removes a phone and signs out', async ({ page, program, servers }) => {
+    await page.goto('/');
+    const window = await settings(page);
+    await accessible(page, 'Settings, signed out');
+    await window.getByLabel('Email address').fill('jo@example.com');
+    await window.getByLabel('Email address').press('Enter');
+    await expect(window.getByRole('status')).toHaveText('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes.');
+    await accessible(page, 'Settings, the code');
+    await window.getByLabel('Code').fill('111111');
+    await window.getByLabel('Code').press('Enter');
+    await expect(message(page, /That is not the code we sent last/)).toBeVisible();
+    await window.getByLabel('Code').fill(CODE);
+    await window.getByLabel('Code').press('Enter');
+    await expect(message(page, 'Signed in as jo@example.com.')).toBeVisible();
+    expect(servers.codes).toEqual(['jo@example.com']);
+
+    // Kept sealed beside the database: neither the address nor the key can be read there, nor in the log.
+    const [key] = servers.devices.keys();
+    const sealed = readFileSync(join(program.data, 'account.sealed'), 'latin1');
+    for (const secret of ['jo@example.com', key]) expect(sealed).not.toContain(secret);
+    const logs = join(program.data, 'logs');
+    for (const log of readdirSync(logs)) expect(readFileSync(join(logs, log), 'utf8')).not.toContain('jo@example.com');
+
+    servers.devices.set('phone', PHONE);
+    await page.reload();
+    await settings(page);
+    const devices = window.getByRole('list', { name: 'Signed in on' }).getByRole('listitem');
+    await expect(devices).toHaveCount(2);
+    await expect(devices.first()).toContainText('Computer · This computer');
+    await accessible(page, 'Settings, signed in');
+    await window.getByRole('button', { name: "Remove Jo's iPhone" }).click();
+    await question(page).getByRole('button', { name: 'Sign out' }).click();
+    await expect(message(page, "Signed out Jo's iPhone.")).toBeVisible();
+    await expect(devices).toHaveCount(1);
+    expect(servers.devices.has('phone')).toBe(false);
+
+    await window.getByRole('button', { name: 'Sign out…' }).click();
+    // Escape puts the question away, not Settings under it.
+    await page.keyboard.press('Escape');
+    await expect(question(page)).toBeHidden();
+    await window.getByRole('button', { name: 'Sign out…' }).click();
+    await question(page).getByRole('button', { name: 'Sign out' }).click();
+    await expect(message(page, 'Signed out.')).toBeVisible();
+    await expect(window.getByLabel('Email address')).toBeVisible();
+    expect(servers.devices.size).toBe(0);
+    expect(readdirSync(program.data)).not.toContain('account.sealed');
+  });
+
+  test('signed out from another device, it says so when Settings is opened', async ({ page, servers }) => {
+    await page.goto('/');
+    await signIn(page);
+    servers.devices.clear();
+    await page.reload();
+    const window = await settings(page);
+    await expect(message(page, 'This computer was signed out of your account from another device.')).toBeVisible();
+    await expect(window.getByLabel('Email address')).toBeVisible();
+  });
+
+  test('a sign-in over a week old is asked for again to see the devices, and to delete the account', async ({ page, servers }) => {
+    await page.goto('/');
+    await signIn(page);
+    [servers.lasting, servers.fresh] = [false, false];
+    await page.reload();
+    const window = await settings(page);
+    await window.getByRole('button', { name: 'Sign in again' }).click();
+    await window.getByRole('button', { name: 'Email me a code' }).click();
+    await window.getByLabel('Code').fill(CODE);
+    await window.getByRole('button', { name: 'Sign in' }).click();
+    await expect(window.getByRole('listitem')).toHaveCount(1);
+
+    servers.fresh = false;
+    await window.getByRole('button', { name: 'Delete account…' }).click();
+    await accessible(page, 'The question before deleting the account');
+    await question(page).getByRole('button', { name: 'Delete account' }).click();
+    await window.getByRole('button', { name: 'Email me a code' }).click();
+    await window.getByLabel('Code').fill(CODE);
+    await window.getByRole('button', { name: 'Delete account' }).click();
+    await expect(message(page, 'Your Trovolve account was deleted.')).toBeVisible();
+    await expect(window.getByLabel('Email address')).toBeVisible();
+    expect(servers.devices.size).toBe(0);
+  });
+});

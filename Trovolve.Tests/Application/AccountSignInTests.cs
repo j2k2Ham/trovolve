@@ -1,0 +1,230 @@
+using Microsoft.Extensions.Logging;
+using Trovolve.Application.Accounts;
+using Trovolve.Domain.Services;
+
+namespace Trovolve.Tests.Application;
+
+/// <summary>The person's account on this device: signed in with an emailed code, kept, listed, signed out and deleted.</summary>
+public sealed class AccountSignInTests
+{
+    private const string Self = "0123456789abcdef0123456789abcdef";
+    private const string SelfDashed = "01234567-89ab-cdef-0123-456789abcdef";
+
+    private readonly FakeAccountServer _server = new();
+    private readonly MemoryAccountSecrets _secrets = new();
+    private readonly MemoryPairs _self = new(Self);
+    private readonly ListLogger<AccountSignIn> _log = new();
+
+    /// <summary>The account as a program just started has it.</summary>
+    private AccountSignIn Started() => new(_server, _secrets, _self, new AccountDeviceKind("computer", "DESKTOP-1"), _log);
+
+    private async Task<AccountSignIn> SignedInAsync(CancellationToken ct)
+    {
+        var account = Started();
+        await account.SignInAsync("Jo@Example.com", "123456", ct);
+        return account;
+    }
+
+    [Test]
+    public async Task A_Code_Signs_This_Device_In_Under_Its_Own_Id_And_Name_And_It_Stays_So_After_A_Restart(CancellationToken ct)
+    {
+        var account = Started();
+        await Assert.That((account.Available, account.Email)).IsEqualTo((true, null));
+        await account.SendCodeAsync("  Jo@Example.com ", ct);
+        // Typed as the email shows it, with a space.
+        await account.SignInAsync(" Jo@Example.com", "123 456", ct);
+
+        await Assert.That(account.Email).IsEqualTo("jo@example.com");
+        await Assert.That(_server.Asked).IsEquivalentTo(["code to Jo@Example.com", "sign in", "pass", "add device"], CollectionOrdering.Matching);
+        await Assert.That(_server.Devices.Values.Single()).IsEqualTo(new AccountDevice(SelfDashed, "computer", "DESKTOP-1", TestClock.Day));
+
+        var again = Started();
+        await Assert.That((again.Email, again.Email)).IsEqualTo(("jo@example.com", "jo@example.com"));
+        // Asked of the system once a run, and never written to the log.
+        await Assert.That(_secrets.Reads).IsEqualTo(2);
+        await Assert.That(_log.Lines.Any(l => l.ToString()!.Contains("example.com", StringComparison.OrdinalIgnoreCase))).IsFalse();
+    }
+
+    [Test]
+    public async Task The_Name_The_Person_Gave_The_Computer_Is_The_One_Listed(CancellationToken ct)
+    {
+        await _self.SaveSelfNameAsync("Study PC", ct);
+        var found = await (await SignedInAsync(ct)).DevicesAsync(ct);
+        await Assert.That((found.Answer, found.Self, found.Devices.Single().Name)).IsEqualTo((AccountAnswer.Done, SelfDashed, "Study PC"));
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("jo")]
+    [Arguments("@example.com")]
+    [Arguments("jo@example")]
+    [Arguments("jo@example.")]
+    [Arguments("jo@a@example.com")]
+    [Arguments("jo smith@example.com")]
+    public async Task What_Cannot_Be_An_Address_Is_Sent_To_No_Server(string email, CancellationToken ct)
+    {
+        var refused = await Assert.ThrowsAsync<AccountException>(() => Started().SendCodeAsync(email, ct));
+        await Assert.That(refused!.Message).IsEqualTo("Type a whole email address, such as name@example.com.");
+        await Assert.ThrowsAsync<AccountException>(() => Started().SignInAsync(email, "123456", ct));
+        await Assert.That(_server.Asked).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_Code_Too_Short_Is_Not_Tried_And_A_Wrong_One_Signs_Nothing_In(CancellationToken ct)
+    {
+        var account = Started();
+        var refused = await Assert.ThrowsAsync<AccountException>(() => account.SignInAsync("jo@example.com", "12345", ct));
+        await Assert.That(refused!.Message).IsEqualTo("Type the 6 digits of the code in the email.");
+        await Assert.That(_server.Asked).IsEmpty();
+        var wrong = await Assert.ThrowsAsync<AccountException>(() => account.SignInAsync("jo@example.com", "654321", ct));
+        await Assert.That((wrong!.Message, account.Email, _secrets.Kept)).IsEqualTo(("Not the code.", null, null));
+    }
+
+    [Test]
+    public async Task Signed_In_Already_It_Signs_In_Again_To_The_Same_Account_Only(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        var refused = await Assert.ThrowsAsync<AccountException>(() => account.SignInAsync("sam@example.com", "123456", ct));
+        await Assert.That(refused!.Message).IsEqualTo("Sign out first, then sign in with another email address.");
+        await account.SignInAsync("JO@example.com", "123456", ct);
+        await Assert.That((await account.DevicesAsync(ct)).Devices.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("add device")]
+    [Arguments("pass")]
+    public async Task A_Right_Code_That_Could_Not_Be_Finished_Says_To_Ask_For_Another(string fails, CancellationToken ct)
+    {
+        _server.Fails = fails;
+        var account = Started();
+        var stopped = await Assert.ThrowsAsync<AccountException>(() => account.SignInAsync("jo@example.com", "123456", ct));
+        await Assert.That(stopped!.Message).IsEqualTo("The code was right, but Trovolve could not finish signing in. Ask for another code and try again.");
+        await Assert.That(account.Email).IsNull();
+    }
+
+    [Test]
+    public async Task A_Session_That_Gives_No_Pass_Or_A_System_That_Will_Not_Keep_The_Sign_In_Leaves_It_Signed_Out(CancellationToken ct)
+    {
+        _server.Meanwhile = what => { if (what == "pass") _server.Sessions.Clear(); };
+        await Assert.ThrowsAsync<AccountException>(() => Started().SignInAsync("jo@example.com", "123456", ct));
+        _server.Meanwhile = _ => { };
+        foreach (var refusal in new Exception[] { new IOException("Full."), new UnauthorizedAccessException("No.") })
+        {
+            _secrets.Refuses = refusal;
+            var account = Started();
+            await Assert.ThrowsAsync<AccountException>(() => account.SignInAsync("jo@example.com", "123456", ct));
+            await Assert.That(account.Email).IsNull();
+        }
+    }
+
+    [Test]
+    public async Task Once_The_Code_Is_Used_Signing_In_Is_Finished_Even_If_The_Page_Has_Gone(CancellationToken ct)
+    {
+        using var gone = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _server.Meanwhile = what => { if (what == "pass") gone.Cancel(); };
+        var account = Started();
+        await account.SignInAsync("jo@example.com", "123456", gone.Token);
+        await Assert.That(account.Email).IsEqualTo("jo@example.com");
+    }
+
+    [Test]
+    public async Task Another_Device_Is_Removed_And_Those_Left_Are_Listed(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.Devices["phone"] = new AccountDevice("phone-id", "phone", "Jo's iPhone", TestClock.Day);
+        await Assert.That((await account.DevicesAsync(ct)).Devices.Select(d => d.Name)).IsEquivalentTo(["DESKTOP-1", "Jo's iPhone"]);
+        var left = await account.RemoveAsync("phone-id", ct);
+        await Assert.That((left.Answer, left.Devices.Single().Name)).IsEqualTo((AccountAnswer.Done, "DESKTOP-1"));
+    }
+
+    [Test]
+    public async Task A_Session_That_Has_Ended_Keeps_This_Device_Signed_In_But_Asks_To_Sign_In_Again(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.Devices["phone"] = new AccountDevice("phone-id", "phone", "Jo's iPhone", TestClock.Day);
+        _server.Sessions.Clear();
+        await Assert.That((await account.DevicesAsync(ct)).Answer).IsEqualTo(AccountAnswer.SignInAgain);
+        await Assert.That((await account.RemoveAsync("phone-id", ct)).Answer).IsEqualTo(AccountAnswer.SignInAgain);
+        await Assert.That(await account.DeleteAsync(ct)).IsEqualTo(AccountAnswer.SignInAgain);
+        await Assert.That((account.Email, _server.Devices.Count)).IsEqualTo(("jo@example.com", 2));
+    }
+
+    [Test]
+    public async Task Removed_From_Another_Device_This_One_Forgets_Its_Sign_In_When_It_Next_Asks(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.Devices.Clear();
+        await Assert.That((await account.DevicesAsync(ct)).Answer).IsEqualTo(AccountAnswer.SignedOut);
+        await Assert.That((account.Email, _secrets.Kept)).IsEqualTo((null, null));
+        // Signed out, no server is asked.
+        _server.Asked.Clear();
+        await Assert.That((await account.DevicesAsync(ct)).Answer).IsEqualTo(AccountAnswer.SignedOut);
+        await Assert.That((await account.RemoveAsync("x", ct)).Answer).IsEqualTo(AccountAnswer.SignedOut);
+        await Assert.That(await account.DeleteAsync(ct)).IsEqualTo(AccountAnswer.SignedOut);
+        await Assert.That(await account.SignOutAsync(ct)).IsTrue();
+        await Assert.That(_server.Asked).IsEmpty();
+    }
+
+    [Test]
+    public async Task Out_Of_Reach_The_Account_Stays_Signed_In(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.Fails = "opens";
+        await Assert.ThrowsAsync<AccountException>(() => account.DevicesAsync(ct));
+        await Assert.That(account.Email).IsEqualTo("jo@example.com");
+    }
+
+    [Test]
+    public async Task Signing_Out_Ends_The_Key_And_The_Session_And_Out_Of_Reach_Signs_Out_Here_All_The_Same(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        await Assert.That(await account.SignOutAsync(ct)).IsTrue();
+        await Assert.That((account.Email, _secrets.Kept, _server.Devices.Count, _server.Sessions.Count)).IsEqualTo((null, null, 0, 0));
+
+        account = await SignedInAsync(ct);
+        _server.Fails = "sign out";
+        await Assert.That(await account.SignOutAsync(ct)).IsFalse();
+        await Assert.That((account.Email, _secrets.Kept, _server.Devices.Count)).IsEqualTo((null, null, 1));
+    }
+
+    [Test]
+    public async Task A_System_That_Will_Not_Forget_Leaves_It_Signed_In_And_Says_So(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        foreach (var refusal in new Exception[] { new IOException("In use."), new UnauthorizedAccessException("No.") })
+        {
+            _secrets.Refuses = refusal;
+            var refused = await Assert.ThrowsAsync<AccountException>(() => account.SignOutAsync(ct));
+            await Assert.That((refused!.Message, account.Email)).IsEqualTo(("This device would not forget your sign-in. Try again.", "jo@example.com"));
+        }
+    }
+
+    [Test]
+    public async Task Deleting_The_Account_Needs_A_Late_Sign_In_And_Leaves_This_Device_Signed_Out(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.Fresh = false;
+        await Assert.That((await account.DeleteAsync(ct), account.Email)).IsEqualTo((AccountAnswer.SignInAgain, "jo@example.com"));
+        _server.Fresh = true;
+        await Assert.That((await account.DeleteAsync(ct), account.Email, _secrets.Kept)).IsEqualTo((AccountAnswer.Done, null, null));
+        await Assert.That(_log.Lines.Count).IsGreaterThan(0);
+    }
+
+    [Test]
+    [Arguments("not json")]
+    [Arguments("null")]
+    public async Task Something_Trovolve_Did_Not_Write_Counts_As_Signed_Out(string kept, CancellationToken ct)
+    {
+        _secrets.Kept = kept;
+        await Assert.That(Started().Email).IsNull();
+    }
+
+    [Test]
+    public async Task There_Is_No_Account_Without_Servers_Or_A_Safe_Place(CancellationToken ct)
+    {
+        _secrets.Available = false;
+        await Assert.That(Started().Available).IsFalse();
+        (_secrets.Available, _server.Available) = (true, false);
+        await Assert.That(Started().Available).IsFalse();
+    }
+}

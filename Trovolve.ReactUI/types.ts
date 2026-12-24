@@ -1054,3 +1054,31 @@ export interface ServerConnectionDto {
   settings: Record<string, string>;
   secrets: Record<string, string>;
 }
+
+/** The person's Trovolve account on this device. */
+export interface AccountDto {
+  /** Whether there are accounts to sign in to here; while not, none is shown. */
+  available: boolean;
+  /** The email this device is signed in with; null when it is not. */
+  email: string | null;
+}
+
+/** What came of asking something of the account: done, the person must sign in again first, or this device is no longer signed in. */
+export type AccountAnswer = 'done' | 'signInAgain' | 'signedOut';
+
+/** A device signed in to the account. */
+export interface AccountDeviceDto {
+  id: string;
+  kind: 'phone' | 'tablet' | 'computer';
+  name: string;
+  /** When it last asked for the account. */
+  seenAt: string;
+  /** The device this page is on. */
+  thisOne: boolean;
+}
+
+/** The devices signed in to the account; none unless done. */
+export interface AccountDevicesDto {
+  state: AccountAnswer;
+  devices: AccountDeviceDto[];
+}

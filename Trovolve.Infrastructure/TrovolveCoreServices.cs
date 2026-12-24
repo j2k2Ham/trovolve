@@ -11,6 +11,7 @@ using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
+using Trovolve.Infrastructure.Accounts;
 using Trovolve.Infrastructure.Hashing;
 using Trovolve.Infrastructure.Map;
 using Trovolve.Infrastructure.Logging;
@@ -57,6 +58,11 @@ public static class TrovolveCoreServices
         s.AddSingleton<IUsageStore>(sp => new LiteDbUsageStore(sp.GetRequiredService<LiteDatabase>()));
         // The usage server, reached only while usage metrics are on: one client for every request, given up after 30 seconds.
         s.AddSingleton<IUsageSender>(_ => new HttpUsageSender(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }));
+        // The account's servers, reached only when the settings name them. The session's cookie is kept by the account itself,
+        // so this client keeps none; a request is given up after 20 seconds.
+        s.AddOptions<AccountOptions>();
+        s.AddSingleton<IAccountServer>(sp => new HttpAccountServer(
+            new HttpClient(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) }, sp.GetRequiredService<IOptions<AccountOptions>>().Value));
         s.AddSingleton<IImageHashingService, Sha256ImageHashingService>();
         s.AddSingleton<IThumbnailStore>(sp =>
             new FileSystemThumbnailStore(sp.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.ResolveThumbnailPath()));

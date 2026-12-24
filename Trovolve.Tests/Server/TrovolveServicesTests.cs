@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Trovolve.Api;
 using Trovolve.Api.About;
+using Trovolve.Application.Accounts;
 using Trovolve.Application.Changes;
 using Trovolve.Application.Scanning;
 using Trovolve.Application.Transfer;
@@ -57,5 +58,14 @@ public sealed class TrovolveServicesTests : IDisposable
         await Assert.That(_f.Services.GetRequiredService<IRecycleBin>().Holds(temp)).IsEqualTo(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS());
         using var off = new ServerFixture("--PhotoStorage:UseRecycleBin=false");
         await Assert.That(off.Services.GetRequiredService<IRecycleBin>().Holds(temp)).IsFalse();
+    }
+
+    [Test]
+    public async Task There_Is_No_Account_Unless_The_Settings_Name_Its_Servers(CancellationToken ct)
+    {
+        await Assert.That(_f.Services.GetRequiredService<AccountSignIn>().Available).IsFalse();
+        using var named = new ServerFixture("--Accounts:AuthUrl=https://auth.example", "--Accounts:ServerUrl=https://accounts.example");
+        await Assert.That(named.Services.GetRequiredService<AccountSignIn>().Available).IsEqualTo(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS());
+        await Assert.That(named.Services.GetRequiredService<AccountSignIn>().Email).IsNull();
     }
 }

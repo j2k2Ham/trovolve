@@ -1,5 +1,5 @@
 import useSWR, { mutate } from 'swr';
-import type { AboutDocument, AboutDto, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
+import type { AboutDocument, AboutDto, AccountAnswer, AccountDevicesDto, AccountDto, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
 
 import { API_BASE } from './apiBase';
 
@@ -359,6 +359,61 @@ export async function chooseTestPlan(plan: TestPlan): Promise<PlanDto> {
 /** Opens the store's own page for changing or cancelling the subscription. */
 export async function manageSubscription() {
   await send(`${planUrl}/manage`, 'POST');
+}
+
+// ---- The person's Trovolve account
+
+const accountUrl = `${API_BASE}/account`;
+const accountDevicesUrl = `${accountUrl}/devices`;
+
+/** Whether there are accounts here, and the email this device is signed in with, as the device itself knows it. */
+export function useAccount() {
+  return useSWR<AccountDto>(accountUrl, json);
+}
+
+/** The devices the account is signed in on, asked of its server; nothing is asked until signed in. */
+export function useAccountDevices(signedIn: boolean) {
+  return useSWR<AccountDevicesDto>(signedIn ? accountDevicesUrl : null, json,
+    { revalidateOnFocus: false, shouldRetryOnError: false });
+}
+
+/** Asks again whether this device is signed in, once something has said that it no longer is. */
+export function refreshAccount() {
+  return mutate(accountUrl);
+}
+
+/** Has a sign-in code emailed. */
+export async function sendAccountCode(email: string) {
+  await json<AccountDto>(`${accountUrl}/code`, { method: 'POST', body: JSON.stringify({ email }) });
+}
+
+/** Signs this device in with an emailed code, and answers with the account. */
+export async function signInToAccount(email: string, code: string): Promise<AccountDto> {
+  const account = await json<AccountDto>(`${accountUrl}/sign-in`, { method: 'POST', body: JSON.stringify({ email, code }) });
+  // Whatever devices were listed before are forgotten, as they may be another account's.
+  await Promise.all([mutate(accountUrl, account, { revalidate: false }), mutate(accountDevicesUrl, undefined)]);
+  return account;
+}
+
+/** Signs this device out; answers whether the account's server was told. */
+export async function signOutOfAccount(): Promise<boolean> {
+  const { told } = await json<{ told: boolean }>(`${accountUrl}/sign-out`, { method: 'POST' });
+  await mutate(accountUrl);
+  return told;
+}
+
+/** Signs another device out of the account; answers what came of it. */
+export async function removeAccountDevice(id: string): Promise<AccountAnswer> {
+  const left = await json<AccountDevicesDto>(`${accountDevicesUrl}/${encodeURIComponent(id)}/remove`, { method: 'POST' });
+  await mutate(accountDevicesUrl, left, { revalidate: false });
+  return left.state;
+}
+
+/** Deletes the account; answers whether it was, the person must sign in again first, or this device was signed out already. */
+export async function deleteAccount(): Promise<AccountAnswer> {
+  const { state } = await json<AccountDevicesDto>(`${accountUrl}/delete`, { method: 'POST' });
+  if (state !== 'signInAgain') await mutate(accountUrl);
+  return state;
 }
 
 // ---- The note asking for a backup, accepted once per person

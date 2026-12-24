@@ -1,0 +1,23 @@
+namespace Trovolve.Domain.Configuration;
+
+/// <summary>
+/// Where people's Trovolve accounts are: the <c>Accounts</c> section of the settings. While either address is missing,
+/// as in every build until accounts are ready for customers, Trovolve has no account to sign in to and shows none.
+/// </summary>
+public sealed class AccountOptions
+{
+    /// <summary>The settings' section these are read from.</summary>
+    public const string Section = "Accounts";
+
+    /// <summary>Neon Auth's address, which sends the codes and says who a person is.</summary>
+    public string AuthUrl { get; set; } = string.Empty;
+
+    /// <summary>The accounts server's address (<c>Trovolve.Accounts</c>), which keeps the devices signed in.</summary>
+    public string ServerUrl { get; set; } = string.Empty;
+
+    /// <summary>Whether both addresses are given, each HTTPS or this machine's own.</summary>
+    public bool Ready => Safe(AuthUrl) && Safe(ServerUrl);
+
+    private static bool Safe(string address)
+        => Uri.TryCreate(address, UriKind.Absolute, out var to) && (to.Scheme == Uri.UriSchemeHttps || (to.Scheme == Uri.UriSchemeHttp && to.IsLoopback));
+}

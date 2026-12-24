@@ -26,12 +26,12 @@ describe('the guide itself', () => {
   it('has a topic for each part of Trovolve on a computer, each told from the others, and says where its buttons go', () => {
     expect(COMPUTER.map(t => t.title)).toEqual([
       'Getting started', 'Scanning for duplicates', 'Reviewing duplicates', 'Similar shots', 'Large videos, screenshots, bursts and blurry shots', 'Organize: suggested folders', 'Organize: folders of your own',
-      'Organize: previewing and moving', 'Organize: selecting and deleting files', 'Backing up a phone to a computer', 'Removed files and the Recycle Bin', 'The free plan and Pro', 'Settings, theme, support and About', 'If something looks wrong',
+      'Organize: previewing and moving', 'Organize: selecting and deleting files', 'Backing up a phone to a computer', 'Removed files and the Recycle Bin', 'The free plan and Pro', 'Settings, theme, support and About', 'Your Trovolve account', 'If something looks wrong',
     ]);
     expect(new Set(GUIDE.map(t => t.id)).size).toBe(GUIDE.length);
     expect(GUIDE.filter(t => t.go).map(t => [t.id, t.go!.place])).toEqual([
       ['scan', 'scan'], ['duplicates', 'duplicates'], ['similar', 'similar'], ['organize', 'organize'], ['own', 'organize'], ['move', 'organize'], ['select', 'organize'],
-      ['removed', 'settings'], ['menu', 'settings'],
+      ['removed', 'settings'], ['menu', 'settings'], ['account', 'settings'],
     ]);
     // Every section says something, and what is marked as a name on screen is closed again.
     for (const t of GUIDE) {
@@ -101,6 +101,7 @@ describe('the guide itself', () => {
     expect(ids('rename by date', 'computer')).toEqual(['phones']);
     expect(ids('unpair', 'computer')).toEqual(['phones']);
     expect(ids('forget this phone', 'computer')).toEqual(['phones']);
+    for (const words of ['login', 'delete account']) expect(ids(words, 'computer')).toEqual(['account']);
     expect(ids('report a problem', 'computer')).toEqual(['menu']);
     expect(ids('email support', 'computer')).toEqual(['menu']);
 
@@ -169,7 +170,7 @@ describe('the help window', () => {
     expect(topic('Getting started')).toHaveAttribute('aria-current', 'page');
     expect(topic('Similar shots')).not.toHaveAttribute('aria-current');
     expect(page()).toHaveAccessibleName('Getting started');
-    expect(page()).toHaveTextContent('1 of 14');
+    expect(page()).toHaveTextContent('1 of 15');
     expect(within(page()).getByText('What Trovolve does, and how to find your way around it.')).toBeInTheDocument();
     expect(within(page()).getAllByText('Clean up')[0].tagName).toBe('STRONG');
     expect(page()).not.toHaveTextContent('**');
@@ -197,11 +198,11 @@ describe('the help window', () => {
     expect(within(page()).queryByRole('button', { name: /^Previous/ })).not.toBeInTheDocument();
     await userEvent.click(within(page()).getByRole('button', { name: /^Next\s*Scanning for duplicates$/ }));
     expect(reading()).toBe('Scanning for duplicates');
-    expect(page()).toHaveTextContent('2 of 14');
+    expect(page()).toHaveTextContent('2 of 15');
     await userEvent.click(within(page()).getByRole('button', { name: /^Previous\s*Getting started$/ }));
     expect(reading()).toBe('Getting started');
     await userEvent.click(topic('If something looks wrong'));
-    expect(within(page()).getByRole('button', { name: /^Previous\s*Settings, theme, support and About$/ })).toBeInTheDocument();
+    expect(within(page()).getByRole('button', { name: /^Previous\s*Your Trovolve account$/ })).toBeInTheDocument();
     expect(within(page()).queryByRole('button', { name: /^Next/ })).not.toBeInTheDocument();
   });
 

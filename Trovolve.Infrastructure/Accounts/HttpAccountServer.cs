@@ -1,0 +1,197 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Trovolve.Domain.Configuration;
+using Trovolve.Domain.Services;
+
+namespace Trovolve.Infrastructure.Accounts;
+
+/// <summary>
+/// Accounts over HTTPS: Neon Auth says who a person is, and the accounts server (<c>Trovolve.Accounts</c>) keeps the
+/// devices signed in. Neon's session is a cookie, kept and sent by hand, so <paramref name="http"/> must keep none itself.
+/// </summary>
+/// <param name="http">One client for every request, keeping no cookies; a request is stopped by its time limit or its token.</param>
+/// <param name="options">The two addresses.</param>
+public sealed class HttpAccountServer(HttpClient http, AccountOptions options) : IAccountServer
+{
+    private const string Unreachable = "Trovolve could not reach your account. Check the internet connection, then try again.";
+    private const string Later = "Trovolve could not reach your account just now. Try again in a few minutes.";
+
+    /// <inheritdoc />
+    public bool Available => options.Ready;
+
+    /// <inheritdoc />
+    public async Task SendCodeAsync(string email, CancellationToken ct)
+    {
+        using var answer = await AuthAsync(HttpMethod.Post, "email-otp/send-verification-otp", null, Body(new CodeWanted(email, "sign-in"), HttpAccountJson.Default.CodeWanted), ct);
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<AccountSession> SignInAsync(string email, string code, CancellationToken ct)
+    {
+        using var answer = await AuthAsync(HttpMethod.Post, "sign-in/email-otp", null, Body(new CodeTyped(email, code), HttpAccountJson.Default.CodeTyped), ct);
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+        var person = await ReadAsync(answer, HttpAccountJson.Default.SignedInPerson, ct);
+        var cookies = answer.Headers.TryGetValues("Set-Cookie", out var set) ? set : [];
+        // Its name, with what comes before it, is Neon's to choose, so the cookie is kept as "name=value".
+        var session = cookies.Select(c => c.Split(';')[0]).FirstOrDefault(c => c.Contains("session_token=", StringComparison.Ordinal));
+        return session is null ? throw new AccountException(Later) : new AccountSession(person.User.Email, session);
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> PassAsync(string session, CancellationToken ct)
+    {
+        using var answer = await AuthAsync(HttpMethod.Get, "token", session, null, ct);
+        if (answer.StatusCode == HttpStatusCode.Unauthorized) return null;
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+        return (await ReadAsync(answer, HttpAccountJson.Default.PassGiven, ct)).Token;
+    }
+
+    /// <inheritdoc />
+    public async Task EndSessionAsync(string session, CancellationToken ct)
+    {
+        using var answer = await AuthAsync(HttpMethod.Post, "sign-out", session, new StringContent("{}", MediaTypeHeaderValue.Parse("application/json")), ct);
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<string> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct)
+    {
+        using var answer = await ServerAsync(HttpMethod.Post, "devices", pass, Body(new NewDevice(id, kind, name), HttpAccountJson.Default.NewDevice), ct);
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+        return (await ReadAsync(answer, HttpAccountJson.Default.KeyGiven, ct)).Key;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AccountDevice>?> DevicesAsync(string pass, CancellationToken ct)
+    {
+        using var answer = await ServerAsync(HttpMethod.Get, "devices", pass, null, ct);
+        if (answer.StatusCode == HttpStatusCode.Unauthorized) return null;
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+        return (await ReadAsync(answer, HttpAccountJson.Default.DeviceList, ct)).Devices;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> RemoveDeviceAsync(string pass, string id, CancellationToken ct)
+    {
+        using var answer = await ServerAsync(HttpMethod.Delete, $"devices/{Uri.EscapeDataString(id)}", pass, null, ct);
+        if (answer.StatusCode == HttpStatusCode.Unauthorized) return false;
+        return answer.IsSuccessStatusCode ? true : throw await RefusedAsync(answer, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> DeleteAccountAsync(string pass, CancellationToken ct)
+    {
+        using var answer = await ServerAsync(HttpMethod.Delete, "account", pass, null, ct);
+        if (answer.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return false;
+        return answer.IsSuccessStatusCode ? true : throw await RefusedAsync(answer, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> OpensAsync(string key, CancellationToken ct)
+    {
+        using var answer = await ServerAsync(HttpMethod.Get, "account", key, null, ct);
+        if (answer.StatusCode == HttpStatusCode.Unauthorized) return false;
+        return answer.IsSuccessStatusCode ? true : throw await RefusedAsync(answer, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task SignOutAsync(string key, CancellationToken ct)
+    {
+        using var answer = await ServerAsync(HttpMethod.Delete, "device", key, null, ct);
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+    }
+
+    private Task<HttpResponseMessage> AuthAsync(HttpMethod method, string path, string? session, HttpContent? body, CancellationToken ct)
+    {
+        var asked = new HttpRequestMessage(method, $"{options.AuthUrl.TrimEnd('/')}/{path}") { Content = body };
+        // Neon answers only an origin among its trusted domains, which our server's own address is.
+        asked.Headers.Add("Origin", new Uri(options.ServerUrl).GetLeftPart(UriPartial.Authority));
+        if (session is not null) asked.Headers.Add("Cookie", session);
+        return SendAsync(asked, ct);
+    }
+
+    private Task<HttpResponseMessage> ServerAsync(HttpMethod method, string path, string token, HttpContent? body, CancellationToken ct)
+    {
+        var asked = new HttpRequestMessage(method, $"{options.ServerUrl.TrimEnd('/')}/{path}") { Content = body };
+        asked.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return SendAsync(asked, ct);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage asked, CancellationToken ct)
+    {
+        using (asked)
+        {
+            try { return await http.SendAsync(asked, ct); }
+            catch (HttpRequestException ex) { throw new AccountException(Unreachable, ex); }
+            // The client's own time limit, not the caller giving up, which goes on as it is.
+            catch (TaskCanceledException ex) when (!ct.IsCancellationRequested) { throw new AccountException(Unreachable, ex); }
+        }
+    }
+
+    // Sent whole, with its length, as a server may not take a body sent in pieces.
+    private static ByteArrayContent Body<T>(T value, JsonTypeInfo<T> type)
+    {
+        var body = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(value, type));
+        body.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        return body;
+    }
+
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage answer, JsonTypeInfo<T> type, CancellationToken ct) where T : class
+    {
+        try { return JsonSerializer.Deserialize(await answer.Content.ReadAsStringAsync(ct), type) ?? throw new JsonException("Nothing was answered."); }
+        catch (JsonException ex) { throw new AccountException(Later, ex); }
+    }
+
+    /// <summary>Why a server refused, in words for the person; the status and the server's code go to the log with it.</summary>
+    private static async Task<AccountException> RefusedAsync(HttpResponseMessage answer, CancellationToken ct)
+    {
+        var said = await answer.Content.ReadAsStringAsync(ct);
+        var code = Code(said);
+        var words = (code, answer.StatusCode) switch
+        {
+            ("INVALID_OTP", _) => "That is not the code we sent last, or it was used already. Check the newest email, or ask for another code.",
+            ("OTP_EXPIRED", _) => "That code is too old: a code works for 5 minutes. Ask for another.",
+            ("TOO_MANY_ATTEMPTS", _) => "That code was typed wrong too many times, and no longer works. Ask for another.",
+            ("INVALID_EMAIL", _) => "Type a whole email address, such as name@example.com.",
+            (_, HttpStatusCode.TooManyRequests) => "Too many tries. Wait a minute, then try again.",
+            _ => Later,
+        };
+        return new AccountException(words, new HttpRequestException($"Answered {(int)answer.StatusCode} {code}", null, answer.StatusCode));
+    }
+
+    private static string? Code(string said)
+    {
+        try { return JsonSerializer.Deserialize(said, HttpAccountJson.Default.Refusal)?.Code; }
+        // A refusal that is not JSON, as from a server between: its status is all there is to go by.
+        catch (JsonException) { return null; }
+    }
+
+    internal sealed record CodeWanted(string Email, string Type);
+    internal sealed record CodeTyped(string Email, string Otp);
+    internal sealed record Person(string Email);
+    internal sealed record SignedInPerson(Person User);
+    internal sealed record PassGiven(string Token);
+    internal sealed record NewDevice(string Id, string Kind, string Name);
+    internal sealed record KeyGiven(string Key);
+    internal sealed record DeviceList(IReadOnlyList<AccountDevice> Devices);
+    internal sealed record Refusal(string? Code);
+}
+
+/// <summary>
+/// The JSON the account's servers are sent and answer, read and written by code made when Trovolve is built. An answer
+/// that lacks a part Trovolve needs is refused, not read as empty.
+/// </summary>
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true)]
+[JsonSerializable(typeof(HttpAccountServer.CodeWanted))]
+[JsonSerializable(typeof(HttpAccountServer.CodeTyped))]
+[JsonSerializable(typeof(HttpAccountServer.SignedInPerson))]
+[JsonSerializable(typeof(HttpAccountServer.PassGiven))]
+[JsonSerializable(typeof(HttpAccountServer.NewDevice))]
+[JsonSerializable(typeof(HttpAccountServer.KeyGiven))]
+[JsonSerializable(typeof(HttpAccountServer.DeviceList))]
+[JsonSerializable(typeof(HttpAccountServer.Refusal))]
+internal sealed partial class HttpAccountJson : JsonSerializerContext;

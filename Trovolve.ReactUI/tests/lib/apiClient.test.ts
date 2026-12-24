@@ -1169,3 +1169,57 @@ describe("a phone's locations", () => {
     expect(lastRequest().init?.body).toBe('{}');
   });
 });
+
+describe('the account', () => {
+  it('asks for the devices only once signed in, and for the account again when told it changed', async () => {
+    const api = await load();
+    api.useAccount();
+    expect(swr.useSWR).toHaveBeenLastCalledWith(`${API}/account`, expect.any(Function));
+    api.useAccountDevices(false);
+    expect(swr.useSWR).toHaveBeenLastCalledWith(null, expect.any(Function), expect.anything());
+    api.useAccountDevices(true);
+    expect(swr.useSWR).toHaveBeenLastCalledWith(`${API}/account/devices`, expect.any(Function), expect.anything());
+    await api.refreshAccount();
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account`);
+  });
+
+  it('has a code emailed, and signs in with it, forgetting the devices listed before', async () => {
+    const api = await load();
+    answering({ available: true, email: null });
+    await api.sendAccountCode('jo@example.com');
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/code`, init: { method: 'POST', body: '{"email":"jo@example.com"}' } });
+    const account = { available: true, email: 'jo@example.com' };
+    answering(account);
+    expect(await api.signInToAccount('jo@example.com', '123456')).toEqual(account);
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/sign-in`, init: { method: 'POST', body: '{"email":"jo@example.com","code":"123456"}' } });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/account`, account, { revalidate: false });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/account/devices`, undefined);
+  });
+
+  it('signs out, and says whether the server was told', async () => {
+    const api = await load();
+    answering({ told: false });
+    expect(await api.signOutOfAccount()).toBe(false);
+    expect(lastRequest().url).toBe(`${API}/account/sign-out`);
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account`);
+  });
+
+  it('removes a device, keeping the list it is answered with', async () => {
+    const api = await load();
+    const left = { state: 'done', devices: [] };
+    answering(left);
+    expect(await api.removeAccountDevice('a/b')).toBe('done');
+    expect(lastRequest().url).toBe(`${API}/account/devices/a%2Fb/remove`);
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account/devices`, left, { revalidate: false });
+  });
+
+  it('deletes the account, which stays as it is while the person must sign in again', async () => {
+    const api = await load();
+    answering({ state: 'signInAgain', devices: [] });
+    expect(await api.deleteAccount()).toBe('signInAgain');
+    expect(swr.mutate).not.toHaveBeenCalled();
+    answering({ state: 'done', devices: [] });
+    expect(await api.deleteAccount()).toBe('done');
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account`);
+  });
+});

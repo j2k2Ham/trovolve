@@ -41,6 +41,8 @@ npm run typecheck
   - `timings` overrides what `product.json` sets of the page's timings; the stand-in phone waits 0.2 seconds after a swipe, not 3, unless a test of the wait says otherwise. `played` lists the videos the phone was asked to play.
 - **The note asking for a backup** is accepted through the program before every test (`noteAccepted`, on by default in `fixtures/app.ts`, which posts `terms/accept`); a test of the note itself says `test.use({ noteAccepted: false })`.
 - **Continue where you left off** is answered yes before every test (`continueAnswered`, on by default, added to the page's settings at each visit), so its question after the first scan is not in the way; its own test says `test.use({ continueAnswered: false })`.
+- **The program's own settings:** `settings` (`fixtures/app.ts`) adds environment variables to the program a test starts. `account.spec.ts` names servers of its own with it (`AccountServers`, `fixtures/accounts.ts`), and runs on Windows only, where the sign-in is sealed.
+- **An error's message** starts with a hidden "Error: ", so a pattern for it cannot start with `^`.
 - **The launch** covers the page for minutes when the app first loads; the fixture starts every page as a reload would, with it played (`launch`, off by default), and only `launch.spec.ts` says `test.use({ launch: true })`.
 - **`@phone`:** add it to a test's name when it must also work at a phone's size and in WebKit.
 

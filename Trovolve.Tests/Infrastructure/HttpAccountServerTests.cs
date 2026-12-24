@@ -1,0 +1,158 @@
+using System.Net;
+using Trovolve.Domain.Configuration;
+using Trovolve.Domain.Services;
+using Trovolve.Infrastructure.Accounts;
+
+namespace Trovolve.Tests.Infrastructure;
+
+/// <summary>The account's servers over HTTPS, answered as Neon Auth and the accounts server were seen to (2026-12-24).</summary>
+public sealed class HttpAccountServerTests
+{
+    private const string Auth = "https://auth.example/neondb/auth";
+    private const string Server = "https://accounts.example";
+
+    private readonly FakeNetwork _network = new();
+
+    private HttpAccountServer Accounts() => new(new HttpClient(_network), new AccountOptions { AuthUrl = Auth, ServerUrl = Server + "/" });
+
+    /// <summary>A network that never answers, until the request is given up.</summary>
+    private sealed class SilentNetwork : HttpMessageHandler
+    {
+        /// <inheritdoc />
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+
+    private static HttpResponseMessage SignedIn(params string[] cookies)
+    {
+        var answer = FakeNetwork.Json("""{"token":"t","user":{"name":"","email":"jo@example.com","id":"1"}}""");
+        foreach (var cookie in cookies) answer.Headers.Add("Set-Cookie", cookie);
+        return answer;
+    }
+
+    [Test]
+    [Arguments("https://a.example", "https://b.example", true)]
+    [Arguments("http://localhost:1", "http://127.0.0.1:2", true)]
+    [Arguments("", "https://b.example", false)]
+    [Arguments("https://a.example", "", false)]
+    [Arguments("http://a.example", "https://b.example", false)]
+    [Arguments("ftp://a.example", "https://b.example", false)]
+    public async Task Both_Addresses_Are_Needed_And_Neither_May_Be_Plain_Http_Elsewhere(string auth, string server, bool ready, CancellationToken ct)
+        => await Assert.That(new HttpAccountServer(new HttpClient(_network), new AccountOptions { AuthUrl = auth, ServerUrl = server }).Available).IsEqualTo(ready);
+
+    [Test]
+    public async Task A_Code_Is_Asked_For_And_Typed_And_The_Session_Is_The_Cookie_That_Comes_Back(CancellationToken ct)
+    {
+        _network.On($"{Auth}/email-otp/send-verification-otp", """{"success":true}""")
+            .On(HttpMethod.Post, $"{Auth}/sign-in/email-otp", _ => SignedIn("other=1; Path=/", "__Secure-neon-auth.session_token=abc.d%2F; Max-Age=604800; Path=/; HttpOnly"));
+        var accounts = Accounts();
+        await accounts.SendCodeAsync("jo@example.com", ct);
+        await Assert.That(await accounts.SignInAsync("jo@example.com", "123456", ct)).IsEqualTo(new AccountSession("jo@example.com", "__Secure-neon-auth.session_token=abc.d%2F"));
+
+        await Assert.That(_network.Asked.Select(a => a.Body)).IsEquivalentTo(["""{"email":"jo@example.com","type":"sign-in"}""", """{"email":"jo@example.com","otp":"123456"}"""], CollectionOrdering.Matching);
+        // Neon answers only an origin it trusts: our server's own address.
+        await Assert.That(_network.Asked.All(a => a.Headers["Origin"] == Server && a.Headers["Content-Type"] == "application/json")).IsTrue();
+    }
+
+    [Test]
+    public async Task The_Session_Gives_A_Pass_While_It_Lasts_And_Can_Be_Ended(CancellationToken ct)
+    {
+        _network.On($"{Auth}/token", """{"token":"pass"}""").On($"{Auth}/sign-out", """{"success":true}""");
+        await Assert.That(await Accounts().PassAsync("c=1", ct)).IsEqualTo("pass");
+        await Accounts().EndSessionAsync("c=1", ct);
+        await Assert.That(_network.Asked.All(a => a.Headers["Cookie"] == "c=1")).IsTrue();
+        _network.On($"{Auth}/token", """{"code":"UNAUTHORIZED"}""", HttpStatusCode.Unauthorized);
+        await Assert.That(await Accounts().PassAsync("c=1", ct)).IsNull();
+    }
+
+    [Test]
+    public async Task A_Device_Is_Signed_In_Listed_Removed_And_Signed_Out(CancellationToken ct)
+    {
+        _network.On(HttpMethod.Post, $"{Server}/devices", _ => FakeNetwork.Json("""{"key":"k"}""", HttpStatusCode.Created))
+            .On(HttpMethod.Get, $"{Server}/devices", _ => FakeNetwork.Json("""{"devices":[{"id":"i","kind":"phone","name":"Jo's iPhone","seenAt":"2026-12-24T10:00:00.000Z"}]}"""))
+            .On(HttpMethod.Delete, $"{Server}/", _ => FakeNetwork.Status(HttpStatusCode.NoContent))
+            .On(HttpMethod.Get, $"{Server}/account", _ => FakeNetwork.Json("""{"email":"jo@example.com"}"""));
+        var accounts = Accounts();
+        await Assert.That(await accounts.AddDeviceAsync("pass", "id", "computer", "PC", ct)).IsEqualTo("k");
+        await Assert.That((await accounts.DevicesAsync("pass", ct))!.Single()).IsEqualTo(new AccountDevice("i", "phone", "Jo's iPhone", new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero)));
+        await Assert.That(await accounts.RemoveDeviceAsync("pass", "a/b", ct)).IsTrue();
+        await Assert.That(await accounts.DeleteAccountAsync("pass", ct)).IsTrue();
+        await Assert.That(await accounts.OpensAsync("key", ct)).IsTrue();
+        await accounts.SignOutAsync("key", ct);
+        await Assert.That(_network.Asked.Select(a => $"{a.Method} {a.Url[Server.Length..]} {a.Headers["Authorization"]}")).IsEquivalentTo(
+            ["POST /devices Bearer pass", "GET /devices Bearer pass", "DELETE /devices/a%2Fb Bearer pass", "DELETE /account Bearer pass", "GET /account Bearer key", "DELETE /device Bearer key"], CollectionOrdering.Matching);
+        await Assert.That(_network.Asked[0].Body).IsEqualTo("""{"id":"id","kind":"computer","name":"PC"}""");
+    }
+
+    [Test]
+    public async Task What_Opens_Nothing_Any_More_Is_Told_Apart_From_A_Failure(CancellationToken ct)
+    {
+        _network.On($"{Server}/", """{"error":"signed_out"}""", HttpStatusCode.Unauthorized);
+        var accounts = Accounts();
+        await Assert.That((await accounts.DevicesAsync("p", ct) is null, await accounts.RemoveDeviceAsync("p", "i", ct), await accounts.DeleteAccountAsync("p", ct), await accounts.OpensAsync("k", ct)))
+            .IsEqualTo((true, false, false, false));
+        _network.On($"{Server}/account", """{"error":"sign_in_again"}""", HttpStatusCode.Forbidden);
+        await Assert.That(await accounts.DeleteAccountAsync("p", ct)).IsFalse();
+    }
+
+    [Test]
+    [Arguments("""{"code":"INVALID_OTP"}""", 400, "That is not the code we sent last")]
+    [Arguments("""{"code":"OTP_EXPIRED"}""", 400, "That code is too old")]
+    [Arguments("""{"code":"TOO_MANY_ATTEMPTS"}""", 403, "That code was typed wrong too many times")]
+    [Arguments("""{"code":"INVALID_EMAIL"}""", 400, "Type a whole email address")]
+    [Arguments("", 429, "Too many tries.")]
+    [Arguments("<html>", 502, "Trovolve could not reach your account just now.")]
+    [Arguments("null", 500, "Trovolve could not reach your account just now.")]
+    public async Task Each_Refusal_Says_What_To_Do(string said, int status, string words, CancellationToken ct)
+    {
+        _network.On("https://", said, (HttpStatusCode)status);
+        var accounts = Accounts();
+        foreach (var asking in new Func<Task>[]
+        {
+            () => accounts.SendCodeAsync("jo@example.com", ct), () => accounts.SignInAsync("jo@example.com", "123456", ct), () => accounts.PassAsync("s", ct),
+            () => accounts.EndSessionAsync("s", ct), () => accounts.AddDeviceAsync("p", "i", "computer", "PC", ct), () => accounts.SignOutAsync("k", ct),
+        })
+            await Assert.That((await Assert.ThrowsAsync<AccountException>(asking))!.Message).StartsWith(words);
+    }
+
+    [Test]
+    public async Task A_Server_Down_Late_Or_Answering_Something_Else_Is_Said_As_Out_Of_Reach(CancellationToken ct)
+    {
+        _network.On("https://", "down", HttpStatusCode.ServiceUnavailable);
+        var accounts = Accounts();
+        foreach (var asking in new Func<Task>[] { () => accounts.DevicesAsync("p", ct), () => accounts.RemoveDeviceAsync("p", "i", ct), () => accounts.DeleteAccountAsync("p", ct), () => accounts.OpensAsync("k", ct) })
+            await Assert.That((await Assert.ThrowsAsync<AccountException>(asking))!.Message).StartsWith("Trovolve could not reach your account just now.");
+
+        // An answer without the part it is asked for, and a sign-in with no cookie, or none of ours.
+        foreach (var said in new[] { "{}", "null", "hello" })
+        {
+            _network.On($"{Auth}/token", said);
+            await Assert.ThrowsAsync<AccountException>(() => accounts.PassAsync("s", ct));
+        }
+        foreach (var cookies in new string[][] { [], ["other=1"] })
+        {
+            _network.On(HttpMethod.Post, $"{Auth}/sign-in", _ => SignedIn(cookies));
+            await Assert.ThrowsAsync<AccountException>(() => accounts.SignInAsync("jo@example.com", "123456", ct));
+        }
+
+        _network.Down = true;
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => accounts.OpensAsync("k", ct)))!.Message).StartsWith("Trovolve could not reach your account. Check the internet");
+    }
+
+    [Test]
+    public async Task A_Server_That_Never_Answers_Is_Given_Up_But_A_Caller_Who_Stops_Is_Not_Told_It_Failed(CancellationToken ct)
+    {
+        var options = new AccountOptions { AuthUrl = Auth, ServerUrl = Server };
+        using (var http = new HttpClient(new SilentNetwork()) { Timeout = TimeSpan.FromMilliseconds(50) })
+            await Assert.ThrowsAsync<AccountException>(() => new HttpAccountServer(http, options).OpensAsync("k", ct));
+        using (var http = new HttpClient(new SilentNetwork()))
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            stop.CancelAfter(TimeSpan.FromMilliseconds(50));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => new HttpAccountServer(http, options).OpensAsync("k", stop.Token));
+        }
+    }
+}

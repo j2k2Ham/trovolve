@@ -1,0 +1,59 @@
+using System.Text.Json.Serialization;
+
+namespace Trovolve.Contracts.Accounts;
+
+/// <summary>The person's Trovolve account on this device.</summary>
+public sealed class AccountDto
+{
+    /// <summary>Whether there are accounts to sign in to here; while not, the page shows none.</summary>
+    [JsonPropertyName("available")] public bool Available { get; init; }
+    /// <summary>The email this device is signed in with; null when it is not.</summary>
+    [JsonPropertyName("email")] public string? Email { get; init; }
+}
+
+/// <summary>Asks for a sign-in code.</summary>
+public sealed class AccountCodeRequest
+{
+    /// <summary>Where to send it.</summary>
+    [JsonPropertyName("email")] public string Email { get; init; } = string.Empty;
+}
+
+/// <summary>Signs in with an emailed code.</summary>
+public sealed class AccountSignInRequest
+{
+    /// <summary>The address the code was sent to.</summary>
+    [JsonPropertyName("email")] public string Email { get; init; } = string.Empty;
+    /// <summary>The code, spaces and all.</summary>
+    [JsonPropertyName("code")] public string Code { get; init; } = string.Empty;
+}
+
+/// <summary>This device signed out.</summary>
+public sealed class AccountSignedOutDto
+{
+    /// <summary>Whether the account was told. Not told, it lists this device until it is removed there.</summary>
+    [JsonPropertyName("told")] public bool Told { get; init; }
+}
+
+/// <summary>A device signed in to the account.</summary>
+public sealed class AccountDeviceDto
+{
+    /// <summary>What to name it by when removing it.</summary>
+    [JsonPropertyName("id")] public string Id { get; init; } = string.Empty;
+    /// <summary>"phone", "tablet" or "computer".</summary>
+    [JsonPropertyName("kind")] public string Kind { get; init; } = string.Empty;
+    /// <summary>What its person calls it.</summary>
+    [JsonPropertyName("name")] public string Name { get; init; } = string.Empty;
+    /// <summary>When it last asked for the account.</summary>
+    [JsonPropertyName("seenAt")] public DateTimeOffset SeenAt { get; init; }
+    /// <summary>Whether it is the device answering.</summary>
+    [JsonPropertyName("thisOne")] public bool ThisOne { get; init; }
+}
+
+/// <summary>The devices signed in, or what came of asking for something only a person just signed in may do.</summary>
+public sealed class AccountDevicesDto
+{
+    /// <summary>"done", "signInAgain" when the person must sign in again first, or "signedOut" when this device no longer is signed in.</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = string.Empty;
+    /// <summary>The devices, latest first; empty unless done.</summary>
+    [JsonPropertyName("devices")] public IReadOnlyList<AccountDeviceDto> Devices { get; init; } = [];
+}
