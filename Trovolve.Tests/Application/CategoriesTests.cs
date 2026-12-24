@@ -213,7 +213,7 @@ public sealed class CategoriesOnAComputerTests : IDisposable
         await Repo.SaveAllAsync([
             TestPhotos.Video("Trip.MOV", size: 900L * 1024 * 1024), TestPhotos.Video("Short.MOV", size: 50L * 1024 * 1024),
             Said(TestPhotos.Make("Screenshot 2026-11-17.png", format: "PNG"), p => p.IsScreenshot = true),
-            Said(TestPhotos.Make("Shaken.JPG"), p => p.Sharpness = 120), Said(TestPhotos.Make("Sharp.JPG"), p => p.Sharpness = 2400),
+            Said(TestPhotos.Make("Shaken.JPG"), p => p.Sharpness = 169.9), Said(TestPhotos.Make("Soft.JPG"), p => p.Sharpness = 170), Said(TestPhotos.Make("Sharp.JPG"), p => p.Sharpness = 2400),
             Said(TestPhotos.Make("Unmeasured.JPG"), p => p.Sharpness = null),
             TestPhotos.Make("IMG-WA0001.jpg", folder: Path.Combine(_root.FullName, "WhatsApp", "Media")),
             Said(TestPhotos.Make("B1.JPG", taken: at), p => p.Sharpness = 500), Said(TestPhotos.Make("B2.JPG", taken: at.AddMilliseconds(300)), p => p.Sharpness = 900),

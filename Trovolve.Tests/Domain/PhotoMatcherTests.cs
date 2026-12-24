@@ -63,6 +63,8 @@ public class PhotoMatcherTests
 
     [Test]
     [Arguments(0.1, MatchKind.SamePicture)]
+    [Arguments(0.18, MatchKind.SamePicture)]
+    [Arguments(0.21, MatchKind.Similar)]
     [Arguments(0.3, MatchKind.Similar)] // as close as burst frames get: not enough without a capture time
     public async Task Without_Capture_Times_Pixels_Must_Match_More_Closely(double difference, MatchKind expected, CancellationToken ct)
     {
@@ -73,7 +75,9 @@ public class PhotoMatcherTests
 
     [Test]
     [Arguments(0.3, MatchKind.SamePicture)] // a resized copy that was stripped of its details when shared
-    [Arguments(0.8, MatchKind.Similar)]
+    [Arguments(0.45, MatchKind.SamePicture)]
+    [Arguments(0.52, MatchKind.Similar)]
+    [Arguments(0.6, MatchKind.Similar)]
     public async Task A_Copy_Stripped_Of_Its_Capture_Time_Still_Matches_Its_Original(double difference, MatchKind expected, CancellationToken ct)
     {
         var original = Make("IMG_2122.JPG", taken: Shot, width: 3396, height: 1927);
@@ -121,6 +125,7 @@ public class PhotoMatcherTests
         var noSize = Make("e.jpg", width: 0, height: 0);
         var noHeight = Make("g.jpg", height: 0);
         var otherLength = Make("f.jpg", signature: new byte[12]);
+        var otherLengthToo = Make("h.jpg", signature: new byte[12]);
         await Assert.That(PhotoMatcher.Compare(good, noSignature)).IsNull();
         await Assert.That(PhotoMatcher.Compare(noHeight, good)).IsNull();
         await Assert.That(PhotoMatcher.Compare(noSignature, good)).IsNull();
@@ -129,6 +134,7 @@ public class PhotoMatcherTests
         await Assert.That(PhotoMatcher.Compare(good, noSize)).IsNull();
         await Assert.That(PhotoMatcher.Compare(noSize, good)).IsNull();
         await Assert.That(PhotoMatcher.Compare(good, otherLength)).IsNull();
+        await Assert.That(PhotoMatcher.Compare(otherLength, otherLengthToo)).IsNull();
     }
 
     [Test]
@@ -141,6 +147,107 @@ public class PhotoMatcherTests
         => await Assert.That(PhotoMatcher.TryParseHash(text, out _)).IsEqualTo(valid);
 
     [Test]
-    public async Task Signature_Difference_Is_The_Mean_Absolute_Difference(CancellationToken ct)
-        => await Assert.That(PhotoMatcher.SignatureDifference(new byte[] { 10, 20, 30, 40 }, new byte[] { 12, 17, 30, 45 })).IsEqualTo(2.5);
+    [Arguments(0.3, MatchKind.SamePicture)]
+    [Arguments(0.45, MatchKind.SamePicture)]
+    [Arguments(0.52, MatchKind.Similar)]
+    [Arguments(0.6, MatchKind.Similar)]
+    public async Task Two_Files_Of_One_Instant_Are_One_Picture_Only_When_Their_Pixels_Agree(double difference, MatchKind expected, CancellationToken ct)
+    {
+        var a = Make("a.jpg", taken: Shot);
+        var b = Make("b.jpg", taken: Shot, signature: Signature(difference));
+        await Assert.That(PhotoMatcher.Compare(a, b)!.Kind).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task An_Even_Shift_Of_Colour_Leaves_A_Copy_A_Duplicate(CancellationToken ct)
+    {
+        // As a decoder that renders red and blue a little darker reads the same picture.
+        var shifted = Colour((x, y) => (Scene(x, y) - 3, Scene(x, y), Scene(x, y) - 4));
+        await Assert.That(PhotoMatcher.Compare(Make("IMG_1.HEIC", taken: Shot), Make("IMG_1.JPG", taken: Shot, signature: shifted))!.Kind).IsEqualTo(MatchKind.SamePicture);
+        // With no capture times the pixels alone are enough too.
+        await Assert.That(PhotoMatcher.Compare(Make("IMG_1.HEIC"), Make("IMG_1.JPG", signature: shifted))!.Kind).IsEqualTo(MatchKind.SamePicture);
+    }
+
+    [Test]
+    public async Task A_Change_Of_Contrast_Leaves_A_Copy_A_Duplicate(CancellationToken ct)
+    {
+        var original = Make("IMG_1.HEIC", taken: Shot);
+        var softer = Make("IMG_1.JPG", taken: Shot, signature: Grey((x, y) => 20 + 0.9 * Scene(x, y)));
+        await Assert.That(PhotoMatcher.Compare(original, softer)!.Kind).IsEqualTo(MatchKind.SamePicture);
+    }
+
+    [Test]
+    public async Task Burst_Frames_Stay_Similar_Through_A_Shift_Of_Brightness(CancellationToken ct)
+    {
+        var first = Make("IMG_6527.JPG", taken: Shot);
+        var next = Make("IMG_6528.JPG", taken: Shot.AddMilliseconds(54), signature: Grey((x, y) => Scene(x, y) + 3));
+        await Assert.That(PhotoMatcher.Compare(first, next)!.Kind).IsEqualTo(MatchKind.Similar);
+    }
+
+    [Test]
+    public async Task Edges_In_Other_Places_Make_Two_Pictures_Unrelated_However_Close_Their_Brightness(CancellationToken ct)
+    {
+        var a = Make("a.jpg", taken: Shot);
+        var b = Make("b.jpg", taken: Shot, signature: Signature(1.5));
+        await Assert.That(PhotoMatcher.LumaDifference(a.Signature!, b.Signature!)).IsLessThan(PhotoMatcher.SimilarDifference);
+        await Assert.That(PhotoMatcher.Compare(a, b)).IsNull();
+        // Edges 1.93 apart, then 2.07: either side of the limit.
+        await Assert.That(PhotoMatcher.Compare(a, Make("c.jpg", taken: Shot, signature: Signature(0.9)))!.Kind).IsEqualTo(MatchKind.Similar);
+        await Assert.That(PhotoMatcher.Compare(a, Make("d.jpg", taken: Shot, signature: Signature(1)))).IsNull();
+    }
+
+    [Test]
+    public async Task A_Picture_Relit_From_One_Side_Is_Still_Alike(CancellationToken ct)
+    {
+        // As an edit that lightens one side: the brightness moves by several levels, the edges stay where they were.
+        var original = Make("a.jpg", taken: Shot);
+        var relit = Make("b.jpg", taken: Shot, signature: Grey((x, y) => Scene(x, y) + x));
+        var verdict = PhotoMatcher.Compare(original, relit);
+        await Assert.That(verdict!.Kind).IsEqualTo(MatchKind.Similar);
+        await Assert.That(verdict.Difference).IsGreaterThan(PhotoMatcher.SimilarDifference);
+    }
+
+    [Test]
+    public async Task Pictures_With_No_Contrast_Are_Told_Apart_By_Their_Brightness(CancellationToken ct)
+    {
+        var grey = Make("a.png", signature: Grey((_, _) => 100));
+        var again = Make("b.png", signature: Grey((_, _) => 100));
+        var lighter = Make("c.png", signature: Grey((_, _) => 140));
+        await Assert.That(PhotoMatcher.Compare(grey, again)!.Kind).IsEqualTo(MatchKind.SamePicture);
+        await Assert.That(PhotoMatcher.Compare(grey, lighter)!.Kind).IsEqualTo(MatchKind.Similar);
+        await Assert.That(PhotoMatcher.LumaDifference(grey.Signature!, lighter.Signature!)).IsEqualTo(40).Within(1e-9);
+        // One flat, one not, either way round: the default picture's brightness is 116.5 on average.
+        var shaded = Make("d.png");
+        await Assert.That(PhotoMatcher.LumaDifference(grey.Signature!, shaded.Signature!)).IsEqualTo(16.5).Within(1e-9);
+        await Assert.That(PhotoMatcher.LumaDifference(shaded.Signature!, grey.Signature!)).IsEqualTo(16.5).Within(1e-9);
+    }
+
+    [Test]
+    public async Task Luma_Is_Compared_With_Each_Pictures_Brightness_And_Contrast_Taken_Out(CancellationToken ct)
+    {
+        // Dark on the left against dark at the top, each 100 on average and 50 either side: half the cells disagree by two
+        // contrasts of 50, so 50 on average.
+        var left = Grey((x, _) => x < 16 ? 50 : 150);
+        var top = Grey((_, y) => y < 16 ? 50 : 150);
+        await Assert.That(PhotoMatcher.LumaDifference(left, top)).IsEqualTo(50).Within(1e-9);
+        // The same picture lighter and softer does not differ at all.
+        await Assert.That(PhotoMatcher.LumaDifference(left, Grey((x, _) => x < 16 ? 120 : 160))).IsEqualTo(0).Within(1e-9);
+        // Green counts most and blue least: 0.299, 0.587 and 0.114 of a flat picture's levels.
+        var black = Grey((_, _) => 0);
+        await Assert.That(PhotoMatcher.LumaDifference(black, Colour((_, _) => (100, 0, 0)))).IsEqualTo(29.9).Within(1e-9);
+        await Assert.That(PhotoMatcher.LumaDifference(black, Colour((_, _) => (0, 100, 0)))).IsEqualTo(58.7).Within(1e-9);
+        await Assert.That(PhotoMatcher.LumaDifference(black, Colour((_, _) => (0, 0, 100)))).IsEqualTo(11.4).Within(1e-9);
+    }
+
+    [Test]
+    public async Task Edges_Are_Compared_Across_And_Down(CancellationToken ct)
+    {
+        // One edge of 100 in 32 of the 1,984 steps between neighbours; only its direction or its place differs.
+        var across = Grey((x, _) => x < 16 ? 50 : 150);
+        // Dark to light against light to dark: 4 x 61 x 100 / 62 squared.
+        await Assert.That(PhotoMatcher.GradientDifference(across, Grey((x, _) => x < 16 ? 150 : 50))).IsEqualTo(6.347555).Within(1e-6);
+        // Down instead of across, or in another column: 64 steps 100 apart, 6,400 over 1,984.
+        await Assert.That(PhotoMatcher.GradientDifference(across, Grey((_, y) => y < 16 ? 50 : 150))).IsEqualTo(3.225806).Within(1e-6);
+        await Assert.That(PhotoMatcher.GradientDifference(across, Grey((x, _) => x < 8 ? 50 : 150))).IsEqualTo(3.225806).Within(1e-6);
+    }
 }

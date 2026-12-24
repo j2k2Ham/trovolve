@@ -273,10 +273,15 @@ Matches are sorted by how certain they are:
 | Tier | What it is | How it is decided | Removed in bulk |
 |------|------------|-------------------|-----------------|
 | Identical file | Same bytes (pictures and videos) | SHA-256 of the file | Yes |
-| Same picture | One shot saved again: converted, resized or re-compressed | A 64-bit DCT perceptual hash nominates pairs (compared bit by bit); each pair is then checked directly: same shape, near-identical pixels at 32×32, and the same capture instant when both files record one | Yes |
+| Same picture | One shot saved again: converted, resized or re-compressed | A 64-bit DCT perceptual hash nominates pairs (compared bit by bit); each pair is then checked directly: same shape, the same edges and near-identical brightness at 32×32, and the same capture instant when both files record one | Yes |
 | Similar | Burst frames and edited versions | Looks alike but fails a check above | No, review only |
 
 Within a group the keeper is chosen by resolution first, then format, then intact capture details, JPEG quality, and file size. The order lives in `PhotoRanking`, which also words the reason shown in the review screen. Every other member of a group was compared with the keeper itself, never chained through a third photo. The thresholds live in `PhotoMatcher` with the measurements they came from.
+
+No two systems' decoders give a photo exactly the same colours, so two pictures are compared by brightness alone (luma), on the 32×32 grid a scan stores of each, with each picture's own average brightness and contrast taken out first (`docs/adr/0002-matching-on-decoder-steady-measures.md`). An even shift of colour or a change of contrast therefore counts for nothing. Two measures decide, both in grey levels:
+
+1. **Edges:** the steps in brightness between neighbouring cells. Over 2.0 the two are unrelated.
+2. **Brightness:** the cells themselves. Up to 0.5 the two are one capture when their capture times agree or only one records a time, and up to 0.2 when neither does; otherwise they are similar shots. This is the difference a group's members carry.
 
 ### HEIC or JPEG
 
@@ -316,7 +321,7 @@ Beside duplicates and similar shots, Clean up finds kinds of file that are often
 - **Large videos:** videos over 200 MB.
 - **Screenshots:** on an iPhone, what Photos marks as a screenshot; anywhere, a file named "Screenshot…" or "Screen Shot…", or in a folder called Screenshots.
 - **Bursts:** on an iPhone, the two or more shots Photos groups as a burst; anywhere else, three or more pictures taken by one camera no more than a second apart. The sharpest is kept (then the one with the most pixels, then the first).
-- **Blurry:** pictures whose sharpest part is still soft. A scan measures each picture's sharpness: the variance of the Laplacian in the sharpest of a 4 × 4 grid of tiles, at 512 pixels on the long side, so that a sharp subject on a soft background is not called blurry. Below 400 is blurry, about 2% of a sample of 600 of Jamie's photos. Screenshots are never called blurry. The first scan after this was added reads every picture again, to measure it.
+- **Blurry:** pictures whose sharpest part is still soft. A scan measures each picture's sharpness: the variance of the Laplacian in the sharpest of a 4 × 4 grid of tiles, at 512 pixels on the long side, so that a sharp subject on a soft background is not called blurry. Below 170 is blurry: of 97 photos Jamie judged, that finds 21 of the 59 blurry ones and flags 2 of the 38 sharp ones. Screenshots are never called blurry. The first scan after this was added reads every picture again, to measure it.
 - **Messaging apps:** what WhatsApp and Telegram saved, in folders named after them.
 - **Duplicates:** the copies the duplicate groups would let go, for Free up space.
 

@@ -70,7 +70,8 @@ public class PictureDecodersTests
         return new MemoryStream(image.ToByteArray());
     }
 
-    private static double Difference(byte[] a, byte[] b) => PhotoMatcher.SignatureDifference(a, b);
+    // Colour and all, unlike the matcher's own measures: these tests hold a decoder to the right colours.
+    private static double Difference(byte[] a, byte[] b) => a.Zip(b, (x, y) => (double)Math.Abs(x - y)).Average();
 
     // The same picture, as a camera stores it for each orientation: the sensor's pixels as they are, and the tag saying how to turn them.
     private static MemoryStream Oriented(MagickImage upright, ushort orientation)
@@ -129,7 +130,7 @@ public class PictureDecodersTests
         var copy = await decoder.Analyzer.AnalyzeAsync(Encode(small, MagickFormat.Jpeg, 80), ct);
 
         await Assert.That(PhotoMatcher.HashDistance(original.PerceptualHash, copy.PerceptualHash)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.CandidateBits);
-        await Assert.That(Difference(original.Signature, copy.Signature)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference);
+        await Assert.That(PhotoMatcher.LumaDifference(original.Signature, copy.Signature)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference);
     }
 
     [Test]

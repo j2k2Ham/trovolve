@@ -17,7 +17,7 @@ public enum MatchKind
 /// <param name="Photo">The matched photo.</param>
 /// <param name="Match">How sure the match is.</param>
 /// <param name="HashDistance">Bits by which the perceptual hashes differ (0-64).</param>
-/// <param name="Difference">Average difference between the two signatures, in grey levels (0-255).</param>
+/// <param name="Difference">How far apart the two are in brightness, each one's own brightness and contrast taken out (<see cref="PhotoMatcher.LumaDifference"/>), in grey levels.</param>
 public sealed record DuplicateMember(Photo Photo, MatchKind Match, int HashDistance, double Difference);
 
 /// <summary>A photo to keep and the photos matched against it. Every member was compared with the keeper itself.</summary>
