@@ -46,8 +46,8 @@ public sealed class WicPictureDecoder : IPictureDecoder
         void Check(int result, bool readerFound = true)
         {
             if (result >= 0) return;
-            // HEIF Image Extensions open an AVIF file, then fail to start the AV1 decoder where that extension is missing.
-            if (result == ComponentFailedToStart && format == PictureFormat.Avif) readerFound = false;
+            // Windows Server lists a reader for a format whose extension is missing, which then fails to start.
+            if (result == ComponentFailedToStart && format is PictureFormat.WebP or PictureFormat.Avif) readerFound = false;
             // Windows' own error, its words and number, kept with the one Trovolve knows a picture it cannot read by.
             var windows = Marshal.GetExceptionForHR(result) ?? new COMException($"Windows could not read the picture (0x{result:X8}).", result);
             throw new UnreadableImageException(WindowsExtensions.Missing(format, readerFound, format != PictureFormat.Heic || HevcInstalled.Value) ?? windows.Message, windows);

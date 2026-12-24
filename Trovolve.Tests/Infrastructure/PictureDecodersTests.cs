@@ -219,7 +219,7 @@ public class PictureDecodersTests
             // A system without the free extension a format needs says which to install; JPEG to TIFF every system reads.
             catch (UnreadableImageException missing) when (decoder.Systems && read is "WEBP" or "AVIF")
             {
-                await Assert.That(missing.Message).StartsWith("Install ");
+                await Assert.That(missing.Message).StartsWith("Install ").Because(read);
                 continue;
             }
             await Assert.That((analysis.Format, analysis.Width, analysis.Height)).IsEqualTo((read, 300, 200));
