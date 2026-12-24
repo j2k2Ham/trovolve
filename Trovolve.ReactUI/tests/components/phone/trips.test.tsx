@@ -11,6 +11,8 @@ import { deferred } from '../../deferred';
 import { frame, gate, inFrame } from './frame';
 
 const api = vi.hoisted(() => ({ useTrips: vi.fn(), useTrip: vi.fn(), useTowns: vi.fn(), useTownSearch: vi.fn(), chooseAway: vi.fn(), chooseHome: vi.fn(), makeTripFolder: vi.fn(), renameTrip: vi.fn() }));
+const library = vi.hoisted(() => ({ loadMapLibrary: vi.fn() }));
+vi.mock('../../../lib/mapLibrary', () => library);
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
 const ROOT = '/Photo Library';
@@ -35,6 +37,7 @@ const files = [organizeFile({ id: 'f1', name: 'IMG_1.HEIC', folder: ROOT })];
 
 let answer: { data?: TripsDto; error?: unknown };
 beforeEach(() => {
+  library.loadMapLibrary.mockReset().mockReturnValue(new Promise(() => {}));
   answer = { data: trips() };
   api.useTrips.mockReset().mockImplementation(() => answer);
   api.useTrip.mockReset().mockImplementation((id?: string) => (id ? { data: detail } : { data: undefined }));
@@ -87,7 +90,7 @@ describe('Trips (29–31)', () => {
   it('says so while finding them, when they could not be found, when no photo has a place, with Set home all the same, and when there are none', async () => {
     answer = { data: undefined };
     const { again, layer } = show();
-    expect(layer()).toHaveTextContent('Finding trips…');
+    expect(layer()).toHaveTextContent('Finding your trips…');
     answer = { error: new Error('The library could not be read.') };
     again();
     expect(within(layer()).getByRole('alert')).toHaveTextContent('Trips could not be found: The library could not be read.');
@@ -105,14 +108,36 @@ describe('Trips (29–31)', () => {
     expect(layer()).toHaveTextContent('No trips yet. A trip is at least 10 photos and videos taken more than 30 miles from home');
   });
 
-  it('shows the trips as pins on a plain map, with home, and a pin opens its trip', async () => {
+  it('shows the trips as pins on the map, with home, and a pin opens its trip', async () => {
     const { layer } = show('android');
     await userEvent.click(within(layer()).getByRole('radio', { name: 'Map' }));
     const map = within(layer()).getByRole('group', { name: 'Map' });
     expect(within(map).getByRole('img', { name: 'Home, Bozeman, Montana' })).toBeInTheDocument();
-    expect(layer()).toHaveTextContent('Each pin is a trip, with its photo count. The map is drawn on this phone; where photos were taken is never sent anywhere.');
+    expect(layer()).toHaveTextContent('Each pin is a trip, with its photo count.');
     await userEvent.click(within(map).getByRole('button', { name: 'Glacier National Park, 510 photos and 2 videos' }));
     expect(layer()).toHaveAccessibleName('Glacier National Park');
+  });
+
+  it('keeps each name inside the map: from its pin\'s left at the left edge, to its right at the right, and otherwise in the middle', async () => {
+    answer = { data: trips({ home: { ...home, latitude: 40, longitude: -100 }, trips: [trip({ id: 'w', name: 'West', latitude: 40, longitude: -120 }), trip({ id: 'm', name: 'Middle', latitude: 40, longitude: -100 }), trip({ id: 'e', name: 'East', latitude: 40, longitude: -80 })] }) };
+    const { layer } = show('ios');
+    await userEvent.click(within(layer()).getByRole('radio', { name: 'Map' }));
+    const map = within(within(layer()).getByRole('group', { name: 'Map' }));
+    expect(['West', 'Middle', 'East'].map(name => map.getByText(name).style.transform)).toEqual(['translate(-18px, 22px)', 'translate(-50%, 22px)', 'translate(calc(-100% + 18px), 22px)']);
+  });
+
+  it('leaves out of the map what is out of sight there, home too', async () => {
+    // A map looking at the Gulf of Guinea, far from every trip.
+    const gone = {
+      on: () => {}, remove: () => {}, jumpTo: () => {}, getZoom: () => 5, getCenter: () => ({ lat: 0, lng: 0 }), getCanvasContainer: () => document.body.appendChild(document.createElement('div')),
+      touchZoomRotate: { disableRotation: () => {} }, keyboard: { disableRotation: () => {} },
+    };
+    library.loadMapLibrary.mockResolvedValueOnce({ Map: function Map() { return gone; } });
+    const { layer } = show('ios');
+    await userEvent.click(within(layer()).getByRole('radio', { name: 'Map' }));
+    await waitFor(() => expect(within(layer()).getByRole('group', { name: 'Map' })).toHaveAttribute('data-map', 'drawn'));
+    expect(screen.queryByRole('img', { name: /^Home/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Glacier National Park,/ })).not.toBeInTheDocument();
   });
 
   it('opens a trip with its cover, dates and each day\'s grid; a photo the library holds opens, and Back goes back to the list', async () => {
@@ -129,6 +154,13 @@ describe('Trips (29–31)', () => {
     // Escape takes the trip away first, then Trips.
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(layer()).toHaveAccessibleName('Trips');
+  });
+
+  it('says it is opening a trip until its days are in', async () => {
+    api.useTrip.mockReturnValue({ data: undefined });
+    const { layer } = show();
+    await userEvent.click(within(layer()).getByRole('button', { name: /^Yellowstone/ }));
+    expect(within(layer()).getByRole('status')).toHaveTextContent('Opening the trip…');
   });
 
   it('says when a trip could not be read', async () => {

@@ -7,6 +7,7 @@ import { FolderPicker } from '../FolderPicker';
 import { Segmented } from '../ModeSwitch';
 import { Scrim } from '../Scrim';
 import { countFiles } from './shared';
+import { Loading } from '../Loading';
 
 /** Where a folder of the person's own is: a new one made in `base`, or `base` itself, already there, which the files go straight into. */
 export interface FolderPlace { name: string; base: string; direct: boolean; }
@@ -122,9 +123,9 @@ export function FolderDialog({ count, root, taken, onDone, onCancel }: Props) {
               <button type="button" disabled={looking || here === undefined} onClick={() => void look(listing?.parent ?? undefined)} className="pill-quiet h-10 shrink-0 px-4 text-[13.5px]">Up</button>
               <Path path={here ?? 'This computer'} />
             </div>
+            {!listing && looking && <Loading says="Opening your folders…" />}
             <ul aria-label="Folders" aria-busy={looking} className="flex h-[232px] flex-col gap-0.5 overflow-y-auto rounded-xl border border-line bg-bg p-1.5">
               {problem && <li role="alert" className="px-3 py-2 text-[13.5px] text-rose-t [overflow-wrap:anywhere]">{problem}</li>}
-              {!listing && looking && <li className="px-3 py-2 text-[13.5px] text-t3">Loading…</li>}
               {listing?.folders.length === 0 && <li className="px-3 py-2 text-[13.5px] text-t3">No folders inside this one.</li>}
               {listing?.folders.map(f => (
                 <li key={f.path} className="flex items-center gap-1">

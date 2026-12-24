@@ -22,5 +22,7 @@
   "proMonthlyPrice": 2.99,
   "proYearlyPrice": 29.99,
   "familyMonthlyPrice": 3.99,
-  "familyYearlyPrice": 39.99
+  "familyYearlyPrice": 39.99,
+  "mapDetailUrl": "",
+  "mapDetailZoom": 11
 }

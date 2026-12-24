@@ -61,6 +61,13 @@ export function useAboutText(document: AboutDocument) {
   return useSWR<string>(`${API_BASE}/about/${document}`, text);
 }
 
+/** A part of the map built into the program: `length` bytes of its file, from `from`. */
+export async function readMap(from: number, length: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const res = await fetch(`${API_BASE}/map?from=${from}&length=${length}`, { signal });
+  if (!res.ok) throw await failure(res);
+  return res.arrayBuffer();
+}
+
 const accessUrl = `${API_BASE}/library/access`;
 
 /** How much of a phone's photos Trovolve may see; on a computer, always everything. */

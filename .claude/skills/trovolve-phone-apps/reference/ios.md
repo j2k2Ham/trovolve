@@ -33,6 +33,7 @@
 - **How much of the app the self-check runs:** `scripts/ios_coverage.sh <work folder> <udid> <page folder>` on a Mac, about two minutes, on a simulator of its own just erased and booted. It builds in a copy, interpreted and untrimmed: counters in a library compiled ahead of time crash the app at its start. 61% of lines and 43% of branches on 2026-12-23.
   - A step of the self-check never does what waits on the person: deleting, the camera, notifications, unlocking Hidden. A player or share sheet a step opens is put away with the message `close` before the next, as iOS shows only one at a time.
   - Paths on a phone use `/`. The Keychain outlives an uninstall, so the vault's step needs a simulator just erased.
+- **What a finger really does in the web view** is seen only with real touches: on a simulator, an XCUITest in an Xcode project outside the repository, driving the installed app by its id (`XCUIApplication(bundleIdentifier:)`, `coordinate(…).doubleTap()`). A new page can be tried without building the app, by copying it over the installed app's `wwwroot` (`xcrun simctl get_app_container`).
 - **`PrivacyInfo.xcprivacy`:** App Store Connect refuses an upload without it.
 - **`iphone.yml`:**
   - Pins Xcode 26.6, .NET SDK 10.0.401 and the iOS workload set 10.0.401; each workload release needs one Xcode.

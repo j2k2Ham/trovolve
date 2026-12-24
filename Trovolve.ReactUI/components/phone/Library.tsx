@@ -32,6 +32,7 @@ import { YearCard } from './YearInReview';
 import { usePlanGate } from './ProSheet';
 import { ConfirmSheet, Sheet } from './Sheet';
 import { largest, limitLine } from '../../lib/plan';
+import { Loading, PicturesLoading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -88,7 +89,7 @@ export function LibraryScreen({ library, selecting, onSelecting, filter, onFilte
   const backedUp = useMemo<BackedUp | undefined>(() => (backup?.computer ? { on: new Set(backup.onComputer), waiting: new Set(backup.waiting) } : undefined), [backup]);
   const [bannerHidden, setBannerHidden] = useState(false);
   const access = usePhotoAccess().data?.access;
-  const { root, files, listing, reading } = library;
+  const { root, files, listing, reading, finding = false } = library;
   const places = listing?.places ?? NO_PLACES;
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   // Choosing starts with what it is given, less what is no longer there, and ends with nothing chosen.
@@ -268,11 +269,13 @@ export function LibraryScreen({ library, selecting, onSelecting, filter, onFilte
         ))}
       </div>
       {library.error !== undefined && <p role="alert" className="px-4 py-10 text-center text-[15px] text-t2">Trovolve could not read your photos: {said(library.error)}</p>}
-      {library.error === undefined && !reading && filtered.length === 0 && (
+      {library.error === undefined && (reading || finding) && filtered.length === 0 && <Loading says="Reading your photos and videos…" soFar={filter === 'all' ? 'No photos or videos yet.' : 'Nothing with this filter yet.'} progress={reading} />}
+      {library.error === undefined && !reading && !finding && filtered.length === 0 && (
         <p className="px-4 py-16 text-center text-[15px] text-t2">{filter === 'all' ? 'No photos or videos yet.' : 'Nothing here with this filter.'}</p>
       )}
       <PickArea ids={ids} choosing={selecting} picked={picked} onPicked={setPicked} onHold={id => setActing({ files: files.filter(f => f.id === id), sheet: 'menu' })}>
         <PhotoMonths files={filtered} selecting={selecting} selected={picked} backedUp={backedUp?.on} onTap={tap} />
+        <PicturesLoading of={`${filter} ${filtered.length > 0}`} says="Loading your photos and videos…" />
       </PickArea>
       <FastScroll onScrolling={onScrolling ?? nothing} />
       {backup?.lastChecked && filtered.length > 0 && (

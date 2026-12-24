@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, message, test } from '../fixtures/app';
 import { LIST_PRICES, noFix, Phone, RECOVERY_KEY, SAFE } from '../fixtures/phone';
-import { leaveSettings, phoneCollection, phoneSettings, phoneTab, pressBack, question } from '../fixtures/screens';
+import { accessible, leaveSettings, phoneCollection, phoneSettings, phoneTab, pressBack, question } from '../fixtures/screens';
 import { PLACES } from '../fixtures/media';
 
 /** What scrolls around something on a phone's screen, as a finger drawn over it would scroll. */
@@ -367,6 +367,7 @@ test.describe('on a phone', () => {
     if (isMobile) await trips.getByRole('radio', { name: 'Map' }).click();
     const map = trips.getByRole('group', { name: 'Map' });
     await expect(map.getByRole('img', { name: 'Home, Bozeman, Montana' })).toBeVisible();
+    await expect(map).toHaveAttribute('data-map', 'drawn');
     await map.getByRole('button', { name: 'Glacier National Park, 12 photos' }).click();
     if (!isMobile) await trips.getByRole('region', { name: 'Glacier National Park' }).getByRole('button', { name: 'Open trip' }).click();
 
@@ -902,6 +903,142 @@ test.describe('on a phone', () => {
     await expect(preview.getByText('3 of 3 files will move.', { exact: false })).toBeVisible();
   });
 
+  test('Two taps on Organize\'s map open it on a page of its own, over the whole screen, which Back puts away and Preview leaves for the album @phone', async ({ page, photos, isMobile }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1, at: PLACES.butte, taken: new Date(2023, 6, 4, 10, 0) });
+    photos.picture('IMG_0002.JPG', { seed: 2, at: PLACES.missoula, taken: new Date(2023, 6, 5, 10, 0) });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await page.goto('/');
+    await phoneTab(page, 'Organize');
+    await expect(page.getByRole('list', { name: 'Suggestions' }).getByRole('button', { name: /^Butte/ })).toBeVisible({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Show the map' }).click();
+    const small = page.getByRole('group', { name: 'Map', exact: true });
+    await expect(small).toHaveAttribute('data-map', 'drawn');
+    // As a finger would, clear of the pins and buttons; a mouse where there is no touch.
+    const twice = async (map: import('@playwright/test').Locator) => {
+      const { x, y, width } = (await map.boundingBox())!;
+      const [px, py] = [x + width * .5, y + 24];
+      if (isMobile) { await page.touchscreen.tap(px, py); await page.touchscreen.tap(px, py); } else await page.mouse.dblclick(px, py);
+    };
+    await twice(small);
+    const large = page.getByRole('dialog', { name: 'Map of the suggested albums' });
+    const map = large.getByRole('group', { name: 'Large map' });
+    await expect(map).toHaveAttribute('data-map', 'drawn');
+    await expect(large.getByRole('heading', { level: 1 })).toHaveText('2 suggested albums');
+    // The whole screen, but for the picked album at its foot.
+    await expect.poll(async () => { const box = (await large.boundingBox())!, view = page.viewportSize()!; return [box.x, box.y, box.width, box.height].join() === [0, 0, view.width, view.height].join(); }).toBe(true);
+    await map.getByRole('button', { name: /^Missoula/ }).click();
+    await expect(map.getByRole('button', { name: /^Missoula/ })).toHaveAttribute('aria-pressed', 'true');
+    await accessible(page, 'The large map', '[role=dialog]');
+    await large.getByRole('button', { name: 'Back' }).click();
+    await expect(large).toBeHidden();
+    await expect(small).toBeVisible();
+
+    await page.getByRole('button', { name: 'Open the map full screen' }).click();
+    await large.getByRole('button', { name: 'Preview' }).click();
+    await expect(large).toBeHidden();
+    await expect(page.getByRole('main').getByRole('heading', { name: 'Missoula' }).first()).toBeVisible();
+  });
+
+  test('While what a screen shows is being fetched, the loading card says so, then waits for the pictures first seen, and Back works meanwhile @phone', async ({ page, photos, isMobile }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1 });
+    photos.picture('IMG_0002.JPG', { seed: 2 });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    let read!: () => void, answer!: () => void, draw!: () => void;
+    const listed = new Promise<void>(done => { read = done; }), answered = new Promise<void>(done => { answer = done; }), drawn = new Promise<void>(done => { draw = done; });
+    await page.route(url => url.pathname.endsWith('/api/organize/files'), async route => { await listed; await route.fallback(); });
+    await page.route(url => url.pathname.endsWith('/api/trips'), async route => { await answered; await route.fallback(); });
+    await page.route(url => /\/api\/organize\/.*thumbnail/.test(url.pathname), async route => { await drawn; await route.fallback(); });
+    await page.goto('/');
+    await phoneTab(page, 'Library');
+    const card = page.locator('[data-loading]:visible');
+    await expect(card.getByText('Reading your photos and videos…')).toBeVisible();
+    await expect(card.getByText('No photos or videos yet.')).toBeVisible();
+    await expect(card).toHaveCSS('opacity', '1');
+    read();
+    await expect(card.getByText('Loading your photos and videos…')).toBeVisible({ timeout: 60_000 });
+    await expect(card).toHaveCount(1);
+    draw();
+    await expect(card).toHaveCount(0);
+
+    const trips = await phoneCollection(page, 'Trips', isMobile);
+    await expect(card.getByRole('status')).toHaveText('Finding your trips…');
+    await expect(card).toHaveCSS('opacity', '1');
+    await accessible(page, 'The loading card', '[data-loading]');
+    if (isMobile) {
+      await trips.getByRole('button', { name: 'Back' }).click();
+      await expect(trips).toBeHidden();
+      await expect(card).toHaveCount(0);
+      await phoneCollection(page, 'Trips', isMobile);
+    }
+    answer();
+    await expect(card).toHaveCount(0);
+    await expect(trips).toContainText(/No trips|trip/);
+  });
+
+  test('A preview in Organize shows its files with no loading card while names are checked, which a line by Move says @phone', async ({ page, photos }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1, at: PLACES.butte, taken: new Date(2023, 6, 4, 10, 0) });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    let answer!: () => void;
+    const answered = new Promise<void>(done => { answer = done; });
+    await page.route(url => url.pathname.endsWith('/api/organize/plan'), async route => { await answered; await route.fallback(); });
+    await page.goto('/');
+    await phoneTab(page, 'Organize');
+    const butte = page.getByRole('list', { name: 'Suggestions' }).getByRole('button', { name: /^Butte/ });
+    await expect(butte).toContainText('1 file', { timeout: 60_000 });
+    await butte.click();
+    const main = page.getByRole('main'), checking = main.getByText('Checking for names already taken…'), note = main.getByText(/Undo puts them back\.$/);
+    await expect(checking).toHaveCSS('opacity', '1');
+    await expect(note).toHaveCSS('opacity', '0');
+    await expect(page.locator('[data-loading]:visible')).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Move 1 file' })).toBeDisabled();
+    // What needs no answer works meanwhile.
+    await main.getByRole('button', { name: 'IMG_0001.JPG' }).click();
+    await expect(main.getByText('Stays')).toBeVisible();
+    await main.getByRole('button', { name: 'IMG_0001.JPG' }).click();
+    answer();
+    await expect(main.getByRole('button', { name: 'Move 1 file' })).toBeEnabled();
+    await expect(checking).toHaveCount(0);
+    await expect(note).toHaveCSS('opacity', '1');
+  });
+
+  test('Of several things waited for at once one loading card shows, and scrolling by a scroll bar puts it away', async ({ page, photos, service }) => {
+    // As a tablet, today's set to swipe is beside the largest kind there is to clean up: both are fetched together.
+    await page.setViewportSize({ width: 1180, height: 420 });
+    for (let i = 1; i <= 14; i++) photos.png(`Screenshots/Screenshot ${i}.png`, { seed: i });
+    await service.scan(photos.root);
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    let draw!: () => void, find!: () => void, show!: () => void;
+    const drawn = new Promise<void>(done => { draw = done; }), found = new Promise<void>(done => { find = done; }), shown = new Promise<void>(done => { show = done; });
+    await page.route(url => url.pathname.endsWith('/api/swipe'), async route => { await drawn; await route.fallback(); });
+    await page.route(url => url.pathname.endsWith('/api/cleanup/categories/screenshots'), async route => { await found; await route.fallback(); });
+    await page.route(url => /thumbnail/.test(url.pathname), async route => { await shown; await route.fallback(); });
+    await page.goto('/');
+    await phoneTab(page, 'Clean up');
+    const cards = page.locator('[data-loading]'), card = page.locator('[data-loading]:visible');
+    await expect(cards.getByText("Drawing today's set…")).toHaveCount(1, { timeout: 60_000 });
+    await expect(cards.getByText('Finding screenshots…')).toHaveCount(1);
+    await expect(card).toHaveText('Finding screenshots…');
+    // In a tab not showing, neither keeps another's card from being seen; back in it, one shows again.
+    await phoneTab(page, 'Organize');
+    await expect(card).toHaveCount(0);
+    await phoneTab(page, 'Clean up');
+    await expect(card).toHaveText('Finding screenshots…');
+    draw();
+    find();
+    await expect(card).toHaveText('Loading screenshots…');
+    await (await scroller(page.getByRole('region', { name: 'Screenshots' }).locator('img').first())).evaluate(box => { box.scrollTop = 40; });
+    await expect(card).toHaveCount(0, { timeout: 2_000 });
+    show();
+  });
+
   test('On the free plan, Organize shows its suggestions with their real counts, and Move opens the Pro sheet, moving nothing @phone', async ({ page, photos }) => {
     photos.picture('IMG_0001.JPG', { seed: 1, at: PLACES.butte, taken: new Date(2023, 6, 4, 10, 0) });
     photos.picture('IMG_0002.JPG', { seed: 2, at: PLACES.butte, taken: new Date(2022, 6, 4, 10, 0) });
@@ -1183,19 +1320,26 @@ test.describe('on a phone', () => {
     await expect(bar).toHaveAttribute('data-fast-scroll', 'hidden');
     const box = await scroller(library.getByRole('region', { name: 'December 2023' }));
     // It scrolls for a second, as a finger flicked would have it.
-    await box.evaluate(b => { let n = 0; const go = setInterval(() => { b.scrollTop += 10; if (++n > 60) clearInterval(go); }, 16); });
+    const flicked = box.evaluate(b => new Promise<void>(done => { let n = 0; const go = setInterval(() => { b.scrollTop += 10; if (++n > 60) { clearInterval(go); done(); } }, 16); }));
     await expect(bar).toHaveAttribute('data-fast-scroll', 'shown');
     if (isMobile) {
       await expect(page.locator('nav[aria-label="Tabs"]')).toHaveAttribute('inert', '');
       await expect(page.locator('nav[aria-label="Tabs"]')).not.toHaveAttribute('inert');
     }
-    // Its handle, drawn to the foot, takes the library there at once.
-    await box.evaluate(b => { b.scrollTop = 0; });
-    const handle = (await bar.locator('[data-handle]').boundingBox())!;
-    await page.mouse.move(handle.x + handle.width - 6, handle.y + 20);
-    await page.mouse.down();
-    await page.mouse.move(handle.x + handle.width - 6, handle.y + 300, { steps: 5 });
-    await expect(bar).toContainText(/2023/);
+    // Its handle, drawn to the foot, takes the library there at once. The flick is over first, or the handle would move
+    // on from where it was found; and it stays only a moment, so on a slow machine it may take more than one try to press.
+    await flicked;
+    let handle!: { x: number; y: number; width: number };
+    await expect(async () => {
+      await page.mouse.up();
+      await box.evaluate(b => { b.scrollTop = 40; });
+      await expect(bar).toHaveAttribute('data-fast-scroll', 'shown', { timeout: 1000 });
+      handle = (await bar.locator('[data-handle]').boundingBox())!;
+      await page.mouse.move(handle.x + handle.width - 6, handle.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(handle.x + handle.width - 6, handle.y + 300, { steps: 5 });
+      await expect(bar).toContainText(/2023/, { timeout: 1000 });
+    }).toPass({ timeout: 30_000 });
     await page.mouse.move(handle.x + handle.width - 6, handle.y + 2000, { steps: 5 });
     await expect.poll(() => box.evaluate(b => b.scrollHeight - b.clientHeight - b.scrollTop)).toBeLessThanOrEqual(2);
     await page.mouse.up();

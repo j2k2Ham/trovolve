@@ -154,7 +154,7 @@ describe('a licence', () => {
 });
 
 describe('the notices', () => {
-  it('are written for each program: the place names, then every package with its licence in full', () => {
+  it('are written for each program: the place names and the map, then every package with its licence in full', () => {
     const { root, nuget } = fixture();
     const said = [];
     assert.equal(main([], { root, nugetRoot: nuget, print: s => said.push(s), fail: quiet }), 0);
@@ -163,6 +163,8 @@ describe('the notices', () => {
     const server = readFileSync(join(root, 'notices', 'server.txt'), 'utf8');
     assert.match(server, /^Third-party notices for Trovolve for Windows and Mac\n/);
     assert.match(server, /GeoNames \(https:\/\/www\.geonames\.org\/\)/);
+    assert.match(server, /\nTHE MAP\n\nOpenStreetMap, © OpenStreetMap contributors \(https:\/\/www\.openstreetmap\.org\/copyright\), under the Open Database License 1\.0\n/);
+    assert.match(server, /ESA WorldCover[^]*Creative Commons Attribution 4\.0[^]*Natural Earth/);
     assert.match(server, /\nFONTS\n\nMono \(SIL Open Font License 1\.1\)\nSans \(SIL Open Font License 1\.1\)\n/);
     assert.match(server, /\nSans \(SIL Open Font License 1\.1\)\n-+\n\nCopyright the Sans authors\./);
     assert.match(server, /\nASP\.NET Core \(MIT\)\n/);

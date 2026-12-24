@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RADII, type MapLayout, type NameFormat, type OrganizeSettings, type Suggestion } from '../../lib/organize';
+import { RADII, type MapDot, type NameFormat, type OrganizeSettings, type Suggestion } from '../../lib/organize';
 import { longDistance, shortDistance } from '../../lib/distance';
 import { useDismiss } from '../../lib/useDismiss';
 import type { OrganizeBatchDto } from '../../types';
@@ -20,7 +20,7 @@ interface Props {
   readonly settings: OrganizeSettings;
   readonly showMap: boolean;
   readonly suggestions: readonly Suggestion[];
-  readonly map?: MapLayout;
+  readonly dots?: readonly MapDot[];
   readonly focus?: Focus;
   /** Files with no place that nothing has been arranged for. */
   readonly unplaced: number;
@@ -164,8 +164,8 @@ export function SuggestionsPanel(p: Props) {
       )}
 
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-5 pb-7 pt-4">
-        {byPlace && p.showMap && p.map && (
-          <FolderMap map={p.map} focus={p.focus?.kind === 'suggested' ? p.focus.key : undefined} onFocus={key => p.onFocus(key ? { kind: 'suggested', key } : undefined)}
+        {byPlace && p.showMap && p.dots && (
+          <FolderMap dots={p.dots} unit={s.unit} focus={p.focus?.kind === 'suggested' ? p.focus.key : undefined} onFocus={key => p.onFocus(key ? { kind: 'suggested', key } : undefined)}
             note={s.near === 'combine' ? `Places within ${longDistance(s.radius, s.unit)} of each other share a folder.` : 'Every place gets its own folder.'} />
         )}
         {suggestions.map(x => (

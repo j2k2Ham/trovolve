@@ -8,7 +8,7 @@ import { RecentMovesWindow } from '../../components/organize/RecentMoves';
 import { SelectionBar } from '../../components/organize/SelectionBar';
 import { SuggestionsPanel, type OwnFolder } from '../../components/organize/SuggestionsPanel';
 import { Check, Pager, Thumb, countFiles } from '../../components/organize/shared';
-import { defaultSettings, mapLayout, noChoices, suggest, type OrganizeSettings } from '../../lib/organize';
+import { defaultSettings, mapDots, noChoices, suggest, type OrganizeSettings } from '../../lib/organize';
 import type { OrganizeBatchDto, OrganizeFileDto, OrganizeFilesDto } from '../../types';
 import { organizeFile as file, organizePlace as place } from '../fixtures';
 
@@ -234,7 +234,7 @@ describe('the overlay while a folder is being read', () => {
     const { rerender } = render(<ReadingOverlay folder="PC_backup" />);
     expect(overlay()).toHaveTextContent('Reading dates and places in PC_backup…Looking through the folder…');
     expect(overlay()).toHaveTextContent('a large folder on an external disk can take a few minutes the first time. After that it is quick. Files appear here as they are read. Nothing is compared or moved.');
-    expect(overlay().querySelector('.animate-spin')).not.toBeNull();
+    expect(overlay().querySelector('.loading-mark')).not.toBeNull();
     expect(overlay().querySelector('.reading-sweep')).not.toBeNull();
     expect(within(overlay()).queryByRole('progressbar')).not.toBeInTheDocument();
     // Being read, but the files not yet counted: still nothing to measure against.
@@ -266,7 +266,7 @@ describe('the overlay while a folder is being read', () => {
     expect(overlay().className).not.toContain('absolute');
     const bar = within(overlay()).getByRole('progressbar', { name: 'Files read' });
     expect((bar.firstElementChild as HTMLElement).style.width).toBe('25%');
-    expect(overlay().querySelector('.animate-spin')).not.toBeNull();
+    expect(overlay().querySelector('.loading-mark')).not.toBeNull();
 
     rerender(<ReadingOverlay compact folder="PC_backup" progress={{ reading: false, total: 47980, done: 47980 }} />);
     expect(overlay()).toHaveTextContent('Still reading PC_backup…Putting the list together…');
@@ -324,7 +324,7 @@ describe('the suggested folders panel', () => {
       onSettings: vi.fn(), onShowMap: vi.fn(), onFocus: vi.fn(), onPreview: vi.fn(), onDrop: vi.fn(), onGroupByDate: vi.fn(), onNewFolder: vi.fn(),
       onAddPicked: vi.fn(), onRemoveFolder: vi.fn(), onUndo: vi.fn(),
     };
-    const view = render(<SuggestionsPanel settings={all} showMap={false} suggestions={suggestions} map={mapLayout(suggestions, PLACES, all)} unplaced={0} folders={[]} picked={0} dragging={0}
+    const view = render(<SuggestionsPanel settings={all} showMap={false} suggestions={suggestions} dots={mapDots(suggestions, PLACES)} unplaced={0} folders={[]} picked={0} dragging={0}
       batches={[]} busy={false} reading={false} rootName="Phone Pictures" {...handlers} {...props} />);
     return { ...handlers, ...view, suggestions };
   }
@@ -451,7 +451,7 @@ describe('the suggested folders panel', () => {
     expect(onFocus).toHaveBeenCalledExactlyOnceWith(undefined);
   });
 
-  it('draws the folders on a map: a dot each, labelled, with the reach places were combined within', async () => {
+  it('draws the folders on a map: a dot each, labelled, with a scale', async () => {
     const { onFocus, suggestions } = show({ showMap: true });
     const map = within(panel()).getByRole('group', { name: 'Map of the suggested folders' });
     const dots = within(map).getAllByRole('button', { name: / files$/ });
@@ -459,12 +459,8 @@ describe('the suggested folders panel', () => {
     // Besides the dots there is only the way to open the map large.
     expect(within(map).getAllByRole('button')).toHaveLength(3);
     expect(within(map).getByRole('button', { name: 'Enlarge the map' })).toBeInTheDocument();
-    expect(map).toHaveTextContent(/^AnacondaWest Glacier20 mi$/);
-    // The reach round each of the three places, and a mark for each of the two that share a folder.
-    expect(map.querySelectorAll('.border-dashed')).toHaveLength(3);
-    expect(map.querySelectorAll('.bg-t2')).toHaveLength(2);
-    // With no key for Google's map set, the plain one is drawn, and says how to get the other.
-    expect(panel()).toHaveTextContent('Places within 5 miles of each other share a folder. Larger places are labeled. Hover a dot for its name, click to see its files. Click the map itself to open it large. This is a plain map. To see streets and satellite pictures, set a Google Maps key: the README says how.');
+    expect(map).toHaveTextContent(/^AnacondaWest Glacier\d+ mi$/);
+    expect(panel()).toHaveTextContent('Places within 5 miles of each other share a folder. Larger places are labeled. Hover a dot for its name, click to see its files. Click the map itself to open it large. Drag to move it, and zoom with the wheel or the buttons.');
     await userEvent.click(dots[1]);
     expect(onFocus).toHaveBeenCalledExactlyOnceWith({ kind: 'suggested', key: suggestions[1].key });
   });
@@ -487,13 +483,12 @@ describe('the suggested folders panel', () => {
     const settings = { ...defaultSettings, near: 'separate' as const };
     const suggestions = suggest(spread, settings, noChoices), last = suggestions[7];
     const onFocus = vi.fn();
-    render(<SuggestionsPanel settings={settings} showMap suggestions={suggestions} map={mapLayout(suggestions, towns, settings)} focus={{ kind: 'suggested', key: last.key }} unplaced={0} folders={[]} picked={0}
+    render(<SuggestionsPanel settings={settings} showMap suggestions={suggestions} dots={mapDots(suggestions, towns)} focus={{ kind: 'suggested', key: last.key }} unplaced={0} folders={[]} picked={0}
       dragging={0} batches={[]} busy={false} reading={false} rootName="Phone Pictures" onSettings={vi.fn()} onShowMap={vi.fn()} onFocus={onFocus} onPreview={vi.fn()} onDrop={vi.fn()}
       onGroupByDate={vi.fn()} onNewFolder={vi.fn()} onAddPicked={vi.fn()} onRemoveFolder={vi.fn()} onUndo={vi.fn()} />);
     const map = screen.getByRole('group', { name: 'Map of the suggested folders' });
     // The six largest are labelled, and so is the picked one though it is the smallest; its label is on the left, being far to the east.
     expect(map).toHaveTextContent('T0T1T2T3T4T5T7');
-    expect(map.querySelectorAll('.border-dashed')).toHaveLength(0);
     expect(within(map).getByText('T7')).toHaveClass('border-brand');
     expect(within(map).getByText('T7').style.right).not.toBe('');
     expect(within(map).getByText('T0').style.left).not.toBe('');
@@ -502,10 +497,37 @@ describe('the suggested folders panel', () => {
     expect(onFocus).toHaveBeenCalledExactlyOnceWith(undefined);
   });
 
+  it('opens the map large by its button, where every dot has its label, a dot picked puts it away, and Escape closes it', async () => {
+    const { onFocus, suggestions } = show({ showMap: true });
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Enlarge the map' }));
+    const large = within(screen.getByRole('dialog', { name: 'Map' })).getByRole('group', { name: 'Large map of the suggested folders' });
+    expect(screen.getByRole('dialog', { name: 'Map' })).toHaveTextContent('2 suggested folders · click a dot to see that folder’s files'.replace('’', "'"));
+    expect(within(large).queryByRole('button', { name: 'Enlarge the map' })).not.toBeInTheDocument();
+    await userEvent.click(within(large).getByRole('button', { name: 'Glacier National Park · 3 files' }));
+    expect(onFocus).toHaveBeenCalledExactlyOnceWith({ kind: 'suggested', key: suggestions[1].key });
+    expect(screen.queryByRole('dialog', { name: 'Map' })).not.toBeInTheDocument();
+
+    // A click on the map itself opens it too.
+    await userEvent.click(within(panel()).getByRole('group', { name: 'Map of the suggested folders' }));
+    expect(screen.getByRole('dialog', { name: 'Map' })).toBeInTheDocument();
+    await userEvent.keyboard('x');
+    expect(screen.getByRole('dialog', { name: 'Map' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Map' })).not.toBeInTheDocument();
+  });
+
+  it('says one folder as one on the large map', async () => {
+    const { suggestions } = show();
+    cleanup();
+    show({ showMap: true, dots: mapDots(suggestions.slice(0, 1), PLACES) });
+    await userEvent.click(within(panel()).getByRole('button', { name: 'Enlarge the map' }));
+    expect(screen.getByRole('dialog', { name: 'Map' })).toHaveTextContent('1 suggested folder ·');
+  });
+
   it('shows no map when it is switched off, when grouping by date, or when there is nothing to put on it', () => {
     show({ showMap: false });
     expect(screen.queryByRole('group', { name: 'Map of the suggested folders' })).not.toBeInTheDocument();
-    show({ showMap: true, map: undefined });
+    show({ showMap: true, dots: undefined });
     show({ showMap: true }, { group: 'date' });
     expect(screen.queryByRole('group', { name: 'Map of the suggested folders' })).not.toBeInTheDocument();
   });

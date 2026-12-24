@@ -93,14 +93,23 @@ describe('reading the library', () => {
 
   it('asks nothing until it is on', () => {
     const { result } = renderHook(() => useLibrary(false), { wrapper: fresh });
-    expect(result.current).toEqual({ root: undefined, files: [], listing: undefined, reading: undefined, error: undefined });
+    expect(result.current).toEqual({ root: undefined, finding: false, files: [], listing: undefined, reading: undefined, error: undefined });
     expect(api.libraryRoot).not.toHaveBeenCalled();
     expect(api.useOrganizeFiles).toHaveBeenLastCalledWith(undefined);
   });
 
+  it('says why when the phone cannot say where its photos are', async () => {
+    api.libraryRoot.mockRejectedValue(new Error('No answer.'));
+    const { result } = renderHook(() => useLibrary(true), { wrapper: fresh });
+    await vi.waitFor(() => expect((result.current.error as Error).message).toBe('No answer.'));
+    expect(result.current.finding).toBe(false);
+  });
+
   it('shows what has been read as it comes, then the whole library, latest first', async () => {
     const { result, rerender } = renderHook(() => useLibrary(true), { wrapper: fresh });
+    expect([result.current.finding, result.current.reading]).toEqual([true, undefined]);
     await vi.waitFor(() => expect(result.current.root).toBe(IOS));
+    expect(result.current.finding).toBe(false);
     expect(result.current.reading).toEqual({ done: 0, total: 0 });
     expect(reading.useOrganizeReading).toHaveBeenLastCalledWith(IOS, true);
 

@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { applyOrganize, organizeThumbnailUrl, planOrganize, removeOrganize, undoChange, useOrganizeBatches } from '../../lib/apiClient';
 import { shortDistance } from '../../lib/distance';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { newAlbumBase, whereIs, type Album, type Library } from '../../lib/library';
 import {
-  checkFolderName, dateRange, joinPath, mapLayout, monthOf, pathOf, RADII, relativeFolder, resolveNames, shortDate, type Clash, type ClashChoice, type Suggestion,
+  checkFolderName, dateRange, joinPath, mapDots, monthOf, pathOf, RADII, relativeFolder, resolveNames, shortDate, type Clash, type ClashChoice, type MapDot, type Suggestion,
 } from '../../lib/organize';
 import { usePhone } from '../../lib/phone';
 import {
@@ -14,16 +14,20 @@ import {
 import type { OrganizeBatchDto, OrganizeFileDto, OrganizePlanDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
 import { VideoStill } from '../VideoStill';
+import { CheckingNames } from '../CheckingNames';
+import { Loading, LoadingMark } from '../Loading';
+import { EnlargeIcon } from '../organize/shared';
+import { WorldMap, type MapSpot } from '../WorldMap';
 import { Chip, IconButton, ListGroup, ListRow, PhoneButton, Radio, Segmented, StickyFooter } from './Controls';
-import { ChevronIcon, DoneIcon, ListIcon, MapIcon, PlusIcon, SlidersIcon, TrashIcon } from './Icons';
+import { ArrowBackIcon, ChevronBackIcon, ChevronIcon, DoneIcon, ListIcon, MapIcon, PlusIcon, SlidersIcon, TrashIcon } from './Icons';
 import { NewAlbumSheet } from './Library';
 import { play } from './PlayButton';
-import { PushedHeader, PushedScreen, RootHeader, Screen, SplitView } from './Screens';
+import { LayerScreen, PushedHeader, PushedScreen, RootHeader, Screen, SplitView } from './Screens';
 import { usePlanGate } from './ProSheet';
 import { Viewer } from './Viewer';
 import { Sheet } from './Sheet';
 import { limitLine } from '../../lib/plan';
-import { DOUBLE_TAP_MS } from '../../lib/doubleTap';
+import { useDoubleTap } from '../../lib/doubleTap';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -46,7 +50,7 @@ interface Props {
 
 /**
  * Organize on a phone or tablet: the albums or folders suggested for what is in none yet, by place or date, as a list or
- * on a plain map; a suggestion's preview, pushed on a phone and beside the list on a tablet, where nothing moves until
+ * on the map; a suggestion's preview, pushed on a phone and beside the list on a tablet, where nothing moves until
  * Move; and what was moved lately, with Undo.
  */
 export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, removeLocation = true, notify }: Props) {
@@ -58,10 +62,10 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string>();
   const byPlace = settings.group === 'place';
-  const map = useMemo(() => {
+  const dots = useMemo(() => {
     const live = rows.flatMap(r => (r.suggestion ? [r.suggestion] : []));
-    return byPlace && organize.view === 'map' && library.listing ? mapLayout(live, library.listing.places, settings) : undefined;
-  }, [rows, byPlace, organize.view, library.listing, settings]);
+    return byPlace && organize.view === 'map' && library.listing ? mapDots(live, library.listing.places) : undefined;
+  }, [rows, byPlace, organize.view, library.listing]);
 
   async function undo(batchId: string) {
     setBusy(true);
@@ -87,13 +91,15 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
           </div>
           <p className="px-1 text-[13px] text-t2">{optionsLine(settings, organize.kinds, words)}</p>
         </div>
-        {library.reading && (
-          <p role="status" className="px-1 text-[14px] text-t2">
-            {library.reading.total > 0 ? `Reading your photos… ${library.reading.done.toLocaleString()} of ${library.reading.total.toLocaleString()}` : 'Reading your photos…'}
+        {library.error !== undefined && <p role="alert" className="px-1 py-4 text-[15px] leading-[1.45] text-t2">Trovolve could not read your photos: {said(library.error)}</p>}
+        {library.error === undefined && (library.reading || library.finding) && rows.length === 0 && <Loading says="Reading your photos and videos…" soFar={`No ${words.albums} to suggest yet.`} progress={library.reading} />}
+        {library.reading && rows.length > 0 && (
+          <p role="status" className="flex items-center gap-3 px-1 text-[14px] text-t2">
+            <LoadingMark size={18} />{library.reading.total > 0 ? `Reading your photos… ${library.reading.done.toLocaleString()} of ${library.reading.total.toLocaleString()}` : 'Reading your photos…'}
           </p>
         )}
-        {map && map.dots.length > 0 && (
-          <PhoneMap map={map} rows={rows} picked={picked ?? map.dots[0].key} onPick={setPicked} onPreview={look} />
+        {dots && (
+          <PhoneMap dots={dots} rows={rows} picked={picked ?? dots[0].key} onPick={setPicked} onPreview={look} />
         )}
         {organize.view === 'list' || !byPlace ? (
           rows.length > 0 ? (
@@ -104,7 +110,7 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
               </div>
               <Rows rows={rows} selected={tablet ? open?.key : undefined} onOpen={look} />
             </section>
-          ) : !library.reading && library.listing && (
+          ) : library.error === undefined && !library.reading && library.listing && (
             <p className="px-1 py-4 text-[15px] leading-[1.45] text-t2">{byPlace ? `Every photo with a location is in ${ios ? 'an album' : 'a folder'}.` : `Every photo is in ${ios ? 'an album' : 'a folder'}.`}</p>
           )
         ) : null}
@@ -139,7 +145,7 @@ export function OrganizeScreen({ organize, library, made, onMade, onNoLocation, 
           <SplitView list={list} detail={detail ?? (
             <>
               <PushedHeader title="Organize" gear />
-              {library.listing && !library.reading && <p className="px-6 py-16 text-center text-[15px] text-t2">Nothing to sort: every photo is in {ios ? 'an album' : 'a folder'}, or has no location.</p>}
+              {library.error === undefined && library.listing && !library.reading && <p className="px-6 py-16 text-center text-[15px] text-t2">Nothing to sort: every photo is in {ios ? 'an album' : 'a folder'}, or has no location.</p>}
             </>
           )} />
         </Screen>
@@ -203,44 +209,66 @@ function Rows({ rows, selected, onOpen }: { readonly rows: readonly OrganizeRow[
 }
 
 interface MapProps {
-  readonly map: NonNullable<ReturnType<typeof mapLayout>>;
+  readonly dots: readonly MapDot[];
   readonly rows: readonly OrganizeRow[];
   readonly picked: string;
   onPick(key: string): void;
   onPreview(key: string): void;
 }
 
-/** The suggestions as dots on a plain map, drawn here from their positions; the one picked as a card under it, with Preview. */
-function PhoneMap({ map, rows, picked, onPick, onPreview }: MapProps) {
-  const { tablet } = usePhone();
+/**
+ * The suggestions as dots on the map; the one picked as a card under it, with Preview. Two taps on the map, or the button
+ * in its corner, open it on a page of its own, over the whole screen (Jamie, 2026-12-23).
+ */
+function PhoneMap({ dots, rows, picked, onPick, onPreview }: MapProps) {
+  const { tablet, ios, words } = usePhone();
+  const [large, setLarge] = useState(false);
+  const open = () => setLarge(true), close = () => setLarge(false);
   // The dot picked, or the first should it have gone, as it does once its files have moved.
-  const row = rows.find(r => r.key === picked && r.suggestion) ?? rows.find(r => r.key === map.dots[0].key)!;
+  const row = rows.find(r => r.key === picked && r.suggestion) ?? rows.find(r => r.key === dots[0].key)!;
   const shown = row.suggestion!;
   const facts = rowFacts(row);
+  const pins = (at: (place: MapDot) => MapSpot | undefined) => dots.map(d => {
+    const n = rows.find(r => r.key === d.key)!.suggestion!.files.length, on = d.key === row.key, size = 26 + Math.sqrt(n) * 1.05, spot = at(d);
+    return spot && (
+      <button key={d.key} type="button" aria-label={d.tip} aria-pressed={on} onClick={() => onPick(d.key)}
+        className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-[12px] font-bold tabular-nums ${on ? 'z-10 bg-acc text-on-acc shadow-[0_0_0_3px_var(--cell)]' : 'bg-cell text-t1 shadow-[inset_0_0_0_2px_var(--acc)]'}`}
+        style={{ ...spot.style, width: size, height: size }}>
+        {/* The name, drawn under the count, comes first here as it does in what a screen reader says. */}
+        {on && <><span className="absolute top-full mt-1 whitespace-nowrap rounded-md bg-cell px-1.5 py-0.5 text-[12px] font-semibold text-t1">{shown.name}</span>{' '}</>}
+        {n.toLocaleString()}
+      </button>
+    );
+  });
+  const card = (
+    <div className="flex items-center gap-3.5 rounded-cell bg-cell p-3.5">
+      <Mosaic of={shown.files} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[17px] font-semibold">{shown.name}</span>
+        <span className="text-[14px] text-t2">{files(facts.count)} · {formatBytes(facts.bytes)}</span>
+        <span className="text-[14px] text-t2">{facts.range}</span>
+      </span>
+      {/* From the large map the preview takes its place: Back from it comes to Organize. */}
+      <button type="button" onClick={() => { close(); onPreview(row.key); }} className="h-10 shrink-0 rounded-full bg-acc px-5 text-[15px] font-semibold text-on-acc">Preview</button>
+    </div>
+  );
   return (
     <>
-      <div role="group" aria-label="Map" className={`relative overflow-hidden bg-map [background-image:linear-gradient(var(--map-line)_1px,transparent_1px),linear-gradient(90deg,var(--map-line)_1px,transparent_1px)] [background-size:40px_40px] ${tablet ? 'h-[420px] rounded-[20px]' : 'h-[360px] rounded-[24px]'}`}>
-        {map.dots.map(d => {
-          const n = rows.find(r => r.key === d.key)!.suggestion!.files.length, on = d.key === row.key, size = 26 + Math.sqrt(n) * 1.05;
-          return (
-            <button key={d.key} type="button" aria-label={`${d.tip}`} aria-pressed={on} onClick={() => onPick(d.key)}
-              className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center ${on ? 'z-10' : ''}`} style={{ left: `${d.x}%`, top: `${d.y}%` }}>
-              <span className={`grid place-items-center rounded-full text-[12px] font-bold tabular-nums ${on ? 'bg-acc text-on-acc shadow-[0_0_0_3px_var(--cell)]' : 'bg-cell text-t1 shadow-[inset_0_0_0_2px_var(--acc)]'}`} style={{ width: size, height: size }}>{n.toLocaleString()}</span>
-              {on && <span className="mt-1 whitespace-nowrap rounded-md bg-cell px-1.5 py-0.5 text-[12px] font-semibold">{shown.name}</span>}
-            </button>
-          );
-        })}
-        <p className="absolute inset-x-3 bottom-2.5 text-[12px] text-t2">Drawn on this phone. Positions are never sent anywhere.</p>
-      </div>
-      <div className="flex items-center gap-3.5 rounded-cell bg-cell p-3.5">
-        <Mosaic of={shown.files} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[17px] font-semibold">{shown.name}</span>
-          <span className="text-[14px] text-t2">{files(facts.count)} · {formatBytes(facts.bytes)}</span>
-          <span className="text-[14px] text-t2">{facts.range}</span>
-        </span>
-        <button type="button" onClick={() => onPreview(row.key)} className="h-10 shrink-0 rounded-full bg-acc px-5 text-[15px] font-semibold text-on-acc">Preview</button>
-      </div>
+      <WorldMap label="Map" points={dots} onPressTwice={open} className={`relative shrink-0 ${tablet ? 'h-[420px] rounded-[20px]' : 'h-[360px] rounded-[24px]'}`}
+        corner={<button type="button" aria-label="Open the map full screen" title="Open the map full screen" onClick={open} className="grid h-9 w-9 place-items-center rounded-full bg-cell text-t1 shadow-pop"><EnlargeIcon /></button>}>
+        {pins}
+      </WorldMap>
+      {card}
+      {large && createPortal(
+        <LayerScreen label={`Map of the suggested ${words.albums}`} onBack={close} footer={<div className="mx-auto w-full max-w-[560px]">{card}</div>}>
+          <div className="relative flex-1">
+            <WorldMap label="Large map" points={dots} padding={84} className="h-full w-full">{pins}</WorldMap>
+            <div className={`pointer-events-none absolute inset-x-4 z-10 flex items-center gap-3 ${ios ? 'top-[calc(var(--safe-t)+8px)]' : 'top-3'}`}>
+              <span className={`pointer-events-auto rounded-full ${ios ? '' : 'bg-cell shadow-pop'}`}><IconButton label="Back" onClick={close}>{ios ? <ChevronBackIcon /> : <ArrowBackIcon />}</IconButton></span>
+              <h1 className="rounded-full bg-cell px-4 py-2 text-[15px] font-semibold shadow-pop">{dots.length.toLocaleString()} suggested {dots.length === 1 ? words.album : words.albums}</h1>
+            </div>
+          </div>
+        </LayerScreen>, document.body)}
     </>
   );
 }
@@ -388,18 +416,11 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
   const [shownRows, setShownRows] = useState<Readonly<Record<string, number>>>({});
   const [viewing, setViewing] = useState<string>();
   const viewed = s.files.find(f => f.id === viewing);
-  const lastTap = useRef<{ id: string; at: number }>(undefined);
+  const tap = useDoubleTap(excluded, setExcluded);
 
   // Each tap leaves the file where it is or takes it again, so a double tap changes nothing but opens it; a video plays.
-  function tap(id: string, now: number) {
-    setExcluded(x => ({ ...x, [id]: !x[id] }));
-    const last = lastTap.current;
-    lastTap.current = last?.id === id && now - last.at < DOUBLE_TAP_MS ? undefined : { id, at: now };
-    if (lastTap.current !== undefined) return;
-    setViewing(id);
-    const file = s.files.find(f => f.id === id)!;
-    if (file.isVideo) play(pathOf(file), notify);
-  }
+  const leaveOrTake = (id: string) => setExcluded(x => ({ ...x, [id]: !x[id] }));
+  const see = (file: OrganizeFileDto) => { setViewing(file.id); if (file.isVideo) play(pathOf(file), notify); };
 
   const named = checkFolderName(s.name);
   const folderName = named.error === undefined ? named.name : undefined;
@@ -471,7 +492,6 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
           </div>
         </div>
         {current?.problem && <p role="alert" className="text-[14px] text-danger-t">{current.problem}</p>}
-        {request !== undefined && !current && <p role="status" className="text-[14px] text-t2">Checking what is already there…</p>}
         {clashes.length > 0 && (reviewed ? (
           <p className="rounded-cell bg-keep-soft px-4 py-3.5 text-[15px] text-keep">{clashes.length === 1 ? '1 name' : `${clashes.length.toLocaleString()} names`} reviewed.</p>
         ) : (
@@ -494,7 +514,7 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
             <ul className={`grid gap-[2px] ${tablet ? 'grid-cols-6' : 'grid-cols-4'}`}>
               {section.files.slice(0, rowsNow * columns).map(f => (
                 <li key={f.id}>
-                  <button type="button" aria-label={f.name} aria-pressed={!excluded[f.id]} onClick={e => tap(f.id, e.timeStamp)} className="relative block aspect-square w-full touch-manipulation overflow-hidden bg-fill">
+                  <button type="button" aria-label={f.name} aria-pressed={!excluded[f.id]} onClick={() => tap(() => leaveOrTake(f.id), () => see(f))} className="relative block aspect-square w-full touch-manipulation overflow-hidden bg-fill">
                     {f.isVideo
                       ? <VideoStill src={organizeThumbnailUrl(f.id)} className="absolute inset-0" />
                       : <img src={organizeThumbnailUrl(f.id)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
@@ -518,7 +538,7 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
       <StickyFooter>
         <PhoneButton disabled={busy || !plan || going.length === 0 || folderName === undefined}
           onClick={() => (gate.plan?.tier === 'free' ? gate.offer('organize', () => void move()) : void move())}>Move {files(going.length)}</PhoneButton>
-        <p className="text-center text-[13px] text-t2">Into {goesTo(destination, root, words, platform)}. Undo puts them back.</p>
+        <CheckingNames checking={request !== undefined && !current} className="text-[13px] text-t2">Into {goesTo(destination, root, words, platform)}. Undo puts them back.</CheckingNames>
       </StickyFooter>
 
       {createPortal(<>

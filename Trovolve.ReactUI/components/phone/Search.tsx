@@ -9,6 +9,7 @@ import { ListGroup, ListRow } from './Controls';
 import { VideoStill } from '../VideoStill';
 import { ArrowBackIcon, ClockIcon, CloseIcon, SearchIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
+import { Loading, PicturesLoading } from '../Loading';
 
 /** Library's search field: it opens Search. */
 export function SearchField({ onOpen, side }: { onOpen(): void; /** Beside a tablet's title, 340 pixels wide, rather than across a phone. */ readonly side?: boolean }) {
@@ -89,7 +90,7 @@ export function SearchScreen({ files, onOpen, notify, onClose }: Props) {
         {asked && found.error !== undefined && (
           <p role="alert" className="px-6 text-center text-[15px] text-t2">The search could not be made: {found.error instanceof Error ? found.error.message : String(found.error)}</p>
         )}
-        {asked && found.error === undefined && !found.data && <p className="px-6 text-center text-[15px] text-t2">Searching…</p>}
+        {asked && found.error === undefined && !found.data && <Loading says="Searching…" />}
         {asked && found.data && <>
           <ul aria-label="Searched for" className="flex flex-wrap gap-1.5 px-4">
             {found.data.parts.map(p => (
@@ -105,6 +106,7 @@ export function SearchScreen({ files, onOpen, notify, onClose }: Props) {
             </div>
           )}
           <h2 className="px-4 text-[17px] font-semibold">{foundLine(found.data.total, found.data.videos)}</h2>
+          <PicturesLoading of={asked} says="Loading what was found…" />
           {found.data.photos.length > 0 && (
             <ul aria-label="Matches" className="grid grid-cols-4 gap-[2px]">
               {found.data.photos.map(photo => (

@@ -20,6 +20,7 @@ import { PhotoMonths } from './PhotoMonths';
 import { PickArea } from './PickArea';
 import { LayerScreen, PlaceContext, PushedHeader, useInPlace } from './Screens';
 import { ConfirmSheet, Sheet } from './Sheet';
+import { Loading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
@@ -52,12 +53,12 @@ export function LocationsGroup({ notify, onPair, chosen, onChoose }: {
   /** On a tablet's Backup, shows a location's page, or Connect to server (`connect`), beside the list instead of over it. */
   onChoose?(what: string): void;
 }) {
-  const data = useLocations(true).data;
+  const asked = useLocations(true), data = asked.data;
   const gate = usePlanGate();
   const [signingIn, setSigningIn] = useState<string>();
   const [open, setOpen] = useState<string>();
   const [connecting, setConnecting] = useState<LocationDto | true>();
-  if (!data) return <p role="status" className="px-1 text-[14px] text-t2">Looking at where backups go…</p>;
+  if (!data) return <Loading says="Looking at where backups go…" failed={asked.error} />;
 
   async function act(run: () => Promise<void>, done?: string) {
     try {

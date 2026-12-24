@@ -111,7 +111,7 @@ describe('Clean up\'s first screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Get Pro' }));
     expect(planGate.subscribe).toHaveBeenCalledWith();
     // Swipe to clean says so while today's set is being drawn.
-    expect(screen.getByRole('region', { name: 'Swipe to clean' })).toHaveTextContent('Drawing today\'s set…');
+    expect(screen.getByRole('status')).toHaveTextContent('Drawing today\'s set…');
     const find = within(screen.getByRole('region', { name: 'Find' })).getAllByRole('button').map(b => b.textContent);
     expect(find).toEqual(['Duplicates3 items · 21.0 MB', 'Similar shots1 item · 1 KB', 'Large videosNothing left to review', 'ScreenshotsNothing left to review',
       'BurstsNothing left to review', 'BlurryNothing left to review']);
@@ -211,7 +211,12 @@ describe('Clean up\'s list', () => {
     expect(row('DLWL2718.MP4').querySelectorAll('img')[1]).toHaveAttribute('src', 'http://localhost:7071/api/photos/DLWL2718.MP4/thumbnail');
     expect(row('IMG_4299.JPG').querySelectorAll('img')[1]).toHaveAttribute('src', 'http://localhost:7071/api/photos/IMG_4299.JPG/thumbnail');
 
+    const answer = api.useGroupsThrough.getMockImplementation()!;
+    api.useGroupsThrough.mockImplementation((mode: GroupMode) => ({ ...answer(mode), ...(mode === 'similar' && { data: undefined }) }));
     await turnTo('Similar shots');
+    expect(screen.getByRole('status')).toHaveTextContent('Finding similar shots…');
+    api.useGroupsThrough.mockImplementation(answer);
+    act(changed);
     expect(screen.getByText('Shots that look alike')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Duplicates to delete' })).not.toBeInTheDocument();
     expect(rows().map(r => r.textContent)).toEqual(['IMG_5101.HEIC3 similar shots+3']);

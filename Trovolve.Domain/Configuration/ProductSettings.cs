@@ -27,6 +27,9 @@ public sealed record ProductSettings(int FreeRemovalsPerDay, int FreeBackupsPerD
     /// <summary>What each plan is listed at, in US dollars, while the store has not said its own prices.</summary>
     public PlanPrices Prices { get; init; } = new(2.99m, 29.99m, 3.99m, 39.99m);
 
+    /// <summary>The closer map Trovolve hosts, drawn past the built-in map's own zoom; none while only the built-in map is used.</summary>
+    public MapDetail? MapDetail { get; init; }
+
     /// <summary>How many days before a plan paid by <paramref name="kind"/> renews its reminder comes.</summary>
     public int RenewalReminderDays(PlanKind kind) => kind.PaidMonthly() ? MonthlyReminderDays : YearlyReminderDays;
 }
@@ -44,6 +47,20 @@ public sealed record PlanPrices(decimal ProMonthly, decimal ProYearly, decimal F
     /// <summary>Every plan with its price, in the order they are offered.</summary>
     public IReadOnlyList<(PlanKind Kind, decimal Price)> Listed =>
         [(PlanKind.Yearly, ProYearly), (PlanKind.Monthly, ProMonthly), (PlanKind.Family, FamilyYearly), (PlanKind.FamilyMonthly, FamilyMonthly)];
+}
+
+/// <summary>
+/// A map file with closer zooms than the built-in one has, hosted by those who make Trovolve. The device asks its server
+/// for the part of the map looked at, so the privacy policy must say so before one is set.
+/// </summary>
+/// <param name="Url">Where the file (PMTiles) is: an https address whose server answers a part of a file and any page.</param>
+/// <param name="Zoom">How far in it goes, 7 to 15.</param>
+public sealed record MapDetail(string Url, int Zoom)
+{
+    /// <summary>How far in the built-in map goes.</summary>
+    public const int BuiltInZoom = 6;
+    /// <summary>How far in any map file goes.</summary>
+    public const int DeepestZoom = 15;
 }
 
 /// <summary>Where the product's settings come from: product.json, or a configuration service such as AWS AppConfig or Azure App Configuration.</summary>

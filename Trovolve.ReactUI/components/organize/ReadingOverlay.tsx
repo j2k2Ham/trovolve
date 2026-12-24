@@ -1,5 +1,6 @@
 import React from 'react';
 import type { OrganizeReading } from '../../lib/useOrganizeReading';
+import { LoadingMark } from '../Loading';
 
 interface Props {
   /** The folder being read, by its own name. */
@@ -11,8 +12,8 @@ interface Props {
 }
 
 /**
- * Shown while a folder is being read, so that a long read never looks like nothing happening: a turning
- * ring, and how many of the folder's files have been gone through. Laid over the Organize area until
+ * Shown while a folder is being read, so that a long read never looks like nothing happening: the loading card's
+ * mark at work, and how many of the folder's files have been gone through. Laid over the Organize area until
  * there is a file to show, and a strip above the files from then on.
  */
 export function ReadingOverlay({ folder, progress, compact }: Props) {
@@ -33,7 +34,7 @@ export function ReadingOverlay({ folder, progress, compact }: Props) {
   if (compact) {
     return (
       <div role="status" aria-label={`Reading ${folder}`} className="flex shrink-0 flex-wrap items-center gap-x-3.5 gap-y-1.5 border-b border-line bg-s1 px-4 py-2.5 text-[13px] lg:px-6">
-        <span aria-hidden className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-s3 border-t-brand" />
+        <LoadingMark size={18} />
         <span className="shrink-0 font-semibold">Still reading {folder}…</span>
         {bar}
         <span className="shrink-0 font-mono text-t2">{count}</span>
@@ -44,7 +45,7 @@ export function ReadingOverlay({ folder, progress, compact }: Props) {
   return (
     <div role="status" aria-label={`Reading ${folder}`} className="absolute inset-0 z-20 flex items-center justify-center bg-scrim">
       <div className="flex w-[480px] max-w-[90%] flex-col items-center gap-4 rounded-[20px] border border-line bg-pop px-8 py-7 text-center shadow-dialog">
-        <span aria-hidden className="h-11 w-11 animate-spin rounded-full border-[3px] border-s3 border-t-brand" />
+        <span className="px-6 pb-3 pt-4"><LoadingMark /></span>
         <p className="text-[18px] font-semibold">Reading dates and places in {folder}…</p>
         {bar}
         <p className="font-mono text-[13px] text-t2">{count}</p>

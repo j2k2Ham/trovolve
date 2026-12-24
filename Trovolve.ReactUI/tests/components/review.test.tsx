@@ -210,9 +210,9 @@ describe('GroupList', () => {
     expect(list.scrollTop).toBe(0);
   });
 
-  it('says it is loading until the first answer arrives', () => {
+  it('says nothing of how many there are until the first answer arrives', () => {
     show({ total: undefined });
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText(/group/)).not.toBeInTheDocument();
     expect(screen.queryByText('No duplicates to show')).not.toBeInTheDocument();
   });
 

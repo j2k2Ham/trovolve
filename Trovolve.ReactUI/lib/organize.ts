@@ -426,70 +426,33 @@ export function clashSummary(clashes: readonly Clash[]): string {
 
 // ---- the map
 
-/** A place drawn on the map of the plan, with its label and what its tooltip says. */
+/** A suggested folder on the map: where it is, how large its dot is, its label, and what its tooltip says. */
 export interface MapDot {
-  key: string; x: number; y: number; size: number; label: string; labelled: boolean; labelSide: 'left' | 'right'; tip: string;
-  /** Where the dot is on the earth, for a map that is drawn from that. */
+  key: string; size: number; label: string; tip: string;
+  /** One of the largest, whose label always shows; the rest say what they are on hover. */
+  labelled: boolean;
   latitude: number; longitude: number;
-}
-/** The map of the plan: a dot for each place, and the reach within which places were combined. */
-export interface MapLayout {
-  dots: MapDot[];
-  /** The reach within which places were combined, around each place: centre and diameter, in percent of the width. */
-  rings: { x: number; y: number; diameter: number }[];
-  /** The places gathered into a dot that stands for several. */
-  merged: { x: number; y: number }[];
-  /** Height over width that keeps distances true in both directions. */
-  aspect: number;
-  /** A round distance and how much of the width it covers, for the scale. */
-  scale: { distance: number; unit: DistanceUnit; percent: number };
 }
 
 /** The largest folders are labelled on the map; the rest say what they are on hover. */
 const LABELLED = 6;
-const SCALES = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 
-/**
- * Lays the suggested folders out as dots on a plain map: east to the right, north up, distances true to
- * the middle latitude, with a margin so that no dot sits on the edge. Positions are in percent.
- */
-export function mapLayout(suggestions: readonly Suggestion[], places: readonly OrganizePlaceDto[], settings: OrganizeSettings): MapLayout | undefined {
+/** The suggested folders as dots for the map, each at the middle of its files; none when there is nothing by place to show. */
+export function mapDots(suggestions: readonly Suggestion[], places: readonly OrganizePlaceDto[]): MapDot[] | undefined {
   const shown = suggestions.filter(s => s.members.length > 0);
   if (shown.length === 0) return undefined;
-  const points = shown.flatMap(s => s.members.map(i => places[i]));
-  const lats = points.map(p => p.latitude), lons = points.map(p => p.longitude);
-  const midLat = (Math.min(...lats) + Math.max(...lats)) / 2, shrink = Math.max(0.05, Math.cos(midLat * Math.PI / 180));
-  const kmPerDegree = 2 * Math.PI * EARTH_KM / 360;
-  const east = (lon: number) => lon * kmPerDegree * shrink, north = (lat: number) => lat * kmPerDegree;
-  // At least 20 km (some 12 miles) across, so that a single town is not blown up to fill the map.
-  const spanX = Math.max(20, east(Math.max(...lons)) - east(Math.min(...lons))), spanY = Math.max(20, north(Math.max(...lats)) - north(Math.min(...lats)));
-  const unitKm = kmPer(settings.unit), radiusKm = settings.radius * unitKm;
-  const margin = 0.14 * Math.max(spanX, spanY) + (settings.near === 'combine' ? radiusKm / 2 : 0);
-  const width = spanX + 2 * margin, height = spanY + 2 * margin;
-  const left = (east(Math.min(...lons)) + east(Math.max(...lons))) / 2 - width / 2, top = (north(Math.min(...lats)) + north(Math.max(...lats))) / 2 + height / 2;
-  const x = (p: Point) => (east(p.longitude) - left) / width * 100, y = (p: Point) => (top - north(p.latitude)) / height * 100;
-
-  const layout: MapLayout = { dots: [], rings: [], merged: [], aspect: height / width, scale: { distance: 0, unit: settings.unit, percent: 0 } };
-  // The map is never less than some 16 miles across, so there is always a scale that fits a quarter of it.
-  const distance = SCALES.filter(s => s <= width / unitKm / 4).pop()!;
-  layout.scale = { distance, unit: settings.unit, percent: distance * unitKm / width * 100 };
-  shown.forEach((s, rank) => {
+  return shown.map((s, rank) => {
     // The dot sits at the middle of the suggestion's files, not of its places.
     const counts = new Map<number, number>();
     for (const f of s.files) if (f.place != null && s.members.includes(f.place)) counts.set(f.place, (counts.get(f.place) ?? 0) + 1);
     const weigh = (i: number) => counts.get(i) ?? 0, total = s.members.reduce((n, i) => n + weigh(i), 0);
-    const centre = total === 0 ? places[s.dominant!] : {
+    const { latitude, longitude } = total === 0 ? places[s.dominant!] : {
       latitude: s.members.reduce((sum, i) => sum + places[i].latitude * weigh(i), 0) / total,
       longitude: s.members.reduce((sum, i) => sum + places[i].longitude * weigh(i), 0) / total,
     };
-    const cx = x(centre);
-    layout.dots.push({
-      key: s.key, x: cx, y: y(centre), latitude: centre.latitude, longitude: centre.longitude, size: Math.round(Math.min(40, 12 + Math.sqrt(s.files.length) * 0.8)),
-      label: places[s.dominant!].town, labelled: rank < LABELLED, labelSide: cx > 68 ? 'left' : 'right',
+    return {
+      key: s.key, latitude, longitude, size: Math.round(Math.min(40, 12 + Math.sqrt(s.files.length) * 0.8)), label: places[s.dominant!].town, labelled: rank < LABELLED,
       tip: `${s.name} · ${s.files.length.toLocaleString()} ${s.files.length === 1 ? 'file' : 'files'}`,
-    });
-    if (s.members.length > 1) for (const i of s.members) layout.merged.push({ x: x(places[i]), y: y(places[i]) });
-    if (settings.near === 'combine') for (const i of s.members) layout.rings.push({ x: x(places[i]), y: y(places[i]), diameter: radiusKm / width * 100 });
+    };
   });
-  return layout;
 }

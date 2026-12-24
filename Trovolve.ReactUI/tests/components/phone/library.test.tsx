@@ -132,6 +132,13 @@ describe('Library', () => {
     expect(screen.getByText('Reading… 1,200 of 6,941')).toBeInTheDocument();
   });
 
+  it('says what it is reading, and that there is nothing yet, until the first come in', async () => {
+    show({ lib: library({ files: [], reading: { done: 1200, total: 6941 } }) });
+    expect(screen.getByRole('status')).toHaveTextContent('Reading your photos and videos…No photos or videos yet.1,200 of 6,941');
+    await userEvent.click(screen.getByRole('button', { name: 'Videos 0' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing with this filter yet.');
+  });
+
   it('with only some photos allowed, says so, and Choose more opens the phone\'s picker', async () => {
     api.usePhotoAccess.mockReturnValue({ data: { access: 'selected' } });
     api.chooseMorePhotos.mockResolvedValueOnce({ access: 'everything' }).mockResolvedValueOnce({ access: 'selected' }).mockRejectedValueOnce(new Error('No picker.'));

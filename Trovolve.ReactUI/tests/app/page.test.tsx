@@ -184,13 +184,13 @@ describe('which screen is shown', () => {
     const { refresh } = open();
     expect(setupHeading()).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.getByText('Loading your results…')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     statusNow = { data: { instanceId: '', totalPhotos: 0 } };
     refresh();
     expect(setupHeading()).toBeInTheDocument();
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading your results…')).not.toBeInTheDocument();
     // Nothing was scanned, so no duplicates are said to be waiting, then or after.
     expect(screen.queryByText('No duplicates waiting to be removed.')).not.toBeInTheDocument();
   });
@@ -199,8 +199,8 @@ describe('which screen is shown', () => {
     groupsFor = () => ({});
     open();
     expect(setupHeading()).not.toBeInTheDocument();
-    expect(gallery()).toHaveTextContent('Loading…');
-    expect(screen.getAllByText('Loading…')).toHaveLength(2);
+    expect(screen.getByRole('status')).toHaveTextContent('Finding your duplicates…');
+    expect(gallery()).not.toHaveTextContent('No duplicates');
     expect(button('Delete all duplicates')).toBeDisabled();
   });
 });
@@ -363,7 +363,7 @@ describe('similar shots', () => {
     await userEvent.click(tab(/Similar/));
     expect(mainRequest()).toEqual(['similar', '', 1, false]);
     expect(tab(/Similar/)).toHaveAttribute('aria-selected', 'true');
-    expect(gallery()).toHaveTextContent('Loading…');
+    expect(screen.getByText('Finding similar shots…')).toBeInTheDocument();
     expect(tab(/Duplicates/)).toHaveTextContent('Duplicates2');
     expect(tab(/Similar/)).toHaveTextContent(/^Similar$/);
     expect(screen.getByText('Similar shots are burst frames or edited versions, not copies. Go through them a group at a time, or tick the groups you have looked at to delete their similar shots together.')).toBeInTheDocument();

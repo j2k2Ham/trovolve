@@ -5,6 +5,7 @@ import { useHoverCard } from '../HoverCard';
 import { Segmented } from '../ModeSwitch';
 import { SelectAll } from '../SelectAll';
 import { Check, FileFacts, Pager, Thumb } from './shared';
+import { PicturesLoading } from '../Loading';
 
 /** Which files are shown: all of them, those not yet organized, or those with no location. */
 export type FileFilter = 'all' | 'todo' | 'noloc';
@@ -112,6 +113,7 @@ export function FileGallery({ files, places, root, page, filter, counts, kind, k
             );
           })}
         </ul>
+        <PicturesLoading of={`${files.length > 0} ${page} ${filter} ${kind} ${focus}`} says="Loading the folder's photos and videos…" />
         {!reading && files.length === 0 && <p className="px-5 py-20 text-center text-[15px] text-t3">{empty}</p>}
       </div>
       {hover.card(f => <FileFacts file={f} places={places} root={root} />)}

@@ -1,16 +1,48 @@
 import React, { useEffect, useState } from 'react';
-import { googleMapsKey } from '../../lib/googleMaps';
-import type { MapLayout } from '../../lib/organize';
+import type { DistanceUnit } from '../../lib/distance';
+import type { MapDot } from '../../lib/organize';
 import { WindowShell } from '../WindowShell';
-import { ClusterMap } from './ClusterMap';
-import { GoogleFolderMap, type MapView } from './GoogleFolderMap';
+import { WorldMap } from '../WorldMap';
+import { EnlargeIcon } from './shared';
 
-interface Props {
-  readonly map: MapLayout;
+interface DotsProps {
+  readonly dots: readonly MapDot[];
   readonly focus?: string;
+  /** The unit of the map's scale. */
+  readonly unit: DistanceUnit;
+  onFocus(key?: string): void;
+}
+
+interface Props extends DotsProps {
   /** How places were gathered into folders, said under the map. */
   readonly note: string;
-  onFocus(key?: string): void;
+}
+
+/** The suggested folders as dots, each as large as its folder has files: small in Organize's panel, or filling a window, where every dot has its label. */
+function DotsMap({ dots, focus, unit, large = false, onFocus, onEnlarge }: DotsProps & { readonly large?: boolean; onEnlarge?(): void }) {
+  return (
+    <WorldMap label={large ? 'Large map of the suggested folders' : 'Map of the suggested folders'} points={dots} unit={unit} padding={large ? 72 : 44} onPress={onEnlarge}
+      className={`relative w-full rounded-[14px] border border-line ${large ? 'h-full' : 'h-[380px]'}`}
+      corner={onEnlarge && (
+        <button type="button" aria-label="Enlarge the map" title="Enlarge the map" onClick={onEnlarge}
+          className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-pop text-t1 shadow-pop hover:bg-s2"><EnlargeIcon /></button>
+      )}>
+      {at => dots.map(d => {
+        const on = d.key === focus, spot = at(d);
+        return spot && (
+          <span key={d.key} style={{ ...spot.style, zIndex: on ? 3 : 2 }} className="absolute h-0 w-0">
+            <button type="button" title={d.tip} aria-label={d.tip} aria-pressed={on} onClick={() => onFocus(on ? undefined : d.key)}
+              style={{ width: d.size, height: d.size, left: -d.size / 2, top: -d.size / 2 }}
+              className={`absolute rounded-full bg-brand ${on ? 'shadow-[0_0_0_3px_var(--pop),0_0_0_5px_var(--brand)]' : 'opacity-85 shadow-[0_0_0_2px_var(--pop)]'}`} />
+            {(on || d.labelled || large) && (
+              <span aria-hidden style={{ [spot.across > 0.68 ? 'right' : 'left']: d.size / 2 + 6, top: -13 }}
+                className={`pointer-events-none absolute whitespace-nowrap rounded-full border bg-pop px-[9px] py-[3px] text-[12px] text-t1 shadow-[0_4px_14px_var(--shadow)] ${on ? 'border-brand font-semibold' : 'border-line font-medium'}`}>{d.label}</span>
+            )}
+          </span>
+        );
+      })}
+    </WorldMap>
+  );
 }
 
 /** The window the map is opened large in. It closes on Esc as well as on its button and a press outside it. */
@@ -34,38 +66,22 @@ function MapWindow({ folders, children, onClose }: { readonly folders: number; r
 }
 
 /**
- * The map of the suggested folders: Google's, with streets and satellite pictures, when a key for it is
- * set and Google can be reached; otherwise a plain one drawn here, which needs nothing from outside.
- * A click on the map opens it large, in a window of its own, where it does all that it does small.
+ * The map of the suggested folders. A click on it opens it large, in a window of its own, where it does all that it
+ * does small.
  */
-export function FolderMap({ map, focus, note, onFocus }: Props) {
-  const [unavailable, setUnavailable] = useState<string>();
+export function FolderMap({ dots, focus, unit, note, onFocus }: Props) {
   const [large, setLarge] = useState(false);
-  const [view, setView] = useState<MapView>('roadmap');
-  const key = googleMapsKey();
-  const google = key !== undefined && unavailable === undefined;
-  const enlarge = () => setLarge(true), close = () => setLarge(false);
+  const close = () => setLarge(false);
   // A dot picked on the large map shows its folder's files, which are behind the window: the window is put away.
   const pick = (folder?: string) => { onFocus(folder); close(); };
-  const why = unavailable === undefined
-    ? 'This is a plain map. To see streets and satellite pictures, set a Google Maps key: the README says how.'
-    : `${unavailable} This plain map is shown instead.`;
 
   return (
     <>
-      {google ? (
-        <div className="flex flex-col items-center gap-2.5 pb-2">
-          <GoogleFolderMap mapsKey={key} dots={map.dots} focus={focus} view={view} onView={setView} onFocus={onFocus} onEnlarge={enlarge} onUnavailable={setUnavailable} />
-          <p className="text-center text-[12.5px] text-t3">{note} Each dot is a suggested folder: hover for its name, click to see its files. Click the map itself to open it large. Switch between Map and Satellite at its top left, and zoom with the wheel or the buttons. The map comes from Google; your pictures are not sent to it.</p>
-        </div>
-      ) : <ClusterMap map={map} focus={focus} onFocus={onFocus} onEnlarge={enlarge} note={`${note} Larger places are labeled. Hover a dot for its name, click to see its files. Click the map itself to open it large. ${why}`} />}
-      {large && (
-        <MapWindow folders={map.dots.length} onClose={close}>
-          {google
-            ? <GoogleFolderMap large mapsKey={key} dots={map.dots} focus={focus} view={view} onView={setView} onFocus={pick} onUnavailable={setUnavailable} />
-            : <ClusterMap large map={map} focus={focus} onFocus={pick} />}
-        </MapWindow>
-      )}
+      <div className="flex flex-col items-center gap-2.5 pb-2">
+        <DotsMap dots={dots} focus={focus} unit={unit} onFocus={onFocus} onEnlarge={() => setLarge(true)} />
+        <p className="text-center text-[12.5px] text-t3">{note} Larger places are labeled. Hover a dot for its name, click to see its files. Click the map itself to open it large. Drag to move it, and zoom with the wheel or the buttons.</p>
+      </div>
+      {large && <MapWindow folders={dots.length} onClose={close}><DotsMap large dots={dots} focus={focus} unit={unit} onFocus={pick} /></MapWindow>}
     </>
   );
 }

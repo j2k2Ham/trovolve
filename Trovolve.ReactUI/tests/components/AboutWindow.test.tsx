@@ -11,7 +11,7 @@ vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOrigin
 const about: AboutDto = {
   name: 'Trovolve', version: '0.1.0.76', program: 'server', publisher: 'Lost Creek Forge, LLC', copyright: '© 2026 Lost Creek Forge, LLC',
   supportEmail: 'help@trovolve.example', website: 'https://trovolve.example', privacyPolicyUrl: null, termsUrl: null, supportUrl: null, downloadUrl: null,
-  timings: { swipeNextSeconds: 2, yearCardSeconds: 7, holdSeconds: 2 },
+  timings: { swipeNextSeconds: 2, yearCardSeconds: 7, holdSeconds: 2 }, mapDetail: null,
 };
 
 const documents: Record<AboutDocument, string> = {
@@ -67,7 +67,7 @@ describe('About Trovolve', () => {
   it('says it is loading, and why it could not load', () => {
     api.useAbout.mockReturnValue({ data: undefined });
     const { unmount } = render(<AboutWindow onClose={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.getByRole('status')).toHaveTextContent('Looking up this version…');
     unmount();
 
     api.useAbout.mockReturnValue({ data: undefined, error: new Error('The Trovolve service is not answering.') });
@@ -147,7 +147,7 @@ describe('About Trovolve', () => {
     api.useAboutText.mockReturnValue({ data: undefined });
     render(<AboutWindow onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Terms of use' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.getByRole('status')).toHaveTextContent('Opening the terms of use…');
 
     api.useAboutText.mockReturnValue({ data: undefined, error: new Error('There is no document called terms.') });
     await userEvent.click(screen.getByRole('button', { name: 'Privacy policy' }));

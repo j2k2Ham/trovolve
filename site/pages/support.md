@@ -28,6 +28,10 @@ Large videos, screenshots, bursts, blurry shots, and what messaging apps such as
 
 No. {{name}} runs on your own device, and nothing is uploaded: your photos, and everything {{name}} learns about them, stay there. They go only where you send them: to your own computer, or to the cloud storage and servers you connect. {{name}} has no ads, and does not track what is in your photos. See the privacy policy.
 
+### Does the map send where my photos were taken?
+
+No. The map of the world is part of {{name}} and is drawn on your own device, so it works with no connection, and neither where your photos were taken nor what you look at is sent to anyone. It shows countries, regions, larger towns and main roads, not streets.
+
 ### Where can I back up on the free plan?
 
 To your own computer. Cloud storage (Google Drive, OneDrive and Dropbox) and your own servers are part of Pro. If Pro ends, {{name}} stops backing up to them, and nothing already there is deleted.

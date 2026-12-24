@@ -44,6 +44,7 @@ import { useTheme } from '../lib/theme';
 import type { DuplicateGroupDto, GroupMemberDto, GroupMode, PhotoDto, RemovedFilesDto } from '../types';
 import { FeatureIcon } from '../components/FeatureIcons';
 import { Launch } from '../components/Launch';
+import { Loading } from '../components/Loading';
 
 // Removed files are moved here, inside the scanned folder, rather than erased.
 const REMOVED_FOLDER = '_Trovolve_Removed';
@@ -427,11 +428,12 @@ export default function HomePage() {
         </div>
   );
   const cleanScreen = screen === 'waiting' ? (
-          <p className="flex flex-1 items-center justify-center text-t2">Loading…</p>
+          <div className="flex-1">{!offline && <Loading says="Loading your results…" />}</div>
         ) : screen === 'setup' ? (
           <SetupScreen scanning={scanning} progress={progress.data} log={logs} hasResults={hasResults} blank={fresh && chosen === undefined} onStarted={started} onBack={() => setChosen('results')} notify={push} />
         ) : (
           <>
+            {!categories && !data && !offline && <Loading says={mode === 'duplicates' ? 'Finding your duplicates…' : 'Finding similar shots…'} />}
             {/* On a narrow screen the bar wraps: the tabs and the switch, then the search, then what deleting would free. */}
             <div className={`min-h-[72px] shrink-0 flex-wrap items-stretch gap-x-5 gap-y-2.5 border-b border-line px-4 pb-3 lg:flex-nowrap lg:px-6 lg:pb-0 ${showReview ? 'hidden lg:flex' : 'flex'}`}>
               <div className="flex h-12 gap-6 lg:h-auto" role="tablist">
@@ -469,7 +471,7 @@ export default function HomePage() {
                     <p className="text-[13.5px] lg:text-[14.5px]">
                       {removable > 0
                         ? <><span className="font-semibold">{removable.toLocaleString()}</span> duplicate {removable === 1 ? 'file' : 'files'} taking <span className="font-semibold">{formatBytes(reclaimable)}</span><span className="lg:hidden xl:inline">. The best copy of each picture or video is kept.</span></>
-                        : !data && <span className="text-t2">Loading…</span>}
+                        : null}
                     </p>
                   </div>
                   <button type="button" disabled={busy || removable === 0} onClick={() => ask({ scope: 'all', count: removable, bytes: reclaimable })}

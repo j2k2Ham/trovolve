@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { CheckingNames } from '../CheckingNames';
 import { planOrganize } from '../../lib/apiClient';
 import { formatBytes, leaf } from '../../lib/format';
 import {
@@ -224,12 +225,6 @@ export function MovePreview({ kind, root, files, places, name, base: home, direc
               <button type="button" onClick={() => setChoosing(true)} className="pill-quiet h-[30px] border border-line px-3.5 text-[12.5px]">Change</button>
             </div>
             <p aria-label="Destination" className="font-mono text-[13px] leading-normal [overflow-wrap:anywhere]">{destination}{separatorOf(root)}</p>
-            {/* For thousands of files the service takes a moment to say what is already there. */}
-            {waiting && (
-              <p role="status" className="flex items-center gap-2 text-[12.5px] text-t3">
-                <span aria-hidden className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-s3 border-t-brand" />Checking what is already there…
-              </p>
-            )}
             {problem
               ? <p role="alert" className="text-[12.5px] text-rose-t">{problem}</p>
               : <p className="text-[12.5px] text-t3">
@@ -274,7 +269,7 @@ export function MovePreview({ kind, root, files, places, name, base: home, direc
           <div className="mt-auto flex flex-col gap-2.5">
             <button type="button" disabled={!ready} onClick={move} className="pill-brand h-12 text-[15px] disabled:opacity-45">{busy ? (copy ? 'Copying…' : 'Moving…') : `${copy ? 'Copy' : 'Move'} ${countFiles(going.length)}`}</button>
             <button type="button" disabled={busy} onClick={onClose} className="pill-outline h-11 text-[14px] font-medium">Cancel</button>
-            <p className="text-center text-[12.5px] text-t3">You can undo this afterwards from Recently moved.</p>
+            <CheckingNames checking={waiting} className="text-[12.5px] text-t3">You can undo this afterwards from Recently moved.</CheckingNames>
           </div>
         </aside>
       </WindowShell>

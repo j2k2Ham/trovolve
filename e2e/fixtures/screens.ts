@@ -1,5 +1,7 @@
 // Getting to the parts of the page a test is about, as a person would.
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
+import jpeg from 'jpeg-js';
 import type { Photos } from './app';
 
 /** The page, with Organize already knowing which folder to show, as it does once a folder has been chosen there. */
@@ -101,4 +103,42 @@ export async function pane(page: Page, which: 'Files' | 'Folders') {
 /** On a phone Clean up shows the groups or one group's review; this goes back to the groups, as the person would. */
 export async function allGroups(page: Page, isMobile: boolean) {
   if (isMobile) await page.getByRole('button', { name: 'All groups' }).click();
+}
+
+/**
+ * Whether the map is really drawn, not only its pins: seen from further out, both land and sea are on it, in the
+ * light theme's colours (app/globals.css).
+ */
+export async function landAndSea(map: Locator) {
+  await expect(map).toHaveAttribute('data-map', 'drawn');
+  for (let i = 0; i < 3; i++) await map.getByRole('button', { name: 'Zoom out' }).click();
+  const near = (data: Uint8Array, at: number, [r, g, b]: readonly number[]) => Math.abs(data[at] - r) + Math.abs(data[at + 1] - g) + Math.abs(data[at + 2] - b) < 24;
+  await expect.poll(async () => {
+    const { data } = jpeg.decode(await map.screenshot({ type: 'jpeg', quality: 100 }), { useTArray: true });
+    let land = 0, sea = 0;
+    // Land is one of the skins' own colours, or its green.
+    for (let i = 0; i < data.length; i += 4) {
+      if (near(data, i, [0xbf, 0xd9, 0xe0])) sea++;
+      else if ([[0xee, 0xf1, 0xee], [0xe6, 0xeb, 0xea], [0xdb, 0xe8, 0xda]].some(c => near(data, i, c))) land++;
+    }
+    return land > data.length / 80 && sea > data.length / 80;
+  }, { message: 'land and sea are on the map' }).toBe(true);
+}
+
+/** Checks what is on the page against the WCAG A and AA rules a checker can find for itself, in both themes, in the phone apps' skins too; or only a part of it. */
+export async function accessible(page: Page, what: string, part = 'html') {
+  for (const theme of ['dark', 'light'] as const) {
+    // The theme's colours change through transitions, which are measured once they have all ended, never part way.
+    await page.evaluate(async light => {
+      document.documentElement.classList.toggle('light', light);
+      const skin = document.documentElement.dataset.skin;
+      if (skin) document.documentElement.dataset.skin = skin.replace(/(dark|light)$/, light ? 'light' : 'dark');
+      // Reading a style makes the browser start the transitions the new theme sets off, so they can be waited for.
+      void getComputedStyle(document.documentElement).color;
+      await Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished));
+    }, theme === 'light');
+    const found = await new AxeBuilder({ page }).include(part).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    const said = found.violations.map(v => `${v.id} (${v.impact}): ${v.help}\n${v.nodes.slice(0, 3).map(n => `  ${n.target.join(' ')}: ${n.failureSummary?.split('\n')[1]?.trim() ?? ''}`).join('\n')}`);
+    expect(said, `${what}, ${theme} theme`).toEqual([]);
+  }
 }

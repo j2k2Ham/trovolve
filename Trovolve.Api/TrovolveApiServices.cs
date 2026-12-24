@@ -42,6 +42,7 @@ public static class TrovolveApiServices
         });
         s.AddSingleton<HealthEndpoints>();
         s.AddSingleton<AboutEndpoints>();
+        s.AddSingleton<MapEndpoints>();
         s.AddSingleton<FoldersEndpoints>();
         s.AddSingleton<LibraryEndpoints>();
         s.AddSingleton<VideoPreviews>();
@@ -89,7 +90,7 @@ public static class TrovolveApiServices
             sp.GetRequiredService<RemovedEndpoints>(), sp.GetRequiredService<TransferEndpoints>(), sp.GetRequiredService<PlanEndpoints>(),
             sp.GetRequiredService<ScanFoundEndpoints>(), sp.GetRequiredService<PairingEndpoints>(), sp.GetRequiredService<BackupEndpoints>(), sp.GetRequiredService<SwipeEndpoints>(), sp.GetRequiredService<CategoryEndpoints>(),
             sp.GetRequiredService<CompressionEndpoints>(), sp.GetRequiredService<NoticeEndpoints>(), sp.GetRequiredService<YearEndpoints>(), sp.GetRequiredService<ViewerEndpoints>(),
-            sp.GetRequiredService<TripEndpoints>(), sp.GetRequiredService<FixEndpoints>(), sp.GetRequiredService<VaultEndpoints>(), sp.GetRequiredService<LocationEndpoints>()));
+            sp.GetRequiredService<TripEndpoints>(), sp.GetRequiredService<FixEndpoints>(), sp.GetRequiredService<VaultEndpoints>(), sp.GetRequiredService<LocationEndpoints>(), sp.GetRequiredService<MapEndpoints>()));
         return s;
     }
 }

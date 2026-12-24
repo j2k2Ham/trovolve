@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Loading } from '../Loading';
 import { appIconUrl } from '../../lib/apiBase';
 import { BACKUP_NOTE, useBackupNote } from '../../lib/backupNote';
 import {
@@ -345,7 +346,7 @@ export function Pair({ notify, onNext, later }: { readonly notify: Notify; onNex
             </div>
           </div>
         )}
-        {doing && <p role="status" className="text-[14.5px] text-t2">{doing}</p>}
+        {doing && <Loading says={doing} />}
         {state?.stage === 'failed' && <p role="alert" className="text-[14.5px] text-danger-t">{state.problem}</p>}
       </div>
     </Cover>

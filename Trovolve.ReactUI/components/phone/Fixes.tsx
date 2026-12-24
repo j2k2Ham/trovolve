@@ -9,6 +9,7 @@ import { CalendarIcon, CheckIcon, FixIcon, ImageIcon, PinIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
 import { CollectionTile } from './CollectionTile';
 import { LayerScreen, PushedHeader, useInPlace } from './Screens';
+import { Loading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -138,7 +139,7 @@ export function FixesScreen({ notify, onClose }: { notify: Notify; onClose(): vo
       <PushedHeader title="Fix dates and places" onBack={inPlace ? undefined : onClose} />
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4 px-4 pb-8">
         {fixes.error !== undefined && <p role="alert" className="py-10 text-center text-[15px] text-t2">What needs fixing could not be found: {said(fixes.error)}</p>}
-        {fixes.error === undefined && !data && <p className="py-10 text-center text-[15px] text-t2">Looking at dates and places…</p>}
+        {fixes.error === undefined && !data && <Loading says="Looking at dates and places…" />}
         {data && <>
           <div>
             <p className="font-title text-[34px] font-bold leading-tight">{data.total === 0 ? 'All fixed' : items(data.total)}</p>

@@ -12,6 +12,7 @@ using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 using Trovolve.Infrastructure.Hashing;
+using Trovolve.Infrastructure.Map;
 using Trovolve.Infrastructure.Logging;
 using Trovolve.Infrastructure.Metadata;
 using Trovolve.Infrastructure.Persistence;
@@ -61,6 +62,7 @@ public static class TrovolveCoreServices
             new FileSystemThumbnailStore(sp.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.ResolveThumbnailPath()));
         s.AddSingleton<IPhotoMetadataExtractor, BasicExifMetadataExtractor>();
         s.AddSingleton<IPlaceNameResolver, GeoNamesPlaceResolver>();
+        s.AddSingleton<IWorldMap, BuiltInWorldMap>();
         // Which picture a video belongs to is told by an identifier in both files. Organize knows it for every file
         // it has listed; for any other it is read from the file, once, and kept.
         s.AddSingleton<ICompanionFileFinder>(sp =>

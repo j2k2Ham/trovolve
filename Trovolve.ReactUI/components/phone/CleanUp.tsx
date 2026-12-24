@@ -23,6 +23,7 @@ import { SwipePanel } from './Swipe';
 import { Badge, Details, Full } from './CompareFiles';
 import { play, PlayButton } from './PlayButton';
 import { VideoStill } from '../VideoStill';
+import { Loading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -119,7 +120,7 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
     notify(keepSaid(photo, !photo.kept, mode), 'ok');
   });
 
-  const report = useCategories(true).data;
+  const categories = useCategories(true), report = categories.data;
   const similar = similarRow(useGroups('similar', '', 1, false).data);
   const found = freeable(report);
   const rows = findRows(report, similar, platform === 'android');
@@ -131,11 +132,13 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
     <>
       <RootHeader title="Clean up" subtitle={found > 0 ? `${formatBytes(found)} can be freed` : 'Daily swipes, duplicates and similar shots'} />
       <div className="flex flex-col gap-4 px-4 pb-4">
+        {!report && <Loading says="Looking through your photos and videos…" failed={categories.error} />}
         {report?.storageTotal != null && report.storageFree != null && (
           <Storage found={found} total={report.storageTotal} free={report.storageFree} onOpen={() => cleanUp.open('free')} />
         )}
         <FreeRow />
-        <SwipePanel state={swipe} library={library} failed={swipeFailed} onRetry={onRetrySwipe} onOpen={onSwipe} />
+        {/* One thing is waited for at a time: what there is to clean up, then today's set. */}
+        {(swipe || report || categories.error !== undefined) && <SwipePanel state={swipe} library={library} failed={swipeFailed} onRetry={onRetrySwipe} onOpen={onSwipe} />}
         <Find unmeasured={report?.unmeasured ?? 0} rows={rows} current={tablet ? shown : undefined}
           onOpen={id => (id === 'duplicates' || id === 'similar' ? cleanUp.openList(id) : cleanUp.open(id))} />
         {lowStorage !== undefined && (
@@ -165,6 +168,7 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
             <PhoneButton kind="danger" disabled={busy} className="mt-3" onClick={askAll}>Delete all duplicates</PhoneButton>
           </section>
         )}
+        {!data && <Loading says={mode === 'duplicates' ? 'Finding your duplicates…' : 'Finding similar shots…'} failed={cleanUp.failed} />}
         {items.length > 0 && <GroupRows groups={items} mode={mode} selected={tablet ? group?.key : undefined} onOpen={cleanUp.review} />}
         {data && items.length === 0 && (
           <p className="px-1 py-6 text-[15px] leading-[1.45] text-t2">

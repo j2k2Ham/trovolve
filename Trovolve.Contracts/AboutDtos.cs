@@ -29,6 +29,17 @@ public sealed class AboutDto
     [JsonPropertyName("downloadUrl")] public string? DownloadUrl { get; init; }
     /// <summary>How long the page keeps to things, as product.json sets them.</summary>
     [JsonPropertyName("timings")] public TimingsDto Timings { get; init; } = new();
+    /// <summary>The closer map Trovolve hosts, as product.json has it; null while only the built-in map is used.</summary>
+    [JsonPropertyName("mapDetail")] public MapDetailDto? MapDetail { get; init; }
+}
+
+/// <summary>A hosted map file the page draws past the built-in map's own zoom.</summary>
+public sealed class MapDetailDto
+{
+    /// <summary>Where the file is.</summary>
+    [JsonPropertyName("url")] public string Url { get; init; } = string.Empty;
+    /// <summary>How far in it goes.</summary>
+    [JsonPropertyName("zoom")] public int Zoom { get; init; }
 }
 
 /// <summary>How long the page keeps to things, in seconds, as product.json sets them.</summary>

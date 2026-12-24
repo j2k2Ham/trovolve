@@ -14,6 +14,7 @@ import { usePlanGate } from './ProSheet';
 import { ConnectServerScreen, LocationsButtons, LocationsCard, LocationScreen, LocationsGroup, SendPicker } from './Locations';
 import { LayerScreen, PlaceContext, PushedHeader, RootHeader, Screen, SplitView } from './Screens';
 import { ShareRow } from './Share';
+import { Loading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
@@ -35,6 +36,8 @@ function Header({ children, beside }: { readonly children: React.ReactNode; read
 
 interface BackupProps {
   readonly state?: BackupStateDto;
+  /** Why the phone could not say, if it could not. */
+  readonly failed?: unknown;
   notify: Notify;
   /** Library choosing what to send now. */
   onChoose(): void;
@@ -62,7 +65,7 @@ type Pane = { readonly kind: 'location'; readonly id: string } | { readonly kind
  * pictures, and the button that backs up, pauses or carries on; then automatic backup, which is part of Pro, and Send
  * now, which sends what the person chooses.
  */
-export function BackupScreen({ state, notify, onChoose, onPair, locations, onSettings, files, onSend, sent, sentLast }: BackupProps) {
+export function BackupScreen({ state, failed, notify, onChoose, onPair, locations, onSettings, files, onSend, sent, sentLast }: BackupProps) {
   const { platform, tablet } = usePhone();
   const download = useAbout().data?.downloadUrl;
   const gate = usePlanGate();
@@ -106,7 +109,7 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
   );
   const column = (
       <div className={`flex w-full flex-col gap-6 px-4 pb-4 pt-1 ${split ? '' : 'mx-auto max-w-[560px]'}`}>
-        {!state ? <p role="status" className="py-10 text-center text-[15px] text-t2">Looking at what is backed up…</p>
+        {!state ? <Loading says="Looking at what is backed up…" failed={failed} />
           : state.stage === 'unpaired' ? (
             <section aria-label="No computer yet" className="flex flex-col gap-3 rounded-[24px] bg-cell p-4">
               <span className="flex items-center gap-3">
@@ -191,6 +194,8 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
 
 interface SafeProps {
   readonly safe?: SafeReviewDto;
+  /** Why it could not be worked out, if it could not. */
+  readonly failed?: unknown;
   notify: Notify;
   /** What was deleted, for Space freed. */
   onRemoved(removed: SafeRemovalDto, partial: boolean): void;
@@ -202,7 +207,7 @@ interface SafeProps {
  * each copy, the keep rules, and on an iPhone signed in to iCloud the warning that deleting here deletes there too.
  * Remove asks the plan first: past what the free plan has left today, the largest go.
  */
-export function SafeToDelete({ safe, notify, onRemoved, onBack }: SafeProps) {
+export function SafeToDelete({ safe, failed, notify, onRemoved, onBack }: SafeProps) {
   const { platform, tablet, ios, words } = usePhone();
   const gate = usePlanGate();
   const [busy, setBusy] = useState(false);
@@ -232,7 +237,7 @@ export function SafeToDelete({ safe, notify, onRemoved, onBack }: SafeProps) {
       <p className="text-center text-[13px] leading-[1.45] text-t2">{limit ? `${limit} ` : ''}Removed items stay in {words.bin} for 30 days.</p>
     </>}>
       <PushedHeader title="Safe to delete" onBack={onBack} />
-      {!safe ? <p role="status" className="py-10 text-center text-[15px] text-t2">Checking what is on the computer…</p> : (
+      {!safe ? <Loading says="Checking what is on the computer…" failed={failed} /> : (
         <div className="mx-auto flex w-full max-w-[560px] flex-col gap-6 px-4 pb-6">
           <div className="flex flex-col gap-1 pt-2">
             <p className="text-[52px] font-bold leading-none tabular-nums">{gigabytes(safe.removable.bytes)}</p>

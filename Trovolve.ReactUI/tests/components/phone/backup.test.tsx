@@ -284,6 +284,14 @@ describe('Backup on a tablet (T6–T9)', () => {
   }
   const pane = (name: string) => screen.getByRole('region', { name });
 
+  it('says it is looking until the phone has said, or why it could not', () => {
+    const parts = { locations: undefined, notify: vi.fn(), onChoose: vi.fn(), onPair: vi.fn(), onSettings: vi.fn() };
+    const { again } = inFrame(<BackupScreen {...parts} />, tablet, gate());
+    expect(screen.getByRole('status')).toHaveTextContent('Looking at what is backed up…');
+    again(<BackupScreen failed={new Error('No answer.')} {...parts} />, tablet);
+    expect(screen.getByRole('alert')).toHaveTextContent('This could not be loaded: No answer.');
+  });
+
   it('lists every location with its switch, the first on beside it, lit, with how backing up there stands and Back up now', async () => {
     const running = locations({ pro: true, locations: [...locations().locations.slice(0, 1), drive, archive],
       activity: { task: 'backup', stage: 'running', locations: [{ id: 'google-drive', done: 1, total: 2, bytes: 0, totalBytes: 2, problem: null }], sent: null } });

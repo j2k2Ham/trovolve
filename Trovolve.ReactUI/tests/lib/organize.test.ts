@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkFolderName, clashSummary, clusterPlaces, dateRange, defaultSettings, fileLine, fileTag, haversineKm, joinPath, mapLayout, nextFreeName, noChoices, pathOf, placeKey,
+  checkFolderName, clashSummary, clusterPlaces, dateRange, defaultSettings, fileLine, fileTag, haversineKm, joinPath, mapDots, nextFreeName, noChoices, pathOf, placeKey,
   fromScanned, placeInFull, placeName, placeOf, relativeFolder, resolveNames, searchText, separatorOf, shortDate, splitName, suggest, totalBytes, unplaced,
   type OrganizeChoices, type OrganizeSettings,
 } from '../../lib/organize';
@@ -418,68 +418,34 @@ describe('the map', () => {
   const files = [...Array.from({ length: 9 }, (_, i) => at(`a${i}`, 0)), at('g1', 3), at('g2', 3), at('p1', 4), at('y1', 5)];
 
   it('has nothing to show without suggestions by place', () => {
-    expect(mapLayout([], PLACES, settings())).toBeUndefined();
-    expect(mapLayout(suggest(listing(files), settings({ group: 'date' }), noChoices), PLACES, settings({ group: 'date' }))).toBeUndefined();
+    expect(mapDots([], PLACES)).toBeUndefined();
+    expect(mapDots(suggest(listing(files), settings({ group: 'date' }), noChoices), PLACES)).toBeUndefined();
   });
 
-  it('puts each folder at the middle of its files, north up and east right, sized by how many it holds', () => {
-    const found = suggest(listing(files), settings(), noChoices);
-    const map = mapLayout(found, PLACES, settings())!;
-    expect(map.dots.map(d => [d.label, d.size, d.labelled, d.tip])).toEqual([
+  it('puts each folder at the middle of its files, sized by how many it holds', () => {
+    const dots = mapDots(suggest(listing(files), settings(), noChoices), PLACES)!;
+    expect(dots.map(d => [d.label, d.size, d.labelled, d.tip])).toEqual([
       ['Anaconda', 14, true, 'Anaconda · 9 files'], ['West Glacier', 13, true, 'Glacier National Park · 3 files'], ['Old Faithful', 13, true, 'Old Faithful, Yellowstone · 1 file'],
     ]);
-    const [anacondaDot, glacierDot, yellowstoneDot] = map.dots;
-    // Glacier is north of Anaconda, and Yellowstone south-east of both.
-    expect(glacierDot.y).toBeLessThan(anacondaDot.y);
-    expect(yellowstoneDot.y).toBeGreaterThan(anacondaDot.y);
-    expect(yellowstoneDot.x).toBeGreaterThan(anacondaDot.x);
-    expect([anacondaDot.labelSide, yellowstoneDot.labelSide]).toEqual(['right', 'left']);
-    for (const d of map.dots) for (const v of [d.x, d.y]) { expect(v).toBeGreaterThan(5); expect(v).toBeLessThan(95); }
+    expect([dots[0].latitude, dots[0].longitude]).toEqual([anaconda.latitude, anaconda.longitude]);
     // Two of the three files are at West Glacier, so the dot sits a third of the way from it to Apgar.
-    const between = (a: number, b: number) => a + (b - a) / 3;
-    expect(glacierDot.y).toBeCloseTo(between(map.merged[0].y, map.merged[1].y), 5);
-    // The two places it stands for are marked, and every place has the reach it was combined within drawn round it.
-    expect(map.merged).toHaveLength(2);
-    expect(map.rings).toHaveLength(4);
-    // Five miles, against a map whose width the scale gives in miles.
-    expect(map.rings[0].diameter).toBeCloseTo(5 / (map.scale.distance / map.scale.percent * 100) * 100, 5);
-    // Each dot also says where on the earth it is, for a map that is drawn from that.
-    expect([anacondaDot.latitude, anacondaDot.longitude]).toEqual([anaconda.latitude, anaconda.longitude]);
-    expect(glacierDot.latitude).toBeCloseTo(westGlacier.latitude + (apgar.latitude - westGlacier.latitude) / 3, 6);
-    expect(map.aspect).toBeGreaterThan(1);
-    expect(map.scale.distance).toBe(50);
+    expect(dots[1].latitude).toBeCloseTo(westGlacier.latitude + (apgar.latitude - westGlacier.latitude) / 3, 6);
+    expect(dots[1].longitude).toBeCloseTo(westGlacier.longitude + (apgar.longitude - westGlacier.longitude) / 3, 6);
   });
 
-  it('draws no reach when places are kept separate, and labels only the six largest folders', () => {
+  it('labels only the six largest folders', () => {
     const towns = Array.from({ length: 8 }, (_, i) => place({ town: `T${i}`, latitude: 40 + i, longitude: -100 }));
     const spread = towns.flatMap((_, i) => Array.from({ length: 8 - i }, (__, n) => at(`t${i}-${n}`, i)));
-    const apart = settings({ near: 'separate' });
-    const map = mapLayout(suggest(listing(spread, towns), apart, noChoices), towns, apart)!;
-    expect(map.rings).toEqual([]);
-    expect(map.merged).toEqual([]);
-    expect(map.dots.map(d => d.labelled)).toEqual([true, true, true, true, true, true, false, false]);
+    const dots = mapDots(suggest(listing(spread, towns), settings({ near: 'separate' }), noChoices), towns)!;
+    expect(dots.map(d => d.labelled)).toEqual([true, true, true, true, true, true, false, false]);
   });
 
-  it('does not blow a single town up to fill the map, and sits a folder holding only dropped files at its place', () => {
+  it('sits a folder holding only dropped files at its place', () => {
     const one = [at('a', 0)];
     const key = suggest(listing(one), settings(), noChoices)[0].key;
     const dropped = choices({ added: { n: key }, assigned: { a: 'f1' } });
     const found = suggest(listing([...one, file({ id: 'n', name: 'n.JPG', folder: ROOT })]), settings(), dropped);
     expect(names(found[0].files)).toEqual(['n.JPG']);
-    const map = mapLayout(found, PLACES, settings())!;
-    expect(map.dots[0].x).toBeCloseTo(50, 6);
-    expect(map.dots[0].y).toBeCloseTo(50, 6);
-    expect(map.scale.distance).toBe(5);
-    expect(map.aspect).toBe(1);
-  });
-
-  it('still has a scale on the smallest map', () => {
-    const map = mapLayout(suggest(listing([at('a', 0)]), settings({ near: 'separate' }), noChoices), PLACES, settings({ near: 'separate' }))!;
-    // Some sixteen miles across: two miles is the longest round distance that fits a quarter of it.
-    expect(map.scale.distance).toBe(2);
-    expect(map.scale.unit).toBe('miles');
-    // The same map in kilometres: some 26 km across, so five fits a quarter of it.
-    const km = settings({ near: 'separate', unit: 'km' });
-    expect(mapLayout(suggest(listing([at('a', 0)]), km, noChoices), PLACES, km)!.scale).toMatchObject({ distance: 5, unit: 'km' });
+    expect(mapDots(found, PLACES)![0]).toMatchObject({ latitude: anaconda.latitude, longitude: anaconda.longitude });
   });
 });
