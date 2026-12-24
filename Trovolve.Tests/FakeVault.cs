@@ -22,6 +22,14 @@ internal sealed class FakeVaultKeys : IVaultKeyStore
         Kept = recoveryKey;
         return Task.CompletedTask;
     }
+
+    /// <inheritdoc />
+    public Task ForgetRecoveryKeyAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Kept = null;
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>The phone's Face ID or fingerprint question, answered as the test says.</summary>

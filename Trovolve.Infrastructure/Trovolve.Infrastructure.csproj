@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>$(TrovolveSharedTargets)</TargetFrameworks>
+    <!-- A phone's app is trimmed: what would break there is a warning here, so an error in every build. -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
@@ -9,9 +11,12 @@
     <ProjectReference Include="..\Trovolve.Application\Trovolve.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Place names for where a picture was taken: GeoNames cities1000, CC BY 4.0 (see Places/README.md). -->
+    <!-- Place names for where a picture was taken: GeoNames cities1000 and postal codes, CC BY 4.0 (see Places/README.md). -->
     <EmbeddedResource Include="Places\places.tsv.gz" />
     <EmbeddedResource Include="Places\landmarks.tsv.gz" />
+    <EmbeddedResource Include="Places\zips.tsv.gz" />
+    <!-- The map every program draws: OpenStreetMap's, to zoom 6, ODbL (see Map/README.md). -->
+    <EmbeddedResource Include="Map\world.pmtiles" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MetadataExtractor" Version="2.9.3" />

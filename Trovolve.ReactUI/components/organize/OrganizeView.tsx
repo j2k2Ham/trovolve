@@ -4,7 +4,7 @@ import { largest, limitLine, overLimit } from '../../lib/plan';
 import { binName, formatBytes, leaf, sameFolder } from '../../lib/format';
 import type { DistanceUnit } from '../../lib/distance';
 import {
-  GALLERY_PAGE, defaultSettings, fileTag, joinPath, mapLayout, noChoices, pathOf, relativeFolder, searchText, suggest, totalBytes, unplaced,
+  GALLERY_PAGE, defaultSettings, fileTag, joinPath, mapDots, noChoices, pathOf, relativeFolder, searchText, suggest, totalBytes, unplaced,
   type FileRef, type OrganizeChoices, type OrganizeSettings, type OrganizedMark,
 } from '../../lib/organize';
 import { saveOrganizeRoot, useOrganizeRoot } from '../../lib/lastScan';
@@ -143,7 +143,7 @@ export function OrganizeView({ startRoot, unit, onShowing, fresh, onRead, notify
   const folderNames = useMemo(() => Object.fromEntries(folders.map(f => [f.id, f.name])), [folders]);
   const noPlace = useMemo(() => (arranged ? unplaced(arranged, choices, suggestions) : []), [arranged, choices, suggestions]);
   const searchable = useMemo(() => new Map(files.map(f => [f.id, searchText(f, places)])), [files, places]);
-  const map = useMemo(() => (settings.group === 'place' && showMap ? mapLayout(suggestions, places, settings) : undefined), [suggestions, places, settings, showMap]);
+  const dots = useMemo(() => (settings.group === 'place' && showMap ? mapDots(suggestions, places) : undefined), [suggestions, places, settings.group, showMap]);
 
   // The files of the folder picked in the panel alone, when one is.
   const focused = focus?.kind === 'suggested' ? byKey.get(focus.key) : undefined, focusedOwn = focus?.kind === 'own' ? own.find(f => f.id === focus.key) : undefined;
@@ -388,7 +388,7 @@ export function OrganizeView({ startRoot, unit, onShowing, fresh, onRead, notify
                 onSelectAll={() => setPicked(new Set(shown.map(f => f.id)))} onNewFolder={() => setMaking(true)} onDelete={askToDelete} onClear={clearPicks} />
             )}
           </section>
-          <SuggestionsPanel className={pane === 'folders' ? 'flex' : 'hidden lg:flex'} settings={settings} showMap={showMap} suggestions={suggestions} map={map} focus={focus} unplaced={noPlace.length} folders={own} picked={picked.size}
+          <SuggestionsPanel className={pane === 'folders' ? 'flex' : 'hidden lg:flex'} settings={settings} showMap={showMap} suggestions={suggestions} dots={dots} focus={focus} unplaced={noPlace.length} folders={own} picked={picked.size}
             dragging={dragging.length} batches={batches.data ?? []} busy={busy} reading={reading} rootName={leaf(root)}
             onSettings={changeSettings} onShowMap={setShowMap} onFocus={showFolder} onPreview={showPreview} onDrop={drop} onGroupByDate={() => changeSettings({ group: 'date' })}
             onNewFolder={() => setMaking(true)} onAddPicked={id => addToOwn(id, [...picked])} onRemoveFolder={removeFolder} onUndo={b => void undo(b.id, b.label, b.mode === 'copy')} />
@@ -399,7 +399,7 @@ export function OrganizeView({ startRoot, unit, onShowing, fresh, onRead, notify
         <MovePreview key={`${preview!.kind}:${preview!.key}`} kind={previewed ? 'Suggested folder' : 'Your folder'} root={root} files={previewed?.files ?? previewedOwn!.files} places={places}
           name={previewed?.name ?? previewedOwn!.name} base={ownPreviewed?.base} direct={ownPreviewed?.direct} split={previewed?.split} subfolderOf={previewed?.subfolderOf} merge={previewed?.merge ?? ''} mode={onPhone ? 'move' : mode} canCopy={!onPhone} companions={companions} busy={busy} asking={deleting !== undefined}
           placeOf={id => { const f = files.find(x => x.id === id); return f?.place == null ? undefined : `${places[f.place].town}, ${places[f.place].state}`; }}
-          onName={renamePreviewed} onMode={setMode} onCompanions={setCompanions} onMove={(request, going) => void move({ ...request, suggested: previewed !== undefined }, going)}
+          onOpen={open} onName={renamePreviewed} onMode={setMode} onCompanions={setCompanions} onMove={(request, going) => void move({ ...request, suggested: previewed !== undefined }, going)}
           onDelete={(file, stays) => askDelete({ files: [file], stays })} onClose={() => setPreview(undefined)} />
       )}
       {limited && (

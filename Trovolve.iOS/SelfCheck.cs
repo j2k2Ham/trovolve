@@ -17,6 +17,8 @@ public static class SelfCheck
     {
         if (!Running) return;
         config.UserContentController.AddScriptMessageHandler(new Report(), "selfCheck");
+        // Past its first launch, which the page reads once as it starts, so that the check can open its screens.
+        config.UserContentController.AddUserScript(new WKUserScript(new NSString("localStorage.setItem('trovolve-first-run', 'done')"), WKUserScriptInjectionTime.AtDocumentStart, true));
         config.UserContentController.AddUserScript(new WKUserScript(new NSString(Script), WKUserScriptInjectionTime.AtDocumentEnd, true));
     }
 
@@ -28,8 +30,16 @@ public static class SelfCheck
         public void DidReceiveScriptMessage(WKUserContentController userContentController, WKScriptMessage message)
         {
             var report = $"{message.Body}";
+            // The player or the share sheet a step opened, put away as the person would before the next one opens.
+            if (report == "close")
+            {
+                PageViewController.Shown?.DismissViewController(false, null);
+                return;
+            }
             File.WriteAllText(Path.Combine(PhoneApp.DataFolder, "self-check.json"), report);
             Say.Line($"self-check: {report[^Math.Min(300, report.Length)..]}");
+            // Measuring what the check covers: the counts are written as the app ends of itself (trovolve-phone-apps' ios_coverage.sh).
+            if (Environment.GetEnvironmentVariable("TROVOLVE_SELF_CHECK_ENDS") == "1" && report.Contains("\"finished\":true")) Environment.Exit(0);
         }
     }
 
@@ -113,6 +123,115 @@ public static class SelfCheck
               if (offering.stage !== 'waiting' || stopped.stage !== 'idle') throw new Error(JSON.stringify({ offering, stopped }));
               return { offering: offering.stage, total: offering.total, phone: offering.phone, stopped: stopped.stage };
             });
+            const post = (path, body) => ask(path, { method: 'POST', body: body && JSON.stringify(body) });
+            const refused = async (path, body) => {
+              const answer = await fetch('/api/' + path, { headers, method: 'POST', body: body && JSON.stringify(body) });
+              if (answer.ok) throw new Error('not refused');
+              return answer.status + ' ' + await answer.text();
+            };
+            const close = async () => {
+              window.webkit.messageHandlers.selfCheck.postMessage('close');
+              await new Promise(r => setTimeout(r, 500));
+            };
+            const at = f => f.folder + '/' + f.name;
+            const picture = files.find(f => !f.isVideo), video = files.find(f => f.isVideo);
+            await step('a photo is marked a favorite, and no longer', async () => {
+              for (const favorite of [true, false]) {
+                await post('viewer/favorite', { path: at(picture), favorite });
+                const now = await (await ask('viewer/details?path=' + encodeURIComponent(at(picture)))).json();
+                if (now.favorite !== favorite) throw new Error(JSON.stringify(now));
+              }
+              return at(picture);
+            });
+            await step('photos are shared, with and without their details', async () => {
+              const formats = [...new Set(files.filter(f => !f.isVideo).map(f => f.name.split('.').pop()))];
+              for (const format of formats)
+                for (const less of [true, false]) {
+                  await post('share/photo', { path: at(files.find(f => f.name.endsWith(format))), removeLocation: less, removeCamera: less });
+                  await close();
+                }
+              return formats;
+            });
+            await step('a photo that is gone is refused', async () => [
+              await refused('viewer/play', { path: root + '/gone.mov' }), await refused('viewer/favorite', { path: root + '/gone.jpg', favorite: true }),
+            ]);
+            if (video) {
+              await step('a video has a still', async () => {
+                const answer = await ask('organize/files/' + video.id + '/thumbnail');
+                const still = { type: answer.headers.get('Content-Type'), bytes: (await answer.arrayBuffer()).byteLength };
+                if (still.type !== 'image/jpeg' || still.bytes < 100) throw new Error(JSON.stringify(still));
+                return still;
+              });
+              await step('a video plays in the phone player', async () => {
+                await post('viewer/play', { path: at(video) });
+                await close();
+                return at(video);
+              });
+              await step('a video is shared, with and without its details', async () => {
+                for (const less of [true, false]) {
+                  await post('share/photo', { path: at(video), removeLocation: less, removeCamera: less });
+                  await close();
+                }
+              });
+            }
+            await step('a card is shared', async () => {
+              const canvas = document.createElement('canvas');
+              canvas.width = canvas.height = 1080;
+              canvas.getContext('2d').fillRect(0, 0, 500, 500);
+              await post('share', { image: canvas.toDataURL('image/png').split(',').pop(), name: 'card.png' });
+              await close();
+            });
+            // Opened in the page itself: the web view must take MapLibre's worker, a file of
+            // the app's own address, and the worker must ask for the map, for it to be drawn.
+            await step('the map in Organize is drawn from the map in the app', async () => {
+              const asked = [], real = window.fetch;
+              window.fetch = (address, init) => { if (String(address).includes('/api/map')) asked.push(String(address)); return real(address, init); };
+              const until = async (what, find) => {
+                for (let i = 0; i < 150; i++) { const found = find(); if (found) return found; await new Promise(r => setTimeout(r, 200)); }
+                throw new Error('waited for ' + what);
+              };
+              const button = name => [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent).trim().startsWith(name));
+              try {
+                await post('terms/accept');
+                (await until('the Organize tab', () => document.querySelector('nav[aria-label="Tabs"]') && button('Organize'))).click();
+                (await until('the map button', () => button('Show the map'))).click();
+                const map = await until('the map', () => document.querySelector('[data-map="drawn"]'));
+                // The file's own list of tiles is read first, so a second part is a tile, which only the worker asks for.
+                await until('its tiles', () => asked.length > 1);
+                return { parts: asked.length, pins: map.querySelectorAll('button[aria-pressed]').length };
+              } finally { window.fetch = real; }
+            });
+            await step('a page of the app that is not there is refused, and a wrong address of the service', async () => {
+              const page = await fetch('/not-here.txt'), service = await fetch('/api/not-here', { headers });
+              if (page.status !== 404 || service.status !== 404) throw new Error(page.status + ' ' + service.status);
+            });
+            // Plans for testing are only in a development build, and what is Pro is checked only there.
+            if ((await (await ask('plan')).json()).testPlan) {
+              await post('plan/test', { plan: 'monthly' });
+              await step('dates and places are fixed in Photos, and put back', async () => {
+                const before = await (await ask('fixes')).json();
+                if (!before.dates.count || !before.places.count) return { dates: before.dates.count, places: before.places.count };
+                await post('fixes/places');
+                await post('fixes/dates', { date: '2026-05-03' });
+                const fixed = await (await ask('fixes')).json();
+                await post('fixes/undo', { kind: 'dates' });
+                await post('fixes/undo', { kind: 'places' });
+                const after = await (await ask('fixes')).json();
+                if (fixed.dates.count || fixed.places.count || after.dates.count !== before.dates.count || after.places.count !== before.places.count)
+                  throw new Error(JSON.stringify({ before, fixed, after }));
+                return { dates: before.dates.count, places: before.places.count };
+              });
+              await step('the hidden vault keeps its key in the Keychain, and forgets it', async () => {
+                await post('vault/on');
+                const key = await (await ask('vault/key')).json();
+                // Never locked here: opening it again asks for the phone's passcode, which no one gives on the simulator.
+                await post('vault/off');
+                const now = await (await ask('vault')).json();
+                if (!JSON.stringify(key).includes('-') || now.stage !== 'off') throw new Error(JSON.stringify(now));
+                return now.stage;
+              });
+              await post('plan/test', { plan: 'asBought' });
+            }
             report.photos = status.totalPhotos;
             report.passed = true;
           } catch { }

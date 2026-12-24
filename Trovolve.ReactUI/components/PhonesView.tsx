@@ -10,6 +10,7 @@ import { RenameWindow } from './RenameWindow';
 import { NAMING } from '../lib/fixes';
 import type { ToastKind } from './Toaster';
 import { FeatureIcon } from './FeatureIcons';
+import { Loading } from './Loading';
 
 interface Props {
   notify(message: string, kind: ToastKind): void;
@@ -54,7 +55,7 @@ export function activityTime(iso: string, now: Date): string {
  * Forget this phone, after a question.
  */
 export function PhonesView({ notify, onPair }: Props) {
-  const phones = useBackupPhones(true).data;
+  const asked = useBackupPhones(true), phones = asked.data;
   const [chosenId, setChosenId] = useState<string>();
   const [picking, setPicking] = useState<'backups' | 'trips' | 'names' | 'forget'>();
   const [busy, setBusy] = useState(false);
@@ -105,7 +106,7 @@ export function PhonesView({ notify, onPair }: Props) {
       </aside>
 
       <section aria-label={chosen?.name ?? 'No phones yet'} className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-6 max-md:px-4">
-        {!phones ? <p role="status" className="text-[14px] text-t2">Looking for paired phones…</p>
+        {!phones ? <Loading says="Looking for paired phones…" failed={asked.error} />
           : !chosen ? (
             <div className="mx-auto flex max-w-[440px] flex-col items-center gap-3 py-16 text-center">
               <h2 className="text-[22px] font-bold">No phones yet</h2>

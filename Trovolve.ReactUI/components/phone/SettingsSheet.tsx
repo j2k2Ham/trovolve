@@ -6,9 +6,10 @@ import { planLine, planTitle } from '../../lib/plan';
 import { usePhone } from '../../lib/phone';
 import type { ThemeChoice } from '../../lib/theme';
 import { TEST_PLANS } from '../../lib/testPlans';
-import type { PhotoAccessDto, PlanDto, RemovedFilesDto, TestPlan } from '../../types';
+import type { NoticeChange, NoticeStateDto, PhotoAccessDto, PlanDto, RemovedFilesDto, TestPlan } from '../../types';
 import { ListGroup, ListRow, PhoneSwitch, Radio, Segmented } from './Controls';
 import { ChevronIcon } from './Icons';
+import { NotificationsGroup } from './Notifications';
 import { LayerScreen, PushedHeader, RootHeader, SplitView, useInPlace } from './Screens';
 import { ConfirmSheet } from './Sheet';
 
@@ -35,10 +36,10 @@ interface Props {
   readonly plan?: PlanDto;
   /** Chooses the plan to test as, in a development build. */
   onTestPlan?(plan: TestPlan): void;
-  /** Whether low-storage alerts are on, once the phone has said. */
-  readonly lowStorage?: boolean;
-  /** Turns low-storage alerts on or off; on asks the phone first. */
-  onLowStorage(on: boolean): void;
+  /** Which notifications are on, once the phone has said. */
+  readonly notices?: NoticeStateDto;
+  /** Turns a notification on or off, or sets when the swipe's comes; on asks the phone first. */
+  onNotices(change: NoticeChange): void;
   /** Whether Share photo starts with Remove location on. */
   readonly removeLocation?: boolean;
   /** Changes whether Share photo starts with Remove location on; without it, Privacy is not shown. */
@@ -64,11 +65,13 @@ interface Props {
   readonly beside?: React.ReactNode;
   /** The places backups go, the computer among them, with their switches. */
   readonly locations?: React.ReactNode;
+  /** Home, for Trips, and how far from it they begin. */
+  readonly home?: React.ReactNode;
 }
 
 /**
  * Settings, from the gear, over every tab: the plan, which opens Subscription; the locations backups go to, the
- * computer among them; the theme and the unit of distance; the
+ * computer among them; home, for Trips; the theme and the unit of distance; the notifications; the
  * photos Trovolve may see and scanning again; while anything waits in Trovolve Removed from before, what does and
  * moving it to the phone's bin; what was moved and what went wrong; sharing without the place; and help, about and privacy.
  */
@@ -83,15 +86,13 @@ export function SettingsSheet(p: Props) {
       <div className="flex flex-col gap-5 px-4 pb-6 pt-2">
         {p.plan && <PlanSummary plan={p.plan} on={inPlace} onOpen={p.onSubscription} />}
         {p.locations}
+        {p.home}
         <ListGroup header="Appearance">
           <ListRow detail={<Segmented<ThemeChoice> label="Theme" options={THEMES} value={p.theme} onChange={p.onTheme} className="w-[220px]" />}>Theme</ListRow>
           <ListRow detail={<Segmented<DistanceUnit> label="Distances" options={UNITS} value={p.unit} onChange={p.onUnit} className="w-[220px]" />}>Distances</ListRow>
         </ListGroup>
-        {p.lowStorage !== undefined && (
-          <ListGroup header="Clean up">
-            <PhoneSwitch inList label="Low-storage alerts" detail="When less than 10% is free, at most once a week" on={p.lowStorage} onChange={p.onLowStorage} />
-          </ListGroup>
-        )}
+        {/* Here until Settings has an Account section (Jamie, 2026-12-22). */}
+        {p.notices && <NotificationsGroup state={p.notices} plan={p.plan} onChange={p.onNotices} />}
         <ListGroup header="Photos">
           <ListRow chevron detail={access} onClick={then(p.onPhotoAccess)}>Photo access</ListRow>
           <ListRow onClick={then(p.onScanAgain)}><span className="text-acc">Scan again</span></ListRow>

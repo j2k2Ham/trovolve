@@ -7,7 +7,8 @@ export const TEST_PLANS: readonly { readonly id: TestPlan; readonly label: strin
   { id: 'trial', label: 'Trial' },
   { id: 'monthly', label: 'Pro monthly' },
   { id: 'yearly', label: 'Pro yearly' },
-  { id: 'lifetime', label: 'Pro, paid once' },
+  { id: 'trialCancelled', label: 'Trial, cancelled' },
+  { id: 'monthlyCancelled', label: 'Pro monthly, cancelled' },
 ];
 
 /** The message after a plan is chosen for testing. */

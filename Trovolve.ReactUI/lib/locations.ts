@@ -28,9 +28,6 @@ export const CLOUD_FOLDERS: Partial<Record<LocationKind, { readonly folder: stri
 /** How much a location holds, as its storage line says it: in terabytes from one, as cloud storage is sold, else as Trovolve writes an amount. */
 export const storageAmount = (bytes: number) => (bytes >= 1024 ** 4 ? `${(bytes / 1024 ** 4).toFixed(2)} TB` : formatBytes(bytes));
 
-/** What the free plan says of the location backups have gone to, besides the computer, when asked to turn it off, sign out of it or remove it. */
-export const heldLine = (name: string) => `${name} is the only location besides your computer the free plan can use, as your backups are there. Pro backs up to as many locations as you like.`;
-
 /** Amazon's regions offered, as the design lists them. */
 export const REGIONS = ['us-east-1 (N. Virginia)', 'us-west-2 (Oregon)', 'eu-west-1 (Ireland)', 'eu-central-1 (Frankfurt)', 'ap-southeast-2 (Sydney)'];
 

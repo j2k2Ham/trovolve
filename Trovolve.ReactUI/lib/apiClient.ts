@@ -1,5 +1,5 @@
 import useSWR, { mutate } from 'swr';
-import type { AboutDocument, AboutDto, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
+import type { AboutDocument, AboutDto, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
 
 import { API_BASE } from './apiBase';
 
@@ -59,6 +59,13 @@ async function text(url: string): Promise<string> {
 /** One of the documents About shows: the privacy policy, terms or support page (Markdown), or the third-party notices. */
 export function useAboutText(document: AboutDocument) {
   return useSWR<string>(`${API_BASE}/about/${document}`, text);
+}
+
+/** A part of the map built into the program: `length` bytes of its file, from `from`. */
+export async function readMap(from: number, length: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const res = await fetch(`${API_BASE}/map?from=${from}&length=${length}`, { signal });
+  if (!res.ok) throw await failure(res);
+  return res.arrayBuffer();
 }
 
 const accessUrl = `${API_BASE}/library/access`;
@@ -137,7 +144,7 @@ export async function prefetchGroups(mode: GroupMode, filter: string, page: numb
   try {
     const ahead = json<GroupsPageDto>(url);
     await mutate(url, ahead, { revalidate: false });
-    for (const group of (await ahead).items) if (!group.keeper.isVideo) new Image().src = thumbnailUrl(group.keeper.id);
+    for (const group of (await ahead).items) new Image().src = thumbnailUrl(group.keeper.id);
   } catch {
     // Only a head start: the page asks for itself when it is turned to, and reports what goes wrong then.
   }
@@ -321,26 +328,31 @@ export function usePlan() {
   return useSWR<PlanDto>(planUrl, json);
 }
 
+// The plan the service now says, and what follows it: today's set to swipe holds as many as the plan allows, so it is asked again.
+async function planIs(plan: PlanDto) {
+  await Promise.all([mutate(planUrl, plan, { revalidate: false }), mutate(swipeUrl)]);
+}
+
 /** Puts the store's own sheet for buying a plan in front of the person, and answers how it ended, with the plan then. */
 export async function buyPlan(kind: PlanKind): Promise<PlanBuyResultDto> {
   const result = await json<PlanBuyResultDto>(`${planUrl}/buy`, { method: 'POST', body: JSON.stringify({ kind }) });
-  await mutate(planUrl, result.plan, { revalidate: false });
-  // The trial's terms promise a reminder two days before it ends: starting it turns the reminder on, which asks the phone first.
-  if (result.outcome === 'bought' && kind === 'yearly') await changeNotices({ trialReminder: true });
+  await planIs(result.plan);
+  // The trial's terms promise a reminder before it ends, and a paid plan's before it renews: buying turns it on, which asks the phone first.
+  if (result.outcome === 'bought') await changeNotices({ trialReminder: true, renewalReminder: true });
   return result;
 }
 
 /** Asks the store again for what was bought with the same account, and answers with the plan then. */
 export async function restorePurchases(): Promise<PlanDto> {
   const plan = await json<PlanDto>(`${planUrl}/restore`, { method: 'POST' });
-  await mutate(planUrl, plan, { revalidate: false });
+  await planIs(plan);
   return plan;
 }
 
 /** In a development build, tests as <plan> until another is chosen; "asBought" goes back to the plan as bought. Answers with the plan then. */
 export async function chooseTestPlan(plan: TestPlan): Promise<PlanDto> {
   const now = await json<PlanDto>(`${planUrl}/test`, { method: 'POST', body: JSON.stringify({ plan }) });
-  await mutate(planUrl, now, { revalidate: false });
+  await planIs(now);
   return now;
 }
 
@@ -629,8 +641,8 @@ export function useNotices(on: boolean) {
   return useSWR<NoticeStateDto>(on ? noticesUrl : null, json);
 }
 
-/** Turns low-storage alerts or the trial's reminder on or off; turning one on may ask the phone's own question first. */
-export async function changeNotices(change: Partial<Pick<NoticeStateDto, 'lowStorage' | 'trialReminder'>>): Promise<NoticeStateDto> {
+/** Turns a phone's notifications on or off, or sets when the swipe's comes; turning one on may ask the phone's own question first. */
+export async function changeNotices(change: NoticeChange): Promise<NoticeStateDto> {
   const state = await json<NoticeStateDto>(noticesUrl, { method: 'POST', body: JSON.stringify(change) });
   await mutate(noticesUrl, state, { revalidate: false });
   return state;
@@ -681,6 +693,9 @@ export async function setFavorite(path: string, favorite: boolean): Promise<Phot
 /** Hands a copy of a picture or video to the phone's share sheet, without where it was taken and the camera's details as asked. */
 export const sharePhoto = (path: string, removeLocation: boolean, removeCamera: boolean) => post(`${API_BASE}/share/photo`, JSON.stringify({ path, removeLocation, removeCamera }));
 
+/** On a phone: plays a video in the phone's own player, over the page. */
+export const playVideo = (path: string) => post(`${API_BASE}/viewer/play`, JSON.stringify({ path }));
+
 const tripsUrl = `${API_BASE}/trips`;
 
 /**
@@ -701,12 +716,23 @@ export function useTowns(on: boolean) {
   return useSWR<TownDto[]>(on ? `${tripsUrl}/towns` : null, json);
 }
 
-// Trips and every trip asked for, which a new home changes.
+/** On a phone: the towns anywhere whose name starts as typed, the largest first, to choose home from; nothing is asked while `typed` is empty. */
+export function useTownSearch(typed: string) {
+  return useSWR<TownDto[]>(typed ? `${tripsUrl}/towns?q=${encodeURIComponent(typed)}` : null, json, { keepPreviousData: true });
+}
+
+// Trips and every trip asked for, which a new home or distance changes.
 const refreshTrips = () => mutate((key: unknown) => typeof key === 'string' && key.startsWith(tripsUrl));
 
 /** Makes `town` home for Trips, or with null lets Trovolve work it out again. */
 export async function chooseHome(town: TownDto | null): Promise<void> {
   await post(`${tripsUrl}/home`, JSON.stringify({ town }));
+  await refreshTrips();
+}
+
+/** Sets how far from home, in miles, a photo must be taken to be of a trip. */
+export async function chooseAway(miles: number): Promise<void> {
+  await post(`${tripsUrl}/away`, JSON.stringify({ miles }));
   await refreshTrips();
 }
 
@@ -788,6 +814,20 @@ export async function lockVault(): Promise<void> {
   await mutate(vaultUrl);
 }
 
+/** Turns the hidden vault off: every item goes back to the library, then the recovery key on the phone is forgotten. Answers how many went back. */
+export async function turnOffVault(): Promise<number> {
+  const { returned } = await json<{ returned: number }>(`${vaultUrl}/off`, { method: 'POST' });
+  await mutate(vaultUrl);
+  return returned;
+}
+
+/** Once Pro has ended, turns the hidden vault off, its items back in the library; null when nothing changed, as Pro stands or the vault is off. */
+export async function endVault(): Promise<number | null> {
+  const { returned } = await json<{ returned: number | null }>(`${vaultUrl}/end`, { method: 'POST' });
+  if (returned !== null) await mutate(vaultUrl);
+  return returned;
+}
+
 /** The vault's recovery key, while it is unlocked, to write down again. */
 export async function vaultRecoveryKey(): Promise<string> {
   return (await json<{ recoveryKey: string }>(`${vaultUrl}/key`)).recoveryKey;
@@ -847,14 +887,11 @@ async function changeLocations(path: string, body: unknown = {}): Promise<void> 
   try { await post(`${locationsUrl}/${path}`, JSON.stringify(body)); } finally { await mutate(locationsUrl); }
 }
 
-/** Turns a location on, signing in to a cloud service first if need be; refused with 402 on the free plan with another on. */
+/** Turns a location on, signing in to a cloud service first if need be; refused with 402 on the free plan, which backs up to the computer alone. */
 export const turnOnLocation = (id: string) => changeLocations(`${encodeURIComponent(id)}/on`);
 
 /** Turns a location off. Nothing there is deleted. */
 export const turnOffLocation = (id: string) => changeLocations(`${encodeURIComponent(id)}/off`);
-
-/** On the free plan, turns this location on in place of the one that is on. */
-export const locationInstead = (id: string) => changeLocations(`${encodeURIComponent(id)}/instead`);
 
 /** Signs out of a cloud service. Nothing there is deleted. */
 export const disconnectLocation = (id: string) => changeLocations(`${encodeURIComponent(id)}/disconnect`);

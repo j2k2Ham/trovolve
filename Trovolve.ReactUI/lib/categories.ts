@@ -1,4 +1,4 @@
-import type { CategoryName, CategoryReportDto, PhotoDto } from '../types';
+import type { BurstDto, CategoryName, CategoryReportDto, PhotoDto } from '../types';
 import { formatBytes } from './format';
 import type { FeatureIconName } from '../components/FeatureIcons';
 
@@ -88,4 +88,27 @@ export function namesOf(photos: readonly PhotoDto[]): string {
   const rest = photos.length - named.length;
   if (rest > 0) return `${named.join(', ')} and ${rest.toLocaleString()} more`;
   return named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
+}
+
+/** One of two files compared: the file, and what it is called there ("Kept", "This shot"). */
+export interface ComparedFile {
+  readonly photo: PhotoDto;
+  readonly label: string;
+}
+
+/**
+ * What a shot of a burst is compared with when opened by a double tap or click: the shot kept; or, for the shot kept
+ * itself, the next one, which would go.
+ */
+export function burstPair(burst: BurstDto, shot: PhotoDto, keeper: string): { shown: ComparedFile; other?: ComparedFile } {
+  const kept = burst.shots.find(s => s.id === keeper)!;
+  if (shot.id !== keeper) return { shown: { photo: shot, label: 'This shot' }, other: { photo: kept, label: 'Kept' } };
+  const next = burst.shots.find(s => s.id !== keeper);
+  return { shown: { photo: shot, label: 'Kept' }, other: next && { photo: next, label: 'Next shot' } };
+}
+
+/** The one after (1) or before (-1) the one found in a list; at either end, the same one again. */
+export function beside<T>(list: readonly T[], isIt: (one: T) => boolean, by: 1 | -1): T {
+  const at = list.findIndex(isIt);
+  return list[Math.min(list.length - 1, Math.max(0, at + by))];
 }

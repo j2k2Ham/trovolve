@@ -63,15 +63,16 @@ describe('Search', () => {
     expect(within(search).getByRole('list', { name: 'Searched for' })).toHaveTextContent('In photodogIn photobeachYear2023');
     expect(within(search).getByRole('note')).toHaveTextContent('Searching for what is in photos, like “dog” and “beach”, is part of Pro. Showing photos that match 2023.');
     await userEvent.click(within(search).getByRole('button', { name: 'Get Pro' }));
-    expect(plan.offer).toHaveBeenCalledWith('search', expect.any(Function));
-    (plan.offer as ReturnType<typeof vi.fn>).mock.calls[0][1]();
+    expect(plan.subscribe).toHaveBeenCalledWith('search', expect.any(Function));
+    (plan.subscribe as ReturnType<typeof vi.fn>).mock.calls[0][1]();
     expect(api.refreshSearch).toHaveBeenCalledOnce();
     expect(within(search).getByRole('heading', { name: '360 photos' })).toBeInTheDocument();
     const matches = within(search).getByRole('list', { name: 'Matches' });
     expect(within(matches).getByRole('button', { name: 'IMG_1.HEIC' }).querySelector('img')).toHaveAttribute('src', 'http://localhost:7071/api/photos/p1/thumbnail');
-    expect(within(matches).getByRole('button', { name: 'IMG_2.MOV' }).querySelector('img')).toBeNull();
+    expect(within(matches).getByRole('button', { name: 'IMG_2.MOV' }).querySelector('img')).toHaveAttribute('src', 'http://localhost:7071/api/photos/p2/thumbnail');
     await userEvent.click(within(matches).getByRole('button', { name: 'IMG_1.HEIC' }));
-    expect(onOpen).toHaveBeenCalledWith(files[0]);
+    // With every match the library holds, which a swipe goes through.
+    expect(onOpen).toHaveBeenCalledWith(files[0], [files[0]]);
     await userEvent.click(within(matches).getByRole('button', { name: 'IMG_3.HEIC' }));
     expect(notify).toHaveBeenCalledWith('Trovolve is still reading IMG_3.HEIC. Try again in a moment.', 'info');
   });

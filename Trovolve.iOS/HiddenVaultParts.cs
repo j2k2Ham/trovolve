@@ -10,7 +10,7 @@ namespace Trovolve.iOS;
 /// </summary>
 internal sealed class KeychainVaultKeys : IVaultKeyStore
 {
-    private const string Service = "com.j2k2ham.trovolve.vault";
+    private const string Service = "com.lostcreekforge.trovolve.vault";
     private const string Account = "recovery-key";
 
     /// <inheritdoc />
@@ -32,6 +32,15 @@ internal sealed class KeychainVaultKeys : IVaultKeyStore
         record.Accessible = SecAccessible.WhenUnlockedThisDeviceOnly;
         var status = SecKeyChain.Add(record);
         if (status != SecStatusCode.Success) throw new IOException($"The iPhone's Keychain would not keep the recovery key ({status}).");
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task ForgetRecoveryKeyAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var status = SecKeyChain.Remove(Query());
+        if (status is not (SecStatusCode.Success or SecStatusCode.ItemNotFound)) throw new IOException($"The iPhone's Keychain would not forget the recovery key ({status}).");
         return Task.CompletedTask;
     }
 

@@ -11,6 +11,8 @@ public interface IVaultKeyStore
 
     /// <summary>Keeps the recovery key, in place of any kept before.</summary>
     Task SaveRecoveryKeyAsync(string recoveryKey, CancellationToken ct);
+    /// <summary>Forgets the recovery key kept on this phone, as Hidden turns off: the key written down still opens the computer's sealed copies.</summary>
+    Task ForgetRecoveryKeyAsync(CancellationToken ct);
 }
 
 /// <summary>The phone's own question before the hidden vault opens: Face ID, a fingerprint, or the phone's passcode.</summary>

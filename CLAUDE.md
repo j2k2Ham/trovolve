@@ -6,6 +6,12 @@ Trovolve is a photo and video tidying tool that runs on the machine holding the 
 
 @STEPS.md
 
+**Every requirement is a GitHub issue** (Jamie, 2026-12-22). Each release has a parent issue; **#98 is release 1.0's**, saying what Trovolve is for and the principles it keeps, and the next release gets a new parent issue of its own (Jamie, 2026-12-22). Every requirement is a sub-issue of its release's parent (GitHub's sub-issues, as the wayfinder map #41 holds its own), labelled `requirement`, with its platforms (`platform: computer`, `platform: iphone`, `platform: android`) and how it stands (`status: built`, `status: to do`, `status: on hold`, `status: question`; `bug` for a fault).
+- Every change request, whether a feature, an enhancement or a bug fix, updates the issue it belongs to (its body, or a comment when it adds a decision) or adds a new sub-issue of the current release's parent (#98), as the work starts; the commits and the pull request name it (`#123`). `trovolve-finish` has the commands.
+- Issues stay open: Jamie closes them all at the end of their release. Never close one.
+- The repository is public: an issue holds requirements and decisions, never Jamie's paths, email, keys or photos.
+- `STEPS.md` stays the log of what was checked and measured; the issue is the requirement.
+
 ## Skills
 
 Each kind of work has a skill in `.claude/skills`. Load it before starting; its reference files are read only when the skill says to.
@@ -133,7 +139,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, made when fi
   - Name what the person sees, in short plain sentences, without jargon or apologies.
   - Buttons say exactly what happens ("Delete 3 files"), and the message after says what happened.
   - Errors say what went wrong and what to do.
-  - Every message to the person after something happens is a toast (Jamie, 2026-11-24), never words added inside a screen or window. A line saying what is going on while it happens ("Loading…", "Connecting…") stays where it is. Toasts slide in.
+  - Every message to the person after something happens is a toast (Jamie, 2026-11-24), never words added inside a screen or window. A line saying what is going on while it happens ("Connecting…") stays where it is; a screen or window whose data is still being fetched shows the loading card, `Loading` (Jamie, 2026-12-23). Toasts slide in.
   - General disclaimers (that nothing is uploaded, where deleted files go and that Undo puts them back, what a kind of file is) go in the FAQ, `site/pages/support.md`, not on a screen (Jamie, 2026-11-24). Instructions stay on screen ("Click to select, Shift-click for a range…"), as do a question's words before something is deleted (rule 3) and a line about one action ("Into Pictures/Butte. Undo puts them back.").
 - **The user guide** (`Trovolve.ReactUI/lib/guide.ts`, shown by Help) covers every feature built, completely and in detail, on each platform in its own words (Jamie, 2026-11-16). Any change that adds, renames, removes or changes what a person sees or does updates the guide in the same piece of work, never later. Each topic and section names the platforms it is for (`only`: `computer`, `ios`, `android`), and Help shows only the device's own; every topic has `keywords`, the words a person might search for it by. `tests/components/HelpWindow.test.tsx` checks each platform's topics, its words, and that search finds each feature.
 - **The README** documents behaviour and the API table. Update it with any endpoint or user-visible change.

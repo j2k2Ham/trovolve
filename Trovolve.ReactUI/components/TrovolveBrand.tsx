@@ -1,7 +1,8 @@
 import React from 'react';
 
 // The Trovolve mark: five layers of a library forming one gem, in a 100-unit icon space (drawn here cropped to 17 21 66 60).
-const LAYERS = [
+/** The mark's five layers, from the top: each a polygon's points in its 100-unit space, cropped to 17 21 66 60. */
+export const MARK_LAYERS: readonly string[] = [
   '35,23 28.32,30.52 71.68,30.52 65,23',
   '24.23,35.12 19,41 20.34,42.64 79.66,42.64 81,41 75.77,35.12',
   '24.09,47.24 30.23,54.76 69.77,54.76 75.91,47.24',
@@ -34,7 +35,7 @@ interface MarkProps {
 
 /** The Trovolve mark, switching to the three-layer drawing below 32px. */
 export function TrovolveMark({ size = 32, tone = 'color', label, className }: MarkProps) {
-  const small = size < 32, layers = small ? SMALL_LAYERS : LAYERS, width = small ? 2.8 : 2.2;
+  const small = size < 32, layers = small ? SMALL_LAYERS : MARK_LAYERS, width = small ? 2.8 : 2.2;
   const colors = tone === 'mono' ? undefined : small ? SMALL_TONES[tone] : TONES[tone];
   return (
     <svg role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} width={(size * 66) / 60} height={size} viewBox="17 21 66 60" className={className}>
@@ -55,7 +56,8 @@ export function TrovolveWordmark({ height = 24, className }: { readonly height?:
   );
 }
 
-// The launch animation: each layer flies in from a loose pile and settles, then the name fades up.
+// The launch animation: each layer flies in from a loose pile and settles, then the name fades up. In the phone apps
+// it plays the mark in again over the one the launch screen drew (Jamie, 2026-12-21).
 const SPREAD = ['translate(-10px,-8px) rotate(-7deg)','translate(9px,-4px) rotate(5deg)','translate(-7px,0px) rotate(-3deg)','translate(8px,4px) rotate(6deg)','translate(-6px,9px) rotate(-10deg)'];
 const SPLASH_CSS = `
 .tv-layer{transform-box:fill-box;transform-origin:center;animation:tv-settle .9s cubic-bezier(.2,.8,.2,1) both}
@@ -70,7 +72,7 @@ export function TrovolveSplash({ size = 120, onDone }: { readonly size?: number;
     <div role="img" aria-label="trovolve. Your memories. Evolved." style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: size * 0.22 }}>
       <style>{SPLASH_CSS}</style>
       <svg aria-hidden width={(size * 66) / 60} height={size} viewBox="17 21 66 60" style={{ overflow: 'visible' }}>
-        {LAYERS.map((p, i) => (
+        {MARK_LAYERS.map((p, i) => (
           <polygon key={i} className="tv-layer" points={p} fill={TONES.color[i]} stroke={TONES.color[i]} strokeWidth={2.2} strokeLinejoin="round"
             style={{ ['--tv-from' as string]: SPREAD[i], animationDelay: `${(4 - i) * 80}ms` } as React.CSSProperties} />
         ))}

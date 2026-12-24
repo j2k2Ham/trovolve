@@ -1,11 +1,15 @@
 # The iPhone app
 
-- **The project:** plain .NET for iOS (not MAUI), bundle id `com.j2k2ham.trovolve`, iOS 16 or later.
+- **The project:** plain .NET for iOS (not MAUI), bundle id `com.lostcreekforge.trovolve`, iOS 16 or later.
 - **The web view:** a `WKWebView` on `app://trovolve/`. `PageSchemeHandler` hands out `wwwroot` and sends `/api` to the router; on iOS a request's body is in `NSUrlRequest.Body`.
   - The page draws under the status bar and round the corners itself (`viewport-fit=cover`, `env(safe-area-inset-*)`), so the scroll view adjusts nothing. A swipe from the left edge goes back in the page's history (`AllowsBackForwardNavigationGestures`), closing what the page opened last.
   - The page tells the app its theme through the `trovolveBars` message handler, and the status bar's icons follow it (`PreferredStatusBarStyle`).
   - The app does not ask for photos as it starts: the page asks after Welcome (`library/ask`, `PhotoKitAccess.AskAsync`). iOS asks once only; after that only Settings changes it, and iOS restarts the app when it does.
   - The page knows it is in an app before it is drawn, by the `trovolveBars` handler (or Android's `TrovolveBars`), and stays hidden until it has its skin.
+- **Building on a Mac** (2026-12-21):
+  - The page goes in from `-p:TrovolvePage`, or `Trovolve.ReactUI/out` without it. It was always `out` before, whatever was passed, and a stale `out` put a page an hour old on Jamie's iPad.
+  - The build copies a page file only when it is newer than the one in the app, so after building from another folder `touch` the page's files first. Then check that `cmp <app>/wwwroot/index.html <page>/index.html` finds them the same.
+  - Ending `xcrun devicectl device process launch --console` ends the app with it: launch without `--console` to leave it running, as for a scan.
 - **LiteDB compiles expressions while it runs,** which iOS allows only through .NET's interpreter, hence `<MtouchInterpreter>-all</MtouchInterpreter>`.
 - **`PhotoKitLibrary`:**
   - Albums Trovolve made are known by the ids kept in `albums.txt` among the app's files. The person's own albums are never shown or changed.
@@ -15,19 +19,27 @@
 - **Removed photos are not hidden:** with the Hidden album locked, the default since iOS 16, apps cannot see hidden photos at all.
 - **`ImageIOAnalyzer`** measures pictures through the shared `ImageFingerprint`.
 - **Compressing** (`PhotoKitLibrary.CompressAsync`): `AVAssetExportSession` on the asset from `PHImageManager.RequestAVAsset` (iCloud allowed), then a new asset by `PHAssetCreationRequest` with the original's date, place and favorite mark. iOS's presets choose the bitrate; there is no HEVC preset below 1080p, so Small is H.264 1280×720.
-- **Notifications** (`IosNotifier.Shared`, the `UNUserNotificationCenter` delegate set in `FinishedLaunching`): a tap notes what it opens and tells the page (`trovolve-notice`). The low-storage check runs at launch, on `sceneDidBecomeActive:` (a scene app's delegate, not the app's, hears it) and in `BGAppRefreshTask` `com.j2k2ham.trovolve.storage-check`, which `Info.plist` must list, with the `fetch` background mode, or registering it fails.
-- **Automatic backup with the app closed:** the `BGProcessingTask` `com.j2k2ham.trovolve.backup` (`processing` background mode), asked for by `AppDelegate.AskForBackupAsync` while automatic backup is on, runs `PhoneApp.BackUpInBackgroundAsync`, as Android's `BackupWorker` does, over Wi-Fi only. Nothing on the simulator starts it by itself; the debugger can (`e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.j2k2ham.trovolve.backup"]`). Never call that from the app: it is a private API.
+- **Notifications** (`IosNotifier.Shared`, the `UNUserNotificationCenter` delegate set in `FinishedLaunching`): a tap notes what it opens and tells the page (`trovolve-notice`). The low-storage check runs at launch, on `sceneDidBecomeActive:` (a scene app's delegate, not the app's, hears it) and in `BGAppRefreshTask` `com.lostcreekforge.trovolve.storage-check`, which `Info.plist` must list, with the `fetch` background mode, or registering it fails.
+- **Automatic backup with the app closed:** the `BGProcessingTask` `com.lostcreekforge.trovolve.backup` (`processing` background mode), asked for by `AppDelegate.AskForBackupAsync` while automatic backup is on, runs `PhoneApp.BackUpInBackgroundAsync`, as Android's `BackupWorker` does, over Wi-Fi only. Nothing on the simulator starts it by itself; the debugger can (`e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.lostcreekforge.trovolve.backup"]`). Never call that from the app: it is a private API.
+- **The widgets** (`Native/Widgets`) are built by the project with `swiftc`, not Xcode, so they take what Xcode would give an app extension by hand: the entry point `_NSExtensionMain` (`-Xlinker -e -Xlinker _NSExtensionMain`). Linked at Swift's `main`, iOS registers the extension and then it stops at every start (`ExtensionMain`'s type never set; found on iOS 27.3, 2026-12-20).
+- **`BonjourComputerFinder`** browses for `_trovolve-pc._tcp` with the Network framework's `NWBrowser` (1.5 s, the TXT record included) and reads the computer's port and addresses from its text (`Mdns.Computer`), resolving nothing; `NSNetService` is deprecated.
+- **No build warnings** (2026-12-22), and kept so. An API iOS 27 replaced (`BGTaskScheduler.Submit` with a handler, `PHAssetResource.Filename`) is used under `#if IOS27_SDK`, which the project defines when it builds against iOS 27's SDK or later (`TrovolveSdkConstants`), and at run time only on iOS 27, so `iphone.yml`'s Xcode 26 still compiles the old call. `IL2104` from Azure.Core, BouncyCastle and LiteDB is silenced, as `TrimMode` `partial` keeps them whole. The widgets are signed again inside the app with their entitlements (`CodesignEntitlements` on `AdditionalAppExtensions`).
 - **`BonjourAdvertiser`** calls `DNSServiceRegister` from `libSystem` with no callback, and keeps the screen on while the phone offers photos.
 - **`Info.plist`:**
   - `NSPhotoLibraryUsageDescription`
   - `NSLocalNetworkUsageDescription`, and `NSBonjourServices` (`_trovolve._tcp`)
   - `PHPhotoLibraryPreventAutomaticLimitedAccessAlert`
   - `ITSAppUsesNonExemptEncryption` is true (Jamie, 2026-11-23): the app encrypts what it sends to a computer and seals the hidden vault (AES-GCM, ECDH, HKDF, through iOS's own cryptography), and bundles SSH.NET and BouncyCastle for SFTP, standard algorithms beyond the OS's. App Store Connect asks the export questions for each build until Apple gives an `ITSEncryptionExportComplianceCode`; STEPS.md has the answers.
+- **How much of the app the self-check runs:** `scripts/ios_coverage.sh <work folder> <udid> <page folder>` on a Mac, about two minutes, on a simulator of its own just erased and booted. It builds in a copy, interpreted and untrimmed: counters in a library compiled ahead of time crash the app at its start. 61% of lines and 43% of branches on 2026-12-23.
+  - A step of the self-check never does what waits on the person: deleting, the camera, notifications, unlocking Hidden. A player or share sheet a step opens is put away with the message `close` before the next, as iOS shows only one at a time.
+  - Paths on a phone use `/`. The Keychain outlives an uninstall, so the vault's step needs a simulator just erased.
+- **What a finger really does in the web view** is seen only with real touches: on a simulator, an XCUITest in an Xcode project outside the repository, driving the installed app by its id (`XCUIApplication(bundleIdentifier:)`, `coordinate(…).doubleTap()`). A new page can be tried without building the app, by copying it over the installed app's `wwwroot` (`xcrun simctl get_app_container`).
 - **`PrivacyInfo.xcprivacy`:** App Store Connect refuses an upload without it.
 - **`iphone.yml`:**
   - Pins Xcode 26.6, .NET SDK 10.0.401 and the iOS workload set 10.0.401; each workload release needs one Xcode.
   - The rest of Trovolve is on .NET 11, whose iOS workload (27.2.11039, workload set 11.0.100.1) needs Xcode 27.2, which GitHub's `macos-26` machines lack (2026-11-25). So the workflow rewrites `global.json` for the .NET 10 SDK and builds with `-p:TrovolveSharedTargets=net10.0`. Once an image has Xcode 27.2: `net11.0-ios` (`$(TrovolveTarget)-ios`), SDK 11.0.100, workload set 11.0.100.1, and both steps go.
-  - Makes a HEIC, an exact copy of it and a JPEG with `sips`, and adds them to the simulator's library.
+  - Makes a HEIC, an exact copy of it and a JPEG with `sips`, and with `Native/SelfCheckSamples.swift` a video, a photo on a camera's default date and two photos ten minutes apart, one with a place; adds them all to the simulator's library.
   - Grants photo access, then rewrites the TCC row to 2/2/2, because simctl's grant reads as never asked on Xcode 26.
   - Launches the app with `TROVOLVE_SELF_CHECK=1` and waits for `self-check.json` to say `"finished":true`.
+  - Fails when the widget extension crashed (`TrovolveWidgets-*.ips`), and says how many times it started: being registered with iOS is not enough.
   - Its TestFlight job is skipped until the Apple account's secrets are set.

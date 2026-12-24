@@ -27,4 +27,28 @@ public sealed class AboutDto
     [JsonPropertyName("supportUrl")] public string? SupportUrl { get; init; }
     /// <summary>Where Trovolve for Mac and PC is downloaded from; null until the web site has it.</summary>
     [JsonPropertyName("downloadUrl")] public string? DownloadUrl { get; init; }
+    /// <summary>How long the page keeps to things, as product.json sets them.</summary>
+    [JsonPropertyName("timings")] public TimingsDto Timings { get; init; } = new();
+    /// <summary>The closer map Trovolve hosts, as product.json has it; null while only the built-in map is used.</summary>
+    [JsonPropertyName("mapDetail")] public MapDetailDto? MapDetail { get; init; }
+}
+
+/// <summary>A hosted map file the page draws past the built-in map's own zoom.</summary>
+public sealed class MapDetailDto
+{
+    /// <summary>Where the file is.</summary>
+    [JsonPropertyName("url")] public string Url { get; init; } = string.Empty;
+    /// <summary>How far in it goes.</summary>
+    [JsonPropertyName("zoom")] public int Zoom { get; init; }
+}
+
+/// <summary>How long the page keeps to things, in seconds, as product.json sets them.</summary>
+public sealed class TimingsDto
+{
+    /// <summary>How long a photo swiped stays, saying what was chosen, before the next.</summary>
+    [JsonPropertyName("swipeNextSeconds")] public double SwipeNextSeconds { get; init; }
+    /// <summary>How long each card of Year in review shows before the next.</summary>
+    [JsonPropertyName("yearCardSeconds")] public double YearCardSeconds { get; init; }
+    /// <summary>How long a finger rests on a photo in Library before its menu opens.</summary>
+    [JsonPropertyName("holdSeconds")] public double HoldSeconds { get; init; }
 }

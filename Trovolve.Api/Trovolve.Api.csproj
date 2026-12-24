@@ -3,6 +3,8 @@
        hands its requests here, and so can an app on a phone. Nothing here may need a particular host or system. -->
   <PropertyGroup>
     <TargetFrameworks>$(TrovolveSharedTargets)</TargetFrameworks>
+    <!-- A phone's app is trimmed: what would break there is a warning here, so an error in every build. -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -15,6 +17,8 @@
     <!-- Who makes Trovolve, and the documents the About window shows as the web site does (site/pages). -->
     <EmbeddedResource Include="..\product.json" LogicalName="Trovolve.About.product.json" />
     <EmbeddedResource Include="..\site\pages\*.md" LogicalName="Trovolve.About.%(Filename)%(Extension)" />
+    <!-- What changed in each release, and what is known not to work yet, for each program (release-notes/). -->
+    <EmbeddedResource Include="..\release-notes\*.md" LogicalName="Trovolve.About.release-notes-%(Filename)%(Extension)" />
     <!-- The one copy of the icon, which the page shows as its own. -->
     <EmbeddedResource Include="..\branding\app-icon.png" LogicalName="Trovolve.About.app-icon.png" />
   </ItemGroup>

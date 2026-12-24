@@ -373,7 +373,7 @@ Trovolve.ReactUI/out/
 # The web site as tools/site.mjs writes it from site/pages
 site/out/
 
-# Local settings of the UI, such as a Google Maps key
+# Local settings of the UI
 .env*.local
 
 # Backup of CLAUDE.md made when the kit's section was merged into it

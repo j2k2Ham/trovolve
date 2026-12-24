@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { organizeThumbnailUrl, pauseBackup, removeSafe, saveBackupSettings, startBackup, useAbout } from '../../lib/apiClient';
-import { automaticNote, backupButton, backupLine, backupPercent, backupTitle, checkedAt, gigabytes, ofStorage, storageBar, whenSaid } from '../../lib/backup';
+import { automaticNote, backupButton, freeBackupLine, backupLine, backupPercent, backupTitle, checkedAt, gigabytes, ofStorage, storageBar, whenSaid } from '../../lib/backup';
 import { progressLine } from '../../lib/locations';
 import { items } from '../../lib/library';
 import { limitLine } from '../../lib/plan';
@@ -14,6 +14,7 @@ import { usePlanGate } from './ProSheet';
 import { ConnectServerScreen, LocationsButtons, LocationsCard, LocationScreen, LocationsGroup, SendPicker } from './Locations';
 import { LayerScreen, PlaceContext, PushedHeader, RootHeader, Screen, SplitView } from './Screens';
 import { ShareRow } from './Share';
+import { Loading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
@@ -35,6 +36,8 @@ function Header({ children, beside }: { readonly children: React.ReactNode; read
 
 interface BackupProps {
   readonly state?: BackupStateDto;
+  /** Why the phone could not say, if it could not. */
+  readonly failed?: unknown;
   notify: Notify;
   /** Library choosing what to send now. */
   onChoose(): void;
@@ -48,6 +51,8 @@ interface BackupProps {
   readonly files?: readonly OrganizeFileDto[];
   /** On a tablet: sends what Send now chose, asking where when other locations are on. */
   onSend?(ids: string[]): void;
+  /** On a tablet: what was chosen and sent last, which Send now starts with. */
+  readonly sentLast?: readonly string[];
   /** On a tablet: what a send to a location did, shown beside the list (T9). */
   readonly sent?: React.ReactNode;
 }
@@ -60,7 +65,7 @@ type Pane = { readonly kind: 'location'; readonly id: string } | { readonly kind
  * pictures, and the button that backs up, pauses or carries on; then automatic backup, which is part of Pro, and Send
  * now, which sends what the person chooses.
  */
-export function BackupScreen({ state, notify, onChoose, onPair, locations, onSettings, files, onSend, sent }: BackupProps) {
+export function BackupScreen({ state, failed, notify, onChoose, onPair, locations, onSettings, files, onSend, sent, sentLast }: BackupProps) {
   const { platform, tablet } = usePhone();
   const download = useAbout().data?.downloadUrl;
   const gate = usePlanGate();
@@ -78,6 +83,7 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
   const automatic = (on: boolean) => (on && !pro ? gate.offer('auto', () => save({ automatic: true })) : save({ automatic: on }));
 
   const button = state && backupButton(state);
+  const freeLine = state && freeBackupLine(state);
   const press = () => void act(() => (button === 'Pause' ? pauseBackup() : startBackup()));
   const now = new Date();
   // On a tablet (T6–T9) the locations are listed here, each one's page beside them: the one chosen, or else the first
@@ -88,10 +94,10 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
   const progress = shown && locations?.activity?.stage === 'running' ? locations.activity.locations.find(p => p.id === shown.id) : undefined;
   const detail = split && (
     <PlaceContext.Provider value>
-      {sent ?? (pane?.kind === 'pick' ? <SendPicker files={files ?? []} onClose={() => setPane(undefined)} onSend={ids => { setPane(undefined); onSend?.(ids); }} />
+      {sent ?? (pane?.kind === 'pick' ? <SendPicker files={files ?? []} startWith={sentLast} onClose={() => setPane(undefined)} onSend={ids => { setPane(undefined); onSend?.(ids); }} />
         : pane?.kind === 'connect' ? <ConnectServerScreen key={pane.editing?.id ?? 'new'} editing={pane.editing} notify={notify} onClose={() => setPane(undefined)} />
           : shown && (
-            <LocationScreen key={shown.id} location={shown} held={shown.id === locations.held} notify={notify} onClose={() => setPane(undefined)} onEdit={() => setPane({ kind: 'connect', editing: shown })}
+            <LocationScreen key={shown.id} location={shown} notify={notify} onClose={() => setPane(undefined)} onEdit={() => setPane({ kind: 'connect', editing: shown })}
               actions={shown.on && shown.kind !== 'computer' && (
                 <div className="flex flex-col gap-2">
                   {progress && <p role="status" className={`px-1 text-[13.5px] ${progress.problem ? 'text-danger-t' : 'text-t2'}`}>{progressLine(progress)}</p>}
@@ -103,7 +109,7 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
   );
   const column = (
       <div className={`flex w-full flex-col gap-6 px-4 pb-4 pt-1 ${split ? '' : 'mx-auto max-w-[560px]'}`}>
-        {!state ? <p role="status" className="py-10 text-center text-[15px] text-t2">Looking at what is backed up…</p>
+        {!state ? <Loading says="Looking at what is backed up…" failed={failed} />
           : state.stage === 'unpaired' ? (
             <section aria-label="No computer yet" className="flex flex-col gap-3 rounded-[24px] bg-cell p-4">
               <span className="flex items-center gap-3">
@@ -147,6 +153,12 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
                   ))}
                 </ul>
               )}
+              {freeLine && (
+                <div className="flex items-center gap-3">
+                  <p className={`flex-1 text-[13.5px] leading-[1.4] ${freeLine.used ? 'text-amber' : 'text-t2'}`}>{freeLine.text}</p>
+                  {freeLine.used && <PhoneButton kind="secondary" className="!w-auto shrink-0" onClick={() => gate.subscribe('backups')}>Get Pro</PhoneButton>}
+                </div>
+              )}
               {button && <PhoneButton kind={button === 'Resume' ? 'primary' : 'secondary'} disabled={busy} onClick={press}>{button}</PhoneButton>}
             </section>
           )}
@@ -175,13 +187,15 @@ export function BackupScreen({ state, notify, onChoose, onPair, locations, onSet
         </ListGroup>
       </div>
   );
-  const header = <RootHeader title="Backup" subtitle="Copies photos and videos to your computer, cloud storage and your own locations" />;
+  const header = <RootHeader title="Backup" subtitle={pro ? 'Copies photos and videos to your computer, cloud storage and your own locations' : 'Copies photos and videos to your computer'} />;
   if (split) return <Screen label="Backup" fixed><SplitView narrow list={<>{header}{column}</>} detail={detail} /></Screen>;
   return <Screen label="Backup">{header}{column}</Screen>;
 }
 
 interface SafeProps {
   readonly safe?: SafeReviewDto;
+  /** Why it could not be worked out, if it could not. */
+  readonly failed?: unknown;
   notify: Notify;
   /** What was deleted, for Space freed. */
   onRemoved(removed: SafeRemovalDto, partial: boolean): void;
@@ -193,7 +207,7 @@ interface SafeProps {
  * each copy, the keep rules, and on an iPhone signed in to iCloud the warning that deleting here deletes there too.
  * Remove asks the plan first: past what the free plan has left today, the largest go.
  */
-export function SafeToDelete({ safe, notify, onRemoved, onBack }: SafeProps) {
+export function SafeToDelete({ safe, failed, notify, onRemoved, onBack }: SafeProps) {
   const { platform, tablet, ios, words } = usePhone();
   const gate = usePlanGate();
   const [busy, setBusy] = useState(false);
@@ -223,7 +237,7 @@ export function SafeToDelete({ safe, notify, onRemoved, onBack }: SafeProps) {
       <p className="text-center text-[13px] leading-[1.45] text-t2">{limit ? `${limit} ` : ''}Removed items stay in {words.bin} for 30 days.</p>
     </>}>
       <PushedHeader title="Safe to delete" onBack={onBack} />
-      {!safe ? <p role="status" className="py-10 text-center text-[15px] text-t2">Checking what is on the computer…</p> : (
+      {!safe ? <Loading says="Checking what is on the computer…" failed={failed} /> : (
         <div className="mx-auto flex w-full max-w-[560px] flex-col gap-6 px-4 pb-6">
           <div className="flex flex-col gap-1 pt-2">
             <p className="text-[52px] font-bold leading-none tabular-nums">{gigabytes(safe.removable.bytes)}</p>

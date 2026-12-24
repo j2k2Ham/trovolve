@@ -1,5 +1,7 @@
 using Trovolve.Domain.ValueObjects;
+using System.Collections.Concurrent;
 using Moq;
+using Trovolve.Infrastructure.Files;
 using Trovolve.Application.Organizing;
 using Trovolve.Domain.Services;
 
@@ -12,6 +14,20 @@ public sealed class OrganizeLibraryTests : IDisposable
     public void Dispose() => _f.Dispose();
 
     private static readonly DateTime Taken = new(2023, 6, 9, 14, 3, 22);
+
+    [Test]
+    public async Task A_Folder_Is_Read_Off_The_Callers_Thread_Which_On_An_iPhone_Is_The_One_That_Draws_The_Screen(CancellationToken ct)
+    {
+        _f.Put(Path.Combine("Trip", "a.jpg"));
+        var disk = new WatchedDisk();
+        var library = new OrganizeLibrary(_f.Repo, _f.Reader, _f.Hasher, _f.Details, disk);
+        using var screen = new ScreenThread();
+
+        var files = await screen.Run(() => library.ListAsync(_f.Root.FullName, ct)).WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        await Assert.That(files.Count).IsEqualTo(1);
+        await Assert.That(disk.ListedOn).DoesNotContain(screen.Id);
+    }
 
     [Test]
     public async Task Lists_Every_Picture_And_Video_Below_A_Folder_The_Latest_First(CancellationToken ct)
@@ -336,6 +352,56 @@ public sealed class OrganizeLibraryTests : IDisposable
         await Assert.That(_f.Places.Describe(46.0, -112.5)).IsEqualTo("Butte, Montana, US");
         await Assert.That(_f.Places.Describe(null, -112.5)).IsNull();
         await Assert.That(_f.Places.Describe(46.0, null)).IsNull();
+    }
+    /// <summary>A disk that notes the thread each folder was listed on.</summary>
+    private sealed class WatchedDisk : DiskFileSystem
+    {
+        /// <summary>The threads folders were listed on.</summary>
+        public ConcurrentBag<int> ListedOn { get; } = [];
+
+        /// <inheritdoc />
+        public override IReadOnlyList<string> FilesIn(string folder)
+        {
+            ListedOn.Add(Environment.CurrentManagedThreadId);
+            return base.FilesIn(folder);
+        }
+    }
+
+    /// <summary>
+    /// A thread of its own that runs what is posted to it one at a time, as an iPhone's main thread does: an await
+    /// begun there comes back to it.
+    /// </summary>
+    private sealed class ScreenThread : SynchronizationContext, IDisposable
+    {
+        private readonly BlockingCollection<(SendOrPostCallback Work, object? State)> _posted = new();
+        private readonly Thread _thread;
+
+        public ScreenThread()
+        {
+            _thread = new Thread(() =>
+            {
+                SetSynchronizationContext(this);
+                foreach (var (work, state) in _posted.GetConsumingEnumerable()) work(state);
+            }) { IsBackground = true };
+            _thread.Start();
+        }
+
+        /// <summary>The thread's id.</summary>
+        public int Id => _thread.ManagedThreadId;
+
+        /// <inheritdoc />
+        public override void Post(SendOrPostCallback d, object? state) => _posted.Add((d, state));
+
+        /// <summary>Starts work on the thread, and hands back what it comes to.</summary>
+        public Task<T> Run<T>(Func<Task<T>> work)
+        {
+            var started = new TaskCompletionSource<Task<T>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Post(_ => started.SetResult(work()), null);
+            return started.Task.Unwrap();
+        }
+
+        /// <inheritdoc />
+        public void Dispose() => _posted.CompleteAdding();
     }
 }
 

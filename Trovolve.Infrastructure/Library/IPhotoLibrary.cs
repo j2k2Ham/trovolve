@@ -30,7 +30,14 @@ public sealed record LibraryFile(LibraryFileKind Kind, string FileName, long Len
 /// <param name="Favorite">The person marked it as a favorite in Photos.</param>
 /// <param name="Screenshot">Photos marks it as a picture of the screen.</param>
 /// <param name="BurstId">The burst Photos says it was taken in; null for none.</param>
-public sealed record LibraryItem(string Id, DateTime CreatedUtc, DateTime ModifiedUtc, IReadOnlyList<LibraryFile> Files, bool Favorite = false, bool Screenshot = false, string? BurstId = null);
+/// <param name="Width">How wide its picture is shown, in pixels; 0 when the library does not say.</param>
+/// <param name="Height">How tall its picture is shown, in pixels; 0 when the library does not say.</param>
+/// <param name="DurationSeconds">How long a video runs; null for a picture.</param>
+/// <param name="Latitude">Where it was taken, north of the equator in degrees; null when the library has no place for it.</param>
+/// <param name="Longitude">Where it was taken, east of Greenwich in degrees; null when the library has no place for it.</param>
+/// <param name="TakenUtc">When it was taken, as the library says; null when it does not.</param>
+public sealed record LibraryItem(string Id, DateTime CreatedUtc, DateTime ModifiedUtc, IReadOnlyList<LibraryFile> Files, bool Favorite = false, bool Screenshot = false, string? BurstId = null,
+    int Width = 0, int Height = 0, double? DurationSeconds = null, double? Latitude = null, double? Longitude = null, DateTime? TakenUtc = null);
 
 /// <summary>An album Trovolve made: the names of the folders it is in, outermost first, then its own; and what is in it.</summary>
 /// <param name="Path">The names of the folders it is in, outermost first, then its own.</param>
@@ -90,6 +97,14 @@ public interface IPhotoLibrary
     /// </summary>
     /// <exception cref="IOException">The video could not be fetched, read or written; nothing is kept.</exception>
     Task<long> CompressAsync(string id, VideoTarget target, IProgress<double> progress, CancellationToken ct);
+
+    /// <summary>A JPEG of a frame of the video <paramref name="id"/>, about so many pixels on its long side, as Photos shows it; null when it has none.</summary>
+    /// <exception cref="IOException">The video is no longer in the library.</exception>
+    Task<byte[]?> FrameAsync(string id, int maxEdge, CancellationToken ct);
+
+    /// <summary>Plays the video <paramref name="id"/> in iOS's own player, over the page, from iCloud when it is kept there; done once the player is shown.</summary>
+    /// <exception cref="IOException">It is not there, or could not be played.</exception>
+    Task PlayAsync(string id, CancellationToken ct);
 
     /// <summary>Marks a picture or video a favorite in Photos, or takes the mark away.</summary>
     /// <exception cref="IOException">The library could not change it.</exception>

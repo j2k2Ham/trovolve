@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { imageUrl, removeDuplicates, removeGroups, removePhoto, setKept, thumbnailUrl, useCategories, useGroups } from '../../lib/apiClient';
+import { removeDuplicates, removeGroups, removePhoto, setKept, thumbnailUrl, useCategories, useGroups } from '../../lib/apiClient';
 import { amountOf, FIND_HUES, FIND_LABELS, findRows, freeable, percentFull, rowLine, type FindId, type FindRow } from '../../lib/categories';
 import { ofStorage } from '../../lib/backup';
 import { useBackLayer } from '../../lib/backStack';
 import {
-  allGone, allQuestion, copyGone, copyQuestion, detailRows, duplicates, keepSaid, matchNote, scannedLine, someGroups, whereOf, type CleanUp, type DetailRow, type Question,
+  allGone, allQuestion, copyGone, copyQuestion, detailRows, duplicates, keepSaid, matchNote, scannedLine, someGroups, whereOf, type CleanUp, type Question,
 } from '../../lib/cleanup';
 import { limitLine } from '../../lib/plan';
 import { formatBytes, groupSummary, leaf, matchLabel } from '../../lib/format';
@@ -14,12 +14,16 @@ import { usePhone } from '../../lib/phone';
 import type { DuplicateGroupDto, GroupMemberDto, GroupMode, GroupsPageDto, PhotoDto, ScanStatusDto, SwipeStateDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
 import { Chip, ListGroup, ListRow, PhoneButton, PhoneSwitch, StickyFooter } from './Controls';
-import { BestIcon, BlurryIcon, BurstIcon, ChatIcon, ChevronBackIcon, ChevronIcon, CleanUpIcon, CloseIcon, LargeVideosIcon, ScreenshotIcon, SimilarIcon, StorageIcon } from './Icons';
+import { BlurryIcon, BurstIcon, ChatIcon, ChevronBackIcon, ChevronIcon, CleanUpIcon, CloseIcon, LargeVideosIcon, ScreenshotIcon, SimilarIcon, StorageIcon } from './Icons';
 import { BurstsScreen, CategoryGrid, FreeUpSpace, LargeVideosScreen } from './Categories';
 import { PushedHeader, PushedScreen, RootHeader, Screen, SplitView } from './Screens';
 import { usePlanGate } from './ProSheet';
 import { ConfirmSheet } from './Sheet';
 import { SwipePanel } from './Swipe';
+import { Badge, Details, Full } from './CompareFiles';
+import { play, PlayButton } from './PlayButton';
+import { VideoStill } from '../VideoStill';
+import { Loading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -40,6 +44,10 @@ interface Props {
   onScanAgain(): void;
   /** How Swipe to clean stands today, once the service has said. */
   readonly swipe?: SwipeStateDto;
+  /** Why today's swipe set could not be had, while there is none. */
+  readonly swipeFailed?: string;
+  /** Asks for today's swipe set again. */
+  onRetrySwipe?(): void;
   /** The library, for the swipe card's pictures. */
   readonly library: Library;
   /** Opens swiping, or its summary. */
@@ -56,7 +64,7 @@ interface Props {
  * and a group's review, pushed over the list on a phone and beside it on a tablet, with the picture full screen to flip
  * between the original and its copy.
  */
-export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swipe, library, onSwipe, lowStorage, onLowStorage }: Props) {
+export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swipe, swipeFailed, onRetrySwipe, library, onSwipe, lowStorage, onLowStorage }: Props) {
   const { tablet, words, platform } = usePhone();
   const { mode, data, items, group, copy } = cleanUp;
   const [asked, setAsked] = useState<Asked>();
@@ -112,7 +120,7 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
     notify(keepSaid(photo, !photo.kept, mode), 'ok');
   });
 
-  const report = useCategories(true).data;
+  const categories = useCategories(true), report = categories.data;
   const similar = similarRow(useGroups('similar', '', 1, false).data);
   const found = freeable(report);
   const rows = findRows(report, similar, platform === 'android');
@@ -124,11 +132,13 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
     <>
       <RootHeader title="Clean up" subtitle={found > 0 ? `${formatBytes(found)} can be freed` : 'Daily swipes, duplicates and similar shots'} />
       <div className="flex flex-col gap-4 px-4 pb-4">
+        {!report && <Loading says="Looking through your photos and videos…" failed={categories.error} />}
         {report?.storageTotal != null && report.storageFree != null && (
           <Storage found={found} total={report.storageTotal} free={report.storageFree} onOpen={() => cleanUp.open('free')} />
         )}
         <FreeRow />
-        <SwipePanel state={swipe} library={library} onOpen={onSwipe} />
+        {/* One thing is waited for at a time: what there is to clean up, then today's set. */}
+        {(swipe || report || categories.error !== undefined) && <SwipePanel state={swipe} library={library} failed={swipeFailed} onRetry={onRetrySwipe} onOpen={onSwipe} />}
         <Find unmeasured={report?.unmeasured ?? 0} rows={rows} current={tablet ? shown : undefined}
           onOpen={id => (id === 'duplicates' || id === 'similar' ? cleanUp.openList(id) : cleanUp.open(id))} />
         {lowStorage !== undefined && (
@@ -158,6 +168,7 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
             <PhoneButton kind="danger" disabled={busy} className="mt-3" onClick={askAll}>Delete all duplicates</PhoneButton>
           </section>
         )}
+        {!data && <Loading says={mode === 'duplicates' ? 'Finding your duplicates…' : 'Finding similar shots…'} failed={cleanUp.failed} />}
         {items.length > 0 && <GroupRows groups={items} mode={mode} selected={tablet ? group?.key : undefined} onOpen={cleanUp.review} />}
         {data && items.length === 0 && (
           <p className="px-1 py-6 text-[15px] leading-[1.45] text-t2">
@@ -201,7 +212,7 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
       {/* Drawn over the whole page, tabs and all: inside the tab they would be under the shell's bars. */}
       {createPortal(<>
         {comparing && group && member && (
-          <Compare group={group} member={member} index={copy} mode={mode} side={comparing} root={root} busy={busy} onSide={setComparing} onClose={() => setComparing(undefined)}
+          <Compare group={group} member={member} index={copy} mode={mode} side={comparing} root={root} busy={busy} notify={notify} onSide={setComparing} onClose={() => setComparing(undefined)}
             onStep={by => { cleanUp.chooseCopy((copy + by + group.members.length) % group.members.length); setComparing('copy'); }}
             onDelete={() => askCopy(group, member)} />
         )}
@@ -233,7 +244,7 @@ function FreeRow() {
   return (
     <div className="flex items-center gap-3 rounded-cell bg-cell py-2 pl-4 pr-2">
       <p className="min-w-0 flex-1 text-[14px] text-t2">{plan.leftToday.toLocaleString()} of {plan.removalsPerDay.toLocaleString()} free removals left today</p>
-      <button type="button" onClick={() => gate.offer('none')} className="h-8 shrink-0 rounded-full bg-acc-soft px-3.5 text-[14px] font-semibold text-on-acc-soft">Get Pro</button>
+      <button type="button" onClick={() => gate.subscribe()} className="h-8 shrink-0 rounded-full bg-acc-soft px-3.5 text-[14px] font-semibold text-on-acc-soft">Get Pro</button>
     </div>
   );
 }
@@ -315,9 +326,9 @@ function GroupRows({ groups, mode, selected, onOpen }: { readonly groups: readon
   );
 }
 
-/** A small preview, or a dark tile with a play mark for a video, which has none. */
+/** A small preview; a video's is its still, under a play mark. */
 function Small({ photo, className }: { readonly photo: PhotoDto; readonly className: string }) {
-  if (photo.isVideo) return <span className={`grid place-items-center bg-[#1c2124] ${className}`}><Play size={7} /></span>;
+  if (photo.isVideo) return <VideoStill src={thumbnailUrl(photo.id)} play={5} className={className} />;
   return <img src={thumbnailUrl(photo.id)} alt="" loading="lazy" className={`bg-fill object-cover ${className}`} />;
 }
 
@@ -330,11 +341,6 @@ function Stacked({ front, back }: { readonly front: PhotoDto; readonly back: Pho
     </span>
   );
 }
-
-/** A white play mark, its size by half its height. */
-const Play = ({ size }: { readonly size: number }) => (
-  <span aria-hidden className="ml-[2px] h-0 w-0 border-l-white border-y-transparent" style={{ borderTopWidth: size, borderBottomWidth: size, borderLeftWidth: size * 1.6 }} />
-);
 
 interface ReviewProps {
   readonly group: DuplicateGroupDto;
@@ -406,7 +412,7 @@ function Picture({ photo, label, keeper, where, onOpen }: PictureProps) {
     <div className="flex min-w-0 flex-col gap-1">
       <button type="button" aria-label={`See ${photo.fileName} full screen`} onClick={onOpen}
         className={`relative w-full overflow-hidden rounded-2xl bg-fill ${photo.isVideo ? 'aspect-[16/11]' : 'aspect-[3/4]'}`}>
-        <Full photo={photo} fit="cover" />
+        <Full photo={photo} fit="cover" marked />
         {keeper && <span aria-hidden className="absolute inset-0 rounded-2xl shadow-[inset_0_0_0_2.5px_var(--keep)]" />}
         <Badge label={label} icon={keeper} className={`left-2 top-2 ${keeper ? 'bg-keep text-on-keep' : 'bg-black/55 text-white'}`} />
         <Badge label={`${photo.format ?? '?'} · ${formatBytes(photo.fileSizeBytes)}`} className="bottom-2 right-2 bg-black/55 text-white" />
@@ -414,61 +420,6 @@ function Picture({ photo, label, keeper, where, onOpen }: PictureProps) {
       <p className="truncate pt-1 font-code text-[12.5px]" title={photo.fileName}>{photo.fileName}</p>
       <p className={`truncate text-[12.5px] ${keeper ? 'text-keep' : 'text-t2'}`}>{where}</p>
     </div>
-  );
-}
-
-/** A label over a picture; the one that stays has the brand's Best copy beside its word. */
-const Badge = ({ label, icon, className }: { readonly label: string; readonly icon?: boolean; readonly className: string }) => (
-  <span aria-hidden className={`absolute flex h-6 max-w-[calc(100%-16px)] items-center gap-1 truncate rounded-full px-2.5 text-[11.5px] font-semibold ${className}`}>{icon && <BestIcon size={13} />}{label}</span>
-);
-
-/** The whole picture over its small preview, which shows at once while the whole one arrives; a play mark for a video. */
-function Full({ photo, fit }: { readonly photo: PhotoDto; readonly fit: 'cover' | 'contain' }) {
-  if (photo.isVideo) return <span className="absolute inset-0 grid place-items-center bg-[#1c2124]"><span className="grid h-12 w-12 place-items-center rounded-full bg-black/40"><Play size={8} /></span></span>;
-  const f = fit === 'cover' ? 'object-cover' : 'object-contain';
-  return (
-    <>
-      <img src={thumbnailUrl(photo.id)} alt="" className={`absolute inset-0 h-full w-full ${f}`} />
-      <img key={photo.id} src={imageUrl(photo.id)} alt="" className={`absolute inset-0 h-full w-full ${f}`} />
-    </>
-  );
-}
-
-interface DetailsProps {
-  readonly title: string;
-  readonly rows: readonly DetailRow[];
-  /** The two files' column headings, for what differs; what is the same has one value. */
-  readonly columns?: readonly [string, string];
-  readonly ios: boolean;
-}
-
-/** The details of the two files as a table: what differs, the copy's value marked, or what is the same in both. */
-function Details({ title, rows, columns, ios }: DetailsProps) {
-  const grid = columns ? 'grid-cols-[78px_minmax(0,1fr)_minmax(0,1fr)]' : 'grid-cols-[78px_minmax(0,1fr)]';
-  const line = `grid ${grid} items-center gap-x-3 px-3.5 py-3 min-h-[44px]`;
-  const value = (r: DetailRow, text: string, extra = '') => <span role="cell" className={`[overflow-wrap:anywhere] ${r.code ? 'font-code text-[12.5px]' : 'text-[14px]'} ${extra}`}>{text}</span>;
-  return (
-    <section aria-label={title} className="flex flex-col gap-2">
-      <h3 className={ios ? 'px-1 text-[13px] font-semibold uppercase tracking-[.02em] text-t2' : 'px-1 text-[14px] font-medium text-acc'}>{title}</h3>
-      <div role="table" aria-label={title} className={ios
-        ? 'overflow-hidden rounded-cell bg-cell [&>*+*]:border-t-[0.5px] [&>*+*]:border-sep'
-        : 'flex flex-col gap-[2px] overflow-hidden rounded-[20px] [&>*]:rounded-[4px] [&>*]:bg-cell'}>
-        {columns && (
-          <div role="row" className={`${line} !min-h-0 !py-2 text-[12.5px] font-semibold text-t2`}>
-            <span role="columnheader" />
-            <span role="columnheader">{columns[0]}</span>
-            <span role="columnheader">{columns[1]}</span>
-          </div>
-        )}
-        {rows.map(r => (
-          <div role="row" key={r.label} className={line}>
-            <span role="rowheader" className="flex items-center gap-2 text-[13.5px] text-t2">{columns && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber" />}{r.label}</span>
-            {value(r, r.original)}
-            {columns && value(r, r.copy, 'text-amber')}
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -485,10 +436,11 @@ interface CompareProps {
   onStep(by: number): void;
   onDelete(): void;
   onClose(): void;
+  notify: Notify;
 }
 
 /** The original or a copy full screen, on black: tapping the picture flips between the two, in the same spot. */
-function Compare({ group, member, index, mode, side, root, busy, onSide, onStep, onDelete, onClose }: CompareProps) {
+function Compare({ group, member, index, mode, side, root, busy, onSide, onStep, onDelete, onClose, notify }: CompareProps) {
   const { words } = usePhone();
   useBackLayer(true, onClose);
   useEffect(() => {
@@ -521,6 +473,7 @@ function Compare({ group, member, index, mode, side, root, busy, onSide, onStep,
           <Badge label={label} className={`left-2.5 top-2.5 ${original ? 'bg-keep text-on-keep' : 'bg-white/[.22] text-white'}`} />
           <Badge label={`${shown.format ?? '?'} · ${formatBytes(shown.fileSizeBytes)}`} className="bottom-2.5 right-2.5 bg-black/55 text-white" />
         </button>
+        {shown.isVideo && <PlayButton name={shown.fileName} onPlay={() => play(shown.sourcePath, notify)} />}
         {n > 1 && step(-1, `Previous ${similar ? 'shot' : 'copy'}`, ChevronBackIcon, 'left-6')}
         {n > 1 && step(1, `Next ${similar ? 'shot' : 'copy'}`, ChevronIcon, 'right-6')}
       </div>

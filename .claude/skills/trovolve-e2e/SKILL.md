@@ -38,6 +38,7 @@ npm run typecheck
 - **Selectors:** by role and accessible name, as a screen reader reads them. To find a name, print `await page.getByRole('main').ariaSnapshot()` in a throwaway test.
 - **What to check:** what the person sees, and what is on the disk afterwards (`photos.files()`, `photos.exists()`). A removal checks `_Trovolve_Removed`; an undo checks that every file is back.
 - **What only a phone or another device answers:** stand in for it with `fixtures/phone.ts` (`Phone`, `PhoneNearby`). Everything else stays the program's own.
+  - `timings` overrides what `product.json` sets of the page's timings; the stand-in phone waits 0.2 seconds after a swipe, not 3, unless a test of the wait says otherwise. `played` lists the videos the phone was asked to play.
 - **The note asking for a backup** is accepted through the program before every test (`noteAccepted`, on by default in `fixtures/app.ts`, which posts `terms/accept`); a test of the note itself says `test.use({ noteAccepted: false })`.
 - **Continue where you left off** is answered yes before every test (`continueAnswered`, on by default, added to the page's settings at each visit), so its question after the first scan is not in the way; its own test says `test.use({ continueAnswered: false })`.
 - **The launch** covers the page for minutes when the app first loads; the fixture starts every page as a reload would, with it played (`launch`, off by default), and only `launch.spec.ts` says `test.use({ launch: true })`.
@@ -48,6 +49,7 @@ npm run typecheck
 - **`--project phone tests/x.spec.ts`** takes the file for a second project's name since Playwright 1.64: write `--project=phone`.
 - **At a phone's size** Clean up shows the groups or one group's review, and Organize its files or its folders, one at a time; the bar leaves the scanned folders and the note that nothing is uploaded to the menu. A test marked `@phone` steps through them as a person would: open the group, `allGroups(page, isMobile)`, `pane(page, 'Folders')`, and close a window before touching what it covers.
 
+- **A pushed screen's Back** slides out of sight with its header once the screen is scrolled down (a click on a control lower down scrolls it), and a click on it then waits for ever: press it with `pressBack(screen)` (`fixtures/screens.ts`), which scrolls back to the top first. The phone's Settings is in its menu (`phoneSettings`).
 - **Which copy is kept** is Trovolve's choice, not the order the test made the files in. Check that one whole set stays, not which folder it is in.
 - **Messages** go after 4.5 s. Check one straight after the action that shows it.
 - **Switches and boxes drawn over a hidden input** (`sr-only`) are clicked by their label, as a person does.

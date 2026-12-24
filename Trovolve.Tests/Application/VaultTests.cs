@@ -89,7 +89,7 @@ public sealed class VaultTests : IDisposable
 
         public PhoneBackup Backup => Services.GetRequiredService<PhoneBackup>();
 
-        public void Pro() => App.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        public void Pro() => App.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
 
         public async Task<(HttpStatusCode Status, string Text)> AskAsync(string method, string path, CancellationToken ct, object? body = null)
         {
@@ -240,7 +240,7 @@ public sealed class VaultTests : IDisposable
         await Assert.That(await _phone.ImageAsync($"vault/{id}/thumbnail", ct)).IsNull();
         await Assert.That(await _phone.AskAsync("POST", "vault/hide", ct, new { ids = await _phone.IdsAsync(ct, "IMG_0003.MOV") })).IsEqualTo((HttpStatusCode.Conflict, "Unlock Hidden first."));
 
-        // A video has no preview; an id that is no longer in the library is passed over.
+        // A video the phone has no still of has no preview; an id that is no longer in the library is passed over.
         await _phone.JsonAsync("POST", "vault/unlock", ct);
         var video = await _phone.IdsAsync(ct, "IMG_0003.MOV");
         await Assert.That((await _phone.JsonAsync("POST", "vault/hide", ct, new { ids = new[] { video[0], ids[0] } })).GetProperty("changed").GetInt32()).IsEqualTo(1);
@@ -561,7 +561,7 @@ public sealed class VaultTests : IDisposable
             await Assert.That(answer.Status).IsEqualTo(200).Because(Encoding.UTF8.GetString(answer.Body));
             return JsonDocument.Parse(answer.Body).RootElement;
         }
-        app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         store.Add("image/1", "DCIM/Camera/", "IMG_1.JPG", MediaSamples.Picture());
         store.Add("image/2", "Pictures/Mine/", "IMG_2.JPG", MediaSamples.Picture("X"));
         // Not where Android keeps photos: put back in Pictures.
@@ -587,7 +587,7 @@ public sealed class VaultTests : IDisposable
     public async Task Only_A_Phone_Has_A_Hidden_Vault_And_Only_The_Page_May_Ask(CancellationToken ct)
     {
         var addresses = new[] { ("GET", "vault"), ("POST", "vault/on"), ("POST", "vault/recover"), ("POST", "vault/unlock"), ("POST", "vault/lock"), ("GET", "vault/key"),
-            ("POST", "vault/hide"), ("POST", "vault/unhide"), ("POST", "vault/delete") };
+            ("POST", "vault/hide"), ("POST", "vault/unhide"), ("POST", "vault/delete"), ("POST", "vault/off"), ("POST", "vault/end") };
         var computer = new TestApi();
         foreach (var (method, path) in addresses)
         {
@@ -628,6 +628,59 @@ public sealed class VaultTests : IDisposable
     }
 
     [Test]
+    public async Task Turning_Off_Puts_Every_Item_Back_Then_Forgets_The_Key_And_Asks_An_Open_Vault(CancellationToken ct)
+    {
+        Library(_phone);
+        await Assert.That(await _phone.AskAsync("POST", "vault/off", ct)).IsEqualTo((HttpStatusCode.Conflict, "Unlock Hidden first."));
+        await OnAsync(_phone, ct);
+        await _phone.HiddenAsync(ct, "IMG_0001.JPG", "IMG_0003.MOV");
+        await _phone.AskAsync("POST", "vault/lock", ct);
+        await Assert.That(await _phone.AskAsync("POST", "vault/off", ct)).IsEqualTo((HttpStatusCode.Conflict, "Unlock Hidden first."));
+        await Assert.That(_phone.Keys.Kept).IsNotNull();
+
+        await _phone.JsonAsync("POST", "vault/unlock", ct);
+        // Photos not taking one back: the vault stays on, its key kept.
+        _phone.Library.RefuseImport = "You chose not to let Trovolve put it back in Photos.";
+        await Assert.That(await _phone.AskAsync("POST", "vault/off", ct)).IsEqualTo((HttpStatusCode.Conflict, "You chose not to let Trovolve put it back in Photos."));
+        await Assert.That((_phone.Keys.Kept is not null, (await _phone.JsonAsync("GET", "vault", ct)).GetProperty("count").GetInt32())).IsEqualTo((true, 2));
+        await Assert.That((await _phone.JsonAsync("POST", "vault/off", ct)).GetProperty("returned").GetInt32()).IsEqualTo(2);
+        await Assert.That(_phone.Library.Imported.Count).IsEqualTo(2);
+        await Assert.That(_phone.Keys.Kept).IsNull();
+        var off = await _phone.JsonAsync("GET", "vault", ct);
+        await Assert.That((off.GetProperty("stage").GetString(), off.GetProperty("count").GetInt32())).IsEqualTo(("off", 0));
+        // Off, it can be turned on again, with a new key.
+        await Assert.That(await OnAsync(_phone, ct)).IsNotNull();
+    }
+
+    [Test]
+    public async Task Once_Pro_Has_Ended_The_Vault_Puts_Everything_Back_And_Turns_Off_Without_The_Phones_Question(CancellationToken ct)
+    {
+        Library(_phone);
+        await Assert.That((await _phone.JsonAsync("POST", "vault/end", ct)).GetProperty("returned").ValueKind).IsEqualTo(JsonValueKind.Null);
+        await OnAsync(_phone, ct);
+        await _phone.HiddenAsync(ct, "IMG_0001.JPG", "IMG_0002.JPG");
+        await _phone.AskAsync("POST", "vault/lock", ct);
+
+        // While Pro stands, nothing changes.
+        await Assert.That((await _phone.JsonAsync("POST", "vault/end", ct)).GetProperty("returned").ValueKind).IsEqualTo(JsonValueKind.Null);
+        await Assert.That((await _phone.JsonAsync("GET", "vault", ct)).GetProperty("count").GetInt32()).IsEqualTo(2);
+
+        // Pro ended: back in the library, locked as it was, the phone asked nothing.
+        _phone.App.Purchases.Clear();
+        _phone.Unlocker.Passes = false;
+        await Assert.That((await _phone.JsonAsync("POST", "vault/end", ct)).GetProperty("returned").GetInt32()).IsEqualTo(2);
+        await Assert.That((_phone.Unlocker.Asked.Count, _phone.Library.Imported.Count, _phone.Keys.Kept)).IsEqualTo((0, 2, (string?)null));
+        await Assert.That((await _phone.JsonAsync("GET", "vault", ct)).GetProperty("stage").GetString()).IsEqualTo("off");
+
+        // An empty vault on the free plan is turned off too, and one off is left as it is.
+        await OnAsync(_phone, ct);
+        _phone.App.Purchases.Clear();
+        await Assert.That((await _phone.JsonAsync("POST", "vault/end", ct)).GetProperty("returned").GetInt32()).IsEqualTo(0);
+        await Assert.That(_phone.Keys.Kept).IsNull();
+        await Assert.That((await _phone.JsonAsync("POST", "vault/end", ct)).GetProperty("returned").ValueKind).IsEqualTo(JsonValueKind.Null);
+    }
+
+    [Test]
     public async Task Put_Back_Stopped_By_A_Damaged_Item_Says_How_Many_Before_It_Are_Back(CancellationToken ct)
     {
         Library(_phone);
@@ -658,7 +711,7 @@ public sealed class VaultTests : IDisposable
         var vaultFiles = new MemoryVaultFiles();
         var s = _phone.Services;
         var files = s.GetRequiredService<PhotoLibraryFileSystem>();
-        var vault = new HiddenVault(_phone.Keys, _phone.Unlocker, vaultFiles, files, files, files, s.GetRequiredService<OrganizeLibrary>(), MagickPictureDecoder.Analyzer,
+        var vault = new HiddenVault(_phone.Keys, _phone.Unlocker, vaultFiles, files, files, files, s.GetRequiredService<OrganizeLibrary>(), MagickPictureDecoder.Analyzer, files,
             s.GetRequiredService<IPhotoRepository>(), s.GetRequiredService<IThumbnailStore>(), s.GetRequiredService<Subscription>(), s.GetRequiredService<DailyRemovals>(),
             s.GetRequiredService<PhoneBackup>(), _phone.Root, new TestClock());
         await vault.UnlockAsync(ct);

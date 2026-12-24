@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: October 28, 2026
+Last updated: December 23, 2026
 
 This policy explains what {{name}} does with information about you and your photos. {{name}} is made by {{publisher}} ("we", "us"). If you have a question about it, write to {{supportEmail}}.
 
@@ -8,7 +8,7 @@ This policy explains what {{name}} does with information about you and your phot
 
 - {{name}} works on your own computer, iPhone or iPad. Your photos, and everything {{name}} learns about them, stay on that device.
 - We do not collect, receive, sell or share personal information. {{name}} has no accounts, no advertising, no analytics and no tracking, and sends no usage or crash data to us.
-- The only times information leaves your device are when you choose to: when you look at a map, open a place in OpenStreetMap, or write to us. Each is described below.
+- The only times information leaves your device are when you choose to: when you open a place in OpenStreetMap, or write to us. Each is described below.
 
 ## What {{name}} reads
 
@@ -29,9 +29,7 @@ Many photos record where they were taken. {{name}} turns that position into the 
 
 ## Maps
 
-Where {{name}} shows a map, the map comes from Google Maps. To draw it, your device asks Google for the part of the map being shown, which tells Google that area (which may be where your photos were taken) and your device's internet address. Google handles that information under its own privacy policy, at https://policies.google.com/privacy, and its terms for Google Maps, at https://maps.google.com/help/terms_maps/. {{name}} places your photos on the map itself; it does not send Google the photos or their list of positions. If you do not open a map, nothing is sent to Google.
-
-{{name}} for iPhone and iPad does not show maps.
+Where {{name}} shows a map, the map is built into the app and drawn on your device. Looking at it, moving it and zooming in send nothing to anyone: neither the part of the map you look at nor where your photos were taken.
 
 ## Opening a place in OpenStreetMap
 
@@ -41,11 +39,11 @@ If you choose to open a photo's place in OpenStreetMap, your browser goes to ope
 
 We do not receive your photos, their details, the record {{name}} keeps, or anything about how you use it. {{name}} does not use cookies or any similar way of recognising you. Its settings are kept in its own storage on your device.
 
-If you got {{name}} from Apple's App Store, Apple may share with us statistics about downloads and sales, and crash reports and usage statistics if you have chosen to share them with app developers in your device's settings. Apple gives us these without your name or contact details, and handles them under its own privacy policy, at https://www.apple.com/legal/privacy/.
+If you downloaded {{name}} from Apple's App Store, Apple may share with us statistics about downloads and sales, and crash reports and usage statistics if you have chosen to share them with app developers in your device's settings. Apple gives us these without your name or contact details, and handles them under its own privacy policy, at https://www.apple.com/legal/privacy/.
 
 ## Purchases
 
-If {{name}} offers anything for sale, it is sold through the store you got {{name}} from, which takes the payment. We do not receive your payment details. On the App Store, Apple handles purchases under its own terms and privacy policy, and tells the app only what has been bought, so that it can be unlocked.
+If {{name}} offers anything for sale, it is sold through the store you downloaded {{name}} from, which takes the payment. We do not receive your payment details. On the App Store, Apple handles purchases under its own terms and privacy policy, and tells the app only what has been bought, so that it can be unlocked.
 
 ## When you write to us
 
@@ -69,4 +67,4 @@ If this policy changes, the new version will be posted where you found this one,
 
 ## Contact
 
-{{publisher}}, {{supportEmail}}
+{{name}} is made by {{publisher}}. If you have a question about this policy or about your information, please reach us at {{supportEmail}}.

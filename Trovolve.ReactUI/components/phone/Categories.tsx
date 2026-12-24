@@ -3,7 +3,7 @@ import { cancelCompression, deleteChosen, startCompression, thumbnailUrl, useBur
 import { useBackLayer } from '../../lib/backStack';
 import { QUALITIES, savings } from '../../lib/compress';
 import { ofStorage } from '../../lib/backup';
-import { bytesOf, counted, deletedSaid, largestIds, percentFull, resolution, sizeOf } from '../../lib/categories';
+import { beside, burstPair, bytesOf, counted, deletedSaid, largestIds, percentFull, resolution, sizeOf } from '../../lib/categories';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { shortDate } from '../../lib/organize';
 import { limitLine } from '../../lib/plan';
@@ -14,6 +14,11 @@ import { ListGroup, ListRow, PhoneButton, Segmented, StickyFooter } from './Cont
 import { CompressIcon, TickIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
 import { PushedHeader } from './Screens';
+import { CompareFiles } from './CompareFiles';
+import { play, PlayButton } from './PlayButton';
+import { VideoStill } from '../VideoStill';
+import { useDoubleTap } from '../../lib/doubleTap';
+import { Loading, PicturesLoading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
@@ -75,12 +80,13 @@ function Total({ photos, of, note }: { readonly photos: readonly PhotoDto[]; rea
   );
 }
 
-/** A small preview, or a dark tile with its length for a video, which has none. */
-function Tile({ photo, className }: { readonly photo: PhotoDto; readonly className: string }) {
+/** A small preview; for a video its still, under a play mark (left out where it has a Play button), with its length. */
+function Tile({ photo, className, play: mark = 7 }: { readonly photo: PhotoDto; readonly className: string; readonly play?: number }) {
   if (photo.isVideo) {
     return (
-      <span aria-hidden className={`relative grid place-items-center bg-[#1c2124] ${className}`}>
-        {photo.durationSeconds != null && <span className="absolute bottom-1 right-1.5 text-[11px] font-semibold text-white">{formatDuration(photo.durationSeconds)}</span>}
+      <span aria-hidden className={`relative block overflow-hidden ${className}`}>
+        <VideoStill src={thumbnailUrl(photo.id)} play={mark} className="absolute inset-0" />
+        {photo.durationSeconds != null && <span className="absolute bottom-1 right-1.5 text-[11px] font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]">{formatDuration(photo.durationSeconds)}</span>}
       </span>
     );
   }
@@ -97,34 +103,39 @@ interface GridProps {
 
 /**
  * 19: a category's pictures in a grid of four (six on a tablet), all chosen at first: the size chosen, from how many, and where they were
- * found; tap one to keep it. Select all or Deselect all in the header, and Delete N items at the foot.
+ * found; tap one to keep it, or twice to see it with its details. Select all or Deselect all in the header, and Delete N items at the foot.
  */
 export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
   const { ios, platform, tablet } = usePhone();
-  const photos = useCategoryPhotos(category).data;
+  const asked = useCategoryPhotos(category), photos = asked.data;
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const { busy, run, limit } = useDeleting(notify);
   const all = photos ?? [];
   const chosen = all.filter(p => !kept.has(p.id));
   const toggle = (id: string) => setKept(before => { const next = new Set(before); if (!next.delete(id)) next.add(id); return next; });
   const everything = chosen.length === all.length;
+  const [viewing, setViewing] = useState<PhotoDto>();
+  const tap = useDoubleTap(kept, setKept);
+  // Tapped twice a file opens, and a video plays (Jamie, 2026-12-23).
+  const see = (p: PhotoDto) => { setViewing(p); if (p.isVideo) play(p.sourcePath, notify); };
   return (
     <>
       <PushedHeader title={title} onBack={onBack} trailing={all.length > 0 && (
         <button type="button" onClick={() => setKept(everything ? new Set(all.map(p => p.id)) : new Set())}
           className="h-9 shrink-0 rounded-full bg-fill px-3.5 text-[14px] font-semibold">{everything ? 'Deselect all' : 'Select all'}</button>
       )} />
-      {!photos ? <p role="status" className="px-4 py-10 text-center text-[15px] text-t2">Looking for them…</p> : (
+      {!photos ? <Loading says={`Finding ${title.toLowerCase()}…`} failed={asked.error} /> : (
         <>
           <Total photos={chosen} of={`selected from ${counted(category, all.length)}`}
-            note={`Found on this ${deviceWord(platform, tablet)}. Nothing was uploaded. Tap a photo to keep it.`} />
+            note={`Found on this ${deviceWord(platform, tablet)}. Nothing was uploaded. Tap a photo to keep it, or tap it twice to see it${category === 'messaging' ? ' or play it' : ''}.`} />
+          <PicturesLoading of={category} says={`Loading ${title.toLowerCase()}…`} />
           {all.length === 0 && <p className="px-4 py-6 text-[15px] text-t2">Nothing left to review.</p>}
           <ul aria-label={title} className={`grid gap-[2px] pb-4 ${tablet ? 'grid-cols-6' : 'grid-cols-4'}`}>
             {all.map(p => {
               const on = !kept.has(p.id);
               return (
                 <li key={p.id}>
-                  <button type="button" aria-pressed={on} aria-label={`${p.fileName}: ${on ? 'to delete' : 'kept'}`} onClick={() => toggle(p.id)} className="relative block aspect-square w-full">
+                  <button type="button" aria-pressed={on} aria-label={`${p.fileName}: ${on ? 'to delete' : 'kept'}`} onClick={() => tap(() => toggle(p.id), () => see(p))} className="relative block aspect-square w-full touch-manipulation">
                     <Tile photo={p} className={`h-full w-full ${on ? '' : 'opacity-40'}`} />
                     <span aria-hidden className={`absolute grid h-6 w-6 place-items-center rounded-full border-2 border-white ${ios ? 'bottom-1.5 right-1.5' : 'left-1.5 top-1.5'} ${on ? 'bg-acc' : 'bg-black/30'}`}>
                       {on && <TickIcon size={12} />}
@@ -139,24 +150,34 @@ export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
       <DeleteFoot disabled={busy || chosen.length === 0} limit={limit} onClick={() => run(chosen, () => setKept(new Set()))}>
         {chosen.length > 0 ? `Delete ${chosen.length.toLocaleString()} ${chosen.length === 1 ? 'item' : 'items'}` : 'Nothing selected'}
       </DeleteFoot>
+      {viewing && <CompareFiles shown={{ photo: viewing, label: kept.has(viewing.id) ? 'Kept' : 'To delete' }} notify={notify}
+        onStep={by => setViewing(beside(all, p => p.id === viewing.id, by))} onClose={() => setViewing(undefined)} />}
     </>
   );
 }
 
-/** 20: each burst on a card of its own, the shot kept framed; tap another to keep it instead. Delete N extra shots at the foot. */
+/**
+ * 20: each burst on a card of its own, the shot kept framed; tap another to keep it instead, or tap a shot twice to
+ * compare it with the shot kept. Delete N extra shots at the foot.
+ */
 export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): void }) {
-  const bursts = useBursts(true).data;
+  const asked = useBursts(true), bursts = asked.data;
   const [keepers, setKeepers] = useState<ReadonlyMap<string, string>>(new Map());
+  const [viewing, setViewing] = useState<{ readonly shot: PhotoDto; readonly burst: BurstDto }>();
+  const tap = useDoubleTap(keepers, setKeepers);
   const { busy, run, limit } = useDeleting(notify);
   const keeperOf = (b: BurstDto) => keepers.get(b.shots[0].id) ?? b.keeper;
+  // Every shot of every burst, in the order they are shown, which a swipe in the viewer goes through.
+  const shots = (bursts ?? []).flatMap(burst => burst.shots.map(shot => ({ shot, burst })));
   const extra = (bursts ?? []).flatMap(b => b.shots.filter(s => s.id !== keeperOf(b)));
   return (
     <>
       <PushedHeader title="Bursts" onBack={onBack} />
-      {!bursts ? <p role="status" className="px-4 py-10 text-center text-[15px] text-t2">Looking for them…</p> : (
+      {!bursts ? <Loading says="Finding bursts…" failed={asked.error} /> : (
         <>
           <Total photos={extra} of={`from ${extra.length.toLocaleString()} extra ${extra.length === 1 ? 'shot' : 'shots'} in ${bursts.length.toLocaleString()} ${bursts.length === 1 ? 'burst' : 'bursts'}`}
-            note="Trovolve keeps the sharpest shot in each burst. Tap another shot to keep it instead." />
+            note="Trovolve keeps the sharpest shot in each burst. Tap another shot to keep it instead, or tap a shot twice to compare it." />
+          <PicturesLoading of="bursts" says="Loading bursts…" />
           {bursts.length === 0 && <p className="px-4 py-6 text-[15px] text-t2">Nothing left to review.</p>}
           <div className="flex flex-col gap-3 px-4 pb-4">
             {bursts.map(b => {
@@ -172,8 +193,8 @@ export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): vo
                       const keeps = s.id === keeperOf(b);
                       return (
                         <li key={s.id} className="relative">
-                          <button type="button" aria-pressed={keeps} aria-label={`${s.fileName}: ${keeps ? 'kept' : 'to delete'}`} onClick={() => setKeepers(m => new Map(m).set(first.id, s.id))}
-                            className={`relative block aspect-[3/4] w-full overflow-hidden rounded-[8px] ${keeps ? 'ring-[2.5px] ring-keep' : ''}`}>
+                          <button type="button" aria-pressed={keeps} aria-label={`${s.fileName}: ${keeps ? 'kept' : 'to delete'}`} onClick={() => tap(() => setKeepers(m => new Map(m).set(first.id, s.id)), () => setViewing({ shot: s, burst: b }))}
+                            className={`relative block aspect-[3/4] w-full touch-manipulation overflow-hidden rounded-[8px] ${keeps ? 'ring-[2.5px] ring-keep' : ''}`}>
                             <Tile photo={s} className={`h-full w-full ${keeps ? '' : 'opacity-50'}`} />
                           </button>
                           {/* Beside the button, not in it: what the button is called holds every word it shows. */}
@@ -191,13 +212,15 @@ export function BurstsScreen({ notify, onBack }: { notify: Notify; onBack?(): vo
       <DeleteFoot disabled={busy || extra.length === 0} limit={limit} onClick={() => run(extra, () => setKeepers(new Map()))}>
         {extra.length > 0 ? `Delete ${extra.length.toLocaleString()} extra ${extra.length === 1 ? 'shot' : 'shots'}` : 'Nothing to delete'}
       </DeleteFoot>
+      {viewing && <CompareFiles {...burstPair(viewing.burst, viewing.shot, keeperOf(viewing.burst))} notify={notify}
+        onStep={by => setViewing(beside(shots, s => s.shot.id === viewing.shot.id, by))} onClose={() => setViewing(undefined)} />}
     </>
   );
 }
 
 /** 21: the videos over 200 MB, largest first, with Compress all and about what each copy would take. Tap one to compress it. */
 export function LargeVideosScreen({ notify, onBack }: { notify: Notify; onBack?(): void }) {
-  const videos = useCompressVideos(true).data;
+  const asked = useCompressVideos(true), videos = asked.data;
   const compression = useCompression(true).data;
   const [chosen, setChosen] = useState<CompressibleVideoDto>();
   useBackLayer(!!chosen, () => setChosen(undefined));
@@ -215,7 +238,7 @@ export function LargeVideosScreen({ notify, onBack }: { notify: Notify; onBack?(
   return (
     <>
       <PushedHeader title="Large videos" onBack={onBack} />
-      {!videos ? <p role="status" className="px-4 py-10 text-center text-[15px] text-t2">Looking for them…</p> : (
+      {!videos ? <Loading says="Finding large videos…" failed={asked.error} /> : (
         <>
           <Total photos={all.map(v => v.video)} of={`in ${all.length.toLocaleString()} ${all.length === 1 ? 'video' : 'videos'} over 200 MB`} />
           {all.length === 0 && <p className="px-4 py-6 text-[15px] text-t2">Nothing left to review.</p>}
@@ -249,9 +272,10 @@ export function LargeVideosScreen({ notify, onBack }: { notify: Notify; onBack?(
           )}
           <ul aria-label="Large videos" className="mx-4 mb-4 overflow-hidden rounded-cell bg-cell [&>li+li]:border-t-[0.5px] [&>li+li]:border-sep">
             {all.map(({ video: v, estimates }) => (
-              <li key={v.id}>
-                <button type="button" onClick={() => setChosen(all.find(c => c.video.id === v.id))} className="flex w-full items-center gap-3 px-3 py-2.5 text-left">
-                  <Tile photo={v} className="h-14 w-14 shrink-0 rounded-[10px]" />
+              <li key={v.id} className="flex items-center gap-3 px-3">
+                {/* The still plays the video; the rest of the row opens Compress video. */}
+                <button type="button" aria-label={`Play ${v.fileName}`} onClick={() => play(v.sourcePath, notify)} className="shrink-0 py-2.5"><Tile photo={v} className="h-14 w-14 rounded-[10px]" /></button>
+                <button type="button" onClick={() => setChosen(all.find(c => c.video.id === v.id))} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15.5px] font-semibold">{v.placeName ?? v.fileName}</span>
                     <span className="block truncate text-[13px] text-t2">{[v.takenOn ? shortDate(v.takenOn) : undefined, resolution(v.width, v.height)].filter(Boolean).join(' · ')}</span>
@@ -301,7 +325,10 @@ export function CompressScreen({ video, notify, onBack }: { readonly video: Comp
         <div className="grid grid-cols-2 gap-3">
           {[['Original', `Original · ${formatBytes(v.fileSizeBytes)}`], ['Compressed', estimate == null ? 'No smaller copy' : `About ${formatBytes(estimate)}`]].map(([label, size]) => (
             <figure key={label} aria-label={label} className="relative flex flex-col gap-1.5">
-              <Tile photo={v} className="aspect-[3/4] w-full rounded-[14px]" />
+              <span className="relative block">
+                <Tile photo={v} play={0} className="aspect-[3/4] w-full rounded-[14px]" />
+                {label === 'Original' && <PlayButton name={v.fileName} onPlay={() => play(v.sourcePath, notify)} />}
+              </span>
               <span aria-hidden className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white">{label}</span>
               <figcaption className="text-center text-[13px] text-t2">{size}</figcaption>
             </figure>
@@ -356,7 +383,10 @@ const QUICK = [['duplicates', 'Duplicates'], ['screenshots', 'Screenshots'], ['b
 export function FreeUpSpace({ notify, onBack }: { notify: Notify; onBack?(): void }) {
   const { ios, platform, tablet } = usePhone();
   const report = useCategories(true).data;
-  const lists = { duplicates: useCategoryPhotos('duplicates').data, screenshots: useCategoryPhotos('screenshots').data, blurry: useCategoryPhotos('blurry').data };
+  const asked = { duplicates: useCategoryPhotos('duplicates'), screenshots: useCategoryPhotos('screenshots'), blurry: useCategoryPhotos('blurry') };
+  const lists = { duplicates: asked.duplicates.data, screenshots: asked.screenshots.data, blurry: asked.blurry.data };
+  // Its figures are of all three: until each is in they would say too little.
+  const finding = QUICK.find(([id]) => !lists[id])?.[0];
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const { busy, run, limit } = useDeleting(notify);
   // Each photo once, though it be both a duplicate's copy and a screenshot.
@@ -369,6 +399,7 @@ export function FreeUpSpace({ notify, onBack }: { notify: Notify; onBack?(): voi
   return (
     <>
       <PushedHeader title="Free up space" onBack={onBack} />
+      {finding && <Loading says="Finding what can go…" failed={asked[finding].error} />}
       <div className="flex flex-col gap-1 px-4 pb-3">
         {total > 0 && <p className="text-[14px] font-semibold text-amber">{`${device} storage is ${percentFull(total, free)}% full`}</p>}
         <p className="font-title text-[46px] font-bold leading-tight tabular-nums">{sizeOf(chosen)}</p>

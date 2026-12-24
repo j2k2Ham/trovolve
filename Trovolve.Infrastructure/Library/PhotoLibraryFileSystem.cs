@@ -17,7 +17,8 @@ namespace Trovolve.Infrastructure.Library;
 /// name wherever it goes, and is never copied: the library holds one of it.
 /// </para>
 /// </summary>
-public sealed class PhotoLibraryFileSystem : IPhotoFileSystem, IPhotoChangesTogether, IFavoritePhotos, IPhotoKinds, IVideoCompressor, ISharingCopies, IPhotoDetails, IPhotoImport
+public sealed class PhotoLibraryFileSystem : IPhotoFileSystem, IPhotoChangesTogether, IFavoritePhotos, IPhotoKinds, IVideoCompressor, IVideoFrames, IVideoPlayer, ISharingCopies, IPhotoDetails, IPhotoImport,
+    ILibraryDetails
 {
     /// <summary>What the album of removed pictures is called in the phone's own Photos app.</summary>
     public const string RemovedAlbum = "Trovolve Removed";
@@ -26,6 +27,7 @@ public sealed class PhotoLibraryFileSystem : IPhotoFileSystem, IPhotoChangesToge
     public const string NoCopies = "On the phone a picture is kept once, in one of Trovolve's albums at a time: it can be moved there, not copied.";
 
     private readonly IPhotoLibrary _library;
+    private readonly TimeZoneInfo _zone;
     private Seen? _seen;
     // Folders made for pictures still to come: an album is made only when something goes into it.
     private readonly HashSet<string> _made = new(PhotoPath.Comparer);
@@ -37,9 +39,11 @@ public sealed class PhotoLibraryFileSystem : IPhotoFileSystem, IPhotoChangesToge
     /// <summary>The phone's photo library as <paramref name="library"/> gives it, shown as folders below <paramref name="root"/>.</summary>
     /// <param name="library">The phone's photo library.</param>
     /// <param name="root">The path the library is shown at, as a folder.</param>
-    public PhotoLibraryFileSystem(IPhotoLibrary library, string root)
+    /// <param name="zone">The time zone a picture's time is shown in, as the library keeps only the moment; the phone's own by default.</param>
+    public PhotoLibraryFileSystem(IPhotoLibrary library, string root, TimeZoneInfo? zone = null)
     {
         _library = library;
+        _zone = zone ?? TimeZoneInfo.Local;
         Root = Path.TrimEndingDirectorySeparator(root);
     }
 
@@ -140,6 +144,24 @@ public sealed class PhotoLibraryFileSystem : IPhotoFileSystem, IPhotoChangesToge
     }
 
     /// <inheritdoc />
+    public MediaDetails? DetailsOf(string path)
+    {
+        if (Find(path) is not { } shown) return null;
+        var item = shown.Item;
+        // The library keeps the moment it was taken; a time is shown as the clock read, here the phone's own.
+        DateTime? taken = item.TakenUtc is { } utc ? DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _zone), DateTimeKind.Unspecified) : null;
+        // A Live Photo's picture and video are one item in the library, which is what makes them one.
+        var live = item.Files.Any(f => f.Kind == LibraryFileKind.PairedVideo) ? item.Id : null;
+        return shown.File.Kind switch
+        {
+            LibraryFileKind.Photo => new MediaDetails(taken, item.Width, item.Height, null, item.Latitude, item.Longitude, live),
+            LibraryFileKind.Video => new MediaDetails(taken, item.Width, item.Height, item.DurationSeconds, item.Latitude, item.Longitude),
+            // The library says nothing of a Live Photo's video apart from its picture.
+            _ => new MediaDetails(taken, 0, 0, null, item.Latitude, item.Longitude, live),
+        };
+    }
+
+    /// <inheritdoc />
     public bool IsScreenshot(string path) => Look().Files.TryGetValue(path, out var file) && file.Item.Screenshot;
 
     /// <inheritdoc />
@@ -213,11 +235,21 @@ public sealed class PhotoLibraryFileSystem : IPhotoFileSystem, IPhotoChangesToge
     /// <inheritdoc />
     public async Task<long> CompressAsync(string path, VideoTarget target, IProgress<double> progress, CancellationToken ct)
     {
-        if (Find(path) is not { File.Kind: LibraryFileKind.Video } video) throw new IOException($"{Path.GetFileName(path)} is not a video in the library.");
-        try { return await _library.CompressAsync(video.Item.Id, target, progress, ct); }
+        var video = Video(path);
+        try { return await _library.CompressAsync(video, target, progress, ct); }
         // The copy is a new item: the library is read afresh.
         finally { _seen = null; }
     }
+
+    /// <inheritdoc />
+    public Task<byte[]?> FrameAsync(string path, int maxEdge, CancellationToken ct) => _library.FrameAsync(Video(path), maxEdge, ct);
+
+    /// <inheritdoc />
+    public Task PlayAsync(string path, CancellationToken ct) => _library.PlayAsync(Video(path), ct);
+
+    // The library's id of the video at a path; a Live Photo's moving part is not one of its own.
+    private string Video(string path)
+        => Find(path) is { } found && found.File.Kind == LibraryFileKind.Video ? found.Item.Id : throw new IOException($"{Path.GetFileName(path)} is not a video in the library.");
 
     /// <inheritdoc />
     /// <remarks>It goes in the album it was in, when Trovolve made that album and it is there still; otherwise at the top of the library.</remarks>

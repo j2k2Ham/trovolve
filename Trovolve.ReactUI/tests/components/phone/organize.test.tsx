@@ -1,9 +1,10 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { DistanceUnit } from '../../../lib/distance';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrganizeScreen } from '../../../components/phone/Organize';
+import { DOUBLE_TAP_MS } from '../../../lib/doubleTap';
 import type { Album, Library } from '../../../lib/library';
 import { joinPath } from '../../../lib/organize';
 import type { Platform } from '../../../lib/phone';
@@ -13,7 +14,7 @@ import { deferred } from '../../deferred';
 import { organizeFile, organizePlace, plan } from '../../fixtures';
 import { frame, gate, inFrame } from './frame';
 
-const api = vi.hoisted(() => ({ planOrganize: vi.fn(), applyOrganize: vi.fn(), removeOrganize: vi.fn(), undoChange: vi.fn(), useOrganizeBatches: vi.fn() }));
+const api = vi.hoisted(() => ({ planOrganize: vi.fn(), applyOrganize: vi.fn(), removeOrganize: vi.fn(), undoChange: vi.fn(), useOrganizeBatches: vi.fn(), usePhotoDetails: vi.fn(), playVideo: vi.fn(async () => {}) }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
 const ROOT = '/Photo Library';
@@ -24,6 +25,8 @@ const at = (id: string, more: Partial<OrganizeFileDto> = {}) => organizeFile({ i
 // whenever it changes.
 let files: OrganizeFileDto[];
 let reading: Library['reading'];
+let finding: boolean;
+let failed: unknown;
 let clashes: OrganizeClashDto[];
 let taken: Record<string, string[]>;
 let batches: OrganizeBatchDto[];
@@ -44,10 +47,13 @@ beforeEach(() => {
     at('b1', { place: 1, date: '2021-01-01T10:00:00' }), at('n1', { date: '2020-01-01T10:00:00' }), at('s1', { place: 0, folder: `${ROOT}/Trips/Montana` }),
   ];
   reading = undefined;
+  finding = false;
+  failed = undefined;
   clashes = [];
   taken = {};
   batches = [];
   api.useOrganizeBatches.mockImplementation(() => ({ data: batches }));
+  api.usePhotoDetails.mockReturnValue({ data: { camera: 'iPhone 15 Pro', favorite: false } });
   api.planOrganize.mockImplementation(async (d: OrganizeDestination, asked: OrganizePlanFile[]) => ({
     destination: joinPath(d.basePath, d.folderName), exists: false, items: asked.map(a => ({ id: a.id, folder: joinPath(d.basePath, d.folderName, a.subfolder) })), clashes, taken, companions: 0,
   }));
@@ -67,18 +73,19 @@ beforeEach(() => {
   api.undoChange.mockResolvedValue({ restored: 4, skipped: 0, problems: [] });
 });
 
-interface ShowProps { platform?: Platform; tablet?: boolean; made?: Album[]; unit?: DistanceUnit }
+interface ShowProps { platform?: Platform; tablet?: boolean; made?: Album[]; unit?: DistanceUnit; removeLocation?: boolean }
 
 /** Organize in a phone's or tablet's frame, holding its state as PhoneApp does. */
-function show({ platform = 'ios', tablet = false, made = [], unit = 'miles' }: ShowProps = {}) {
+function show({ platform = 'ios', tablet = false, made = [], unit = 'miles', removeLocation }: ShowProps = {}) {
   const notify = vi.fn(), onMade = vi.fn(), onNoLocation = vi.fn();
   const root = platform === 'ios' ? ROOT : '/Phone';
   function Holder() {
     useVersion();
-    const listing = { root, fromScan: true, places, files };
-    const library: Library = { root, files, listing, reading };
+    // Before the phone has said where its photos are, or when it cannot, nothing is known of them.
+    const listing = finding || failed !== undefined ? undefined : { root, fromScan: true, places, files };
+    const library: Library = { root: listing && root, files: listing ? files : [], listing, reading, finding, error: failed };
     const organize = useOrganize(listing, platform, tablet, unit);
-    return <OrganizeScreen organize={organize} library={library} made={made} onMade={onMade} onNoLocation={onNoLocation} notify={notify} />;
+    return <OrganizeScreen organize={organize} library={library} made={made} onMade={onMade} onNoLocation={onNoLocation} removeLocation={removeLocation} notify={notify} />;
   }
   const view = inFrame(<Holder />, frame(platform, { tablet, form: tablet ? 'tablet' : 'phone' }), planGate);
   return { ...view, notify, onMade, onNoLocation };
@@ -101,8 +108,8 @@ describe('Organize\'s list', () => {
       'Anaconda4 files · 4.0 MBMay 2022 – Aug 2023No landmark known here, so it is named after the town.',
       'Uptown Butte1 file · 1.0 MBJan 2021',
     ]);
-    // Four pictures of the album, a video by a play mark.
-    expect(row('Anaconda').querySelectorAll('img')).toHaveLength(3);
+    // Four pictures of the album, a video by a still from it.
+    expect(row('Anaconda').querySelectorAll('img')).toHaveLength(4);
     await userEvent.click(screen.getByRole('button', { name: '1 file has no location. It stays where it is.' }));
     expect(onNoLocation).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: 'Recently moved 0' })).toBeInTheDocument();
@@ -134,12 +141,34 @@ describe('Organize\'s list', () => {
     expect(await screen.findByText('Every photo is in an album.')).toBeInTheDocument();
     reading = { done: 3, total: 9 };
     changed();
-    expect(await screen.findByRole('status')).toHaveTextContent('Reading your photos… 3 of 9');
+    expect(await screen.findByRole('status')).toHaveTextContent('Reading your photos and videos…No albums to suggest yet.3 of 9');
     expect(screen.queryByText(/Every photo/)).not.toBeInTheDocument();
     reading = { done: 0, total: 0 };
     changed();
-    expect(await screen.findByRole('status')).toHaveTextContent('Reading your photos…');
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Reading your photos and videos…No albums to suggest yet.$/);
     view.unmount();
+  });
+
+  it.each([false, true])('says it is reading before the phone has said where its photos are, and why when it cannot say, on a tablet: %s', async tablet => {
+    finding = true;
+    show({ tablet });
+    expect(screen.getByRole('status')).toHaveTextContent(/^Reading your photos and videos…No albums to suggest yet.$/);
+    finding = false;
+    failed = new Error('The phone did not answer.');
+    changed();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Trovolve could not read your photos: The phone did not answer.');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/[Ee]very photo/)).not.toBeInTheDocument();
+  });
+
+  it('says how far reading has got above the suggestions there are so far, over nothing', async () => {
+    reading = { done: 3, total: 9 };
+    show();
+    expect(screen.getByRole('status')).toHaveTextContent('Reading your photos… 3 of 9');
+    expect(document.querySelector('[data-loading]')).toBeNull();
+    reading = { done: 0, total: 0 };
+    changed();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^Reading your photos…$/));
   });
 
   it('while reading, a suggestion is not previewed until every file is in', async () => {
@@ -150,12 +179,11 @@ describe('Organize\'s list', () => {
     expect(screen.queryByRole('region', { name: 'Preview' })).not.toBeInTheDocument();
   });
 
-  it('shows the suggestions as dots on a plain map, the one picked as a card with Preview', async () => {
+  it('shows the suggestions as dots on the map, the one picked as a card with Preview', async () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Show the map' }));
     const map = screen.getByRole('group', { name: 'Map' });
-    expect(map).toHaveTextContent('Drawn on this phone. Positions are never sent anywhere.');
-    const dots = within(map).getAllByRole('button');
+    const dots = within(map).getAllByRole('button', { name: /files?$/ });
     expect(dots.map(d => d.getAttribute('aria-label'))).toEqual(['Anaconda · 4 files', 'Uptown Butte · 1 file']);
     expect(dots[0]).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(dots[1]);
@@ -166,6 +194,34 @@ describe('Organize\'s list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     await userEvent.click(screen.getByRole('button', { name: 'Show the list' }));
     expect(screen.getByRole('list', { name: 'Suggestions' })).toBeInTheDocument();
+  });
+
+  it('opens the map on a page of its own at two taps on it, or by the button in its corner, with the same dots and card', async () => {
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the map' }));
+    const small = screen.getByRole('group', { name: 'Map' });
+    fireEvent.click(small);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.dblClick(small);
+    const page = screen.getByRole('dialog', { name: 'Map of the suggested albums' });
+    expect(within(page).getByRole('heading', { level: 1 })).toHaveTextContent('2 suggested albums');
+    await userEvent.click(within(within(page).getByRole('group', { name: 'Large map' })).getByRole('button', { name: 'Uptown Butte · 1 file' }));
+    expect(within(small).getByRole('button', { name: 'Uptown Butte · 1 file' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(within(page).getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open the map full screen' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Preview' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Uptown Butte' })).toBeInTheDocument();
+  });
+
+  it('on Android the large map says folders, or one folder', async () => {
+    files = files.filter(f => f.place !== 1).map(f => ({ ...f, folder: f.folder.replace(ROOT, '/Phone') }));
+    show({ platform: 'android' });
+    await userEvent.click(screen.getByRole('button', { name: 'Show the map' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open the map full screen' }));
+    expect(within(screen.getByRole('dialog', { name: 'Map of the suggested folders' })).getByRole('heading', { level: 1 })).toHaveTextContent('1 suggested folder');
   });
 
   it('has no map when nothing has a place', async () => {
@@ -222,7 +278,7 @@ describe('a suggestion\'s preview', () => {
     await userEvent.click(row('Anaconda'));
     expect(screen.getByRole('region', { name: 'Preview' })).toBeInTheDocument();
     expect(screen.getByText('Preview. Nothing moves until you tap Move.')).toBeInTheDocument();
-    expect(await screen.findByText('4 of 4 files will move. Tap a file to leave it where it is.')).toBeInTheDocument();
+    expect(await screen.findByText('4 of 4 files will move. Tap a file to leave it where it is, or tap it twice to see it or play it.')).toBeInTheDocument();
     expect(screen.getByRole('textbox')).toHaveValue('Anaconda');
     expect(screen.getByText('Place › Year')).toBeInTheDocument();
     expect(screen.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Preview', '2022', '2023']);
@@ -232,10 +288,69 @@ describe('a suggestion\'s preview', () => {
     await userEvent.click(tile('a2.JPG'));
     expect(tile('a2.JPG')).toHaveAttribute('aria-pressed', 'false');
     expect(tile('a2.JPG')).toHaveTextContent('Stays');
-    expect(screen.getByText('3 of 4 files will move. Tap a file to leave it where it is.')).toBeInTheDocument();
+    expect(screen.getByText('3 of 4 files will move. Tap a file to leave it where it is, or tap it twice to see it or play it.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Move 3 files' })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('list', { name: 'Suggestions' })).toBeInTheDocument();
+  });
+
+  it('opens a file in the viewer at a double tap, leaving it to move, with no Send, Add to album or Delete there', async () => {
+    show({ removeLocation: false });
+    await userEvent.click(row('Anaconda'));
+    await screen.findByText('4 of 4 files will move. Tap a file to leave it where it is, or tap it twice to see it or play it.');
+    await userEvent.dblClick(tile('a2.JPG'));
+    const viewer = screen.getByRole('dialog', { name: 'a2.JPG' });
+    expect(tile('a2.JPG')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(viewer).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Back', 'Share', 'Favorite', 'Info']);
+    await userEvent.click(within(viewer).getByRole('button', { name: 'Info' }));
+    expect(within(viewer).getByRole('region', { name: 'Info' })).toHaveTextContent('CameraiPhone 15 Pro');
+    expect(within(viewer).queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
+    // Share photo starts as Settings has it.
+    await userEvent.click(within(viewer).getByRole('button', { name: 'Share' }));
+    expect(sheet('Share photo')).toHaveTextContent('The copy includes Anaconda');
+    await userEvent.click(within(sheet('Share photo')).getByRole('button', { name: 'Not now' }));
+    await userEvent.click(within(viewer).getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog', { name: 'a2.JPG' })).not.toBeInTheDocument();
+    expect(screen.getByText('4 of 4 files will move. Tap a file to leave it where it is, or tap it twice to see it or play it.')).toBeInTheDocument();
+  });
+
+  it('plays a video at a double tap, in the viewer; there is no next file there', async () => {
+    show();
+    await userEvent.click(row('Anaconda'));
+    await userEvent.dblClick(tile('a3.JPG'));
+    expect(api.playVideo).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/a3\.JPG$/));
+    const viewer = screen.getByRole('dialog', { name: 'a3.JPG' });
+    const picture = viewer.querySelector('.touch-pan-y')!;
+    fireEvent.pointerDown(picture, { clientX: 300, clientY: 0 });
+    fireEvent.pointerUp(picture, { clientX: 0, clientY: 0 });
+    await userEvent.keyboard('{ArrowRight}{ArrowLeft}');
+    expect(screen.getByRole('dialog', { name: 'a3.JPG' })).toBeInTheDocument();
+  });
+
+  it('takes taps on two files, or two taps far apart, as taps, opening nothing', async () => {
+    show();
+    await userEvent.click(row('Anaconda'));
+    await userEvent.click(tile('a1.JPG'));
+    await userEvent.click(tile('a2.JPG'));
+    await userEvent.click(tile('a1.JPG'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect([tile('a1.JPG'), tile('a2.JPG')].map(t => t.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    // A click is timed by its event, which takes the clock's time as it is made.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+    fireEvent.click(tile('a4.JPG'));
+    clock.mockReturnValue(10_000 + DOUBLE_TAP_MS);
+    fireEvent.click(tile('a4.JPG'));
+    clock.mockRestore();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(tile('a4.JPG')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('on Android draws the viewer\'s bar with Share, Favorite and Info only', async () => {
+    files = files.map(f => ({ ...f, folder: f.folder.replace(ROOT, '/Phone') }));
+    show({ platform: 'android' });
+    await userEvent.click(row('Anaconda'));
+    await userEvent.dblClick(tile('a1.JPG'));
+    expect(within(screen.getByRole('dialog', { name: 'a1.JPG' })).getByRole('toolbar', { name: 'Photo' })).toHaveTextContent('ShareFavoriteInfo');
   });
 
   it('renames the album, saying what is wrong with a name that cannot be one', async () => {
@@ -472,7 +587,7 @@ describe('names already taken', () => {
     // Gone to the phone's own bin, which has no Undo of Trovolve's (Jamie, 2026-11-20).
     expect(notify).toHaveBeenLastCalledWith('a2.JPG deleted from Photo Library. a2.JPG in Photo Library › Anaconda › 2023 stays. a2.JPG waits in Recently Deleted for 30 days.', 'ok');
     // No name is taken any longer, so the sheet has gone.
-    expect(await screen.findByText('3 of 3 files will move. Tap a file to leave it where it is.')).toBeInTheDocument();
+    expect(await screen.findByText('3 of 3 files will move. Tap a file to leave it where it is, or tap it twice to see it or play it.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -605,7 +720,7 @@ describe('Organize, the rest of the way', () => {
     await userEvent.click(within(screen.getByRole('group', { name: 'Map' })).getByRole('button', { name: 'Uptown Butte · 1 file' }));
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Move 1 file' }));
-    expect(within(screen.getByRole('group', { name: 'Map' })).getAllByRole('button').map(d => d.getAttribute('aria-pressed'))).toEqual(['true']);
+    expect(within(screen.getByRole('group', { name: 'Map' })).getAllByRole('button', { name: /files?$/ }).map(d => d.getAttribute('aria-pressed'))).toEqual(['true']);
   });
 
   it('says a file could not be put back, with no reason given, when the service gives none', async () => {
@@ -622,11 +737,16 @@ describe('Organize, the rest of the way', () => {
     api.planOrganize.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     show();
     await userEvent.click(row('Uptown Butte'));
+    // The files are shown already: only Move waits, and a line by it says for what.
+    expect(screen.getByRole('status')).toHaveTextContent('Checking for names already taken…');
+    expect(document.querySelector('[data-loading]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Move 1 file' })).toBeDisabled();
     await userEvent.type(screen.getByRole('textbox'), 's');
     await userEvent.type(screen.getByRole('textbox'), 'x');
     await act(async () => { first.resolve({ destination: 'old', exists: false, items: [], clashes: [], taken: {}, companions: 0 }); second.reject(new Error('Too late.')); });
     expect(screen.queryByText('Too late.')).not.toBeInTheDocument();
     expect(await screen.findByText('Into Photo Library › Uptown Buttesx. Undo puts them back.')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Move 1 file' })).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

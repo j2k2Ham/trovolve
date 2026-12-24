@@ -11,7 +11,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>The places a phone backs up to: the computer, the cloud services, and those Connect to server adds. Only a phone has them.</summary>
 internal sealed class LocationEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly BackupLocations? _locations;
 
     /// <summary>The locations, where this program has them.</summary>
@@ -25,7 +25,7 @@ internal sealed class LocationEndpoints
         var state = await _locations!.StateAsync(ct);
         return await Answers.JsonAsync(req, new LocationsDto
         {
-            Locations = [.. state.Locations.Select(Dto)], CountAt = state.CountAt, Pro = state.Pro, Held = state.Held,
+            Locations = [.. state.Locations.Select(Dto)], CountAt = state.CountAt, Pro = state.Pro,
             Activity = state.Activity is { } a ? new LocationActivityDto
             {
                 Task = Camel(a.Task), Stage = Camel(a.Stage),
@@ -46,14 +46,11 @@ internal sealed class LocationEndpoints
         }, ct);
     }, ct);
 
-    /// <summary>POST /api/locations/{id}/on: turns a location on, signing in to a cloud service first if need be; 402 on the free plan with another on.</summary>
+    /// <summary>POST /api/locations/{id}/on: turns a location on, signing in to a cloud service first if need be; 402 on the free plan for any but the computer.</summary>
     public Task<ApiResponse> TurnOnAsync(ApiRequest req, string id, CancellationToken ct) => NoContentAsync(req, l => l.TurnOnAsync(id, ct), ct);
 
     /// <summary>POST /api/locations/{id}/off: turns a location off. Nothing there is deleted.</summary>
     public Task<ApiResponse> TurnOffAsync(ApiRequest req, string id, CancellationToken ct) => NoContentAsync(req, l => l.TurnOffAsync(id, ct), ct);
-
-    /// <summary>POST /api/locations/{id}/instead: on the free plan, turns this location on in place of the one that is on.</summary>
-    public Task<ApiResponse> InsteadAsync(ApiRequest req, string id, CancellationToken ct) => NoContentAsync(req, l => l.UseInsteadAsync(id, ct), ct);
 
     /// <summary>POST /api/locations/{id}/disconnect: signs out of a cloud service. Nothing there is deleted.</summary>
     public Task<ApiResponse> DisconnectAsync(ApiRequest req, string id, CancellationToken ct) => NoContentAsync(req, l => l.DisconnectAsync(id, ct), ct);
@@ -155,8 +152,6 @@ internal sealed class LocationEndpoints
         {
             return await run(_locations!);
         }
-        catch (LocationLimitException ex) { refusal = (HttpStatusCode.PaymentRequired, ex.Message); }
-        catch (OnlyLocationException ex) { refusal = (HttpStatusCode.PaymentRequired, ex.Message); }
         catch (ProNeededException ex) { refusal = (HttpStatusCode.PaymentRequired, ex.Message); }
         catch (KeyNotFoundException ex) { refusal = (HttpStatusCode.NotFound, ex.Message); }
         catch (ArgumentOutOfRangeException) { refusal = (HttpStatusCode.BadRequest, "Choose any location, or 2 locations."); }

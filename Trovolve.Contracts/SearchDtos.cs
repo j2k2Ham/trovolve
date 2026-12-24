@@ -45,6 +45,13 @@ public sealed class FavoriteRequest
     [JsonPropertyName("favorite")] public bool Favorite { get; init; }
 }
 
+/// <summary>A video to play in the phone's own player.</summary>
+public sealed class PlayRequest
+{
+    /// <summary>The video, as Library shows its path.</summary>
+    [JsonPropertyName("path")] public string Path { get; init; } = string.Empty;
+}
+
 /// <summary>A picture or video to share, and what to leave out of the copy.</summary>
 public sealed class SharePhotoRequest
 {

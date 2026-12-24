@@ -7,7 +7,7 @@ description: Use when checking a Trovolve change end to end the way Jamie runs i
 
 ## Jamie's app
 
-- **Starting it:** Jamie runs `./dev-start.ps1` from the repo root (`pwsh ./dev-start.ps1` on a Mac). It builds and starts the service from `bin/Debug` on port 7071, and the page with `next dev` on port 3000. `-Stop` stops it.
+- **Starting it:** Jamie runs `./dev-start.ps1` from the repo root (`pwsh ./dev-start.ps1` on a Mac, or `./run-site-mac.sh` where there is no PowerShell, which also opens the browser). It builds and starts the service from `bin/Debug` on port 7071, and the page with `next dev` on port 3000. `-Stop` stops it.
 - **Restarts:** the page reloads changes by itself; the service needs a restart.
 - **By a double-click on Windows:** `run-site.bat` in the repo root runs `dev-start.ps1 -Open` through `pwsh`, or Windows PowerShell where there is none, so it is the same app on the same ports, and opens the browser. `--no-build`, `--no-open` and `--stop` match `-NoBuild`, leaving out `-Open`, and `-Stop`. Starting it while Jamie's app runs restarts that app, as `dev-start.ps1` does: check the ports first (below).
 - **Data:** `%LOCALAPPDATA%\Trovolve` (`trovolve.db` and thumbnails), never under `bin`.
@@ -27,10 +27,9 @@ Use one to try anything that moves or deletes files, or that would disturb Jamie
   dotnet e2e\.cache\server\Trovolve.Server.dll --urls http://localhost:7099
   ```
 
-  It serves the page itself, at http://localhost:7099, with no map key in it.
+  It serves the page itself, at http://localhost:7099.
 - **A page that reloads as it changes:** robocopy `Trovolve.ReactUI` to the scratchpad, excluding `node_modules`, `.next`, `out` and `.env.local`. Give it its own `npm ci` (never a junction to the repo's `node_modules`), then run `npx next dev -p 3100` with `NEXT_PUBLIC_API_BASE=http://localhost:7099/api`. Start the service with `--Cors:Origins:0=http://localhost:3100`.
 - **Driving it:** `playwright-core` with `chromium.launch({ channel: 'chrome' })` from a folder of its own in the scratchpad. Take screenshots in both themes (the class `light` on `html`) and at 390 px wide, and wait for colour transitions to settle before judging one.
-- **Google's maps:** start the scratch page with a made-up key, and strip `key=` from the Maps script request in Playwright to get Google's unbilled development-mode map. Never use or commit Jamie's key from `.env.local`.
 
 ## Jamie's photos and data
 

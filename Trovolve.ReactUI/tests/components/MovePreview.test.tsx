@@ -60,7 +60,7 @@ function Harness({ initial, ...props }: Partial<React.ComponentProps<typeof Move
   const [companions, setCompanions] = React.useState(true);
   return (
     <MovePreview kind="Suggested folder" root={ROOT} files={FILES} places={[]} name={name} split="year" subfolderOf={byYear} merge="" mode={mode} companions={companions} busy={false} asking={false} placeOf={() => undefined}
-      onName={setName} onMode={setMode} onCompanions={setCompanions} onMove={vi.fn()} onDelete={vi.fn()} onClose={vi.fn()} {...props} />
+      onOpen={vi.fn()} onName={setName} onMode={setMode} onCompanions={setCompanions} onMove={vi.fn()} onDelete={vi.fn()} onClose={vi.fn()} {...props} />
   );
 }
 
@@ -87,7 +87,7 @@ const bin = (name: string) => within(clashWindow()).getByRole('button', { name }
 describe('the preview', () => {
   it('shows every file that would go, where to, and what it adds up to', async () => {
     open({ merge: 'Includes Opportunity (6 mi away)' });
-    expect(preview()).toHaveTextContent(/^PreviewSuggested folderNothing has moved yetEsc×4 files will move/);
+    expect(preview()).toHaveTextContent(/^PreviewSuggested folderNothing has moved yet4 files will move/);
     expect(moveButton()).toBeDisabled();
     await ready();
     expect(api.planOrganize).toHaveBeenCalledExactlyOnceWith({ basePath: ROOT, folderName: 'Anaconda', direct: false }, asked('a', 'b', 'c', 'd'));
@@ -105,6 +105,15 @@ describe('the preview', () => {
     expect(side()).not.toHaveTextContent('Live Photo');
     expect(moveButton()).toHaveTextContent('Move 4 files');
     expect(side()).toHaveTextContent('You can undo this afterwards from Recently moved.');
+  });
+
+  it('opens a file at a double-click, which leaves it moving', async () => {
+    const onOpen = vi.fn();
+    open({ onOpen });
+    await ready();
+    await userEvent.dblClick(tiles()[1]);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(FILES[1]);
+    expect(tiles()[1]).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('carries the move out with the files that are left in, each under the name it arrives by', async () => {
@@ -156,7 +165,6 @@ describe('the preview', () => {
     expect(button('Cancel')).toBeDisabled();
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.mouseDown(container.firstElementChild!);
-    await userEvent.click(button('Close'));
     expect(onClose).not.toHaveBeenCalled();
     rerender(<Harness busy mode="copy" onClose={onClose} />);
     expect(moveButton()).toHaveTextContent('Copying…');
@@ -223,8 +231,10 @@ describe('the preview', () => {
     expect(destination()).toHaveTextContent(`${ROOT}\\Anaconda\\`);
     expect(side()).toHaveTextContent('Split into a subfolder for each year: 2021, 2022, 2023.');
     expect(side()).not.toHaveTextContent('A new folder is made.');
-    // Meanwhile it says what it is waiting for.
-    expect(within(side()).getByRole('status')).toHaveTextContent('Checking what is already there…');
+    // Meanwhile it says what it is waiting for, by the button that waits, with no card over the files.
+    expect(document.querySelector('[data-loading]')).toBeNull();
+    expect(moveButton()).toBeDisabled();
+    expect(within(side()).getByRole('status')).toHaveTextContent('Checking for names already taken…');
     await act(async () => waiting.resolve(planned({ basePath: ROOT, folderName: 'Anaconda', direct: false }, ['a', 'b', 'c', 'd'], { exists: true })));
     expect(side()).toHaveTextContent('This folder already exists, so the files are added to it.');
     expect(within(side()).queryByRole('status')).not.toBeInTheDocument();
@@ -568,7 +578,7 @@ describe('names already taken', () => {
       return { ...all, clashes: all.clashes.slice(1), taken: { [`${ROOT}\\Anaconda\\2023`]: ['MOV_8203.MP4'] } };
     });
     show({ subfolderOf: f => byYear(f) });
-    expect(within(side()).getByRole('status')).toHaveTextContent('Checking what is already there…');
+    expect(within(side()).getByRole('status')).toHaveTextContent('Checking for names already taken…');
     expect(clashWindow()).toHaveAccessibleName('Name already taken: IMG_6435.JPG');
     expect(clashWindow()).toHaveTextContent('1 of 2');
     expect(bins().every(x => (x as HTMLButtonElement).disabled)).toBe(true);
@@ -633,7 +643,7 @@ describe('the name already taken window', () => {
 
   it('says a detail is the same when it is, shows a video as a still, and uses what the service knows of a place', () => {
     show(1, { placeOf: () => undefined });
-    expect(clashWindow().querySelector('img')).toBeNull();
+    expect([...clashWindow().querySelectorAll('img')].every(i => /\/organize\/files\/[^/]+\/image$/.test(i.src))).toBe(true);
     expect(rows()).toEqual(['TakenJun 9, 2023Same', 'Size98.0 MBSame', 'Video1920 × 1080Same', 'PlaceNo locationAnaconda, Montana, US', 'FolderTop levelAnaconda\\2023']);
     expect(within(clashWindow()).getAllByRole('row')[1]).not.toHaveClass('bg-diff');
     expect(within(clashWindow()).getAllByRole('row')[4]).toHaveClass('bg-diff');

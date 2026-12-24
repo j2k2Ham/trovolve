@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bytesOf, counted, deletedSaid, findRows, freeable, largestIds, namesOf, percentFull, resolution, rowLine, sizeOf, amountOf } from '../../lib/categories';
+import { beside, burstPair, bytesOf, counted, deletedSaid, findRows, freeable, largestIds, namesOf, percentFull, resolution, rowLine, sizeOf, amountOf } from '../../lib/categories';
 import type { CategoryReportDto } from '../../types';
 import { photo } from '../components/phone/groups';
 
@@ -10,6 +10,14 @@ const report: CategoryReportDto = {
   ],
   unmeasured: 0, storageTotal: null, storageFree: null,
 };
+
+describe('the one beside another', () => {
+  it('is the next or the one before, and itself at either end', () => {
+    const letters = ['a', 'b', 'c'];
+    const from = (letter: string, by: 1 | -1) => beside(letters, l => l === letter, by);
+    expect([from('a', 1), from('b', -1), from('c', 1), from('a', -1)]).toEqual(['b', 'a', 'c', 'a']);
+  });
+});
 
 describe('Find\'s rows', () => {
   it('lists every category and the similar shots, largest first, with Messaging apps only where there is something from one, or on Android', () => {
@@ -82,5 +90,15 @@ describe('the figures of a category\'s screen', () => {
     expect(named('a', 'b')).toBe('a and b');
     expect(named('a', 'b', 'c')).toBe('a, b and c');
     expect(named('a', 'b', 'c', 'd')).toBe('a, b and 2 more');
+  });
+});
+
+describe('burstPair', () => {
+  const [a, b] = [photo('A.JPG'), photo('B.JPG')];
+
+  it('compares a shot with the one kept, and the one kept with the next, or with nothing when it is alone', () => {
+    expect(burstPair({ keeper: 'B.JPG', shots: [a, b] }, a, 'B.JPG')).toEqual({ shown: { photo: a, label: 'This shot' }, other: { photo: b, label: 'Kept' } });
+    expect(burstPair({ keeper: 'B.JPG', shots: [a, b] }, b, 'B.JPG')).toEqual({ shown: { photo: b, label: 'Kept' }, other: { photo: a, label: 'Next shot' } });
+    expect(burstPair({ keeper: 'A.JPG', shots: [a] }, a, 'A.JPG')).toEqual({ shown: { photo: a, label: 'Kept' }, other: undefined });
   });
 });

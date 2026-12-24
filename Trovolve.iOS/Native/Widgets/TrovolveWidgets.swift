@@ -17,7 +17,7 @@ struct Snapshot: Decodable {
 }
 
 enum Shared {
-    static let group = "group.com.j2k2ham.trovolve"
+    static let group = "group.com.lostcreekforge.trovolve"
 
     /// What the app last wrote; nil before it has written anything.
     static func load() -> Snapshot? {

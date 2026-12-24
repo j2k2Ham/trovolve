@@ -75,15 +75,18 @@ public sealed class ApiRouterTests
         var text = new ApiResponse();
         await text.WriteStringAsync("Folder not found", ct);
         var json = new ApiResponse();
-        await json.WriteAsJsonAsync(new List<object> { new { Page = 1 }, new { instanceId = "a" } }, ct);
+        await json.WriteAsJsonAsync<object>(new Trovolve.Contracts.Plans.TermsDto { Accepted = "2026-11-23" }, ct);
+        var nothing = new ApiResponse();
+        await nothing.WriteAsJsonAsync<Trovolve.Contracts.Plans.TermsDto?>(null, ct);
         var stream = new ApiResponse();
         stream.Headers.Add("Content-Type", "text/event-stream");
         await stream.WriteStringAsync("event: end\n", ct);
         await stream.WriteAsJsonAsync(1, ct);
 
         await Assert.That((text.Headers.GetValues("Content-Type").Single(), Encoding.UTF8.GetString(((MemoryStream)text.Body).ToArray()))).IsEqualTo(("text/plain; charset=utf-8", "Folder not found"));
-        // Each object keeps its own fields, under the names they were given.
-        await Assert.That((json.Headers.GetValues("Content-Type").Single(), Encoding.UTF8.GetString(((MemoryStream)json.Body).ToArray()))).IsEqualTo(("application/json; charset=utf-8", """[{"Page":1},{"instanceId":"a"}]"""));
+        // Written as what it is, not as what it was given as, under the names it declares.
+        await Assert.That((json.Headers.GetValues("Content-Type").Single(), Encoding.UTF8.GetString(((MemoryStream)json.Body).ToArray()))).IsEqualTo(("application/json; charset=utf-8", """{"accepted":"2026-11-23"}"""));
+        await Assert.That(Encoding.UTF8.GetString(((MemoryStream)nothing.Body).ToArray())).IsEqualTo("null");
         await Assert.That(stream.Headers.GetValues("Content-Type").Single()).IsEqualTo("text/event-stream");
         // A request made with no body has an empty one.
         await Assert.That(await new StreamReader(new ApiRequest("GET", new Uri("http://localhost/api/health")).Body).ReadToEndAsync(ct)).IsEqualTo(string.Empty);

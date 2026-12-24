@@ -1,6 +1,9 @@
+using MetadataExtractor;
+using Trovolve.Domain.Entities;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Library;
+using Trovolve.Infrastructure.Metadata;
 
 namespace Trovolve.Tests;
 
@@ -36,14 +39,46 @@ internal sealed class FakePhotoLibrary : IPhotoLibrary
     /// <summary>Runs as a video is compressed, after half of it: it can take a while, or fail.</summary>
     public Func<string, CancellationToken, Task>? Compressing { get; set; }
 
-    /// <summary>Adds a picture or video kept as the files given, taken a minute after the one before.</summary>
+    /// <summary>
+    /// Adds a picture or video kept as the files given, taken a minute after the one before. As Photos does, it keeps
+    /// what the picture or video's own file says of when and where it was taken, its size and its length.
+    /// </summary>
     public LibraryItem Add(string id, params (LibraryFileKind Kind, string Name, byte[] Bytes)[] files)
     {
         _clock = _clock.AddMinutes(1);
-        var item = new LibraryItem(id, _clock, _clock.AddSeconds(30), [.. files.Select(f => new LibraryFile(f.Kind, f.Name, f.Bytes.LongLength))]);
+        var item = Described(new LibraryItem(id, _clock, _clock.AddSeconds(30), [.. files.Select(f => new LibraryFile(f.Kind, f.Name, f.Bytes.LongLength))]),
+            files.FirstOrDefault(f => f.Kind is LibraryFileKind.Photo or LibraryFileKind.Video));
         foreach (var (kind, _, bytes) in files) _bytes[(id, kind)] = bytes;
         _items.Add(item);
         return item;
+    }
+
+    // What Photos learns of an item from its file as it comes in: nothing from bytes that are not a picture or video.
+    private static LibraryItem Described(LibraryItem item, (LibraryFileKind Kind, string Name, byte[] Bytes) taken)
+    {
+        if (taken.Bytes is null) return item;
+        IReadOnlyList<MetadataExtractor.Directory> directories;
+        try { directories = ImageMetadataReader.ReadMetadata(new MemoryStream(taken.Bytes)); }
+        catch (Exception e) when (e is ImageProcessingException or IOException) { return item; }
+        var photo = new Photo { SourcePath = taken.Name, FileName = taken.Name };
+        BasicExifMetadataExtractor.Read(photo, directories);
+        var (width, height) = photo.Width > 0 ? (photo.Width, photo.Height) : ExifMediaDetailsReader.PixelSize(directories);
+        return item with
+        {
+            TakenUtc = photo.TakenOn is { } when ? PhoneTime(when) : null, Width = width, Height = height, DurationSeconds = photo.IsVideo ? photo.DurationSeconds : null,
+            Latitude = photo.Latitude, Longitude = photo.Longitude,
+        };
+    }
+
+    // A time as the phone's clock read it, as the moment Photos keeps, which the iPhone gives in its own time zone.
+    private static DateTime PhoneTime(DateTime clock) => TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(clock, DateTimeKind.Unspecified), TimeZoneInfo.Local);
+
+    // Gives an item the date and place asked, as Photos does when they are changed or the item is put back.
+    private void Give(string id, DateTime? taken, PlaceChange? place)
+    {
+        var at = _items.FindIndex(i => i.Id == id);
+        if (taken is { } when) _items[at] = _items[at] with { TakenUtc = PhoneTime(when) };
+        if (place is not null) _items[at] = _items[at] with { Latitude = place.Latitude, Longitude = place.Latitude is null ? null : place.Longitude };
     }
 
     /// <summary>Marks a picture or video as a favorite, as the person would in Photos.</summary>
@@ -65,6 +100,13 @@ internal sealed class FakePhotoLibrary : IPhotoLibrary
     {
         var at = _items.FindIndex(i => i.Id == id);
         _items[at] = _items[at] with { Files = [.. _items[at].Files.Select(f => f with { Length = length })] };
+    }
+
+    /// <summary>Says what Photos keeps of a picture or video: when it was taken, where, its size and a video's length.</summary>
+    public void Kept(string id, DateTime? takenUtc, double? latitude = null, double? longitude = null, int width = 0, int height = 0, double? seconds = null)
+    {
+        var at = _items.FindIndex(i => i.Id == id);
+        _items[at] = _items[at] with { TakenUtc = takenUtc, Latitude = latitude, Longitude = longitude, Width = width, Height = height, DurationSeconds = seconds };
     }
 
     /// <summary>Takes a picture or video out of the library, as deleting it in Photos would.</summary>
@@ -133,6 +175,32 @@ internal sealed class FakePhotoLibrary : IPhotoLibrary
         return bytes.LongLength;
     }
 
+    /// <summary>Answers for a video's still, by its id; none unless a test gives one.</summary>
+    public Func<string, int, byte[]?> Still { get; set; } = (_, _) => null;
+
+    /// <summary>The videos played, by id, in order.</summary>
+    public List<string> Played { get; } = [];
+
+    /// <inheritdoc />
+    public Task<byte[]?> FrameAsync(string id, int maxEdge, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(Still(id, maxEdge));
+    }
+
+    /// <inheritdoc />
+    public Task PlayAsync(string id, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (Refuse is { } why)
+        {
+            Refuse = null;
+            throw new IOException(why);
+        }
+        Played.Add(id);
+        return Task.CompletedTask;
+    }
+
     /// <summary>What was put in the library as new items, in order: each one's id, when it was taken and where.</summary>
     public List<(string Id, DateTime? Taken, PlaceChange? Place)> Imported { get; } = [];
 
@@ -157,6 +225,7 @@ internal sealed class FakePhotoLibrary : IPhotoLibrary
         }
         var id = $"imported-{Imported.Count + 1}";
         Add(id, [.. read]);
+        Give(id, taken, place);
         Imported.Add((id, taken, place));
         return id;
     }
@@ -176,6 +245,7 @@ internal sealed class FakePhotoLibrary : IPhotoLibrary
             throw new IOException(why);
         }
         DetailsChanged.Add(changes);
+        foreach (var (id, taken, place) in changes) Give(id, taken, place);
     }
 
     /// <inheritdoc />

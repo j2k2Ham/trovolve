@@ -13,7 +13,7 @@ internal sealed class YearEndpoints
     /// <summary>The largest picture handed to the share sheet: a card is far smaller.</summary>
     public const int LargestImage = 8 * 1024 * 1024;
 
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private static readonly byte[] PngStart = [0x89, (byte)'P', (byte)'N', (byte)'G'];
     private readonly YearInReview? _year;
     private readonly IShareSheet? _share;

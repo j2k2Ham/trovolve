@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using System.Web;
 using Trovolve.Api.Http;
 using Trovolve.Api.Scanning;
 using Trovolve.Application.Locations;
@@ -14,7 +15,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>Trips, the map, home, and a trip's folder on the computer: only a phone has them.</summary>
 internal sealed class TripEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly Trips? _trips;
     private readonly PhoneBackup? _backup;
     private readonly PhotoDtoMapper _mapper;
@@ -42,16 +43,18 @@ internal sealed class TripEndpoints
             : null;
         return await Answers.JsonAsync(req, new TripsDto
         {
-            Home = found.Home is { } home ? Town(home.Town, 0) : null, HomeChosen = found.Home?.Chosen ?? false,
+            Home = found.Home is { } home ? Town(home.Town, 0) : null, HomeChosen = found.Home?.Chosen ?? false, AwayMiles = found.AwayMiles,
             Trips = [.. found.Found.Select(t => Dto(t, made))], Computer = computer?.Name, TripsFolder = computer?.Trips, Folder = folder,
         }, ct);
     }
 
-    /// <summary>GET /api/trips/towns: the towns photos were taken in, those on the most days first, to choose home from.</summary>
+    /// <summary>GET /api/trips/towns?q=: the towns photos were taken in, those on the most days first, to choose home from; with a search, any town whose name begins so.</summary>
     public async Task<ApiResponse> TownsAsync(ApiRequest req, CancellationToken ct)
     {
         if (Refused(req, ct) is { } refused) return await refused;
-        return await Answers.JsonAsync(req, (await _trips!.TownsAsync(ct)).Select(t => Town(t.Town, t.Days)).ToList(), ct);
+        var asked = HttpUtility.ParseQueryString(req.Url.Query).Get("q");
+        var towns = string.IsNullOrWhiteSpace(asked) ? await _trips!.TownsAsync(ct) : await _trips!.SearchTownsAsync(asked, ct);
+        return await Answers.JsonAsync(req, towns.Select(t => Town(t.Town, t.Days)).ToList(), ct);
     }
 
     /// <summary>POST /api/trips/home: makes a town home, or with none lets Trovolve work it out again.</summary>
@@ -62,6 +65,19 @@ internal sealed class TripEndpoints
             return await Answers.RefuseAsync(req, HttpStatusCode.BadRequest, "Say which town is home.", ct);
         await _trips!.ChooseHomeAsync(asked.Town is { } t ? new HomeTown(t.Town, t.Region, t.Country, t.Latitude, t.Longitude) : null, ct);
         return req.CreateResponse(HttpStatusCode.NoContent);
+    }
+
+    /// <summary>POST /api/trips/away: sets how far from home is away, in miles.</summary>
+    public async Task<ApiResponse> AwayAsync(ApiRequest req, CancellationToken ct)
+    {
+        if (Refused(req, ct) is { } refused) return await refused;
+        try
+        {
+            // Nothing that says a distance is no miles, which is refused as too near.
+            await _trips!.ChooseAwayAsync((await req.ReadJsonAsync<AwayRequest>(Json, ct))?.Miles ?? 0, ct);
+            return req.CreateResponse(HttpStatusCode.NoContent);
+        }
+        catch (ArgumentException ex) { return await Answers.RefuseAsync(req, HttpStatusCode.BadRequest, ex.Message, ct); }
     }
 
     /// <summary>GET /api/trips/{id}: a trip with its days.</summary>

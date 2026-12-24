@@ -49,6 +49,17 @@ describe('Backup', () => {
     expect(within(card('No computer yet')).getByRole('alert')).toHaveTextContent(why);
   });
 
+  it('on the free plan says what is left of the day\'s backups, and once used, what waits for tomorrow, with Get Pro', async () => {
+    const planGate = gate();
+    const { again } = inFrame(<BackupScreen state={backupState({ leftToday: 6, held: 0 })} notify={vi.fn()} onChoose={vi.fn()} onPair={vi.fn()} />, frame(), planGate);
+    expect(card()).toHaveTextContent('The free plan backs up 10 photos and videos a day: 6 left today.');
+    expect(within(card()).queryByRole('button', { name: 'Get Pro' })).not.toBeInTheDocument();
+    again(<BackupScreen state={backupState({ leftToday: 0, held: 370 })} notify={vi.fn()} onChoose={vi.fn()} onPair={vi.fn()} />);
+    expect(card()).toHaveTextContent("Today's 10 free backups are used. 380 items wait for tomorrow.");
+    await userEvent.click(within(card()).getByRole('button', { name: 'Get Pro' }));
+    expect(planGate.subscribe).toHaveBeenCalledExactlyOnceWith('backups');
+  });
+
   it('says what waits on the computer named, never checked yet, and Back up now starts', async () => {
     inFrame(<BackupScreen state={backupState()} notify={vi.fn()} onChoose={vi.fn()} onPair={vi.fn()} />);
     expect(card()).toHaveTextContent('Not backed up yet');
@@ -101,7 +112,7 @@ describe('Backup', () => {
   it('on Pro, has no badge, and each switch is kept; the folder is changed on the computer', async () => {
     const notify = vi.fn();
     const pro = backupState({ settings: { ...BACKUP_SETTINGS, automatic: true } });
-    inFrame(<BackupScreen state={pro} notify={notify} onChoose={vi.fn()} onPair={vi.fn()} />, frame(), gate({ plan: plan({ tier: 'pro', kind: 'lifetime', leftToday: null }) }));
+    inFrame(<BackupScreen state={pro} notify={notify} onChoose={vi.fn()} onPair={vi.fn()} />, frame(), gate({ plan: plan({ tier: 'pro', kind: 'yearly', leftToday: null }) }));
     const section = screen.getByRole('region', { name: 'Automatic backup' });
     expect(within(section).queryByText('PRO')).not.toBeInTheDocument();
     await userEvent.click(screen.getByText('Back up automatically'));
@@ -262,7 +273,7 @@ describe('Backup on a tablet (T6–T9)', () => {
   const drive = location({ on: true, connected: true, account: 'alex.m@gmail.com', copies: 2, lastBackup: '2026-11-19T08:00:00Z' });
   const archive = location({ id: 's1', kind: 'webDav', name: 'Archive', on: false, connected: true, settings: { url: 'https://nas.local/dav' } });
   const files = [
-    { id: 'a', name: 'IMG_1.JPG', sizeBytes: 1024 ** 2, isVideo: false }, { id: 'b', name: 'IMG_2.MOV', sizeBytes: 2 * 1024 ** 2, isVideo: true },
+    { id: 'a', name: 'IMG_1.JPG', sizeBytes: 1024 ** 2, isVideo: false, date: '2023-12-01T00:00:00' }, { id: 'b', name: 'IMG_2.MOV', sizeBytes: 2 * 1024 ** 2, isVideo: true, date: '2023-12-01T00:00:00' },
   ] as unknown as React.ComponentProps<typeof BackupScreen>['files'];
   function show(listed: LocationsDto, more: Partial<React.ComponentProps<typeof BackupScreen>> = {}) {
     api.useLocations.mockReturnValue({ data: listed });
@@ -272,6 +283,14 @@ describe('Backup on a tablet (T6–T9)', () => {
     return { ...view, notify, onSend };
   }
   const pane = (name: string) => screen.getByRole('region', { name });
+
+  it('says it is looking until the phone has said, or why it could not', () => {
+    const parts = { locations: undefined, notify: vi.fn(), onChoose: vi.fn(), onPair: vi.fn(), onSettings: vi.fn() };
+    const { again } = inFrame(<BackupScreen {...parts} />, tablet, gate());
+    expect(screen.getByRole('status')).toHaveTextContent('Looking at what is backed up…');
+    again(<BackupScreen failed={new Error('No answer.')} {...parts} />, tablet);
+    expect(screen.getByRole('alert')).toHaveTextContent('This could not be loaded: No answer.');
+  });
 
   it('lists every location with its switch, the first on beside it, lit, with how backing up there stands and Back up now', async () => {
     const running = locations({ pro: true, locations: [...locations().locations.slice(0, 1), drive, archive],
@@ -352,6 +371,13 @@ describe('Backup on a tablet (T6–T9)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Choose photos to send' }));
     await userEvent.click(within(picker()).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('region', { name: 'Choose photos' })).not.toBeInTheDocument();
+  });
+
+  it('starts with what was sent last chosen, less what is no longer there', async () => {
+    show(locations(), { sentLast: ['b', 'gone'] });
+    await userEvent.click(screen.getByRole('button', { name: 'Choose photos to send' }));
+    expect(pane('Choose photos')).toHaveTextContent('1 selected');
+    expect(within(pane('Choose photos')).getByRole('button', { name: /IMG_2\.MOV/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('with nothing in the library, Select all chooses nothing', async () => {

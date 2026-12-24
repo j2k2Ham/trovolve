@@ -159,13 +159,39 @@ public class TripTests
     [Test]
     public async Task Away_Is_More_Than_30_Miles_From_Home(CancellationToken ct)
     {
-        await Assert.That(Math.Round(TripRules.AwayKm, 2)).IsEqualTo(48.28);
         await HomeDaysAsync(3);
         // 0.43 degrees north is some 47.8 km, 29.7 miles: at home. 0.44 is some 48.9 km, 30.4 miles: away.
         await ManyAsync(10, 0.43, new DateTime(2026, 3, 1, 9, 0, 0));
         await Assert.That((await Trips.FindAsync(ct)).Found.Count).IsEqualTo(0);
         await ManyAsync(10, 0.44, new DateTime(2026, 4, 1, 9, 0, 0));
-        await Assert.That((await Trips.FindAsync(ct)).Found.Count).IsEqualTo(1);
+        await Assert.That(((await Trips.FindAsync(ct)).Found.Count, (await Trips.FindAsync(ct)).AwayMiles)).IsEqualTo((1, 30));
+    }
+
+    [Test]
+    public async Task The_Person_Can_Choose_How_Far_From_Home_Is_Away(CancellationToken ct)
+    {
+        await HomeDaysAsync(3);
+        // Some 20.7 miles off: at home by 30 miles, away by 20.
+        await ManyAsync(10, 0.3, new DateTime(2026, 3, 1, 9, 0, 0));
+        await Assert.That((await Trips.FindAsync(ct)).Found.Count).IsEqualTo(0);
+        await Trips.ChooseAwayAsync(20, ct);
+        var near = await Trips.FindAsync(ct);
+        await Assert.That((near.Found.Count, near.AwayMiles)).IsEqualTo((1, 20));
+        await Trips.ChooseAwayAsync(500, ct);
+        await Assert.That((await Trips.FindAsync(ct)).Found.Count).IsEqualTo(0);
+        foreach (var wrong in new[] { 0.5, 501, double.NaN })
+            await Assert.That((await Assert.ThrowsAsync<ArgumentException>(() => Trips.ChooseAwayAsync(wrong, ct)))!.Message).IsEqualTo("Choose a distance from 1 to 500 miles.");
+    }
+
+    [Test]
+    public async Task Any_Town_Can_Be_Searched_For_As_Home_Those_Photographed_First(CancellationToken ct)
+    {
+        await HomeDaysAsync(3);
+        // Home is the last of more towns than are shown, and still comes first.
+        _places.Setup(p => p.Search("Ho")).Returns([.. Enumerable.Range(1, 25).Select(i => new PlaceMatch($"Hope {i}", "State", "US", 5, i)), new PlaceMatch("Home", "State", "US", 0, 0)]);
+        var found = await Trips.SearchTownsAsync("Ho", ct);
+        await Assert.That(found.Take(3).Select(t => (t.Town.Town, t.Days))).IsEquivalentTo([("Home", 3), ("Hope 1", 0), ("Hope 2", 0)], CollectionOrdering.Matching);
+        await Assert.That(found.Count).IsEqualTo(20);
     }
 
     [Test]

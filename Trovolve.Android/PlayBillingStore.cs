@@ -1,4 +1,5 @@
 using Android.BillingClient.Api;
+using Trovolve.Domain.Entities;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 
@@ -60,25 +61,18 @@ public sealed class PlayBillingStore : Java.Lang.Object, IAppStore, IPurchasesUp
             : $"Google Play could not do that ({result.ResponseCode}). Try again.");
     }
 
-    private static bool Subscription(string id) => id != PlanProducts.Lifetime;
-
-    private static QueryProductDetailsParams Asking(IEnumerable<string> ids, bool subscriptions)
+    // Every plan Trovolve sells is a subscription (Jamie, 2026-12-22: no Pro paid once).
+    private static QueryProductDetailsParams Asking(IEnumerable<string> ids)
         => QueryProductDetailsParams.NewBuilder().SetProductList([.. ids.Select(id => QueryProductDetailsParams.Product.NewBuilder()
-            .SetProductId(id).SetProductType(subscriptions ? BillingClient.ProductType.Subs : BillingClient.ProductType.Inapp).Build())]).Build();
+            .SetProductId(id).SetProductType(BillingClient.ProductType.Subs).Build())]).Build();
 
-    private async Task<IList<ProductDetails>> DetailsAsync(IEnumerable<string> ids, CancellationToken ct)
+    private async Task<IList<ProductDetails>> DetailsAsync(IReadOnlyCollection<string> ids, CancellationToken ct)
     {
+        if (ids.Count == 0) return [];
         var client = await ClientAsync(ct);
-        var found = new List<ProductDetails>();
-        foreach (var subscriptions in new[] { true, false })
-        {
-            var asked = ids.Where(id => Subscription(id) == subscriptions).ToList();
-            if (asked.Count == 0) continue;
-            var result = await client.QueryProductDetailsAsync(Asking(asked, subscriptions)).WaitAsync(ct);
-            Check(result.Result);
-            found.AddRange(result.ProductDetailsList ?? []);
-        }
-        return found;
+        var result = await client.QueryProductDetailsAsync(Asking(ids)).WaitAsync(ct);
+        Check(result.Result);
+        return result.ProductDetailsList ?? [];
     }
 
     /// <inheritdoc />
@@ -87,12 +81,9 @@ public sealed class PlayBillingStore : Java.Lang.Object, IAppStore, IPurchasesUp
         var products = new List<StoreProduct>();
         foreach (var details in await DetailsAsync(ids, ct))
         {
-            // A subscription's price is its base plan's last phase, after any free trial; a one-time product has its own.
+            // A subscription's price is its base plan's last phase, after any free trial.
             var phase = details.GetSubscriptionOfferDetails()?.FirstOrDefault(o => o.OfferId is null)?.PricingPhases.PricingPhaseList.LastOrDefault();
-            var once = details.GetOneTimePurchaseOfferDetails();
-            var (price, micros, currency) = phase is not null ? (phase.FormattedPrice, phase.PriceAmountMicros, phase.PriceCurrencyCode)
-                : once is not null ? (once.FormattedPrice, once.PriceAmountMicros, once.PriceCurrencyCode) : (null, 0L, null);
-            if (price is not null && currency is not null) products.Add(new StoreProduct(details.ProductId, price, micros / 1_000_000m, currency));
+            if (phase?.FormattedPrice is { } price && phase.PriceCurrencyCode is { } currency) products.Add(new StoreProduct(details.ProductId, price, phase.PriceAmountMicros / 1_000_000m, currency));
         }
         return products;
     }
@@ -103,33 +94,29 @@ public sealed class PlayBillingStore : Java.Lang.Object, IAppStore, IPurchasesUp
         var client = await ClientAsync(ct);
         var now = _time.GetUtcNow();
         var bought = new List<StorePurchase>();
-        foreach (var type in new[] { BillingClient.ProductType.Subs, BillingClient.ProductType.Inapp })
+        var result = await client.QueryPurchasesAsync(QueryPurchasesParams.NewBuilder().SetProductType(BillingClient.ProductType.Subs).Build()).WaitAsync(ct);
+        Check(result.Result);
+        foreach (var purchase in result.Purchases ?? [])
         {
-            var result = await client.QueryPurchasesAsync(QueryPurchasesParams.NewBuilder().SetProductType(type).Build()).WaitAsync(ct);
-            Check(result.Result);
-            foreach (var purchase in result.Purchases ?? [])
+            if (purchase.PurchaseState != PurchaseState.Purchased) continue;
+            // Google Play refunds a purchase not acknowledged within three days.
+            if (!purchase.IsAcknowledged) Check(await client.AcknowledgePurchaseAsync(AcknowledgePurchaseParams.NewBuilder().SetPurchaseToken(purchase.PurchaseToken).Build()).WaitAsync(ct));
+            var at = DateTimeOffset.FromUnixTimeMilliseconds(purchase.PurchaseTime);
+            foreach (var id in purchase.Products)
             {
-                if (purchase.PurchaseState != PurchaseState.Purchased) continue;
-                // Google Play refunds a purchase not acknowledged within three days.
-                if (!purchase.IsAcknowledged) Check(await client.AcknowledgePurchaseAsync(AcknowledgePurchaseParams.NewBuilder().SetPurchaseToken(purchase.PurchaseToken).Build()).WaitAsync(ct));
-                var at = DateTimeOffset.FromUnixTimeMilliseconds(purchase.PurchaseTime);
-                foreach (var id in purchase.Products)
-                {
-                    var trial = id == PlanProducts.Yearly && now - at < TimeSpan.FromDays(7);
-                    bought.Add(new StorePurchase(id, at, Renewal(id, at, trial, now), trial));
-                }
+                var trial = id == PlanProducts.Yearly && now - at < TimeSpan.FromDays(7);
+                bought.Add(new StorePurchase(id, at, Renewal(id, at, trial, now), trial, purchase.IsAutoRenewing));
             }
         }
         return bought;
     }
 
-    // The next renewal, counted from the purchase; a trial ends seven days after it began. Pro paid once never ends.
+    // The next renewal, counted from the purchase; a trial ends seven days after it began.
     private static DateTimeOffset? Renewal(string id, DateTimeOffset bought, bool trial, DateTimeOffset now)
     {
-        if (id == PlanProducts.Lifetime) return null;
         if (trial) return bought.AddDays(7);
         var next = bought;
-        while (next <= now) next = id == PlanProducts.Monthly ? next.AddMonths(1) : next.AddYears(1);
+        while (next <= now) next = PlanProducts.KindOf(id).PaidMonthly() ? next.AddMonths(1) : next.AddYears(1);
         return next;
     }
 

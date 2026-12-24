@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Trovolve.Application.Organizing;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Domain.Repositories;
@@ -13,7 +14,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>The photos a scan found: their previews, pictures and videos, opening them, keeping them, and removing them.</summary>
 internal sealed class PhotosEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
 
     // Largest edge of the picture sent to the review window when the original cannot be shown by a browser.
     private const int ReviewImageEdge = 2560;
@@ -39,23 +40,29 @@ internal sealed class PhotosEndpoints
     private readonly IScanLogSink _log;
     private readonly ISystemViewer _viewer;
     private readonly IPhotoFileSystem _files;
+    private readonly VideoPreviews _videos;
 
     /// <summary>The photos over the services given.</summary>
     public PhotosEndpoints(IPhotoRepository repo, IDuplicateRemovalService remover, IThumbnailStore thumbnails, IImageAnalyzer analyzer,
-        IAuditRepository audit, IScanLogSink log, ISystemViewer viewer, IPhotoFileSystem files)
+        IAuditRepository audit, IScanLogSink log, ISystemViewer viewer, IPhotoFileSystem files, VideoPreviews videos)
     {
+        _videos = videos;
         _viewer = viewer;
         _files = files;
         _repo = repo; _remover = remover;
         _thumbnails = thumbnails; _analyzer = analyzer; _audit = audit; _log = log;
     }
 
-    /// <summary>GET /api/photos/{id}/thumbnail: a photo's preview, made again from the file when the cache has lost it.</summary>
+    /// <summary>GET /api/photos/{id}/thumbnail: a photo's preview, made again from the file when the cache has lost it; a video's is a still from it.</summary>
     public async Task<ApiResponse> GetThumbnailAsync(ApiRequest req, string id, CancellationToken ct)
     {
         var photo = await _repo.GetAsync(new PhotoId(Guid.Parse(id)), ct);
-        // Videos are never decoded, so they have no picture to show.
-        if (photo?.ContentHash is null || photo.IsVideo) return req.CreateResponse(HttpStatusCode.NotFound);
+        if (photo is { IsVideo: true })
+        {
+            var key = LibraryFile.PreviewKeyOf(photo.SourcePath, photo.ContentHash, photo.FileSizeBytes, photo.FileModifiedUtc);
+            return await StillAsync(req, await _videos.SmallAsync(photo.SourcePath, key, ct), key, ct);
+        }
+        if (photo?.ContentHash is null) return req.CreateResponse(HttpStatusCode.NotFound);
 
         var jpeg = await _thumbnails.GetAsync(photo.ContentHash, ct);
         if (jpeg is null)
@@ -76,13 +83,18 @@ internal sealed class PhotosEndpoints
         return await ImageResponseAsync(req, jpeg, "image/jpeg", photo.ContentHash, ct);
     }
 
-    /// <summary>GET /api/photos/{id}/image: the picture, in a form a browser can show at full size.</summary>
+    /// <summary>GET /api/photos/{id}/image: the picture, in a form a browser can show at full size; for a video, a large still from it.</summary>
     public async Task<ApiResponse> GetImageAsync(ApiRequest req, string id, CancellationToken ct)
     {
         var photo = await _repo.GetAsync(new PhotoId(Guid.Parse(id)), ct);
-        if (photo is null || photo.IsVideo || !_files.FileExists(photo.SourcePath)) return req.CreateResponse(HttpStatusCode.NotFound);
+        if (photo is null || !_files.FileExists(photo.SourcePath)) return req.CreateResponse(HttpStatusCode.NotFound);
+        if (photo.IsVideo) return await StillAsync(req, await _videos.LargeAsync(photo.SourcePath, ct), photo.ContentHash, ct);
         return await ShowImageAsync(req, _files, photo.SourcePath, photo.ContentHash, _analyzer, ct);
     }
+
+    /// <summary>A still from a video; not found when the device could make none, and the page shows a play mark alone.</summary>
+    public static async Task<ApiResponse> StillAsync(ApiRequest req, byte[]? still, string? key, CancellationToken ct)
+        => still is null ? req.CreateResponse(HttpStatusCode.NotFound) : await ImageResponseAsync(req, still, "image/jpeg", key, ct);
 
     /// <summary>The picture in a file, in a form a browser can show at full size.</summary>
     /// <param name="req">The request answered.</param>
@@ -216,7 +228,7 @@ internal sealed class PhotosEndpoints
         _log.Log("audit","Info",$"Removed photo {gid} physical={physical}");
         // The photo has gone; what was done is recorded whatever happens.
         await _audit.AddAsync(new AuditEntry { Action = "Delete", PhotoId = gid.ToString(), Details = !physical ? "logical" : result.HeldAt is null ? "its file gone, or sent to the phone's bin" : $"moved to {result.HeldAt} with {result.Companions.Count} linked files" }, CancellationToken.None);
-        await resp.WriteAsJsonAsync(new { heldAt = result.HeldAt, companions = result.Companions.Count, batchId = result.BatchId?.ToString() }, ct);
+        await resp.WriteAsJsonAsync(new RemovedAnswer(result.HeldAt, result.Companions.Count, result.BatchId?.ToString()), ct);
         return resp;
     }
 

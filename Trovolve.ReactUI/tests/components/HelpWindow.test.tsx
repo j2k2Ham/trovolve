@@ -76,7 +76,7 @@ describe('the guide itself', () => {
   it('is searched by every word looked for, whatever their case and wherever in a topic they are', () => {
     expect(searchGuide('', 'computer')).toEqual(COMPUTER);
     expect(searchGuide('   ', 'computer')).toEqual(COMPUTER);
-    expect(ids('SATELLITE', 'computer')).toEqual(['organize']);
+    expect(ids('STREETS', 'computer')).toEqual(['organize']);
     // Words marked as names on screen are found like any others, and all the words must be there.
     expect(ids('delete permanently recycle', 'computer')).toEqual(['removed']);
     expect(ids('burst frames', 'computer')).toContain('similar');
@@ -111,8 +111,9 @@ describe('the guide itself', () => {
       expect(ids('report a problem', platform)).toEqual(['phone-settings']);
       expect(ids('email support', platform)).toEqual(['phone-settings']);
       expect(ids('dupes', platform)).toEqual(['phone-cleanup']);
-      expect(ids('trip', platform)).toEqual(['phone-start', 'library', 'phone-organize', 'phone-plan']);
+      expect(ids('trip', platform)).toEqual(['phone-start', 'library', 'phone-organize', 'phone-plan', 'phone-settings']);
       expect(ids('vacation', platform)).toEqual(['library']);
+      for (const asked of ['play video', 'home town', 'drag to select', 'scroll bar']) expect(ids(asked, platform)).toContain('library');
       expect(ids('travel map', platform)).toEqual(['library']);
       expect(ids('camera roll', platform)).toEqual(['library']);
       expect(ids('dark mode', platform)).toEqual(['phone-settings']);
@@ -221,7 +222,7 @@ describe('the help window', () => {
     expect(topics().length).toBeLessThan(COMPUTER.length);
     expect(reading()).toBe('Similar shots');
     await userEvent.clear(search());
-    await userEvent.type(search(), 'satellite');
+    await userEvent.type(search(), 'streets');
     expect(topics().map(t => t.firstElementChild!.textContent)).toEqual(['Organize: suggested folders']);
     expect(reading()).toBe('Organize: suggested folders');
     expect(page()).toHaveTextContent('1 of 1');
@@ -253,17 +254,16 @@ describe('the help window', () => {
     expect(topics().map(t => t.firstElementChild!.textContent)).toEqual(['Library', 'The free plan and Pro']);
   });
 
-  it('closes on Escape, on its own button and on a press outside it, and on nothing else', async () => {
+  it('closes on Escape and on a press outside it, and on nothing else', async () => {
     const { onClose, container, unmount } = open();
     fireEvent.keyDown(window, { key: 'Enter' });
     fireEvent.mouseDown(guide());
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'Escape' });
-    await userEvent.click(within(guide()).getByRole('button', { name: 'Close' }));
     fireEvent.mouseDown(container.firstElementChild!);
-    expect(onClose).toHaveBeenCalledTimes(3);
+    expect(onClose).toHaveBeenCalledTimes(2);
     unmount();
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(3);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

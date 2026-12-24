@@ -3,6 +3,7 @@ import { appIconUrl, useAbout, useAboutText } from '../lib/apiClient';
 import { parse, type Block, type Inline, type Question } from '../lib/markdown';
 import type { AboutDocument, AboutDto } from '../types';
 import { WindowShell } from './WindowShell';
+import { Loading } from './Loading';
 
 /** What About shows: Trovolve itself, or one of its documents. */
 export type AboutTopic = 'about' | AboutDocument;
@@ -13,8 +14,15 @@ const TOPICS: { id: Topic; title: string }[] = [
   { id: 'support', title: 'Support' },
   { id: 'privacy', title: 'Privacy policy' },
   { id: 'terms', title: 'Terms of use' },
+  { id: 'releases', title: 'Release notes' },
   { id: 'notices', title: 'Acknowledgements' },
 ];
+
+/** What is said while a topic is being fetched. */
+const OPENING: Record<Topic, string> = {
+  about: 'Looking up this version…', support: 'Opening the common questions…', privacy: 'Opening the privacy policy…', terms: 'Opening the terms of use…',
+  releases: 'Opening the release notes…', notices: 'Opening the acknowledgements…',
+};
 
 const PROGRAMS: Record<string, string> = { server: 'for Windows and Mac', iphone: 'for iPhone and iPad', android: 'for Android' };
 
@@ -81,16 +89,16 @@ function Markdown({ text }: { readonly text: string }) {
   return <Blocks blocks={parse(text)} />;
 }
 
-function Waiting({ error }: { readonly error?: Error }) {
+function Waiting({ topic, error }: { readonly topic: Topic; readonly error?: Error }) {
   return error
     ? <p role="alert" className="text-[15px] text-rose-t">Trovolve could not show this: {error.message}</p>
-    : <p role="status" className="text-[15px] text-t3">Loading…</p>;
+    : <Loading says={OPENING[topic]} />;
 }
 
 /** One document, asked for only when it is turned to: in About, and the support document in Support. */
 export function DocumentTopic({ document }: { readonly document: AboutDocument }) {
   const { data, error } = useAboutText(document);
-  if (data === undefined) return <Waiting error={error} />;
+  if (data === undefined) return <Waiting topic={document} error={error} />;
   if (document === 'notices') return <pre className="whitespace-pre-wrap break-words font-mono text-[12.5px] leading-relaxed text-t2">{data}</pre>;
   return <Markdown text={data} />;
 }
@@ -116,8 +124,21 @@ function Overview({ about }: { readonly about: AboutDto }) {
   );
 }
 
-/** About Trovolve: its version and maker, how to get help, the privacy policy, the terms of use, and what others made that it uses. */
-export function AboutWindow({ start = 'about', onClose }: { readonly start?: AboutTopic; onClose(): void }) {
+/** The way from About's support document to Support itself, where the email to support is written. */
+function ToSupport({ onSupport }: { onSupport(): void }) {
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-2xl border border-line bg-s1 p-4 text-[15px] text-t2 sm:flex-row sm:items-center">
+      <p className="min-w-0 flex-1">Support has the guide, the errors Trovolve has met, and Email support, which starts your message with the details we need.</p>
+      <button type="button" onClick={onSupport} className="pill-brand h-10 shrink-0 px-4 text-[14px]">Open Support</button>
+    </div>
+  );
+}
+
+/**
+ * About Trovolve: its version and maker, how to get help, the privacy policy, the terms of use, this program's release
+ * notes, and what others made that it uses. Its Support topic leads to Support, when the page can open it.
+ */
+export function AboutWindow({ start = 'about', onSupport, onClose }: { readonly start?: AboutTopic; onSupport?(): void; onClose(): void }) {
   const [topic, setTopic] = useState<Topic>(start);
   const about = useAbout();
   const page = useRef<HTMLElement>(null);
@@ -145,8 +166,9 @@ export function AboutWindow({ start = 'about', onClose }: { readonly start?: Abo
       <article ref={page} tabIndex={0} aria-label={title} className="min-h-0 overflow-y-auto bg-bg px-5 py-6 lg:px-10 lg:py-9">
         <div className="mx-auto flex max-w-[760px] flex-col gap-6">
           <h2 className="text-[24px] font-semibold leading-tight tracking-[-0.01em] lg:text-[30px]">{title}</h2>
+          {topic === 'support' && onSupport && <ToSupport onSupport={onSupport} />}
           {topic === 'about'
-            ? (about.data ? <Overview about={about.data} /> : <Waiting error={about.error} />)
+            ? (about.data ? <Overview about={about.data} /> : <Waiting topic="about" error={about.error} />)
             : <DocumentTopic key={topic} document={topic} />}
         </div>
       </article>

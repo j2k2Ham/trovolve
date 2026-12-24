@@ -4,10 +4,12 @@ import { datesLine, dayWritten, items, namesLine, placesNote } from '../../lib/f
 import { deviceWord, usePhone } from '../../lib/phone';
 import type { FixesDto, PhotoDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
-import { CalendarIcon, CheckIcon, FixIcon, ImageIcon, PinIcon, VideoIcon } from './Icons';
+import { VideoStill } from '../VideoStill';
+import { CalendarIcon, CheckIcon, FixIcon, ImageIcon, PinIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
 import { CollectionTile } from './CollectionTile';
 import { LayerScreen, PushedHeader, useInPlace } from './Screens';
+import { Loading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -29,7 +31,7 @@ function Thumbs({ photos }: { readonly photos: readonly PhotoDto[] }) {
     <div aria-hidden className="grid grid-cols-6 gap-[3px] overflow-hidden rounded-[10px]">
       {photos.map(p => (
         <span key={p.id} className="relative aspect-square bg-fill">
-          {p.isVideo ? <span className="absolute inset-0 grid place-items-center text-t2"><VideoIcon size={16} /></span>
+          {p.isVideo ? <VideoStill src={thumbnailUrl(p.id)} play={5} className="absolute inset-0" />
             : <img src={thumbnailUrl(p.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
         </span>
       ))}
@@ -137,7 +139,7 @@ export function FixesScreen({ notify, onClose }: { notify: Notify; onClose(): vo
       <PushedHeader title="Fix dates and places" onBack={inPlace ? undefined : onClose} />
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4 px-4 pb-8">
         {fixes.error !== undefined && <p role="alert" className="py-10 text-center text-[15px] text-t2">What needs fixing could not be found: {said(fixes.error)}</p>}
-        {fixes.error === undefined && !data && <p className="py-10 text-center text-[15px] text-t2">Looking at dates and places…</p>}
+        {fixes.error === undefined && !data && <Loading says="Looking at dates and places…" />}
         {data && <>
           <div>
             <p className="font-title text-[34px] font-bold leading-tight">{data.total === 0 ? 'All fixed' : items(data.total)}</p>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { CheckingNames } from '../CheckingNames';
 import { planOrganize } from '../../lib/apiClient';
 import { formatBytes, leaf } from '../../lib/format';
 import {
@@ -39,6 +40,8 @@ interface Props {
   /** A question is up over this window, such as whether to delete a file: the keys are the question's. */
   readonly asking: boolean;
   placeOf(fileId: string): string | undefined;
+  /** Opens a file clicked twice in the computer's own viewer or player. */
+  onOpen(file: OrganizeFileDto): void;
   onName(name: string): void;
   onMode(mode: 'move' | 'copy'): void;
   onCompanions(bring: boolean): void;
@@ -55,7 +58,7 @@ const messageOf = (e: unknown) => (e instanceof TypeError ? 'Cannot reach the Tr
 const NAMED_SUBFOLDERS = 6;
 
 /** Everything a folder would take, where it would go and under what names, before anything moves. */
-export function MovePreview({ kind, root, files, places, name, base: home, direct: straight = false, canCopy = true, split, subfolderOf, merge, mode, companions, busy, asking, placeOf, onName, onMode, onCompanions, onMove, onDelete, onClose }: Props) {
+export function MovePreview({ kind, root, files, places, name, base: home, direct: straight = false, canCopy = true, split, subfolderOf, merge, mode, companions, busy, asking, placeOf, onOpen, onName, onMode, onCompanions, onMove, onDelete, onClose }: Props) {
   const [excluded, setExcluded] = useState<Record<string, boolean>>({});
   const [choices, setChoices] = useState<Record<string, ClashChoice>>({});
   // A folder chosen here for the files in place of the folder's own place, and whether they go straight into it.
@@ -158,7 +161,7 @@ export function MovePreview({ kind, root, files, places, name, base: home, direc
             <p className="text-[15px]">
               <span className="font-semibold">{going.length.toLocaleString()}</span> {all ? `${going.length === 1 ? 'file' : 'files'} will ${verb}` : `of ${movable.length.toLocaleString()} files will ${verb}`}
             </p>
-            <span className="text-[13px] text-t3">Click a file to leave it where it is</span>
+            <span className="text-[13px] text-t3">Click a file to leave it where it is, or double-click it to open it</span>
             <button type="button" onClick={() => setExcluded(all ? Object.fromEntries(movable.map(f => [f.id, true])) : {})} className="text-[13px] text-t2 underline underline-offset-[3px]">{all ? 'Leave all out' : 'Include all'}</button>
             <span className="flex-1" />
             <Pager page={Math.min(page, pages)} pages={pages} onPage={setPage} />
@@ -168,7 +171,7 @@ export function MovePreview({ kind, root, files, places, name, base: home, direc
               const settled = planned !== undefined && !planned.has(f.id), off = !!excluded[f.id];
               return (
                 <li key={f.id}>
-                  <button type="button" aria-pressed={!off && !settled} disabled={settled} onClick={() => toggle(f.id)} {...hover.on(f.id, f)}
+                  <button type="button" aria-pressed={!off && !settled} disabled={settled} onClick={() => toggle(f.id)} onDoubleClick={() => onOpen(f)} {...hover.on(f.id, f)}
                     className={`flex w-full min-w-0 select-none flex-col gap-[5px] text-left ${off || settled ? 'opacity-35' : ''}`}>
                     <span className="relative block aspect-square overflow-hidden rounded-[9px]">
                       <Thumb file={f} className="h-full w-full" play={12} />
@@ -222,12 +225,6 @@ export function MovePreview({ kind, root, files, places, name, base: home, direc
               <button type="button" onClick={() => setChoosing(true)} className="pill-quiet h-[30px] border border-line px-3.5 text-[12.5px]">Change</button>
             </div>
             <p aria-label="Destination" className="font-mono text-[13px] leading-normal [overflow-wrap:anywhere]">{destination}{separatorOf(root)}</p>
-            {/* For thousands of files the service takes a moment to say what is already there. */}
-            {waiting && (
-              <p role="status" className="flex items-center gap-2 text-[12.5px] text-t3">
-                <span aria-hidden className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-s3 border-t-brand" />Checking what is already there…
-              </p>
-            )}
             {problem
               ? <p role="alert" className="text-[12.5px] text-rose-t">{problem}</p>
               : <p className="text-[12.5px] text-t3">
@@ -272,7 +269,7 @@ export function MovePreview({ kind, root, files, places, name, base: home, direc
           <div className="mt-auto flex flex-col gap-2.5">
             <button type="button" disabled={!ready} onClick={move} className="pill-brand h-12 text-[15px] disabled:opacity-45">{busy ? (copy ? 'Copying…' : 'Moving…') : `${copy ? 'Copy' : 'Move'} ${countFiles(going.length)}`}</button>
             <button type="button" disabled={busy} onClick={onClose} className="pill-outline h-11 text-[14px] font-medium">Cancel</button>
-            <p className="text-center text-[12.5px] text-t3">You can undo this afterwards from Recently moved.</p>
+            <CheckingNames checking={waiting} className="text-[12.5px] text-t3">You can undo this afterwards from Recently moved.</CheckingNames>
           </div>
         </aside>
       </WindowShell>

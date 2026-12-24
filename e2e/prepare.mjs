@@ -1,6 +1,6 @@
 // Makes the program the end-to-end tests drive, as publish.ps1 makes it: the service with the page inside it, which it
 // hands out itself. The page is built in a copy of Trovolve.ReactUI, so that a page server running there is left
-// alone and that computer's own settings (.env.local, with any map key) stay out; the service's build files go into
+// alone and that computer's own settings (.env.local) stay out; the service's build files go into
 // .cache too, never into the repository's bin and obj, from which a running Trovolve may be started.
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -36,8 +36,8 @@ if (!existsSync(join(page, 'node_modules')) || !existsSync(installed) || readFil
   run('npm', ['ci', '--no-audit', '--no-fund'], page);
   writeFileSync(installed, lock);
 }
-// Served by the service itself, the page asks the address it came from; no map key, so the plain map is shown.
-run('npm', ['run', 'build'], page, { NEXT_PUBLIC_API_BASE: '/api', NEXT_PUBLIC_GOOGLE_MAPS_KEY: '', NEXT_PUBLIC_GOOGLE_MAPS_ID: '' });
+// Served by the service itself, the page asks the address it came from.
+run('npm', ['run', 'build'], page, { NEXT_PUBLIC_API_BASE: '/api' });
 
 console.log('=== The service ===');
 run('dotnet', ['publish', join(repo, 'Trovolve.Server', 'Trovolve.Server.csproj'), '-c', 'Release', '-o', server,

@@ -11,7 +11,7 @@ public sealed class TrovolveRoutes
 {
     /// <summary>
     /// The routes that are no use of a feature: those the page asks again and again while a screen shows, and those it
-    /// asks once for every picture it draws. Every other route answered is noted as a use, when usage metrics are on.
+    /// asks once for every picture or part of a map it draws. Every other route answered is noted as a use, when usage metrics are on.
     /// </summary>
     public static readonly IReadOnlySet<string> NotUses = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -20,6 +20,7 @@ public sealed class TrovolveRoutes
         "GET backup", "GET compress", "GET pairing/state", "GET send/state", "GET receive/state",
         "GET photos/{id:guid}/thumbnail", "GET photos/{id:guid}/image", "GET photos/{id:guid}/video",
         "GET organize/files/{id}/thumbnail", "GET organize/files/{id}/image", "GET vault/{id}/thumbnail", "GET vault/{id}/image",
+        "GET map",
     };
 
     /// <summary>The addresses, each answered by one of the endpoints given; <see cref="TrovolveApiServices.AddTrovolveApi"/> makes it.</summary>
@@ -27,13 +28,14 @@ public sealed class TrovolveRoutes
     internal TrovolveRoutes(ILogger<ApiRouter> log, TimeProvider time, UsageMetrics usage, HealthEndpoints health, AboutEndpoints about, FoldersEndpoints folders, PhotosEndpoints photos, DuplicateGroupsEndpoints groups, ScanStatusEndpoints status,
         ScanStartEndpoints start, ScanResetEndpoints reset, ScanProgressEndpoints progress, ScanLogsEndpoints logs, OrganizeEndpoints organize, LibraryEndpoints library,
         RemovedEndpoints removed, TransferEndpoints transfer, PlanEndpoints plan, ScanFoundEndpoints found, PairingEndpoints pairing, BackupEndpoints backup, SwipeEndpoints swipe, CategoryEndpoints categories,
-        CompressionEndpoints compress, NoticeEndpoints notices, YearEndpoints year, ViewerEndpoints viewer, TripEndpoints trips, FixEndpoints fixes, VaultEndpoints vault, LocationEndpoints locations)
+        CompressionEndpoints compress, NoticeEndpoints notices, YearEndpoints year, ViewerEndpoints viewer, TripEndpoints trips, FixEndpoints fixes, VaultEndpoints vault, LocationEndpoints locations, MapEndpoints map)
     {
         Router = new ApiRouter(log, time, (route, status, ct) => NotUses.Contains(route) ? Task.CompletedTask : usage.RecordAsync(route, status, ct))
             .Get("health", (r, _, ct) => health.GetAsync(r, ct))
             .Get("about", (r, _, ct) => about.GetAsync(r, ct))
             .Get("about/icon", (r, _, ct) => about.IconAsync(r, ct))
             .Get("about/{document}", (r, v, ct) => about.TextAsync(r, v["document"], ct))
+            .Get("map", (r, _, ct) => map.PartAsync(r, ct))
             .Get("folders", (r, _, ct) => folders.BrowseAsync(r, ct))
             .Get("library/access", (r, _, ct) => library.AccessAsync(r, ct))
             .Post("library/ask", (r, _, ct) => library.AskAsync(r, ct))
@@ -85,6 +87,7 @@ public sealed class TrovolveRoutes
             .Get("search", (r, _, ct) => viewer.SearchAsync(r, ct))
             .Get("viewer/details", (r, _, ct) => viewer.DetailsAsync(r, ct))
             .Post("viewer/favorite", (r, _, ct) => viewer.FavoriteAsync(r, ct))
+            .Post("viewer/play", (r, _, ct) => viewer.PlayAsync(r, ct))
             .Get("fixes", (r, _, ct) => fixes.ReportAsync(r, ct))
             .Post("fixes/dates", (r, _, ct) => fixes.DatesAsync(r, ct))
             .Post("fixes/places", (r, _, ct) => fixes.PlacesAsync(r, ct))
@@ -94,6 +97,8 @@ public sealed class TrovolveRoutes
             .Post("vault/on", (r, _, ct) => vault.TurnOnAsync(r, ct))
             .Post("vault/recover", (r, _, ct) => vault.RecoverAsync(r, ct))
             .Post("vault/unlock", (r, _, ct) => vault.UnlockAsync(r, ct))
+            .Post("vault/off", (r, _, ct) => vault.TurnOffAsync(r, ct))
+            .Post("vault/end", (r, _, ct) => vault.EndAsync(r, ct))
             .Post("vault/lock", (r, _, ct) => vault.LockAsync(r, ct))
             .Get("vault/key", (r, _, ct) => vault.KeyAsync(r, ct))
             .Post("vault/hide", (r, _, ct) => vault.HideAsync(r, ct))
@@ -113,7 +118,6 @@ public sealed class TrovolveRoutes
             .Get("locations/{id}", (r, v, ct) => locations.DetailsAsync(r, v["id"], ct))
             .Post("locations/{id}/on", (r, v, ct) => locations.TurnOnAsync(r, v["id"], ct))
             .Post("locations/{id}/off", (r, v, ct) => locations.TurnOffAsync(r, v["id"], ct))
-            .Post("locations/{id}/instead", (r, v, ct) => locations.InsteadAsync(r, v["id"], ct))
             .Post("locations/{id}/disconnect", (r, v, ct) => locations.DisconnectAsync(r, v["id"], ct))
             .Post("locations/{id}/remove", (r, v, ct) => locations.RemoveAsync(r, v["id"], ct))
             .Post("locations/{id}/name", (r, v, ct) => locations.RenameAsync(r, v["id"], ct))
@@ -121,6 +125,7 @@ public sealed class TrovolveRoutes
             .Get("trips", (r, _, ct) => trips.ListAsync(r, ct))
             .Get("trips/towns", (r, _, ct) => trips.TownsAsync(r, ct))
             .Post("trips/home", (r, _, ct) => trips.HomeAsync(r, ct))
+            .Post("trips/away", (r, _, ct) => trips.AwayAsync(r, ct))
             .Get("trips/{id}", (r, v, ct) => trips.TripAsync(r, v["id"], ct))
             .Post("trips/{id}/folder", (r, v, ct) => trips.FolderAsync(r, v["id"], ct))
             .Post("trips/{id}/name", (r, v, ct) => trips.RenameAsync(r, v["id"], ct))

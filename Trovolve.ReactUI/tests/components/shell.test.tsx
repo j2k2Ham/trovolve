@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@te
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import RootLayout, { metadata } from '../../app/layout';
+import { LAUNCH_HELD } from '../../lib/launch';
 import { AppMenu } from '../../components/AppMenu';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorsPanel } from '../../components/ErrorsPanel';
@@ -59,6 +60,19 @@ describe('the page frame', () => {
     expect(document.documentElement.hasAttribute('data-launched')).toBe(true);
     document.documentElement.removeAttribute('data-launched');
     expect(metadata.title).toBe('Trovolve');
+    // The launch's animation is held until the page has loaded, or for LAUNCH_HELD at the most.
+    document.documentElement.removeAttribute('data-held');
+    vi.useFakeTimers();
+    paint();
+    expect(document.documentElement.hasAttribute('data-held')).toBe(true);
+    window.dispatchEvent(new Event('load'));
+    expect(document.documentElement.hasAttribute('data-held')).toBe(false);
+    paint();
+    vi.advanceTimersByTime(LAUNCH_HELD - 1);
+    expect(document.documentElement.hasAttribute('data-held')).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(document.documentElement.hasAttribute('data-held')).toBe(false);
+    vi.useRealTimers();
     // The one icon every program keeps, which the program answering hands out.
     expect(metadata.icons.icon).toBe('http://localhost:7071/api/about/icon');
   });
@@ -568,17 +582,16 @@ describe('the large window', () => {
     return { onClose, ...view };
   }
 
-  it('takes the focus, shows its header and content, and closes on its button or a press outside it', async () => {
+  it('takes the focus, shows its header and content, and closes on a press outside it', () => {
     const { onClose, container } = open();
     const dialog = screen.getByRole('dialog', { name: 'Preview' });
     expect(dialog).toHaveFocus();
-    expect(dialog).toHaveTextContent('Nothing has moved yetEsc×Press Space');
+    expect(dialog).toHaveTextContent('Nothing has moved yetPress Space');
     expect(container.firstElementChild).toHaveClass('z-30');
     fireEvent.mouseDown(dialog);
     expect(onClose).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     fireEvent.mouseDown(container.firstElementChild!);
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it('sits above another window when it is opened from one', () => {

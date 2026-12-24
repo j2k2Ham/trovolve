@@ -180,7 +180,8 @@ export function ListRow({ children, detail, chevron, danger, disabled, current, 
 interface HeaderButtonProps {
   readonly label: string;
   readonly children: React.ReactNode;
-  onClick(): void;
+  /** Pressed; given the press, so that what it opens can stand by the button. */
+  onClick(e: React.MouseEvent<HTMLButtonElement>): void;
 }
 
 /** A round button in a screen's header: glass on an iPhone, plain on Android. */

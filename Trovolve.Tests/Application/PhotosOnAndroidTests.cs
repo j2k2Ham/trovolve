@@ -7,7 +7,7 @@ using Trovolve.Api;
 using Trovolve.Api.About;
 using Trovolve.Api.Hosting;
 using Trovolve.Api.Http;
-
+using Trovolve.Domain.Services;
 using Trovolve.Infrastructure.Library;
 using Trovolve.Infrastructure.Transfer;
 
@@ -67,6 +67,19 @@ public sealed class PhotosOnAndroidTests : IDisposable
             if (waited == 600) throw new TimeoutException("The scan did not finish.");
             await Task.Delay(50, ct);
         }
+    }
+
+    [Test]
+    public async Task A_Video_Shows_A_Still_And_Plays_In_The_Phones_Own_Player(CancellationToken ct)
+    {
+        _store.Add("11", "DCIM/Camera/", "IMG_1.jpg", MediaSamples.Picture());
+        _store.Add("12", "DCIM/Camera/", "VID_2.mp4", MediaSamples.PlayableVideo, video: true);
+        string At(string name) => Path.Combine(_root, "DCIM", "Camera", name);
+        await Assert.That(Encoding.UTF8.GetString((await _services.GetRequiredService<IVideoFrames>().FrameAsync(At("VID_2.mp4"), 320, ct))!)).IsEqualTo("12");
+        await Assert.That((await AskAsync("POST", "viewer/play", ct, new { path = At("VID_2.mp4") })).Status).IsEqualTo(204);
+        await Assert.That(_store.Played.Single()).IsEqualTo("12");
+        await Assert.That(await AskAsync("POST", "viewer/play", ct, new { path = At("IMG_1.jpg") })).IsEqualTo((409, "IMG_1.jpg is not a video on the phone."));
+        await Assert.That(await AskAsync("POST", "viewer/play", ct, new { path = At("VID_9.mp4") })).IsEqualTo((409, "VID_9.mp4 is not a video on the phone."));
     }
 
     [Test]

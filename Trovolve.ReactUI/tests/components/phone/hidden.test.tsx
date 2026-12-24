@@ -1,16 +1,16 @@
-import { screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HiddenScreen, HiddenTile } from '../../../components/phone/Hidden';
 import type { Platform } from '../../../lib/phone';
-import type { VaultDto, VaultItemDto } from '../../../types';
+import type { PlanDto, VaultDto, VaultItemDto } from '../../../types';
 import { organizeFile, plan } from '../../fixtures';
 import { frame, gate, inFrame } from './frame';
 
 const api = vi.hoisted(() => ({
   useVault: vi.fn(), turnOnVault: vi.fn(), recoverVault: vi.fn(), unlockVault: vi.fn(), lockVault: vi.fn(), vaultRecoveryKey: vi.fn(),
-  hideItems: vi.fn(), unhideItems: vi.fn(), deleteHidden: vi.fn(),
+  hideItems: vi.fn(), unhideItems: vi.fn(), deleteHidden: vi.fn(), turnOffVault: vi.fn(),
 }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
@@ -33,13 +33,14 @@ beforeEach(() => {
   api.hideItems.mockResolvedValue(2);
   api.unhideItems.mockResolvedValue(1);
   api.deleteHidden.mockResolvedValue(1);
+  api.turnOffVault.mockResolvedValue(2);
 });
 
 const FILES = [organizeFile({ id: 'o1', name: 'IMG_1.JPG' }), organizeFile({ id: 'o2', name: 'IMG_2.MOV', isVideo: true, durationSeconds: 42 }), organizeFile({ id: 'o3', name: 'IMG_3.MOV', isVideo: true })];
 
-function show(platform: Platform = 'ios', tier: 'free' | 'pro' = 'pro', leftToday: number | null = null) {
+function show(platform: Platform = 'ios', tier: 'free' | 'pro' | 'trial' = 'pro', leftToday: number | null = null, more: Partial<PlanDto> = {}) {
   const notify = vi.fn(), onClose = vi.fn();
-  const offered = gate({ plan: plan({ tier, leftToday }), offer: vi.fn((_reason: string, then?: () => void) => then?.()) });
+  const offered = gate({ plan: plan({ tier, leftToday, ...more }), offer: vi.fn((_reason: string, then?: () => void) => then?.()), subscribe: vi.fn((_reason?: string, then?: () => void) => then?.()) });
   const view = inFrame(<HiddenScreen files={FILES} notify={notify} onClose={onClose} />, frame(platform), offered);
   return { notify, onClose, offered, again: () => view.again(<HiddenScreen files={FILES} notify={notify} onClose={onClose} />), layer: () => screen.getByRole('dialog', { name: 'Hidden' }) };
 }
@@ -79,7 +80,7 @@ describe('the hidden vault (33–34)', () => {
     expect(layer()).toHaveTextContent('Hidden vaultKeep private photos behind Face ID. They are encrypted inside Trovolve and removed from your Photos library.');
     expect(layer()).toHaveTextContent('The hidden vault is part of Pro.');
     await userEvent.click(within(layer()).getByRole('button', { name: 'Get Pro' }));
-    expect(offered.offer).toHaveBeenCalledWith('vault', expect.any(Function));
+    expect(offered.subscribe).toHaveBeenCalledWith('vault', expect.any(Function));
     expect(api.turnOnVault).toHaveBeenCalledOnce();
     const sheet = await screen.findByRole('dialog', { name: 'Recovery key' });
     expect(within(sheet).getByLabelText('Your recovery key')).toHaveTextContent(KEY);
@@ -98,6 +99,24 @@ describe('the hidden vault (33–34)', () => {
     expect(notify).toHaveBeenCalledWith('The hidden vault is on already.', 'error');
     await userEvent.click(within(layer()).getByRole('button', { name: 'Turn on Hidden' }));
     expect(await screen.findByRole('dialog', { name: 'Recovery key' })).toBeInTheDocument();
+  });
+
+  it('copies the recovery key by the icon beside it, its name a tip, and says so in a message, or to copy it by hand', async () => {
+    const write = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
+    answer = { data: vault({ stage: 'off', count: 0, items: [] }) };
+    const { layer, notify } = show('ios');
+    await userEvent.click(within(layer()).getByRole('button', { name: 'Turn on Hidden' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Recovery key' });
+    const copy = within(sheet).getByRole('button', { name: 'Copy to clipboard' });
+    expect(copy).toHaveAttribute('title', 'Copy to clipboard');
+    expect(copy).toHaveTextContent('');
+    fireEvent.click(copy);
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Copied to clipboard.', 'ok'));
+    expect(write).toHaveBeenCalledWith(KEY);
+    fireEvent.click(copy);
+    await waitFor(() => expect(notify).toHaveBeenLastCalledWith('Trovolve could not copy the key. Select it above and copy it.', 'info'));
+    expect(screen.getByRole('dialog', { name: 'Recovery key' })).toBeInTheDocument();
   });
 
   it('restores with a recovery key typed, saying where from, or why not, and Cancel puts it away', async () => {
@@ -229,7 +248,7 @@ describe('the hidden vault (33–34)', () => {
     await userEvent.click(within(layer()).getByRole('button', { name: 'IMG_0003.MOV' }));
     viewer = screen.getByRole('dialog', { name: 'IMG_0003.MOV' });
     expect(viewer).toHaveTextContent('No date');
-    expect(viewer).toHaveTextContent('Trovolve cannot play videos yet.');
+    expect(viewer).toHaveTextContent('Unhide this video to play it.');
     await userEvent.click(within(viewer).getByRole('button', { name: 'Delete' }));
     let question = screen.getByRole('dialog', { name: 'Delete IMG_0003.MOV?' });
     expect(question).toHaveTextContent('IMG_0003.MOV goes back to your library, then to Recently Deleted, where it can be found for 30 days.');
@@ -252,4 +271,71 @@ describe('the hidden vault (33–34)', () => {
     await userEvent.click(within(question).getByRole('button', { name: 'Delete' }));
     expect(notify).toHaveBeenCalledWith('IMG_0001.JPG deleted. It waits in the bin for 30 days.', 'ok');
   });
+
+  it('turns off after a question that says the items go back to the library and the key is forgotten, the backups staying', async () => {
+    const { layer, notify } = show();
+    await userEvent.click(within(layer()).getByRole('button', { name: 'Turn off Hidden' }));
+    const question = screen.getByRole('dialog', { name: 'Turn off Hidden?' });
+    expect(question).toHaveTextContent('Its 2 items go back to your Photos library, where anyone using this iPhone can see them.');
+    expect(question).toHaveTextContent("The recovery key is forgotten on this iPhone. Hidden's backups on Studio iMac stay there, encrypted; you can turn Hidden on again and restore them with the key you wrote down.");
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(api.turnOffVault).not.toHaveBeenCalled();
+    await userEvent.click(within(layer()).getByRole('button', { name: 'Turn off Hidden' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Turn off Hidden?' })).getByRole('button', { name: 'Turn off Hidden' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Hidden is off. 2 items are back in your library.', 'ok'));
+    api.turnOffVault.mockRejectedValueOnce(new Error('Photos would not take IMG_0001.JPG back.'));
+    await userEvent.click(within(layer()).getByRole('button', { name: 'Turn off Hidden' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Turn off Hidden?' })).getByRole('button', { name: 'Turn off Hidden' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Photos would not take IMG_0001.JPG back.', 'error'));
+  });
+
+  it("names one item, an empty vault and no computer in turning off's question, in Android's words", async () => {
+    answer = { data: vault({ count: 1, items: [item()], computer: null }) };
+    const { layer, again, notify } = show('android');
+    await userEvent.click(within(layer()).getByRole('button', { name: 'Turn off Hidden' }));
+    let question = screen.getByRole('dialog', { name: 'Turn off Hidden?' });
+    expect(question).toHaveTextContent('Its 1 item goes back to your gallery, where anyone using this phone can see it.The recovery key is forgotten on this phone.');
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    answer = { data: vault({ count: 0, items: [], computer: null }) };
+    again();
+    api.turnOffVault.mockResolvedValueOnce(0);
+    await userEvent.click(within(layer()).getByRole('button', { name: 'Turn off Hidden' }));
+    question = screen.getByRole('dialog', { name: 'Turn off Hidden?' });
+    expect(question).toHaveTextContent('Hidden is empty, so nothing goes back to your library.');
+    await userEvent.click(within(question).getByRole('button', { name: 'Turn off Hidden' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Hidden is off.', 'ok'));
+    api.turnOffVault.mockResolvedValueOnce(1);
+    await userEvent.click(within(layer()).getByRole('button', { name: 'Turn off Hidden' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Turn off Hidden?' })).getByRole('button', { name: 'Turn off Hidden' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Hidden is off. 1 item is back in your library.', 'ok'));
+  });
+
+  it('while a cancelled plan ends, says Hidden then turns off and its items go back, with Keep Pro', async () => {
+    const until = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    const { layer, offered } = show('ios', 'pro', null, { kind: 'monthly', until, renews: false });
+    const note = within(layer()).getAllByRole('note')[0];
+    expect(note).toHaveTextContent(/^Trovolve Pro ends on .+\. Hidden then turns off, and its 2 items go back to your library\. Unhide or delete them before then to choose what happens to each\.Keep Pro$/);
+    await userEvent.click(within(note).getByRole('button', { name: 'Keep Pro' }));
+    expect(offered.subscribe).toHaveBeenCalledWith('vault');
+  });
+
+  it('says nothing of the end while the plan renews, the vault is off or empty, and says a locked one ends too', () => {
+    const until = new Date(Date.now() + 86_400_000).toISOString();
+    const { layer } = show('ios', 'trial', null, { until, renews: true });
+    expect(within(layer()).queryByRole('button', { name: 'Keep Pro' })).not.toBeInTheDocument();
+    cleanupAndShow({ until, renews: false }, vault({ stage: 'open', count: 0, items: [] }));
+    expect(within(screen.getByRole('dialog', { name: 'Hidden' })).queryByRole('button', { name: 'Keep Pro' })).not.toBeInTheDocument();
+    cleanupAndShow({ until, renews: false }, vault({ stage: 'locked', count: 1, items: [] }));
+    expect(within(screen.getByRole('dialog', { name: 'Hidden' })).getByRole('note')).toHaveTextContent('Your free trial ends on');
+    expect(within(screen.getByRole('dialog', { name: 'Hidden' })).getByRole('note')).toHaveTextContent('its 1 item goes back');
+    cleanupAndShow({ until, renews: false }, vault({ stage: 'off', count: 0, items: [] }));
+    expect(within(screen.getByRole('dialog', { name: 'Hidden' })).queryByRole('button', { name: 'Keep Pro' })).not.toBeInTheDocument();
+  });
 });
+
+function cleanupAndShow(more: Partial<PlanDto>, data: VaultDto) {
+  cleanup();
+  answer = { data };
+  show('ios', 'trial', null, more);
+}
+

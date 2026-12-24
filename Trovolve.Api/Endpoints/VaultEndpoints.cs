@@ -9,7 +9,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>The hidden vault: only a phone has one.</summary>
 internal sealed class VaultEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly HiddenVault? _vault;
 
     /// <summary>The hidden vault, where this program has one.</summary>
@@ -49,6 +49,22 @@ internal sealed class VaultEndpoints
         }
         catch (ArgumentException ex) { return await Answers.RefuseAsync(req, HttpStatusCode.BadRequest, ex.Message, ct); }
         catch (InvalidOperationException ex) { return await Answers.RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
+    }
+
+    /// <summary>POST /api/vault/off: puts every item back in the library, then turns the vault off; it must be unlocked.</summary>
+    public async Task<ApiResponse> TurnOffAsync(ApiRequest req, CancellationToken ct) => await OffAsync(req, async v => await v.TurnOffAsync(ct), ct);
+
+    /// <summary>
+    /// POST /api/vault/end: once Pro has ended, puts every item back in the library and turns the vault off, without the
+    /// phone's question; <c>returned</c> is null when Pro stands or the vault is off.
+    /// </summary>
+    public async Task<ApiResponse> EndAsync(ApiRequest req, CancellationToken ct) => await OffAsync(req, v => v.EndAsync(ct), ct);
+
+    private async Task<ApiResponse> OffAsync(ApiRequest req, Func<HiddenVault, Task<int?>> off, CancellationToken ct)
+    {
+        if (Refused(req, ct) is { } refused) return await refused;
+        try { return await Answers.JsonAsync(req, new VaultOffDto { Returned = await off(_vault!) }, ct); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return await Answers.RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
     }
 
     /// <summary>POST /api/vault/unlock: asks the phone's own question, and unlocks the vault when the person passes it.</summary>

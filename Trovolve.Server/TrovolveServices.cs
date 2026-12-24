@@ -46,6 +46,8 @@ internal static class TrovolveServices
         s.AddSingleton(_ => ThisComputersDecoder());
         s.AddSingleton<IImageAnalyzer>(sp => new PictureAnalyzer(sp.GetRequiredService<IPictureDecoder>()));
         s.AddSingleton<ISystemViewer, ShellSystemViewer>();
+        // A video's still is written as every other preview is.
+        s.AddSingleton<IVideoFrames>(sp => new ComputerVideoFrames(sp.GetRequiredService<IPictureDecoder>(), p => JpegWriter.Write(p.Rgb, p.Width, p.Height, PictureAnalyzer.PreviewQuality)));
         // The computer's Recycle Bin or Trash; turned off, as by the end-to-end tests, none at all.
         s.AddSingleton<IRecycleBin>(sp => sp.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.UseRecycleBin
             ? new ComputerRecycleBin() : new ComputerRecycleBin(_ => false, () => [], _ => { }));

@@ -23,7 +23,11 @@ internal sealed class LiteDbNoticeStore : INoticeStore
     {
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(_notices.FindById(Key) is { } d
-            ? new NoticeSettings(d.LowStorage, d.TrialReminder, d.LastLowStorageUtcTicks is { } t ? new DateTimeOffset(t, TimeSpan.Zero) : null)
+            // A record kept before the renewal's reminder had a switch of its own takes the trial's, which stood for both.
+            ? new NoticeSettings(d.LowStorage, d.TrialReminder, d.RenewalReminder ?? d.TrialReminder, d.SwipeReminder,
+                d.SwipeReminderMinutes is { } m ? TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(m)) : NoticeSettings.SwipeReminderTime,
+                d.LastLowStorageUtcTicks is { } t ? new DateTimeOffset(t, TimeSpan.Zero) : null,
+                d.HiddenWarnedForUtcTicks is { } w ? new DateTimeOffset(w, TimeSpan.Zero) : null)
             : NoticeSettings.None);
     }
 
@@ -33,7 +37,9 @@ internal sealed class LiteDbNoticeStore : INoticeStore
         ct.ThrowIfCancellationRequested();
         _notices.Upsert(new NoticeDocument
         {
-            Id = Key, LowStorage = settings.LowStorage, TrialReminder = settings.TrialReminder, LastLowStorageUtcTicks = settings.LastLowStorage?.UtcTicks,
+            Id = Key, LowStorage = settings.LowStorage, TrialReminder = settings.TrialReminder, RenewalReminder = settings.RenewalReminder,
+            SwipeReminder = settings.SwipeReminder, SwipeReminderMinutes = (int)settings.SwipeReminderAt.ToTimeSpan().TotalMinutes,
+            LastLowStorageUtcTicks = settings.LastLowStorage?.UtcTicks, HiddenWarnedForUtcTicks = settings.HiddenWarnedFor?.UtcTicks,
         });
         return Task.CompletedTask;
     }
@@ -46,7 +52,15 @@ internal sealed class LiteDbNoticeStore : INoticeStore
         public bool LowStorage { get; set; }
         /// <summary>The trial's reminder is on.</summary>
         public bool TrialReminder { get; set; }
+        /// <summary>The renewal's reminder is on; null in a record kept before it had a switch of its own.</summary>
+        public bool? RenewalReminder { get; set; }
+        /// <summary>The daily swipe reminder is on.</summary>
+        public bool SwipeReminder { get; set; }
+        /// <summary>When the swipe reminder comes, in minutes after midnight; null in a record kept before it had one.</summary>
+        public int? SwipeReminderMinutes { get; set; }
         /// <summary>When the last low-storage alert was sent, in UTC ticks.</summary>
         public long? LastLowStorageUtcTicks { get; set; }
+        /// <summary>The end of Pro last warned of, that Hidden turns off then, in UTC ticks.</summary>
+        public long? HiddenWarnedForUtcTicks { get; set; }
     }
 }

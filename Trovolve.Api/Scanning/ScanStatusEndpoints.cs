@@ -20,20 +20,8 @@ internal sealed class ScanStatusEndpoints
         var photos = await _repo.GetAllAsync(ct);
         var snap = _progress.GetLatest();
         var resp = req.CreateResponse(HttpStatusCode.OK);
-        var payload = new
-        {
-            instanceId = snap.InstanceId,
-            started = snap.StartedUtc,
-            completed = snap.CompletedUtc,
-            primaryTotal = snap.PrimaryTotal,
-            primaryProcessed = snap.PrimaryProcessed,
-            primaryPercent = snap.PrimaryPercent,
-            secondaryTotal = snap.SecondaryTotal,
-            secondaryProcessed = snap.SecondaryProcessed,
-            secondaryPercent = snap.SecondaryPercent,
-            overallPercent = snap.OverallPercent,
-            totalPhotos = photos.Count
-        };
+        var payload = new ScanStatusAnswer(snap.InstanceId, snap.StartedUtc, snap.CompletedUtc, snap.PrimaryTotal, snap.PrimaryProcessed, snap.PrimaryPercent,
+            snap.SecondaryTotal, snap.SecondaryProcessed, snap.SecondaryPercent, snap.OverallPercent, photos.Count);
         await resp.WriteAsJsonAsync(payload, ct);
         return resp;
     }

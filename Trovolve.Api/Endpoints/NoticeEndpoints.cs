@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Trovolve.Api.Http;
@@ -9,7 +10,7 @@ namespace Trovolve.Api.Endpoints;
 /// <summary>A phone's notifications: which are on, turning them on or off, and what one tapped asked to open.</summary>
 internal sealed class NoticeEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private const string OnlyAPhone = "Only a phone sends notifications.";
     private readonly PhoneNotices? _notices;
 
@@ -25,15 +26,25 @@ internal sealed class NoticeEndpoints
     }
 
     /// <summary>
-    /// POST /api/notices: turns low-storage alerts or the trial's reminder on or off. Turning one on asks the phone's own
-    /// question when Trovolve may not send notifications yet; refused, it stays off, and the answer says so.
+    /// POST /api/notices: turns low-storage alerts, the trial's and the renewal's reminders, or the daily swipe reminder
+    /// on or off, and sets when the swipe reminder comes. Turning one on asks the phone's own question when Trovolve may
+    /// not send notifications yet; refused, it stays off, and the answer says so.
     /// </summary>
     public async Task<ApiResponse> ChangeAsync(ApiRequest req, CancellationToken ct)
     {
         if (Refused(req, ct) is { } refused) return await refused;
-        if (await req.ReadJsonAsync<NoticeChangeRequest>(Json, ct) is not { } asked || (asked.LowStorage is null && asked.TrialReminder is null))
+        if (await req.ReadJsonAsync<NoticeChangeRequest>(Json, ct) is not { } asked
+            || (asked.LowStorage, asked.TrialReminder, asked.RenewalReminder, asked.SwipeReminder, asked.SwipeReminderAt) is (null, null, null, null, null))
             return await Answers.RefuseAsync(req, HttpStatusCode.BadRequest, "Say which notifications to turn on or off.", ct);
-        return await Answers.JsonAsync(req, Dto(await _notices!.ChangeAsync(asked.LowStorage, asked.TrialReminder, ct)), ct);
+        TimeOnly? at = null;
+        if (asked.SwipeReminderAt is { } said)
+        {
+            if (!TimeOnly.TryParseExact(said, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+                return await Answers.RefuseAsync(req, HttpStatusCode.BadRequest, "Say the time as hours and minutes, such as 19:00.", ct);
+            at = time;
+        }
+        var change = new NoticeChange(asked.LowStorage, asked.TrialReminder, asked.RenewalReminder, asked.SwipeReminder, at);
+        return await Answers.JsonAsync(req, Dto(await _notices!.ChangeAsync(change, ct)), ct);
     }
 
     /// <summary>GET /api/notices/opened: what the last notification tapped asked to open, once.</summary>
@@ -44,7 +55,11 @@ internal sealed class NoticeEndpoints
         return await Answers.JsonAsync(req, new NoticeOpenedDto { Opens = _notices!.TakeOpened() }, ct);
     }
 
-    private static NoticeStateDto Dto(NoticeState s) => new() { LowStorage = s.LowStorage, TrialReminder = s.TrialReminder, Allowed = s.Allowed };
+    private static NoticeStateDto Dto(NoticeState s) => new()
+    {
+        LowStorage = s.LowStorage, TrialReminder = s.TrialReminder, RenewalReminder = s.RenewalReminder, SwipeReminder = s.SwipeReminder,
+        SwipeReminderAt = s.SwipeReminderAt.ToString("HH:mm", CultureInfo.InvariantCulture), Allowed = s.Allowed,
+    };
 
     private Task<ApiResponse>? Refused(ApiRequest req, CancellationToken ct)
     {

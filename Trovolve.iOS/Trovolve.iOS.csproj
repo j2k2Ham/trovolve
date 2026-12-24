@@ -11,13 +11,16 @@
     <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
     <RootNamespace>Trovolve.iOS</RootNamespace>
     <ApplicationTitle>Trovolve</ApplicationTitle>
-    <ApplicationId>com.j2k2ham.trovolve</ApplicationId>
+    <ApplicationId>com.lostcreekforge.trovolve</ApplicationId>
     <!-- Its version, and the build number Apple asks to rise with every upload, come from version.json
          (Directory.Build.targets). -->
     <TrovolvePart>iphone</TrovolvePart>
-    <!-- The answers are written as JSON by reflection, as they are on the computer, and LiteDB maps its records the
-         same way: only the framework's own assemblies are trimmed, and reflection stays on. -->
+    <!-- LiteDB maps its records by reflection: only the framework's own assemblies are trimmed. The answers' JSON is
+         source-generated (ApiJsonTypes); reflection stays on for any library that still asks for it. -->
     <TrimMode>partial</TrimMode>
+    <!-- Azure.Core, BouncyCastle and LiteDB are kept whole (partial trims only assemblies marked trimmable), so their own
+         reflection is never trimmed away; Trovolve's assemblies are checked as they compile (EnableTrimAnalyzer). -->
+    <NoWarn>$(NoWarn);IL2104</NoWarn>
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <!-- LiteDB makes its queries from compiled expressions, code made while the app runs, which iOS allows only through
          .NET's interpreter: everything is still compiled ahead of time, and only code made that way is interpreted. -->
@@ -25,6 +28,9 @@
     <!-- The App Group (Entitlements.plist) has to be signed into the app even on the simulator, which takes an ad-hoc
          signature, as Xcode gives it; a build for a phone is signed with the developer's key. -->
     <CodesignKey Condition="$(RuntimeIdentifier.StartsWith('iossimulator'))">-</CodesignKey>
+    <!-- The page built for the app; a build elsewhere, without this computer's own settings in it, can be named instead,
+         as for Android. -->
+    <TrovolvePage Condition="'$(TrovolvePage)' == ''">..\Trovolve.ReactUI\out</TrovolvePage>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trovolve.Api\Trovolve.Api.csproj" />
@@ -36,7 +42,7 @@
   <ItemGroup>
     <!-- The page, built for a program that hands it out itself: in Trovolve.ReactUI,
          NEXT_PUBLIC_API_BASE=/api npm run build, which leaves it in out/. -->
-    <BundleResource Include="..\Trovolve.ReactUI\out\**\*" LogicalName="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" />
+    <BundleResource Include="$(TrovolvePage)\**\*" LogicalName="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- Without it, App Store Connect refuses the upload. -->
     <BundleResource Include="PrivacyInfo.xcprivacy" LogicalName="PrivacyInfo.xcprivacy" />
     <!-- The app's icon is kept once, for every program, in branding/; Xcode makes every size the phone needs from it. -->
@@ -53,6 +59,10 @@
     <ImageAsset Include="..\branding\png\feature-icons\ios\shortcut-backup.png" Link="Assets.xcassets\ShortcutBackup.imageset\shortcut-backup.png" />
     <ImageAsset Include="..\branding\png\feature-icons\ios\shortcut-backup@2x.png" Link="Assets.xcassets\ShortcutBackup.imageset\shortcut-backup@2x.png" />
     <ImageAsset Include="..\branding\png\feature-icons\ios\shortcut-backup@3x.png" Link="Assets.xcassets\ShortcutBackup.imageset\shortcut-backup@3x.png" />
+    <!-- The mark on the launch screen and under the page until it draws, where the page's launch draws it. -->
+    <ImageAsset Include="..\branding\png\mark\ios\launch-mark.png" Link="Assets.xcassets\LaunchMark.imageset\launch-mark.png" />
+    <ImageAsset Include="..\branding\png\mark\ios\launch-mark@2x.png" Link="Assets.xcassets\LaunchMark.imageset\launch-mark@2x.png" />
+    <ImageAsset Include="..\branding\png\mark\ios\launch-mark@3x.png" Link="Assets.xcassets\LaunchMark.imageset\launch-mark@3x.png" />
   </ItemGroup>
   <ItemGroup>
     <!-- Shown under About: what this app ships that others made (node tools/notices.mjs writes it). -->
@@ -98,16 +108,28 @@
     <AdditionalAppExtensions Include="$(WidgetsOutput)">
       <Name>TrovolveWidgets</Name>
       <BuildOutput></BuildOutput>
+      <!-- Signed again inside the app with the App Group, which the widgets read what to show from. -->
+      <CodesignEntitlements>$(MSBuildProjectDirectory)/Native/Widgets/TrovolveWidgets.entitlements</CodesignEntitlements>
     </AdditionalAppExtensions>
   </ItemGroup>
   <Target Name="BuildWidgets" BeforeTargets="BeforeBuild" DependsOnTargets="BuildStoreBridge;TrovolveVersion" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
     <MakeDir Directories="$(WidgetsBundle)" />
-    <Exec Command="xcrun --sdk $(StoreBridgeSdk) swiftc -parse-as-library -application-extension -O -module-name TrovolveWidgets -target $(StoreBridgeTarget) -o &quot;$(WidgetsBundle)/TrovolveWidgets&quot; Native/Widgets/TrovolveWidgets.swift" />
+    <!-- Started at _NSExtensionMain, as Xcode links every app extension (LD_ENTRY_POINT): it tells ExtensionFoundation
+         what kind of extension this is before the widgets' own main runs. Started at main, iOS 27 stops the extension
+         at once (ExtensionMain's type is never set), so no widget is drawn. -->
+    <Exec Command="xcrun --sdk $(StoreBridgeSdk) swiftc -parse-as-library -application-extension -O -module-name TrovolveWidgets -target $(StoreBridgeTarget) -Xlinker -e -Xlinker _NSExtensionMain -o &quot;$(WidgetsBundle)/TrovolveWidgets&quot; Native/Widgets/TrovolveWidgets.swift" />
     <WriteLinesToFile File="$(WidgetsBundle)/Info.plist" Overwrite="true" Lines="&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;;&lt;!DOCTYPE plist PUBLIC &quot;-//Apple//DTD PLIST 1.0//EN&quot; &quot;http://www.apple.com/DTDs/PropertyList-1.0.dtd&quot;&gt;;&lt;plist version=&quot;1.0&quot;&gt;&lt;dict&gt;;&lt;key&gt;CFBundleDevelopmentRegion&lt;/key&gt;&lt;string&gt;en&lt;/string&gt;;&lt;key&gt;CFBundleDisplayName&lt;/key&gt;&lt;string&gt;Trovolve&lt;/string&gt;;&lt;key&gt;CFBundleExecutable&lt;/key&gt;&lt;string&gt;TrovolveWidgets&lt;/string&gt;;&lt;key&gt;CFBundleIdentifier&lt;/key&gt;&lt;string&gt;$(ApplicationId).widgets&lt;/string&gt;;&lt;key&gt;CFBundleInfoDictionaryVersion&lt;/key&gt;&lt;string&gt;6.0&lt;/string&gt;;&lt;key&gt;CFBundleName&lt;/key&gt;&lt;string&gt;TrovolveWidgets&lt;/string&gt;;&lt;key&gt;CFBundlePackageType&lt;/key&gt;&lt;string&gt;XPC!&lt;/string&gt;;&lt;key&gt;CFBundleShortVersionString&lt;/key&gt;&lt;string&gt;$(ApplicationDisplayVersion)&lt;/string&gt;;&lt;key&gt;CFBundleVersion&lt;/key&gt;&lt;string&gt;$(ApplicationVersion)&lt;/string&gt;;&lt;key&gt;CFBundleSupportedPlatforms&lt;/key&gt;&lt;array&gt;&lt;string&gt;$(WidgetsPlatform)&lt;/string&gt;&lt;/array&gt;;&lt;key&gt;MinimumOSVersion&lt;/key&gt;&lt;string&gt;$(SupportedOSPlatformVersion)&lt;/string&gt;;&lt;key&gt;UIDeviceFamily&lt;/key&gt;&lt;array&gt;&lt;integer&gt;1&lt;/integer&gt;&lt;integer&gt;2&lt;/integer&gt;&lt;/array&gt;;&lt;key&gt;NSExtension&lt;/key&gt;&lt;dict&gt;&lt;key&gt;NSExtensionPointIdentifier&lt;/key&gt;&lt;string&gt;com.apple.widgetkit-extension&lt;/string&gt;&lt;/dict&gt;;&lt;/dict&gt;&lt;/plist&gt;" />
     <!-- Signed with the App Group it shares with the app; a build for a phone is signed again, with the app, by the publish. -->
     <Exec Command="codesign --force --sign - --entitlements Native/Widgets/TrovolveWidgets.entitlements &quot;$(WidgetsBundle)&quot;" />
   </Target>
-  <Target Name="RequireThePage" BeforeTargets="Build" Condition="!Exists('..\Trovolve.ReactUI\out\index.html')">
+  <Target Name="RequireThePage" BeforeTargets="Build" Condition="!Exists('$(TrovolvePage)\index.html')">
     <Error Text="Build the page first: in Trovolve.ReactUI, run npm ci, then npm run build with NEXT_PUBLIC_API_BASE set to /api." />
+  </Target>
+  <!-- Apple's iOS 27 SDK renames calls the app makes, the old names marked as such; GitHub's Macs have an earlier SDK,
+       which knows only the old names. IOS27_SDK says which the build has, once the SDK has set its version. -->
+  <Target Name="TrovolveSdkConstants" BeforeTargets="CoreCompile" Condition="'$(TargetPlatformVersion)' != '' And $([MSBuild]::VersionGreaterThanOrEquals('$(TargetPlatformVersion)', '27.0'))">
+    <PropertyGroup>
+      <DefineConstants>$(DefineConstants);IOS27_SDK</DefineConstants>
+    </PropertyGroup>
   </Target>
 </Project>

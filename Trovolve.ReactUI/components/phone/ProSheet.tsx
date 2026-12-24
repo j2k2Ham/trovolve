@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 import { appIconUrl, buyPlan, usePlan } from '../../lib/apiClient';
-import { contextLine, LOCATION_FEATURES, offeredPlans, overLimit, PRO_FEATURES, theStore, type OfferedPlan, type ProAsk, type ProReason } from '../../lib/plan';
-import { usePhone } from '../../lib/phone';
+import { contextLine, forSale, isFamily, LOCATION_FEATURES, NOT_FOR_SALE, offeredPlans, overLimit, PRO_FEATURES, type OfferedPlan, type ProAsk, type ProReason } from '../../lib/plan';
 import type { PlanDto, PlanKind } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { PhoneButton, Radio } from './Controls';
@@ -18,21 +17,19 @@ export interface PlanGate {
    * `largest` says the L that go are the largest, as the partial button then says.
    */
   remove(count: number, label: string, run: (allowed: number) => void, largest?: boolean): void;
+  /** Opens the Pro sheet, for its own sake or for a Pro feature, carrying on with `then` once Pro is bought. */
+  offer(reason: ProReason, then?: () => void): void;
   /**
-   * Opens the Pro sheet, for its own sake or for a Pro feature, carrying on with `then` once Pro is bought. For a second
-   * location, `instead` names the one on and, until backups have gone there, offers to use the new one in its place.
+   * Opens the Subscription page, as every Get Pro does (Jamie, 2026-12-22), saying why when it is for a Pro feature, and
+   * carrying on with `then` once Pro is bought.
    */
-  offer(reason: ProReason, then?: () => void, instead?: Instead): void;
+  subscribe(reason?: ProReason, then?: () => void): void;
 }
 
-/** A second location on the free plan: the one that is on, and the new one to use in its place. */
-export interface Instead {
-  /** The location that is on. */
-  readonly current: string;
-  /** The new one's name, for "Use Dropbox instead". */
-  readonly wanted: string;
-  /** Turns the new one on in place of the one that is on; none once backups have gone there, as the free plan is then held to it. */
-  run?(): void;
+/** Why the Subscription page was opened from a Get Pro, and what carries on once Pro is bought. */
+export interface SubscribeAsk {
+  readonly reason?: ProReason;
+  readonly then?: () => void;
 }
 
 const PlanContext = createContext<PlanGate | null>(null);
@@ -53,12 +50,10 @@ interface Asked extends ProAsk {
   /** Removes the ones the free plan has left today. */
   readonly partial?: (allowed: number) => void;
   readonly largest?: boolean;
-  /** Uses the new location in place of the one that is on. */
-  readonly instead?: Instead;
 }
 
 /** The gate the phone layout gives its screens, and the Pro sheet it opens, to be drawn over everything. */
-export function usePlanSheet(notify: (message: string, kind: ToastKind) => void): { gate: PlanGate; sheet: React.ReactNode } {
+export function usePlanSheet(notify: (message: string, kind: ToastKind) => void, onSubscribe: (ask: SubscribeAsk) => void): { gate: PlanGate; sheet: React.ReactNode } {
   const plan = usePlan().data;
   const [asked, setAsked] = useState<Asked>();
   const gate: PlanGate = {
@@ -67,13 +62,13 @@ export function usePlanSheet(notify: (message: string, kind: ToastKind) => void)
       if (!overLimit(plan, count)) run(count);
       else setAsked({ reason: 'limit', count, label, then: () => run(count), partial: run, largest });
     },
-    offer(reason, then, instead) { setAsked({ reason, then, instead, current: instead?.current, held: instead !== undefined && !instead.run }); },
+    offer(reason, then) { setAsked({ reason, then }); },
+    subscribe(reason, then) { onSubscribe({ reason, then }); },
   };
   const sheet = asked && plan && (
     <ProSheet plan={plan} ask={asked} notify={notify} onClose={() => setAsked(undefined)}
       onBought={() => { setAsked(undefined); asked.then?.(); }}
-      onPartial={asked.partial && plan.leftToday ? () => { setAsked(undefined); asked.partial!(plan.leftToday!); } : undefined}
-      onInstead={asked.instead?.run && (() => { setAsked(undefined); asked.instead!.run!(); })} />
+      onPartial={asked.partial && plan.leftToday ? () => { setAsked(undefined); asked.partial!(plan.leftToday!); } : undefined} />
   );
   return { gate, sheet };
 }
@@ -86,39 +81,35 @@ interface Props {
   onBought(): void;
   /** Removes as many as the free plan has left today; absent when none are left, or the sheet is not about removing. */
   readonly onPartial?: () => void;
-  /** Uses the new location in place of the one that is on; absent when the sheet is not about a second location. */
-  readonly onInstead?: () => void;
   onClose(): void;
 }
-
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** What is said once a purchase has gone through: the trial has started, or Pro or Family is on. */
 export function boughtSaid(kind: PlanKind) {
   if (kind === 'yearly') return 'Your 7-day trial has started.';
-  return kind === 'family' ? 'Trovolve Family is on.' : 'Trovolve Pro is on.';
+  return isFamily(kind) ? 'Trovolve Family is on.' : 'Trovolve Pro is on.';
 }
 
 /**
  * The Pro sheet: why it opened, what Pro adds, the plans at the store's prices, the button that buys the one chosen,
  * and, when it opened because too many were chosen, the button that removes the ones the free plan has left today.
  */
-export function ProSheet({ plan, ask, notify, onBought, onPartial, onInstead, onClose }: Props) {
-  const { words } = usePhone();
-  const plans = offeredPlans(plan.offers, false);
+export function ProSheet({ plan, ask, notify, onBought, onPartial, onClose }: Props) {
+  const plans = offeredPlans(plan, false);
   const [chosen, setChosen] = useState<PlanKind>('yearly');
   const [busy, setBusy] = useState(false);
-  // The plan chosen, or the first the store prices; none while the store has priced none.
-  const selected: OfferedPlan | undefined = plans.find(p => p.kind === chosen) ?? plans[0];
+  // The prices in product.json stand in until the store has priced the plans, so there is always one to choose.
+  const selected: OfferedPlan = plans.find(p => p.kind === chosen) ?? plans[0];
   const context = contextLine(ask, plan);
   const left = plan.leftToday ?? 0;
 
   async function buy() {
+    if (!forSale(plan)) { notify(NOT_FOR_SALE, 'info'); return; }
     setBusy(true);
     try {
-      const result = await buyPlan(selected!.kind);
+      const result = await buyPlan(selected.kind);
       if (result.outcome === 'bought') {
-        notify(boughtSaid(selected!.kind), 'ok');
+        notify(boughtSaid(selected.kind), 'ok');
         onBought();
       } else if (result.outcome === 'pending') {
         notify('The purchase is waiting for approval. Pro turns on once it is approved.', 'info');
@@ -145,22 +136,17 @@ export function ProSheet({ plan, ask, notify, onBought, onPartial, onInstead, on
         <ul className="flex flex-col gap-2.5">
           {(ask.reason === 'location' || ask.reason === 'server' ? LOCATION_FEATURES : PRO_FEATURES).map(f => <li key={f} className="flex items-center gap-2.5 text-[15px]"><span className="text-acc"><CheckIcon /></span>{f}</li>)}
         </ul>
-        {plans.length > 0 ? (
-          <div role="radiogroup" aria-label="Plans" className="flex flex-col gap-2">
-            {plans.map(p => <PlanCard key={p.kind} plan={p} on={p.kind === selected!.kind} onChoose={() => setChosen(p.kind)} />)}
-          </div>
-        ) : (
-          <p role="alert" className="text-[15px] text-t2">{capital(theStore(plan.store ?? words.store))} could not be reached, so its prices cannot be shown. Try again later.</p>
-        )}
+        <div role="radiogroup" aria-label="Plans" className="flex flex-col gap-2">
+          {plans.map(p => <PlanCard key={p.kind} plan={p} on={p.kind === selected.kind} onChoose={() => setChosen(p.kind)} />)}
+        </div>
       </div>
       <div className="flex flex-col gap-1 px-4 pt-2">
-        <PhoneButton disabled={busy || !selected} onClick={() => void buy()}>{selected?.button ?? 'Get Pro'}</PhoneButton>
+        <PhoneButton disabled={busy} onClick={() => void buy()}>{selected.button}</PhoneButton>
         {onPartial && (
           <PhoneButton kind="text" disabled={busy} onClick={onPartial}>{ask.largest ? `Remove the ${left.toLocaleString()} largest now` : `Delete ${left.toLocaleString()} now`}</PhoneButton>
         )}
-        {onInstead && <PhoneButton kind="text" disabled={busy} onClick={onInstead}>Use {ask.instead!.wanted} instead</PhoneButton>}
         <PhoneButton kind="text" disabled={busy} onClick={onClose}>Not now</PhoneButton>
-        {selected && <p className="px-2 pb-1 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>}
+        <p className="px-2 pb-1 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>
       </div>
     </Sheet>
   );
@@ -186,7 +172,8 @@ export function PlanCard({ plan, on, badge, onChoose }: CardProps) {
           {plan.name}
           {shown && <span className={`rounded-full px-2 py-[1px] text-[11.5px] font-semibold ${shown.current ? 'bg-fill text-t2' : 'bg-keep-soft text-keep'}`}>{shown.text}</span>}
         </span>
-        <span className="truncate text-[13px] text-t2">{plan.sub}</span>
+        {/* Whole, on as many lines as it takes: cut short, a tablet's yearly plan lost its price (Jamie, 2026-12-22). */}
+        <span className="text-[13px] text-t2">{plan.sub}</span>
       </span>
       <span className="shrink-0 text-[16px] font-semibold tabular-nums">{plan.price}</span>
     </button>

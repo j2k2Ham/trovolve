@@ -9,14 +9,16 @@ const api = vi.hoisted(() => ({ useAbout: vi.fn(), useAboutText: vi.fn() }));
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
 
 const about: AboutDto = {
-  name: 'Trovolve', version: '0.1.0.76', program: 'server', publisher: 'Jamie Hamman', copyright: '© 2026 Jamie Hamman',
+  name: 'Trovolve', version: '0.1.0.76', program: 'server', publisher: 'Lost Creek Forge, LLC', copyright: '© 2026 Lost Creek Forge, LLC',
   supportEmail: 'help@trovolve.example', website: 'https://trovolve.example', privacyPolicyUrl: null, termsUrl: null, supportUrl: null, downloadUrl: null,
+  timings: { swipeNextSeconds: 2, yearCardSeconds: 7, holdSeconds: 2 }, mapDetail: null,
 };
 
 const documents: Record<AboutDocument, string> = {
   support: '# Support\n\nChoose **Help** in the menu, or open `_Trovolve_Removed`.\n\n## Frequently asked questions\n\n### Where do files go?\n\nSee [the policy](https://trovolve.example/privacy).\n\n### Can I undo?\n\nYes.\n\n## Writing to us\n\n### What to say\n\n- which device\n- which version\n\n1. first\n2. second\n',
   privacy: '# Privacy Policy\n\nLast updated: October 28, 2026\n\nNothing is uploaded.',
   terms: '# Terms of Use\n\nUse it with care.',
+  releases: '# Release notes for Windows and Mac\n\n## Version 0.1\n\n### What\'s changed\n\n- Clean up\n\n### Known issues\n\n- Videos have no preview.',
   notices: 'Third-party notices for Trovolve for Windows and Mac\n\n    LiteDB 5.0.21 (MIT)',
 };
 
@@ -35,12 +37,12 @@ describe('About Trovolve', () => {
     expect(within(article()).getByRole('heading', { level: 2, name: 'Trovolve' })).toBeInTheDocument();
     expect(article()).toHaveTextContent('Version 0.1.0.76 for Windows and Mac');
     expect(article()).toHaveTextContent('Trovolve works on this device. Your photos, and everything Trovolve learns about them, stay here.');
-    expect(article()).toHaveTextContent('Made byJamie Hamman');
+    expect(article()).toHaveTextContent('Made byLost Creek Forge, LLC');
     expect(screen.getByRole('link', { name: 'help@trovolve.example' })).toHaveAttribute('href', 'mailto:help@trovolve.example');
     const website = screen.getByRole('link', { name: 'https://trovolve.example' });
     expect(website).toHaveAttribute('target', '_blank');
     expect(website).toHaveAttribute('rel', 'noreferrer');
-    expect(article()).toHaveTextContent('© 2026 Jamie Hamman. All rights reserved.');
+    expect(article()).toHaveTextContent('© 2026 Lost Creek Forge, LLC. All rights reserved.');
   });
 
   it('names the phone app as such, and leaves out a way to write and a website until they are set', () => {
@@ -65,7 +67,7 @@ describe('About Trovolve', () => {
   it('says it is loading, and why it could not load', () => {
     api.useAbout.mockReturnValue({ data: undefined });
     const { unmount } = render(<AboutWindow onClose={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.getByRole('status')).toHaveTextContent('Looking up this version…');
     unmount();
 
     api.useAbout.mockReturnValue({ data: undefined, error: new Error('The Trovolve service is not answering.') });
@@ -113,6 +115,26 @@ describe('About Trovolve', () => {
     expect(questions.map(q => q.open)).toEqual([true, false]);
   });
 
+  it('leads from its support document to Support, when the page can open it', async () => {
+    const onSupport = vi.fn();
+    const view = render(<AboutWindow onSupport={onSupport} onClose={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Open Support' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Support' }));
+    expect(article()).toHaveTextContent('Support has the guide, the errors Trovolve has met, and Email support, which starts your message with the details we need.');
+    await userEvent.click(screen.getByRole('button', { name: 'Open Support' }));
+    expect(onSupport).toHaveBeenCalledOnce();
+
+    view.rerender(<AboutWindow onClose={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Open Support' })).not.toBeInTheDocument();
+  });
+
+  it('shows this program\'s release notes: what changed in each release, and what is known not to work yet', async () => {
+    render(<AboutWindow start="releases" onClose={vi.fn()} />);
+    expect(api.useAboutText).toHaveBeenLastCalledWith('releases');
+    expect(screen.getByRole('button', { name: 'Release notes' })).toHaveAttribute('aria-current', 'page');
+    expect(within(article()).getAllByRole('heading').map(h => h.textContent)).toEqual(['Release notes', 'Version 0.1', 'What\'s changed', 'Known issues']);
+  });
+
   it('shows the acknowledgements as the plain text they are written in', async () => {
     render(<AboutWindow onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Acknowledgements' }));
@@ -125,7 +147,7 @@ describe('About Trovolve', () => {
     api.useAboutText.mockReturnValue({ data: undefined });
     render(<AboutWindow onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Terms of use' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.getByRole('status')).toHaveTextContent('Opening the terms of use…');
 
     api.useAboutText.mockReturnValue({ data: undefined, error: new Error('There is no document called terms.') });
     await userEvent.click(screen.getByRole('button', { name: 'Privacy policy' }));
@@ -139,16 +161,16 @@ describe('About Trovolve', () => {
     expect(article().scrollTop).toBe(0);
   });
 
-  it('is put away with Escape or its close button', async () => {
+  it('is put away with Escape, and has no close button of its own', () => {
     const onClose = vi.fn();
     const { unmount } = render(<AboutWindow onClose={onClose} />);
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledOnce();
     unmount();
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

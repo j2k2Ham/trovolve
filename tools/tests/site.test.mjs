@@ -11,7 +11,7 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const made = [];
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
-const product = { name: 'Trovolve', publisher: 'Jamie Hamman', copyright: '© 2026 Jamie Hamman', supportEmail: 'help@trovolve.example', governingLaw: 'the State of Example' };
+const product = { name: 'Trovolve', publisher: 'Lost Creek Forge, LLC', copyright: '© 2026 Lost Creek Forge, LLC', supportEmail: 'help@trovolve.example', governingLaw: 'the State of Example' };
 
 /** A copy of the site's sources, with product.json as given. */
 function fixture(details) {
@@ -27,9 +27,9 @@ function fixture(details) {
 describe('the documents', () => {
   it('are filled in with product.json\'s details, saying what is not set yet', () => {
     const text = '{{name}} by {{publisher}}: {{supportEmail}}, {{governingLaw}}. {{name}}.';
-    assert.equal(fill(text, product), 'Trovolve by Jamie Hamman: help@trovolve.example, the State of Example. Trovolve.');
+    assert.equal(fill(text, product), 'Trovolve by Lost Creek Forge, LLC: help@trovolve.example, the State of Example. Trovolve.');
     assert.equal(fill(text, { ...product, supportEmail: '', governingLaw: undefined }),
-      'Trovolve by Jamie Hamman: (the support address is not set yet), (the place whose law applies is not set yet). Trovolve.');
+      'Trovolve by Lost Creek Forge, LLC: (the support address is not set yet), (the place whose law applies is not set yet). Trovolve.');
   });
 
   it('are written as HTML, every character of the text shown as it is', () => {
@@ -53,7 +53,7 @@ describe('the documents', () => {
     assert.match(terms, /<title>Terms of Use \| Trovolve<\/title>/);
     assert.match(terms, /<a href="terms.html" aria-current="page">Terms of Use<\/a>/);
     assert.match(terms, /<a href="privacy.html">Privacy Policy<\/a>/);
-    assert.match(terms, /<footer>© 2026 Jamie Hamman<\/footer>/);
+    assert.match(terms, /<footer>© 2026 Lost Creek Forge, LLC<\/footer>/);
     assert.doesNotMatch(terms, /Draft/);
     assert.match(page({ title: 'Support', file: 'support.html', body: '', product, draft: true }), /<p class="draft">Draft: not every detail/);
   });

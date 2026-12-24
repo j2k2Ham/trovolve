@@ -12,7 +12,7 @@ namespace Trovolve.iOS;
 /// </summary>
 internal sealed class KeychainLocationSecrets : ILocationSecrets
 {
-    private const string Service = "com.j2k2ham.trovolve.locations";
+    private const string Service = "com.lostcreekforge.trovolve.locations";
 
     /// <inheritdoc />
     public Task<IReadOnlyDictionary<string, string>> ReadAsync(string id, CancellationToken ct)
@@ -62,16 +62,19 @@ internal sealed class WebSignIn : IWebSignIn
         var answer = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
         UIApplication.SharedApplication.InvokeOnMainThread(() =>
         {
-            var session = new ASWebAuthenticationSession(new NSUrl(start.AbsoluteUri), callbackScheme, (back, error) =>
+            ASWebAuthenticationSessionCompletionHandler done = (back, error) =>
             {
                 if (back is not null) answer.TrySetResult(new Uri(back.AbsoluteString!));
                 // The person closed the sheet: no token of the caller's was cancelled.
                 else if (error is not null && error.Code == (nint)(long)ASWebAuthenticationSessionErrorCode.CanceledLogin) answer.TrySetCanceled(CancellationToken.None);
                 else answer.TrySetException(new IOException($"The sign-in sheet could not be shown: {error?.LocalizedDescription}"));
-            })
-            {
-                PresentationContextProvider = new Anchor(),
             };
+            var url = new NSUrl(start.AbsoluteUri);
+            // iOS 17.4 takes where the service sends the person back as a callback of its own; before it, as a scheme.
+            ASWebAuthenticationSession session;
+            if (OperatingSystem.IsIOSVersionAtLeast(17, 4)) session = new ASWebAuthenticationSession(url, ASWebAuthenticationSessionCallback.Create(callbackScheme), done);
+            else session = new ASWebAuthenticationSession(url, callbackScheme, done);
+            session.PresentationContextProvider = new Anchor();
             // The sheet goes away when whoever asked stops waiting.
             ct.Register(() => UIApplication.SharedApplication.InvokeOnMainThread(session.Cancel));
             if (!session.Start()) answer.TrySetException(new IOException("The sign-in sheet could not be shown."));
@@ -84,7 +87,11 @@ internal sealed class WebSignIn : IWebSignIn
     {
         [Export("presentationAnchorForWebAuthenticationSession:")]
         public UIWindow GetPresentationAnchor(ASWebAuthenticationSession session)
-            => UIApplication.SharedApplication.ConnectedScenes.ToArray().OfType<UIWindowScene>().SelectMany(s => s.Windows).FirstOrDefault(w => w.IsKeyWindow)
-               ?? new UIWindow();
+        {
+            var scenes = UIApplication.SharedApplication.ConnectedScenes.ToArray().OfType<UIWindowScene>().ToArray();
+            var windows = scenes.SelectMany(s => s.Windows).ToArray();
+            // Trovolve asks to sign in only from its page, so it has a scene, and one of its windows.
+            return windows.FirstOrDefault(w => w.IsKeyWindow) ?? windows.FirstOrDefault() ?? new UIWindow(scenes[0]);
+        }
     }
 }

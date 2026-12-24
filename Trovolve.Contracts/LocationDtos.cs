@@ -79,15 +79,12 @@ public sealed class LocationsDto
 {
     /// <summary>The computer, the cloud services, then those added, by name.</summary>
     [JsonPropertyName("locations")] public IReadOnlyList<LocationDto> Locations { get; init; } = [];
-    /// <summary>On how many locations a copy must be checked before a photo counts as backed up: 1 or 2.</summary>
+    /// <summary>On how many locations a copy must be checked before a photo counts as backed up: 1 or 2, always 1 on the free plan.</summary>
     [JsonPropertyName("countAt")] public int CountAt { get; init; }
-    /// <summary>More than one location may be on, and Connect to server add more.</summary>
+    /// <summary>Locations other than the computer may be on, and Connect to server add more.</summary>
     [JsonPropertyName("pro")] public bool Pro { get; init; }
     /// <summary>What they are doing, or last did since Trovolve started.</summary>
     [JsonPropertyName("activity")] public LocationActivityDto? Activity { get; init; }
-
-    /// <summary>On the free plan, the id of the location backups have gone to, which the plan is held to; null on Pro or before the first backup.</summary>
-    [JsonPropertyName("held")] public string? Held { get; init; }
 }
 
 /// <summary>How much a location holds.</summary>

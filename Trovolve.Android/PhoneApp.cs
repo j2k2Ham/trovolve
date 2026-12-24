@@ -58,11 +58,15 @@ public static class PhoneApp
             var log = Services.GetRequiredService<IScanLogSink>();
             // Putting back runs once, at start, until it is done: nothing stops it part way.
             foreach (var sentence in await Services.GetRequiredService<FileChanges>().RecoverAsync(CancellationToken.None)) log.Log("audit", "Warning", sentence);
-            // The trial's reminder follows the plan, and a low-storage alert goes if one is due.
-            var notices = Services.GetRequiredService<PhoneNotices>();
-            await notices.RemindAsync(CancellationToken.None);
-            await notices.CheckStorageAsync(CancellationToken.None);
-            // The home screen widgets show how things stand now.
+            // The plan's reminders follow the plan, and the swipe reminders are set for the week ahead.
+            await Services.GetRequiredService<PhoneNotices>().RemindAsync(CancellationToken.None);
+        });
+        // Not part of being ready, which every request of the page waits for: a low-storage alert and what the widgets
+        // show are worked out from the whole library, minutes on a real phone's, and the page stayed blank meanwhile.
+        _ = Task.Run(async () =>
+        {
+            await Ready;
+            await Services.GetRequiredService<PhoneNotices>().CheckStorageAsync(CancellationToken.None);
             await Services.GetRequiredService<PhoneWidgets>().RefreshAsync(CancellationToken.None);
         });
     }

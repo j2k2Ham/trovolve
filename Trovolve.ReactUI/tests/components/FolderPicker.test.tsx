@@ -46,9 +46,9 @@ const up = () => within(dialog()).getByRole('button', { name: 'Up' });
 describe('FolderPicker', () => {
   it('offers the places to start from, none of which is chosen yet', async () => {
     open();
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.getByText('Opening your folders…')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Pictures' })).toBeInTheDocument();
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.queryByText('Opening your folders…')).not.toBeInTheDocument();
     expect(here()).toHaveTextContent('Choose where to start');
     expect(use()).toBeDisabled();
     expect(up()).toBeDisabled();
@@ -113,7 +113,7 @@ describe('FolderPicker', () => {
     expect(await screen.findByRole('button', { name: 'C:\\' })).toBeInTheDocument();
     expect(here()).toHaveTextContent('Choose where to start');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.queryByText('Opening your folders…')).not.toBeInTheDocument();
   });
 
   it.each([

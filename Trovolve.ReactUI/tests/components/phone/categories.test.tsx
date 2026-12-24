@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import { frame, gate, inFrame } from './frame';
 import { photo } from './groups';
 
 const api = vi.hoisted(() => ({ useCategories: vi.fn(), useCategoryPhotos: vi.fn(), useBursts: vi.fn(), deleteChosen: vi.fn(), useCompressVideos: vi.fn(), useCompression: vi.fn(),
-  startCompression: vi.fn(), cancelCompression: vi.fn() }));
+  startCompression: vi.fn(), cancelCompression: vi.fn(), playVideo: vi.fn() }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
 // What the service holds of each category; a category missing is still being read.
@@ -32,6 +32,7 @@ beforeEach(() => {
   api.useCompression.mockImplementation(() => ({ data: compression }));
   api.startCompression.mockResolvedValue(undefined);
   api.cancelCompression.mockResolvedValue(undefined);
+  api.playVideo.mockResolvedValue(undefined);
   api.useCategoryPhotos.mockImplementation((category: string) => ({ data: lists[category] }));
   api.useBursts.mockImplementation(() => ({ data: bursts }));
   api.useCategories.mockImplementation(() => ({ data: report }));
@@ -52,7 +53,7 @@ describe('a category\'s grid (19)', () => {
   it('says it is looking until the service has said, then shows every picture chosen, what they take, and where they were found', async () => {
     const notify = vi.fn(), onBack = vi.fn();
     const { again } = show(<CategoryGrid category="screenshots" title="Screenshots" notify={notify} onBack={onBack} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Looking for them…');
+    expect(screen.getByRole('status')).toHaveTextContent('Finding screenshots…');
     expect(foot('Nothing selected')).toBeDisabled();
     expect(screen.queryByRole('button', { name: /select all/i })).not.toBeInTheDocument();
     lists.screenshots = shots();
@@ -60,7 +61,7 @@ describe('a category\'s grid (19)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Screenshots' })).toBeInTheDocument();
     expect(screen.getByText('6.0 MB')).toBeInTheDocument();
     expect(screen.getByText('selected from 3 screenshots')).toBeInTheDocument();
-    expect(screen.getByText('Found on this iPhone. Nothing was uploaded. Tap a photo to keep it.')).toBeInTheDocument();
+    expect(screen.getByText('Found on this iPhone. Nothing was uploaded. Tap a photo to keep it, or tap it twice to see it.')).toBeInTheDocument();
     expect(tiles('Screenshots').map(t => t.getAttribute('aria-label'))).toEqual(['IMG_1.PNG: to delete', 'IMG_2.PNG: to delete', 'IMG_3.PNG: to delete']);
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalledOnce();
@@ -103,7 +104,7 @@ describe('a category\'s grid (19)', () => {
     const notify = vi.fn();
     show(<CategoryGrid category="messaging" title="Messaging apps" notify={notify} onBack={vi.fn()} />, { platform: 'android' });
     expect(screen.getByText('selected from 2 photos and videos')).toBeInTheDocument();
-    expect(screen.getByText('Found on this phone. Nothing was uploaded. Tap a photo to keep it.')).toBeInTheDocument();
+    expect(screen.getByText('Found on this phone. Nothing was uploaded. Tap a photo to keep it, or tap it twice to see it or play it.')).toBeInTheDocument();
     expect(screen.getByText('0:47')).toBeInTheDocument();
     api.deleteChosen.mockRejectedValueOnce(new Error('You chose not to delete them.'));
     await userEvent.click(foot('Delete 2 items'));
@@ -134,7 +135,7 @@ describe('Bursts (20)', () => {
     show(<BurstsScreen notify={notify} onBack={onBack} />);
     expect(screen.getByText('from 3 extra shots in 2 bursts')).toBeInTheDocument();
     expect(screen.getByText('3.0 MB')).toBeInTheDocument();
-    expect(screen.getByText('Trovolve keeps the sharpest shot in each burst. Tap another shot to keep it instead.')).toBeInTheDocument();
+    expect(screen.getByText('Trovolve keeps the sharpest shot in each burst. Tap another shot to keep it instead, or tap a shot twice to compare it.')).toBeInTheDocument();
     const first = screen.getByRole('region', { name: 'Dec 27, 2023' });
     expect(within(first).getByText('Anaconda, Montana, US · 3 shots')).toBeInTheDocument();
     expect(within(first).getByRole('button', { name: 'B2: kept' })).toHaveAttribute('aria-pressed', 'true');
@@ -154,7 +155,7 @@ describe('Bursts (20)', () => {
 
   it('says it is looking, then one extra shot, or nothing left', () => {
     const { again } = show(<BurstsScreen notify={vi.fn()} onBack={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Looking for them…');
+    expect(screen.getByRole('status')).toHaveTextContent('Finding bursts…');
     bursts = [{ keeper: 'B1', shots: [shot('B1'), shot('B2')] }];
     again(<BurstsScreen notify={vi.fn()} onBack={vi.fn()} />);
     expect(screen.getByText('from 1 extra shot in 1 burst')).toBeInTheDocument();
@@ -232,7 +233,7 @@ describe('Large videos (21) and Compress (22)', () => {
 
   it('says it is looking, then of one video, or that none is left, with nothing to compress', () => {
     const { again } = show(<LargeVideosScreen notify={vi.fn()} onBack={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Looking for them…');
+    expect(screen.getByRole('status')).toHaveTextContent('Finding large videos…');
     videos = [{ video: big(), estimates: { high: null, balanced: null, small: null } }];
     again(<LargeVideosScreen notify={vi.fn()} onBack={vi.fn()} />);
     expect(screen.getByText('in 1 video over 200 MB')).toBeInTheDocument();
@@ -246,7 +247,13 @@ describe('Large videos (21) and Compress (22)', () => {
   it('opens a video before and after, at the quality chosen, and compresses it, going back once it has ended', async () => {
     videos = two();
     const { again } = show(<LargeVideosScreen notify={vi.fn()} onBack={vi.fn()} />, { planGate: pro() });
+    // Its still plays it, in the list and as the original here.
+    await userEvent.click(screen.getAllByRole('button', { name: /^Play / })[0]);
+    expect(api.playVideo).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Compress video' })).not.toBeInTheDocument();
     await userEvent.click(row(/^Anaconda/));
+    await userEvent.click(within(screen.getByRole('figure', { name: 'Original' })).getByRole('button', { name: /^Play / }));
+    expect(api.playVideo.mock.calls[1]).toEqual(api.playVideo.mock.calls[0]);
     expect(screen.getByRole('heading', { level: 1, name: 'Compress video' })).toBeInTheDocument();
     expect(screen.getByText('Saves about 780.0 MB')).toBeInTheDocument();
     expect(screen.getByText('900.0 MB → about 120.0 MB')).toBeInTheDocument();
@@ -360,5 +367,107 @@ describe('Free up space (24)', () => {
     report = { categories: [], unmeasured: 0, storageTotal: 1000 * MB, storageFree: 500 * MB };
     again(<FreeUpSpace notify={vi.fn()} onBack={vi.fn()} />, frame('android', { tablet: true, form: 'tablet' }));
     expect(screen.getByText('Tablet storage is 50% full')).toBeInTheDocument();
+  });
+});
+
+describe('a file opened by a double tap', () => {
+  const full = (name: string) => screen.getByRole('dialog', { name: `${name}, full screen` });
+
+  it('opens a picture of a grid with its details, leaving it chosen as it was, and closes by its button or Escape', async () => {
+    lists.screenshots = [photo('IMG_1.PNG', { fileSizeBytes: MB }), photo('IMG_2.MOV', { isVideo: true, format: undefined, durationSeconds: 12 })];
+    const notify = vi.fn();
+    show(<CategoryGrid category="screenshots" title="Screenshots" notify={notify} onBack={vi.fn()} />);
+    await userEvent.dblClick(screen.getByRole('button', { name: 'IMG_1.PNG: to delete' }));
+    let shown = full('IMG_1.PNG');
+    expect(shown).toHaveTextContent('To delete');
+    expect(shown).toHaveTextContent('PNG · 1.0 MB');
+    expect(shown).toHaveTextContent('In Photo Library');
+    expect(within(shown).getByRole('table', { name: 'Details' })).toHaveTextContent('NameIMG_1.PNG');
+    expect(within(shown).queryByRole('radiogroup', { name: 'Show' })).not.toBeInTheDocument();
+    expect(shown.querySelectorAll('img')).toHaveLength(2);
+    await userEvent.click(within(shown).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: /full screen/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'IMG_1.PNG: to delete' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Kept first, it is still kept once seen; a video shows its play mark, and a format not known as "?".
+    await userEvent.click(screen.getByRole('button', { name: 'IMG_2.MOV: to delete' }));
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 });
+    await userEvent.dblClick(screen.getByRole('button', { name: 'IMG_2.MOV: kept' }));
+    vi.useRealTimers();
+    shown = full('IMG_2.MOV');
+    await userEvent.keyboard('a');
+    expect(shown).toHaveTextContent('Kept');
+    expect(shown).toHaveTextContent('? · 12.0 MB');
+    expect(shown.querySelector('img')).toHaveAttribute('src', expect.stringContaining('/photos/IMG_2.MOV/image'));
+    expect(api.playVideo).toHaveBeenCalledExactlyOnceWith('/Photo Library/IMG_2.MOV');
+    api.playVideo.mockRejectedValueOnce(new Error('It is not on this iPhone any more.'));
+    await userEvent.click(within(shown).getByRole('button', { name: 'Play IMG_2.MOV' }));
+    expect(notify).toHaveBeenLastCalledWith('It is not on this iPhone any more.', 'error');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: /full screen/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'IMG_2.MOV: kept' })).toBeInTheDocument();
+  });
+
+  it('goes to the next picture or the one before by a swipe or the arrow keys, staying at either end', async () => {
+    lists.blurry = [photo('IMG_1.JPG'), photo('IMG_2.JPG'), photo('IMG_3.JPG')];
+    show(<CategoryGrid category="blurry" title="Blurry" notify={vi.fn()} onBack={vi.fn()} />);
+    await userEvent.dblClick(screen.getByRole('button', { name: 'IMG_1.JPG: to delete' }));
+    const swipe = (from: number, to: number) => {
+      const picture = screen.getByRole('dialog', { name: /full screen/ }).querySelector('.touch-pan-y')!;
+      fireEvent.pointerDown(picture, { clientX: from, clientY: 300 });
+      fireEvent.pointerUp(picture, { clientX: to, clientY: 310 });
+    };
+    swipe(300, 100);
+    expect(full('IMG_2.JPG')).toBeInTheDocument();
+    swipe(300, 100);
+    swipe(300, 100);
+    expect(full('IMG_3.JPG')).toBeInTheDocument();
+    swipe(100, 300);
+    expect(full('IMG_2.JPG')).toBeInTheDocument();
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+    expect(full('IMG_1.JPG')).toBeInTheDocument();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(full('IMG_2.JPG')).toBeInTheDocument();
+  });
+
+  it('goes through every burst\'s shots, each starting on itself and not on what it is compared with', async () => {
+    bursts = [{ keeper: 'B2', shots: [photo('B1'), photo('B2')] }, { keeper: 'D1', shots: [photo('D1'), photo('D2')] }];
+    show(<BurstsScreen notify={vi.fn()} onBack={vi.fn()} />);
+    await userEvent.dblClick(screen.getByRole('button', { name: 'B1: to delete' }));
+    await userEvent.click(within(full('B1')).getByRole('radio', { name: 'Kept' }));
+    expect(full('B2')).toBeInTheDocument();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(within(full('B2')).getByRole('radio', { name: 'Kept' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(full('D1')).toBeInTheDocument();
+  });
+
+  it('compares a shot of a burst with the one kept, or the one kept with the next, flipping between them, the kept shot unchanged', async () => {
+    bursts = [
+      { keeper: 'B2', shots: [photo('B1', { fileSizeBytes: MB }), photo('B2', { fileSizeBytes: MB })] },
+      { keeper: 'D1.JPG', shots: [photo('D1.JPG'), photo('D2.HEIC', { fileSizeBytes: MB, takenOn: '2024-01-01T10:00:00', placeName: 'Butte', width: 10, folder: '/Photo Library/Trips', sourcePath: '/Photo Library/Trips/D2.HEIC' })] },
+    ];
+    show(<BurstsScreen notify={vi.fn()} onBack={vi.fn()} />);
+    await userEvent.dblClick(screen.getByRole('button', { name: 'B1: to delete' }));
+    let shown = full('B1');
+    expect(shown).toHaveTextContent('This shot');
+    expect(within(shown).getByRole('table', { name: 'What differs' })).toHaveTextContent('KeptThis shot');
+    expect(within(shown).getByRole('table', { name: 'The same in both' })).toBeInTheDocument();
+    await userEvent.click(within(shown).getByRole('button', { name: 'Show kept' }));
+    shown = full('B2');
+    expect(within(shown).getByRole('radio', { name: 'Kept' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(within(shown).getByRole('button', { name: 'Show this shot' }));
+    await userEvent.click(within(full('B1')).getByRole('radio', { name: 'Kept' }));
+    await userEvent.click(within(full('B2')).getByRole('radio', { name: 'This shot' }));
+    await userEvent.click(within(full('B1')).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: 'B2: kept' })).toBeInTheDocument();
+
+    // The kept shot is compared with the next.
+    await userEvent.dblClick(screen.getByRole('button', { name: 'D1.JPG: kept' }));
+    shown = full('D1.JPG');
+    expect(within(shown).getByRole('radio', { name: 'Next shot' })).toBeInTheDocument();
+    expect(within(shown).queryByRole('table', { name: 'The same in both' })).not.toBeInTheDocument();
+    await userEvent.click(within(shown).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: 'D1.JPG: kept' })).toBeInTheDocument();
   });
 });

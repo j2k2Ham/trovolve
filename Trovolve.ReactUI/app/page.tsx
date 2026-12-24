@@ -8,6 +8,8 @@ import { GroupList } from '../components/GroupList';
 import { AboutWindow, type AboutTopic } from '../components/AboutWindow';
 import { CategoriesView } from '../components/CategoriesView';
 import { HelpWindow } from '../components/HelpWindow';
+import { ScrollBars } from '../components/phone/ScrollBars';
+import { PhoneWindows } from '../components/WindowShell';
 import { SupportWindow } from '../components/SupportWindow';
 import { LimitDialog } from '../components/LimitDialog';
 import type { Area } from '../components/ModeSwitch';
@@ -42,6 +44,7 @@ import { useTheme } from '../lib/theme';
 import type { DuplicateGroupDto, GroupMemberDto, GroupMode, PhotoDto, RemovedFilesDto } from '../types';
 import { FeatureIcon } from '../components/FeatureIcons';
 import { Launch } from '../components/Launch';
+import { Loading } from '../components/Loading';
 
 // Removed files are moved here, inside the scanned folder, rather than erased.
 const REMOVED_FOLDER = '_Trovolve_Removed';
@@ -120,8 +123,8 @@ export default function HomePage() {
     setTab(next === 'organize' ? 'organize' : 'cleanup');
     if (next === 'organize') setOrganizing(true);
   };
-  // On a phone, the tab showing. Clean up and Organize are the two areas; turning to the tab showing goes back to its first screen.
-  const [tab, setTab] = useState<TabId>('cleanup');
+  // On a phone, the tab showing: Library as the app opens (Jamie, 2026-12-23). Clean up and Organize are the two areas; turning to the tab showing goes back to its first screen.
+  const [tab, setTab] = useState<TabId>('library');
   const turnToTab = (next: TabId) => {
     if (next === tab) { setReviewing(false); return; }
     if (next === 'cleanup') turnTo('clean');
@@ -425,11 +428,12 @@ export default function HomePage() {
         </div>
   );
   const cleanScreen = screen === 'waiting' ? (
-          <p className="flex flex-1 items-center justify-center text-t2">Loading…</p>
+          <div className="flex-1">{!offline && <Loading says="Loading your results…" />}</div>
         ) : screen === 'setup' ? (
           <SetupScreen scanning={scanning} progress={progress.data} log={logs} hasResults={hasResults} blank={fresh && chosen === undefined} onStarted={started} onBack={() => setChosen('results')} notify={push} />
         ) : (
           <>
+            {!categories && !data && !offline && <Loading says={mode === 'duplicates' ? 'Finding your duplicates…' : 'Finding similar shots…'} />}
             {/* On a narrow screen the bar wraps: the tabs and the switch, then the search, then what deleting would free. */}
             <div className={`min-h-[72px] shrink-0 flex-wrap items-stretch gap-x-5 gap-y-2.5 border-b border-line px-4 pb-3 lg:flex-nowrap lg:px-6 lg:pb-0 ${showReview ? 'hidden lg:flex' : 'flex'}`}>
               <div className="flex h-12 gap-6 lg:h-auto" role="tablist">
@@ -467,7 +471,7 @@ export default function HomePage() {
                     <p className="text-[13.5px] lg:text-[14.5px]">
                       {removable > 0
                         ? <><span className="font-semibold">{removable.toLocaleString()}</span> duplicate {removable === 1 ? 'file' : 'files'} taking <span className="font-semibold">{formatBytes(reclaimable)}</span><span className="lg:hidden xl:inline">. The best copy of each picture or video is kept.</span></>
-                        : !data && <span className="text-t2">Loading…</span>}
+                        : null}
                     </p>
                   </div>
                   <button type="button" disabled={busy || removable === 0} onClick={() => ask({ scope: 'all', count: removable, bytes: reclaimable })}
@@ -509,7 +513,7 @@ export default function HomePage() {
       {platform ? (
         <PhoneApp platform={platform} tab={tab} status={status.data}
           notice={offlineNotice} toasts={toasts} removeToast={remove}
-          theme={themeChoice} version={about?.version} errorCount={errors.length} onTheme={setTheme} settings={settings} onSettings={changeSettings} onTab={turnToTab}
+          theme={themeChoice} version={about?.version} timings={about?.timings} errorCount={errors.length} onTheme={setTheme} settings={settings} onSettings={changeSettings} onTab={turnToTab}
           scanning={scanning} progress={progress.data} onStarted={started} onStopScan={() => void stop()} notify={push}
           onErrors={() => setErrorsOpen(true)} onSupport={() => setSupportOpen(true)} onHelp={() => setHelpOpen(true)} onAbout={topic => setAboutOpen(topic ?? 'about')} reading={aboutOpen !== undefined} />
       ) : (
@@ -589,7 +593,7 @@ export default function HomePage() {
               <p>{goingSaid(held, bin)}</p>
               {erasedFolders(held).length > 0 && (
                 <p className="font-semibold text-rose-t">
-                  {erasedFolders(held).length === 1 ? 'This folder is' : 'These folders are'} on a drive with no {bin}: {erasedFolders(held).map(f => f.path).join(', ')}. Its files are erased for good, and cannot be got back.
+                  {erasedFolders(held).length === 1 ? 'This folder is' : 'These folders are'} on a drive with no {bin}: {erasedFolders(held).map(f => f.path).join(', ')}. Its files are erased for good, and cannot be restored.
                 </p>
               )}
               <ul aria-label="Folders that will be emptied" className="space-y-1 pt-1">
@@ -620,11 +624,15 @@ export default function HomePage() {
         <BackupNoteDialog onTerms={() => setAboutOpen('terms')} onPair={() => setPairOpen(true)}
           onAccept={() => void backupNote.accept().catch((e: Error) => push(`Trovolve could not keep your answer: ${e.message}`, 'error'))} />
       )}
-      {helpOpen && <HelpWindow platform={platform ?? 'computer'} onGo={goTo} onClose={() => setHelpOpen(false)} />}
-      {aboutOpen && <AboutWindow start={aboutOpen} onClose={() => setAboutOpen(undefined)} />}
-      {/* The guide and the errors take Support's place, as both open beneath a window of its kind. */}
-      {supportOpen && <SupportWindow errors={errors} notify={push} onClose={() => setSupportOpen(false)}
-        onHelp={() => { setSupportOpen(false); setHelpOpen(true); }} onErrors={() => { setSupportOpen(false); setErrorsOpen(true); }} />}
+      <PhoneWindows.Provider value={platform}>
+        {platform && <ScrollBars />}
+        {helpOpen && <HelpWindow platform={platform ?? 'computer'} onGo={goTo} onClose={() => setHelpOpen(false)} />}
+        {/* Support takes About's place, as the guide and the errors take Support's. */}
+        {aboutOpen && <AboutWindow start={aboutOpen} onSupport={() => { setAboutOpen(undefined); setSupportOpen(true); }} onClose={() => setAboutOpen(undefined)} />}
+        {/* The guide and the errors take Support's place, as both open beneath a window of its kind. */}
+        {supportOpen && <SupportWindow errors={errors} notify={push} onClose={() => setSupportOpen(false)}
+          onHelp={() => { setSupportOpen(false); setHelpOpen(true); }} onErrors={() => { setSupportOpen(false); setErrorsOpen(true); }} />}
+      </PhoneWindows.Provider>
       {askContinue && <ContinueQuestion onAnswer={answerContinue} onClose={() => setAskContinue(false)} />}
       {settingsOpen && <SettingsWindow settings={settings} onChange={changeSettings} notify={push} onClose={() => setSettingsOpen(false)} />}
       {pairOpen && <PairWindow notify={push} onClose={() => setPairOpen(false)} />}

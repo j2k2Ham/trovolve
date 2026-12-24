@@ -127,7 +127,7 @@ internal sealed class WebSignIn : IWebSignIn
 
 /// <summary>Where a cloud service sends the person back after signing in: hands the address over, and shows Trovolve again.</summary>
 [Activity(Exported = true, NoHistory = true, Theme = "@android:style/Theme.Translucent.NoTitleBar")]
-[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataScheme = "com.j2k2ham.trovolve.auth")]
+[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataScheme = "com.lostcreekforge.trovolve.auth")]
 public sealed class SignInReturn : Activity
 {
     /// <inheritdoc />

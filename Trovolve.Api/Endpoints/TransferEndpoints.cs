@@ -12,7 +12,7 @@ namespace Trovolve.Api.Endpoints;
 /// </summary>
 internal sealed class TransferEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private readonly PhoneSending? _sending;
     private readonly PhoneReceiving? _receiving;
 

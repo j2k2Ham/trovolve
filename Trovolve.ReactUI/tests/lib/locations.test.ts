@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detailRows, heldLine, hostOf, isCloud, isServer, masked, progressLine, SERVER_KINDS, startingSettings, statusLine, storageAmount } from '../../lib/locations';
+import { detailRows, hostOf, isCloud, isServer, masked, progressLine, SERVER_KINDS, startingSettings, statusLine, storageAmount } from '../../lib/locations';
 import { location } from '../fixtures';
 
 describe('what a location is', () => {
@@ -31,15 +31,12 @@ describe('what a location is', () => {
     expect([storageAmount(2 * 1024 ** 4), storageAmount(500 * 1024 ** 3)]).toEqual(['2.00 TB', '500.00 GB']);
   });
 
-  it('says why the free plan keeps the location backups went to', () => {
-    expect(heldLine('Dropbox')).toBe('Dropbox is the only location besides your computer the free plan can use, as your backups are there. Pro backs up to as many locations as you like.');
-  });
-
   it('shows a key masked, and how far a backup to it has got or why it stopped', () => {
     expect([masked('AKIA1234567Q2F'), masked('short')]).toEqual(['AKIA…7Q2F', '••••']);
     expect(progressLine({ id: 'x', done: 84, total: 380, bytes: 1024 ** 3, totalBytes: 4 * 1024 ** 3, problem: null })).toBe('84 of 380 · 1.00 GB of 4.00 GB');
     expect(progressLine({ id: 'x', done: 0, total: 0, bytes: 0, totalBytes: 0, problem: null })).toBe('Nothing to send');
     expect(progressLine({ id: 'x', done: 0, total: 1, bytes: 0, totalBytes: 1, problem: 'Full.' })).toBe('Full.');
+    // The free plan's day used: what is left waits for tomorrow.
   });
 });
 

@@ -2,7 +2,7 @@ namespace Trovolve.Domain.Services;
 
 /// <summary>Something the store sells, priced as the store says for the person's own country.</summary>
 /// <param name="Id">The store's id for it.</param>
-/// <param name="Price">The price as the store writes it, such as "$19.99".</param>
+/// <param name="Price">The price as the store writes it, such as "$29.99".</param>
 /// <param name="Amount">The price as a number, in <paramref name="Currency"/>.</param>
 /// <param name="Currency">The currency's ISO 4217 code, such as "USD".</param>
 public sealed record StoreProduct(string Id, string Price, decimal Amount, string Currency);
@@ -12,7 +12,8 @@ public sealed record StoreProduct(string Id, string Price, decimal Amount, strin
 /// <param name="Bought">When it was bought, or its trial began.</param>
 /// <param name="Expires">When it renews or runs out; null when it never does.</param>
 /// <param name="Trial">It is in its free trial.</param>
-public sealed record StorePurchase(string ProductId, DateTimeOffset Bought, DateTimeOffset? Expires, bool Trial);
+/// <param name="Renews">It renews at <paramref name="Expires"/>; false once the person has cancelled, so that it ends then.</param>
+public sealed record StorePurchase(string ProductId, DateTimeOffset Bought, DateTimeOffset? Expires, bool Trial, bool Renews = true);
 
 /// <summary>How a purchase ended.</summary>
 public enum StoreAnswer

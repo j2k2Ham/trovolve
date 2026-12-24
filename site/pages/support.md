@@ -12,7 +12,7 @@ On a phone or tablet, into Recently Deleted in Photos (the bin on Android), wher
 
 ### How do I erase them for good?
 
-On a computer, choose **Move to Recycle Bin** in the menu (**Move to Trash** on a Mac). {{name}} says how many files are waiting and how much space they take, and asks before anything goes. They can be got back from the Recycle Bin until it is emptied. A folder on a drive with no Recycle Bin, such as a memory card or a network share, is erased for good, and {{name}} names it in red before it asks.
+On a computer, choose **Move to Recycle Bin** in the menu (**Move to Trash** on a Mac). {{name}} says how many files are waiting and how much space they take, and asks before anything goes. You can restore them from the Recycle Bin until it is emptied. A folder on a drive with no Recycle Bin, such as a memory card or a network share, is erased for good, and {{name}} names it in red before it asks.
 
 On a phone or tablet, empty Recently Deleted in Photos, or the bin in your gallery app.
 
@@ -27,6 +27,18 @@ Large videos, screenshots, bursts, blurry shots, and what messaging apps such as
 ### Does {{name}} upload my photos?
 
 No. {{name}} runs on your own device, and nothing is uploaded: your photos, and everything {{name}} learns about them, stay there. They go only where you send them: to your own computer, or to the cloud storage and servers you connect. {{name}} has no ads, and does not track what is in your photos. See the privacy policy.
+
+### Does the map send where my photos were taken?
+
+No. The map of the world is part of {{name}} and is drawn on your own device, so it works with no connection, and neither where your photos were taken nor what you look at is sent to anyone. It shows countries, regions, larger towns and main roads, not streets.
+
+### Where can I back up on the free plan?
+
+To your own computer. Cloud storage (Google Drive, OneDrive and Dropbox) and your own servers are part of Pro. If Pro ends, {{name}} stops backing up to them, and nothing already there is deleted.
+
+### Why does a video show no picture?
+
+The picture is made by your phone or computer itself, so a video it cannot read shows only a play mark. On a phone, one kept only in iCloud is fetched first. A video {{name}} cannot show may still play in another app.
 
 ### Why does {{name}} not show all my photos on my iPhone or iPad?
 

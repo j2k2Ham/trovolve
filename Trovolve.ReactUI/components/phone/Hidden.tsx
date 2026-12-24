@@ -1,19 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { deleteHidden, hideItems, lockVault, organizeThumbnailUrl, recoverVault, turnOnVault, unhideItems, unlockVault, useVault, vaultImageUrl, vaultRecoveryKey, vaultThumbnailUrl } from '../../lib/apiClient';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { deleteHidden, hideItems, lockVault, recoverVault, turnOffVault, turnOnVault, unhideItems, unlockVault, useVault, vaultImageUrl, vaultRecoveryKey, vaultThumbnailUrl } from '../../lib/apiClient';
 import { items } from '../../lib/fixes';
-import { deleteQuestion, hiddenTile, hideNote, infoLine, introLine, restoreLine, unlockLabel, warningLine } from '../../lib/hidden';
-import { formatDuration } from '../../lib/format';
+import { deleteQuestion, hiddenTile, hideNote, infoLine, introLine, restoreLine, turnedOffLine, turnOffQuestion, unlockLabel, warningLine } from '../../lib/hidden';
 import { deviceWord, usePhone } from '../../lib/phone';
-import { limitLine } from '../../lib/plan';
+import { hiddenEndsLine, limitLine, planDate, planEnding } from '../../lib/plan';
 import type { OrganizeFileDto, VaultDto, VaultItemDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
 import { CollectionTile } from './CollectionTile';
 import { PhoneButton, StickyFooter } from './Controls';
-import { VaultIcon, VideoIcon } from './Icons';
-import { PhotoGrid } from './PhotoGrid';
+import { VideoStill } from '../VideoStill';
+import { CopyIcon, VaultIcon } from './Icons';
+import { PhotoMonths } from './PhotoMonths';
+import { PickArea } from './PickArea';
 import { usePlanGate } from './ProSheet';
 import { LayerScreen, PushedHeader, useInPlace } from './Screens';
 import { ConfirmSheet, Sheet } from './Sheet';
+import { Loading, PicturesLoading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
 
@@ -57,6 +59,7 @@ export function HiddenScreen({ files, notify, onClose }: { readonly files: reado
   const [picking, setPicking] = useState(false);
   const [viewing, setViewing] = useState<VaultItemDto>();
   const [busy, setBusy] = useState(false);
+  const [turningOff, setTurningOff] = useState(false);
   useRestoreEnded(data, notify);
 
   async function act(run: () => Promise<void>) {
@@ -68,6 +71,7 @@ export function HiddenScreen({ files, notify, onClose }: { readonly files: reado
   const unlock = () => act(async () => { await unlockVault(); });
   const showKey = () => act(async () => setKey(await vaultRecoveryKey()));
   const addPhotos = () => (free ? gate.offer('vault', () => setPicking(true)) : setPicking(true));
+  const turnOff = () => act(async () => notify(turnedOffLine(await turnOffVault()), 'ok'));
 
   const stage = data?.stage;
   const header = <PushedHeader title="Hidden" onBack={inPlace ? undefined : onClose}
@@ -76,7 +80,7 @@ export function HiddenScreen({ files, notify, onClose }: { readonly files: reado
     ? (
       <StickyFooter>
         {free
-          ? <PhoneButton disabled={busy} onClick={() => gate.offer('vault', () => void turnOn())}>Get Pro</PhoneButton>
+          ? <PhoneButton disabled={busy} onClick={() => gate.subscribe('vault', () => void turnOn())}>Get Pro</PhoneButton>
           : <>
             <PhoneButton disabled={busy} onClick={() => void turnOn()}>Turn on Hidden</PhoneButton>
             <PhoneButton kind="secondary" onClick={() => setRestoring(true)}>Restore with a recovery key</PhoneButton>
@@ -93,53 +97,83 @@ export function HiddenScreen({ files, notify, onClose }: { readonly files: reado
 
   const restore = restoreLine(data);
   const warning = data ? warningLine(data.notBackedUp) : null;
+  // A cancelled plan ending while Hidden holds items: it turns off then, its items back in the library.
+  const ending = stage !== undefined && stage !== 'off' && data!.count > 0 ? planEnding(gate.plan, new Date()) : null;
+  const device = deviceWord(platform, tablet);
+  const offQuestion = turnOffQuestion(platform, device, data?.count ?? 0, data?.computer ?? null);
   return (
-    <LayerScreen label="Hidden" frozen={picking || viewing !== undefined || key !== undefined || restoring} onBack={onClose} footer={footer}>
+    <LayerScreen label="Hidden" frozen={picking || viewing !== undefined || key !== undefined || restoring || turningOff} onBack={onClose} footer={footer}>
       {header}
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
         {vault.error !== undefined && <p role="alert" className="px-4 py-10 text-center text-[15px] text-t2">The hidden vault could not be opened: {said(vault.error)}</p>}
+        {vault.error === undefined && !data && <Loading says="Opening Hidden…" />}
         {stage === 'off' && <Closed title="Hidden vault" line={introLine(platform)} />}
         {stage === 'locked' && <Closed title="Hidden is locked" line={items(data!.count)} />}
+        {ending && (
+          <div role="note" className="mx-4 mt-3 flex flex-col gap-2 rounded-cell bg-amber-soft px-4 py-3.5 text-[14px] leading-[1.45] text-amber">
+            <p>{ending.what} ends on {planDate(ending.until)}. {hiddenEndsLine(data!.count)} Unhide or delete them before then to choose what happens to each.</p>
+            <button type="button" onClick={() => gate.subscribe('vault')} className="self-start font-semibold text-acc">Keep Pro</button>
+          </div>
+        )}
         {restore && <p role="status" className="px-4 py-3 text-center text-[14px] text-t2">{restore}</p>}
         {stage === 'open' && <>
           {data!.items.length === 0
             ? <p className="px-4 py-12 text-center text-[15px] text-t2">Nothing is hidden yet. Add photos to keep them here.</p>
             : (
-              <ul className="grid grid-cols-4 gap-[2px]">
-                {data!.items.map(item => (
-                  <li key={item.id}>
-                    <button type="button" aria-label={item.name} onClick={() => setViewing(item)} className="relative block aspect-square w-full overflow-hidden bg-fill">
-                      {item.isVideo
-                        ? <span aria-hidden className="absolute inset-0 grid place-items-center text-t2"><VideoIcon size={20} /></span>
-                        : <img src={vaultThumbnailUrl(item.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <div className="relative">
+                <PicturesLoading of="hidden" says="Loading your hidden photos and videos…" />
+                <ul className="grid grid-cols-4 gap-[2px]">
+                  {data!.items.map(item => (
+                    <li key={item.id}>
+                      <button type="button" aria-label={item.name} onClick={() => setViewing(item)} className="relative block aspect-square w-full overflow-hidden bg-fill">
+                        {item.isVideo
+                          ? <VideoStill src={vaultThumbnailUrl(item.id)} className="absolute inset-0" />
+                          : <img src={vaultThumbnailUrl(item.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           <div className="flex flex-col gap-3 px-4 py-4">
             <p className="rounded-cell bg-cell px-4 py-3.5 text-[14px] leading-[1.45] text-t2">{infoLine(platform, data!.computer)}</p>
             {warning && <p role="note" className="rounded-cell bg-amber-soft px-4 py-3.5 text-[14px] leading-[1.45] text-amber">{warning}</p>}
             <button type="button" onClick={() => void showKey()} className="self-start text-[15px] font-semibold text-acc">Show recovery key</button>
+            <button type="button" disabled={busy} onClick={() => setTurningOff(true)} className="self-start text-[15px] font-semibold text-danger-t">Turn off Hidden</button>
           </div>
         </>}
       </div>
-      {key !== undefined && <KeySheet recoveryKey={key} onClose={() => setKey(undefined)} />}
+      {key !== undefined && <KeySheet recoveryKey={key} notify={notify} onClose={() => setKey(undefined)} />}
       {restoring && <RestoreSheet computer={data?.computer ?? null} notify={notify} onClose={() => setRestoring(false)} />}
-      {picking && <HidePicker files={files} note={hideNote(platform, deviceWord(platform, tablet))} notify={notify} onClose={() => setPicking(false)} />}
+      {picking && <HidePicker files={files} note={hideNote(platform, device)} notify={notify} onClose={() => setPicking(false)} />}
       {viewing && <HiddenViewer item={viewing} bin={words.bin} notify={notify} onClose={() => setViewing(undefined)} />}
+      {turningOff && <ConfirmSheet title={offQuestion.title} lines={offQuestion.lines} confirmLabel="Turn off Hidden" busy={busy}
+        onConfirm={() => { setTurningOff(false); void turnOff(); }} onCancel={() => setTurningOff(false)} />}
     </LayerScreen>
   );
 }
 
-/** The recovery key, to write down: shown once as the vault is turned on, and again while it is open. */
-function KeySheet({ recoveryKey, onClose }: { readonly recoveryKey: string; onClose(): void }) {
+/** The recovery key, to write down or copy: shown once as the vault is turned on, and again while it is open. */
+function KeySheet({ recoveryKey, notify, onClose }: { readonly recoveryKey: string; notify: Notify; onClose(): void }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(recoveryKey);
+      notify('Copied to clipboard.', 'ok');
+    } catch {
+      // A web view without the clipboard (or refused it) still shows the key, to be selected and copied by hand.
+      notify('Trovolve could not copy the key. Select it above and copy it.', 'info');
+    }
+  };
   return (
     <Sheet title="Recovery key" bare onClose={onClose}>
       <div className="flex flex-col gap-3 px-5 pb-2 pt-4">
         <h2 className="font-title text-[21px] font-bold">Write down your recovery key</h2>
         <p className="text-[15px] leading-[1.45] text-t2">With it, a new phone paired with your computer brings your hidden items back from its backups. Without it, nobody can open them, Trovolve included. Keep it somewhere safe, away from this phone.</p>
-        <p aria-label="Your recovery key" className="rounded-cell bg-fill px-4 py-3 text-center font-code text-[17px] font-semibold tracking-wide [overflow-wrap:anywhere]">{recoveryKey}</p>
+        <div className="flex items-center gap-2">
+          <p aria-label="Your recovery key" className="min-w-0 flex-1 select-text rounded-cell bg-fill px-4 py-3 text-center font-code text-[17px] font-semibold tracking-wide [overflow-wrap:anywhere]">{recoveryKey}</p>
+          <button type="button" aria-label="Copy to clipboard" title="Copy to clipboard" onClick={() => void copy()}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-cell bg-fill text-acc"><CopyIcon /></button>
+        </div>
       </div>
       <div className="flex flex-col gap-2 px-4 pt-3"><PhoneButton onClick={onClose}>I wrote it down</PhoneButton></div>
     </Sheet>
@@ -181,7 +215,7 @@ function RestoreSheet({ computer, notify, onClose }: { readonly computer: string
 function HidePicker({ files, note, notify, onClose }: { readonly files: readonly OrganizeFileDto[]; readonly note: string; notify: Notify; onClose(): void }) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const tap = (id: string) => setPicked(before => { const next = new Set(before); if (!next.delete(id)) next.add(id); return next; });
+  const tap = useCallback((id: string) => setPicked(before => { const next = new Set(before); if (!next.delete(id)) next.add(id); return next; }), []);
   async function hide() {
     setBusy(true);
     try {
@@ -202,8 +236,7 @@ function HidePicker({ files, note, notify, onClose }: { readonly files: readonly
       </StickyFooter>
     )}>
       <PushedHeader title="Choose photos to hide" onBack={onClose} />
-      <PhotoGrid selecting selected={picked} onTap={tap}
-        items={files.map(f => ({ id: f.id, name: f.name, thumbnail: f.isVideo ? undefined : organizeThumbnailUrl(f.id), duration: f.durationSeconds == null ? undefined : formatDuration(f.durationSeconds) }))} />
+      <PickArea ids={files.map(f => f.id)} choosing picked={picked} onPicked={setPicked}><PhotoMonths files={files} selecting selected={picked} onTap={tap} /></PickArea>
     </LayerScreen>
   );
 }
@@ -245,9 +278,9 @@ function HiddenViewer({ item, bin, notify, onClose }: { readonly item: VaultItem
       </StickyFooter>
     )}>
       <PushedHeader title={item.name} subtitle={taken} onBack={onClose} />
-      <div className="flex flex-1 items-center justify-center bg-black">
+      <div className="relative flex flex-1 items-center justify-center bg-black">
         {item.isVideo
-          ? <p className="px-6 py-24 text-center text-[15px] text-white/70">Trovolve cannot play videos yet.</p>
+          ? <><VideoStill src={vaultImageUrl(item.id)} play={0} fit="contain" className="absolute inset-0" /><p className="relative rounded-full bg-black/60 px-4 py-2 text-center text-[15px] text-white">Unhide this video to play it.</p></>
           : <img src={vaultImageUrl(item.id)} alt={item.name} className="max-h-full max-w-full object-contain" />}
       </div>
       {asking && <ConfirmSheet title={question.title} lines={limit ? [...question.lines, limit] : question.lines} confirmLabel="Delete" busy={busy}

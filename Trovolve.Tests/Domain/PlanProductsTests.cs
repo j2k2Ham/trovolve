@@ -12,8 +12,8 @@ public class PlanProductsTests
     [Test]
     [Arguments(PlanKind.Yearly, PlanProducts.Yearly)]
     [Arguments(PlanKind.Monthly, PlanProducts.Monthly)]
-    [Arguments(PlanKind.Lifetime, PlanProducts.Lifetime)]
     [Arguments(PlanKind.Family, PlanProducts.Family)]
+    [Arguments(PlanKind.FamilyMonthly, PlanProducts.FamilyMonthly)]
     public async Task Each_Plan_Has_The_Stores_Id_And_The_Id_Names_The_Plan(PlanKind kind, string id, CancellationToken ct)
     {
         await Assert.That(PlanProducts.IdOf(kind)).IsEqualTo(id);
@@ -25,7 +25,7 @@ public class PlanProductsTests
     {
         await Assert.That(PlanProducts.IdOf(PlanKind.None)).IsNull();
         await Assert.That(PlanProducts.KindOf("com.example.coins")).IsEqualTo(PlanKind.None);
-        await Assert.That(PlanProducts.All).IsEquivalentTo([PlanProducts.Yearly, PlanProducts.Monthly, PlanProducts.Lifetime, PlanProducts.Family], CollectionOrdering.Matching);
+        await Assert.That(PlanProducts.All).IsEquivalentTo([PlanProducts.Yearly, PlanProducts.Monthly, PlanProducts.Family, PlanProducts.FamilyMonthly], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -47,17 +47,32 @@ public class PlanProductsTests
     }
 
     [Test]
-    public async Task The_Widest_Plan_Bought_Wins_Family_Then_Lifetime_Then_Yearly_Then_Monthly(CancellationToken ct)
+    public async Task The_Widest_Plan_Bought_Wins_Family_Then_Pro_The_Yearly_Of_Each_First(CancellationToken ct)
     {
         var monthly = new StorePurchase(PlanProducts.Monthly, Now, Now.AddMonths(1), Trial: false);
         var yearly = new StorePurchase(PlanProducts.Yearly, Now, Now.AddYears(1), Trial: false);
-        var lifetime = new StorePurchase(PlanProducts.Lifetime, Now, null, Trial: false);
         var family = new StorePurchase(PlanProducts.Family, Now, Now.AddYears(1), Trial: false);
+        var familyMonthly = new StorePurchase(PlanProducts.FamilyMonthly, Now, Now.AddMonths(1), Trial: false);
+        // A store that says no end counts as standing.
+        var unending = new StorePurchase(PlanProducts.Monthly, Now, null, Trial: false);
 
         await Assert.That(PlanProducts.PlanFrom([monthly, yearly], Now).Kind).IsEqualTo(PlanKind.Yearly);
-        await Assert.That(PlanProducts.PlanFrom([yearly, lifetime, monthly], Now)).IsEqualTo(new Entitlement(PlanTier.Pro, PlanKind.Lifetime, Now));
-        await Assert.That(PlanProducts.PlanFrom([lifetime, family], Now).Tier).IsEqualTo(PlanTier.Family);
+        await Assert.That(PlanProducts.PlanFrom([unending], Now)).IsEqualTo(new Entitlement(PlanTier.Pro, PlanKind.Monthly, Now));
+        await Assert.That(PlanProducts.PlanFrom([yearly, family, monthly], Now).Tier).IsEqualTo(PlanTier.Family);
+        await Assert.That(PlanProducts.PlanFrom([yearly, familyMonthly], Now)).IsEqualTo(new Entitlement(PlanTier.Family, PlanKind.FamilyMonthly, Now, Now.AddMonths(1)));
+        await Assert.That(PlanProducts.PlanFrom([familyMonthly, family], Now).Kind).IsEqualTo(PlanKind.Family);
         await Assert.That(PlanProducts.PlanFrom([monthly], Now).Tier).IsEqualTo(PlanTier.Pro);
+    }
+
+    [Test]
+    public async Task A_Plan_Cancelled_Ends_Rather_Than_Renewing_As_The_Store_Says(CancellationToken ct)
+    {
+        var cancelled = PlanProducts.PlanFrom([new StorePurchase(PlanProducts.Monthly, Now, Now.AddDays(3), Trial: false, Renews: false)], Now);
+        await Assert.That((cancelled.Renews, cancelled.Ending)).IsEqualTo((false, true));
+        // Renewing, free, or with no end the store gives, nothing ends.
+        await Assert.That(PlanProducts.PlanFrom([new StorePurchase(PlanProducts.Monthly, Now, Now.AddDays(3), Trial: false)], Now).Ending).IsFalse();
+        await Assert.That((Entitlement.Free with { Renews = false }).Ending).IsFalse();
+        await Assert.That(PlanProducts.PlanFrom([new StorePurchase(PlanProducts.Monthly, Now, null, Trial: false, Renews: false)], Now).Ending).IsFalse();
     }
 
     [Test]

@@ -17,7 +17,7 @@ namespace Trovolve.Api.Endpoints;
 /// </summary>
 internal sealed class BackupEndpoints
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions Json = ApiJson.Reading;
     private const string OnlyAPhone = "Only a phone backs up.";
     private const string OnlyAComputer = "Only a computer keeps phones' backups.";
     private readonly PhoneBackup? _phone;
@@ -240,6 +240,7 @@ internal sealed class BackupEndpoints
         Stage = s.Stage.ToString().ToLowerInvariant(), Computer = s.Computer, Folder = s.Folder, Waiting = s.Waiting, WaitingBytes = s.WaitingBytes, OnComputer = s.OnComputer,
         Done = s.Done, Total = s.Total, Bytes = s.Bytes, TotalBytes = s.TotalBytes, LastChecked = Time(s.LastChecked), LastBackup = Time(s.LastBackup),
         Strip = [.. s.Strip.Select(t => new BackupTileDto { Id = t.Id, Done = t.Done })], Problem = s.Problem, Settings = Dto(s.Settings),
+        FreePerDay = s.FreePerDay, LeftToday = s.LeftToday, Held = s.Held,
     };
 
     private static BackupSettingsDto Dto(BackupSettings s) => new()

@@ -11,10 +11,13 @@ public sealed class PageViewController : UIViewController
     private WKWebView? _web;
     // The page's theme, which the status bar's icons follow: light on dark, dark on light.
     private bool _light;
+    // The launch screen's mark, under the page until the page says its theme, by which time its launch is drawn over it.
+    private UIImageView? _mark;
 
     /// <summary>The page on screen, which the system's own pickers are shown over.</summary>
     public static PageViewController? Shown { get; private set; }
 
+    /// <summary>Makes the web view the page is shown in, over the launch's mark.</summary>
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
@@ -38,9 +41,17 @@ public sealed class PageViewController : UIViewController
         _web.ScrollView.ContentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior.Never;
         // Lets Safari on a Mac look inside the page while the phone is plugged in.
         if (OperatingSystem.IsIOSVersionAtLeast(16, 4)) _web.Inspectable = true;
+        // Where the launch screen and the page's launch both draw it (LaunchScreen.storyboard), so nothing blinks between them.
+        _mark = new UIImageView(UIImage.FromBundle("LaunchMark")) { TranslatesAutoresizingMaskIntoConstraints = false, ContentMode = UIViewContentMode.ScaleAspectFit };
+        View.AddSubview(_mark);
+        NSLayoutConstraint.ActivateConstraints([
+            _mark.WidthAnchor.ConstraintEqualTo(132), _mark.HeightAnchor.ConstraintEqualTo(120),
+            _mark.CenterXAnchor.ConstraintEqualTo(View.CenterXAnchor), _mark.CenterYAnchor.ConstraintEqualTo(View.CenterYAnchor, -47.5f),
+        ]);
         View.AddSubview(_web);
     }
 
+    /// <summary>Loads the page the first time the screen shows.</summary>
     public override void ViewDidAppear(bool animated)
     {
         base.ViewDidAppear(animated);
@@ -54,6 +65,7 @@ public sealed class PageViewController : UIViewController
     /// <summary>Tells the page a notification was tapped, so that it asks what to open.</summary>
     public void TellNotice() => InvokeOnMainThread(() => _web?.EvaluateJavaScript("window.dispatchEvent(new Event('trovolve-notice'))", (_, _) => { }));
 
+    /// <summary>The status bar's icons dark on the light theme, light on the dark.</summary>
     public override UIStatusBarStyle PreferredStatusBarStyle() => _light ? UIStatusBarStyle.DarkContent : UIStatusBarStyle.LightContent;
 
     // What the page says of its theme, so that the status bar's icons match it.
@@ -62,6 +74,8 @@ public sealed class PageViewController : UIViewController
         public override void DidReceiveScriptMessage(WKUserContentController userContentController, WKScriptMessage message)
         {
             page._light = message.Body?.ToString() == "light";
+            page._mark?.RemoveFromSuperview();
+            page._mark = null;
             page.SetNeedsStatusBarAppearanceUpdate();
         }
     }

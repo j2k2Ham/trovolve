@@ -3,6 +3,7 @@ import { Scrim } from './Scrim';
 import { createPortal } from 'react-dom';
 import { browseFolders } from '../lib/apiClient';
 import type { FolderDto, FolderListingDto } from '../types';
+import { Loading } from './Loading';
 
 interface Props {
   readonly title: string;
@@ -83,7 +84,7 @@ export function FolderPicker({ title, startAt, pickLabel = 'Use this folder', ot
           </nav>
           <div className="overflow-y-auto p-3">
             {error && <p role="alert" className="px-3 py-2 text-[13.5px] text-rose-t [overflow-wrap:anywhere]">{error}</p>}
-            {loading && !listing && <p className="px-3 py-2 text-[13.5px] text-t3">Loading…</p>}
+            {loading && !listing && <Loading says="Opening your folders…" />}
             {listing && listing.folders.length === 0 && <p className="px-3 py-2 text-[13.5px] text-t3">No folders inside this one.</p>}
             <ul>
               {listing?.folders.map(f => (

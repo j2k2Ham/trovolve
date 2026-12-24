@@ -1,18 +1,19 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LIBRARY_PAGE, LibraryScreen } from '../../../components/phone/Library';
+import { LibraryScreen } from '../../../components/phone/Library';
 import type { Album, Library, LibraryFilter } from '../../../lib/library';
 import type { PhoneFrame, Platform } from '../../../lib/phone';
-import type { LibraryBackupDto, OrganizeApplyDto, OrganizeFileDto, PhotoDto, SafeReviewDto } from '../../../types';
+import type { LibraryBackupDto, OrganizeApplyDto, PhotoDto, SafeReviewDto } from '../../../types';
 import { organizeFile, organizePlace, plan, safeReview } from '../../fixtures';
+import { deferred } from '../../deferred';
 import { frame, gate, inFrame } from './frame';
 
 const api = vi.hoisted(() => ({
   usePhotoAccess: vi.fn(), planOrganize: vi.fn(), applyOrganize: vi.fn(), removeOrganize: vi.fn(), undoChange: vi.fn(), chooseMorePhotos: vi.fn(),
   usePhotoDetails: vi.fn(), setFavorite: vi.fn(), sharePhoto: vi.fn(), useSearch: vi.fn(), refreshSearch: vi.fn(),
-  useTrips: vi.fn(), useTrip: vi.fn(), useTowns: vi.fn(), useFixes: vi.fn(), useVault: vi.fn(),
+  useTrips: vi.fn(), useTrip: vi.fn(), useTowns: vi.fn(), useFixes: vi.fn(), useVault: vi.fn(), playVideo: vi.fn(),
 }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
@@ -43,21 +44,22 @@ beforeEach(() => {
   api.usePhotoDetails.mockReturnValue({ data: { camera: 'iPhone 15 Pro', favorite: false } });
   api.setFavorite.mockResolvedValue({ camera: 'iPhone 15 Pro', favorite: true });
   api.sharePhoto.mockResolvedValue(undefined);
+  api.playVideo.mockResolvedValue(undefined);
   api.useSearch.mockReturnValue({ data: undefined, error: undefined });
   api.useTrips.mockReturnValue({ data: undefined });
   api.useFixes.mockReturnValue({ data: undefined });
   api.useVault.mockReturnValue({ data: undefined });
 });
 
-interface ShowProps { lib?: Library; platform?: Platform; more?: Partial<PhoneFrame>; selecting?: boolean; made?: Album[]; backup?: LibraryBackupDto; safe?: SafeReviewDto; onReview?: () => void; removeLocation?: boolean }
+interface ShowProps { lib?: Library; platform?: Platform; more?: Partial<PhoneFrame>; selecting?: boolean; made?: Album[]; backup?: LibraryBackupDto; safe?: SafeReviewDto; onReview?: () => void; removeLocation?: boolean; startWith?: string[]; onScrolling?: (scrolling: boolean) => void }
 
 /** Library in a phone's frame, holding whether it is choosing as PhoneApp does. */
-function show({ lib = library(), platform = 'ios', more = {}, selecting: start = false, made, backup, safe, onReview, removeLocation }: ShowProps = {}) {
+function show({ lib = library(), platform = 'ios', more = {}, selecting: start = false, made, backup, safe, onReview, removeLocation, startWith, onScrolling }: ShowProps = {}) {
   const notify = vi.fn(), onSelecting = vi.fn(), onSend = vi.fn();
   function Holder() {
     const [selecting, setSelecting] = React.useState(start);
     const [filter, setFilter] = React.useState<LibraryFilter>('all');
-    return <LibraryScreen library={lib} selecting={selecting} onSelecting={on => { onSelecting(on); setSelecting(on); }} filter={filter} onFilter={setFilter} made={made} notify={notify} onSend={onSend} backup={backup} safe={safe} onReview={onReview} removeLocation={removeLocation} />;
+    return <LibraryScreen library={lib} selecting={selecting} onSelecting={on => { onSelecting(on); setSelecting(on); }} filter={filter} onFilter={setFilter} made={made} notify={notify} onSend={onSend} backup={backup} safe={safe} onReview={onReview} removeLocation={removeLocation} startWith={startWith} onScrolling={onScrolling} />;
   }
   const view = inFrame(<Holder />, frame(platform, more), planGate);
   return { ...view, notify, onSelecting, onSend };
@@ -93,8 +95,8 @@ describe('Library', () => {
     expect(filters.map(b => b.textContent)).toEqual(['All 3', 'Not organized 2', 'No location 2', 'Videos 1']);
     expect(screen.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Library', 'December 2023', 'November 2023']);
     expect(within(screen.getByRole('region', { name: 'December 2023' })).getByText('2 items')).toBeInTheDocument();
-    // A video has no preview: a play mark, and how long it plays.
-    expect(tile('IMG_9080.MOV').querySelector('img')).toBeNull();
+    // A video by a still from it, and how long it plays.
+    expect(tile('IMG_9080.MOV').querySelector('img')).toHaveAttribute('src', 'http://localhost:7071/api/organize/files/f2/thumbnail');
     expect(tile('IMG_9080.MOV')).toHaveTextContent('0:47');
     expect(tile('IMG_9154.HEIC').querySelector('img')).toHaveAttribute('src', 'http://localhost:7071/api/organize/files/f1/thumbnail');
 
@@ -130,6 +132,13 @@ describe('Library', () => {
     expect(screen.getByText('Reading… 1,200 of 6,941')).toBeInTheDocument();
   });
 
+  it('says what it is reading, and that there is nothing yet, until the first come in', async () => {
+    show({ lib: library({ files: [], reading: { done: 1200, total: 6941 } }) });
+    expect(screen.getByRole('status')).toHaveTextContent('Reading your photos and videos…No photos or videos yet.1,200 of 6,941');
+    await userEvent.click(screen.getByRole('button', { name: 'Videos 0' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing with this filter yet.');
+  });
+
   it('with only some photos allowed, says so, and Choose more opens the phone\'s picker', async () => {
     api.usePhotoAccess.mockReturnValue({ data: { access: 'selected' } });
     api.chooseMorePhotos.mockResolvedValueOnce({ access: 'everything' }).mockResolvedValueOnce({ access: 'selected' }).mockRejectedValueOnce(new Error('No picker.'));
@@ -141,20 +150,6 @@ describe('Library', () => {
     expect(notify.mock.calls).toEqual([
       ['Trovolve can now see all your photos.', 'ok'], ['Trovolve can see the photos you selected.', 'ok'], ['The photo picker could not be shown: No picker.', 'error'],
     ]);
-  });
-
-  it('draws more of a long library as its end comes into view', () => {
-    let seen: (entries: { isIntersecting: boolean }[]) => void = () => {};
-    const disconnect = vi.fn();
-    vi.stubGlobal('IntersectionObserver', class { constructor(f: typeof seen) { seen = f; } observe() {} disconnect = disconnect; });
-    const many: OrganizeFileDto[] = Array.from({ length: LIBRARY_PAGE + 10 }, (_, i) => organizeFile({ id: `m${i}`, name: `IMG_${i}.JPG`, folder: ROOT, date: '2023-12-01T00:00:00' }));
-    show({ lib: library({ files: many }) });
-    expect(screen.getAllByRole('button', { name: /^IMG_/ })).toHaveLength(LIBRARY_PAGE);
-    act(() => seen([{ isIntersecting: false }]));
-    expect(screen.getAllByRole('button', { name: /^IMG_/ })).toHaveLength(LIBRARY_PAGE);
-    act(() => seen([{ isIntersecting: true }]));
-    expect(screen.getAllByRole('button', { name: /^IMG_/ })).toHaveLength(LIBRARY_PAGE + 10);
-    expect(disconnect).toHaveBeenCalled();
   });
 });
 
@@ -315,12 +310,120 @@ describe('choosing in Library', () => {
     const { onSend } = show({ selecting: true });
     await userEvent.click(tile('IMG_9154.HEIC'));
     await userEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Send' }));
-    expect(onSend).toHaveBeenCalledExactlyOnceWith(['f1']);
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(['f1'], true);
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
   });
 });
 
+describe('choosing in Library, all at once or again', () => {
+  it('Select all chooses everything the filter shows, or lets go of it, what another filter shows keeping what it had', async () => {
+    show();
+    expect(screen.queryByRole('checkbox', { name: /^Select all/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }));
+    const everything = () => screen.getByRole('checkbox', { name: /^Select all/ });
+    expect(everything()).toHaveAccessibleName('Select all 3');
+    expect(everything()).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(tile('IMG_9154.HEIC'));
+    expect(everything()).toHaveAttribute('aria-checked', 'mixed');
+    await userEvent.click(screen.getByRole('button', { name: 'Videos 1' }));
+    expect(everything()).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(everything());
+    expect(everything()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('heading', { level: 1, name: '2 selected' })).toBeInTheDocument();
+    await userEvent.click(everything());
+    expect(screen.getByRole('heading', { level: 1, name: '1 selected' })).toBeInTheDocument();
+  });
+
+  it('is square on Android, and faint with nothing to choose', () => {
+    show({ platform: 'android', selecting: true, lib: library({ files: [] }) });
+    const everything = screen.getByRole('checkbox', { name: 'Select all 0' });
+    expect(everything).toBeDisabled();
+    expect(everything.firstElementChild).toHaveClass('rounded-[4px]');
+  });
+
+  it('starts with what it is given chosen, less what is no longer there, and Select afterwards starts afresh', async () => {
+    show({ selecting: false, startWith: ['f1', 'f3', 'gone'] });
+    await userEvent.click(screen.getByRole('button', { name: 'Select' }));
+    expect(screen.getByRole('heading', { level: 1, name: '2 selected' })).toBeInTheDocument();
+    expect(tile('IMG_9154.HEIC')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(tile('IMG_9154.HEIC')).not.toHaveAttribute('aria-pressed');
+  });
+});
+
+describe('a finger that stays on a file', () => {
+  const hold = (name: string) => {
+    vi.useFakeTimers();
+    fireEvent.pointerDown(tile(name), { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+    act(() => { vi.advanceTimersByTime(2000); });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    vi.useRealTimers();
+    return sheet(name);
+  };
+  const choose = (menu: HTMLElement, name: string) => userEvent.click(within(menu).getByRole('button', { name }));
+
+  it('opens what can be done with it: opened, shared, or put away', async () => {
+    show();
+    let menu = hold('IMG_9154.HEIC');
+    expect(within(menu).getAllByRole('button').map(b => b.textContent)).toEqual(expect.arrayContaining(['Open', 'Share', 'Send', 'Add to album', 'Delete']));
+    await choose(menu, 'Open');
+    await userEvent.click(within(sheet('IMG_9154.HEIC')).getByRole('button', { name: 'Back' }));
+    expect(api.playVideo).not.toHaveBeenCalled();
+
+    // A video opens and plays.
+    menu = hold('IMG_9080.MOV');
+    await choose(menu, 'Open and play');
+    expect(api.playVideo).toHaveBeenCalledExactlyOnceWith('/Photo Library/IMG_9080.MOV');
+    await userEvent.click(within(sheet('IMG_9080.MOV')).getByRole('button', { name: 'Back' }));
+
+    // Share photo: with where it was taken left out, and one that does not say where.
+    await choose(hold('IMG_9154.HEIC'), 'Share');
+    expect(sheet('Share photo')).toHaveTextContent('West Glacier, Anaconda, Montana, US is left out of the copy.');
+    await choose(sheet('Share photo'), 'Not now');
+    await choose(hold('IMG_9043.HEIC'), 'Share');
+    expect(sheet('Share photo')).toHaveTextContent('This photo does not say where it was taken.');
+    await choose(sheet('Share photo'), 'Not now');
+
+    hold('IMG_9154.HEIC');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('sends, moves or deletes that one alone, what is chosen staying chosen but for it', async () => {
+    const { onSend } = show({ selecting: true });
+    await userEvent.click(tile('IMG_9154.HEIC'));
+    await userEvent.click(tile('IMG_9043.HEIC'));
+    await choose(hold('IMG_9080.MOV'), 'Send');
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(['f2']);
+    await choose(hold('IMG_9154.HEIC'), 'Add to album');
+    await userEvent.click(within(sheet('Add 1 to an album')).getByRole('button', { name: 'Anaconda' }));
+    expect(api.applyOrganize.mock.lastCall![0].files.map((f: { id: string }) => f.id)).toEqual(['f1']);
+    expect(screen.getByRole('heading', { level: 1, name: '1 selected' })).toBeInTheDocument();
+    await choose(hold('IMG_9080.MOV'), 'Delete');
+    await userEvent.click(within(sheet('Delete 1 item?')).getByRole('button', { name: 'Delete 1 item' }));
+    expect(api.removeOrganize).toHaveBeenCalledWith(ROOT, ['f2']);
+    expect(screen.getByRole('heading', { level: 1, name: '1 selected' })).toBeInTheDocument();
+  });
+});
+
 describe('the viewer', () => {
+  it('goes to the next file or the one before by a swipe or the arrow keys, through what the filter shows', async () => {
+    show();
+    await userEvent.click(tile('IMG_9154.HEIC'));
+    const swipe = (from: number, to: number) => {
+      const picture = screen.getByRole('dialog').querySelector('.touch-pan-y')!;
+      fireEvent.pointerDown(picture, { clientX: from, clientY: 300 });
+      fireEvent.pointerUp(picture, { clientX: to, clientY: 300 });
+    };
+    swipe(300, 100);
+    expect(sheet('IMG_9080.MOV')).toBeInTheDocument();
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+    expect(sheet('IMG_9043.HEIC')).toBeInTheDocument();
+    swipe(100, 300);
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(sheet('IMG_9154.HEIC')).toBeInTheDocument();
+  });
+
   it('shows a picture whole under its date, place and time, and Info says what it is and where; Back and Escape close it', async () => {
     show();
     await userEvent.click(tile('IMG_9154.HEIC'));
@@ -358,11 +461,65 @@ describe('the viewer', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('on Android, a bar with labels; a video is not played; Info sends or moves the one file shown, and Delete asks first', async () => {
+  it('a video tapped twice plays, wherever on it the second tap is, the first being the one that opened it or not; a photo does not, nor a finger moved', async () => {
+    show();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(10_000);
+    const tap = (over: HTMLElement, moved = 0) => {
+      fireEvent.pointerDown(over, { clientX: 20, clientY: 300 });
+      fireEvent.pointerUp(over, { clientX: 20 + moved, clientY: 300 });
+    };
+    await userEvent.click(tile('IMG_9080.MOV'));
+    const over = within(sheet('IMG_9080.MOV')).getByRole('button', { name: 'Play IMG_9080.MOV' }).parentElement!;
+    now.mockReturnValue(10_200);
+    tap(over, 30);
+    expect(api.playVideo).not.toHaveBeenCalled();
+    tap(over);
+    expect(api.playVideo).toHaveBeenCalledExactlyOnceWith('/Photo Library/IMG_9080.MOV');
+    // A third tap begins again; one too late counts as the first of the next two.
+    now.mockReturnValue(10_300);
+    tap(over);
+    now.mockReturnValue(10_650);
+    tap(over);
+    expect(api.playVideo).toHaveBeenCalledOnce();
+    now.mockReturnValue(10_999);
+    tap(over);
+    expect(api.playVideo).toHaveBeenCalledTimes(2);
+    const opened = () => waitFor(() => expect(sheet('IMG_9080.MOV')).not.toHaveAttribute('data-opening'));
+    await opened();
+    // Play answers for itself, once; and taps on what is around the video, as its toolbar, are not for it.
+    tap(within(over).getByRole('button', { name: 'Play IMG_9080.MOV' }));
+    tap(within(over).getByRole('button', { name: 'Play IMG_9080.MOV' }));
+    tap(within(sheet('IMG_9080.MOV')).getByRole('toolbar'));
+    tap(within(sheet('IMG_9080.MOV')).getByRole('toolbar'));
+    expect(api.playVideo).toHaveBeenCalledTimes(2);
+    // Let go without having been put down here, it is no tap.
+    fireEvent.pointerUp(over, { clientX: 20, clientY: 300 });
+    expect(api.playVideo).toHaveBeenCalledTimes(2);
+    await userEvent.keyboard('{Escape}');
+
+    // As it opens, the second tap may come over a button, the tile having been where it now stands: it plays all the same,
+    // and until the time for it has passed the buttons take no finger.
+    await userEvent.click(tile('IMG_9080.MOV'));
+    expect(sheet('IMG_9080.MOV')).toHaveAttribute('data-opening');
+    tap(within(sheet('IMG_9080.MOV')).getByRole('button', { name: 'Delete' }));
+    expect(api.playVideo).toHaveBeenCalledTimes(3);
+    await opened();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(tile('IMG_9154.HEIC'));
+    const photo = within(sheet('IMG_9154.HEIC')).getByRole('img', { name: 'IMG_9154.HEIC' });
+    tap(photo);
+    tap(photo);
+    expect(api.playVideo).toHaveBeenCalledTimes(3);
+    now.mockRestore();
+  });
+
+  it('on Android, a bar with labels; a video plays from its button; Info sends or moves the one file shown, and Delete asks first', async () => {
     const { notify, onSend } = show({ platform: 'android' });
     await userEvent.click(tile('IMG_9080.MOV'));
     const viewer = sheet('IMG_9080.MOV');
-    expect(viewer).toHaveTextContent('Trovolve cannot play videos yet.');
+    await userEvent.click(within(viewer).getByRole('button', { name: 'Play IMG_9080.MOV' }));
+    expect(api.playVideo).toHaveBeenCalledWith('/Photo Library/IMG_9080.MOV');
     expect(within(viewer).getByRole('toolbar', { name: 'Photo' })).toHaveTextContent('ShareFavoriteInfoDelete');
     await userEvent.click(within(viewer).getByRole('button', { name: 'Info' }));
     expect(within(viewer).getByRole('region', { name: 'Info' })).toHaveTextContent('Size5.8 MB · 0:47FolderPhone');
@@ -400,6 +557,25 @@ describe('the viewer', () => {
     expect(notify).toHaveBeenLastCalledWith('The phone is busy.', 'error');
   });
 
+  it('fills the heart the moment it is tapped, before the phone answers, and empties it again when the phone refuses', async () => {
+    const { notify } = show();
+    await userEvent.click(tile('IMG_9154.HEIC'));
+    const favorite = within(sheet('IMG_9154.HEIC')).getByRole('button', { name: 'Favorite' });
+    const answer = deferred<{ camera: string; favorite: boolean }>();
+    api.setFavorite.mockReturnValue(answer.promise);
+    await userEvent.click(favorite);
+    expect(favorite).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => answer.resolve({ camera: 'iPhone 15 Pro', favorite: true }));
+    expect(favorite).toHaveAttribute('aria-pressed', 'true');
+    const refused = deferred<never>();
+    api.setFavorite.mockReturnValue(refused.promise);
+    await userEvent.click(favorite);
+    expect(favorite).toHaveAttribute('aria-pressed', 'false');
+    await act(async () => refused.reject(new Error('The phone is busy.')));
+    expect(favorite).toHaveAttribute('aria-pressed', 'true');
+    expect(notify).toHaveBeenLastCalledWith('The phone is busy.', 'error');
+  });
+
   it('shares a copy without the place to start with, or the camera too, as asked; the library keeps both', async () => {
     const { notify } = show();
     await userEvent.click(tile('IMG_9154.HEIC'));
@@ -428,7 +604,7 @@ describe('the viewer', () => {
     const share = sheet('Share photo');
     expect(share).toHaveTextContent('Shares the original file');
     expect(share).toHaveTextContent('This photo does not say where it was taken.');
-    expect(share).toHaveTextContent('Video');
+    expect(share.querySelector('img')).toHaveAttribute('src', expect.stringContaining('/organize/files/f2/thumbnail'));
     await userEvent.click(within(share).getByRole('button', { name: 'Not now' }));
     expect(screen.queryByRole('dialog', { name: 'Share photo' })).not.toBeInTheDocument();
     expect(sheet('IMG_9080.MOV')).toBeInTheDocument();
@@ -475,7 +651,7 @@ describe("Library's search", () => {
   it("opens Trips from its tile, a trip's photo in the viewer, which Escape closes first, and Trips after", async () => {
     const cover = { id: 'p1', fileName: 'IMG_9154.HEIC', sourcePath: '/Photo Library/IMG_9154.HEIC', isVideo: false } as PhotoDto;
     const trip = { id: 'gla', name: 'Glacier National Park', folder: '2023-12 Glacier National Park', start: '2023-12-27', end: '2023-12-27', photos: 12, videos: 0, latitude: 48.7, longitude: -113.8, cover, folderMade: false, suggested: 'Glacier National Park' };
-    api.useTrips.mockReturnValue({ data: { home: { town: 'Bozeman', region: 'Montana', country: 'US', latitude: 45.7, longitude: -111, days: 0 }, homeChosen: false, trips: [trip], computer: null, tripsFolder: null, folder: null } });
+    api.useTrips.mockReturnValue({ data: { home: { town: 'Bozeman', region: 'Montana', country: 'US', latitude: 45.7, longitude: -111, days: 0 }, homeChosen: false, awayMiles: 30, trips: [trip], computer: null, tripsFolder: null, folder: null } });
     api.useTrip.mockReturnValue({ data: { trip, days: [{ date: '2023-12-27', photos: [cover] }] } });
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Trips, 1 trip' }));

@@ -4,7 +4,7 @@ using Trovolve.Domain.Repositories;
 
 namespace Trovolve.Infrastructure.Persistence;
 
-/// <summary>Each day's count of removals, the plan a paired phone shared, the day the terms of use were accepted, and a development build's plan for testing, kept in the database with everything else.</summary>
+/// <summary>Each day's count of removals, what was backed up today, the plan a paired phone shared, the day the terms of use were accepted, and a development build's plan for testing, kept in the database with everything else.</summary>
 /// <remarks>Each method answers at once; its token is checked first, as nothing it does takes long enough to stop part way.</remarks>
 internal sealed class LiteDbPlanStore : IPlanStore
 {
@@ -13,6 +13,7 @@ internal sealed class LiteDbPlanStore : IPlanStore
     private readonly ILiteCollection<CleanedDocument> _cleaned;
     private readonly ILiteCollection<AcceptedDocument> _accepted;
     private readonly ILiteCollection<TestPlanDocument> _test;
+    private readonly ILiteCollection<BackedUpDocument> _backedUp;
 
     /// <summary>Uses a database that other stores share; the caller disposes it.</summary>
     /// <param name="db">The shared database.</param>
@@ -28,20 +29,45 @@ internal sealed class LiteDbPlanStore : IPlanStore
         _accepted = db.GetCollection<AcceptedDocument>("terms_accepted");
         LiteDbMapping.Prepare<TestPlanDocument>();
         _test = db.GetCollection<TestPlanDocument>("test_plan");
+        LiteDbMapping.Prepare<BackedUpDocument>();
+        _backedUp = db.GetCollection<BackedUpDocument>("backups_by_day");
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlySet<string>> BackedUpOnAsync(DateOnly day, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult<IReadOnlySet<string>>((_backedUp.FindById(Key(day))?.Items ?? []).ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <inheritdoc />
+    public Task AddBackedUpAsync(DateOnly day, IEnumerable<string> items, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        // One day's record at a time: two backups ending together would each read the same list.
+        lock (_backedUp)
+        {
+            var key = Key(day);
+            var was = _backedUp.FindById(key)?.Items ?? [];
+            _backedUp.DeleteMany(d => d.Id != key);
+            _backedUp.Upsert(new BackedUpDocument { Id = key, Items = [.. was.Union(items, StringComparer.Ordinal)] });
+        }
+        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
     public Task<TestPlan> TestPlanAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(_test.FindById("test")?.Plan ?? TestPlan.AsBought);
+        // A plan no longer offered for testing (Pro paid once, until 2026-12-22) leaves the plan as bought.
+        return Task.FromResult(Enum.TryParse(_test.FindById("test")?.Plan, out TestPlan plan) ? plan : TestPlan.AsBought);
     }
 
     /// <inheritdoc />
     public Task KeepTestPlanAsync(TestPlan plan, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        _test.Upsert(new TestPlanDocument { Id = "test", Plan = plan });
+        _test.Upsert(new TestPlanDocument { Id = "test", Plan = plan.ToString() });
         return Task.CompletedTask;
     }
 
@@ -114,8 +140,9 @@ internal sealed class LiteDbPlanStore : IPlanStore
     public Task<Entitlement?> SharedAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(_shared.FindById("shared") is { } d
-            ? new Entitlement(d.Tier, d.Kind, Time(d.StartedUtcTicks), Time(d.UntilUtcTicks), d.SharedBy)
+        // A plan of a kind no longer sold (Pro paid once, until 2026-12-22) counts as none shared.
+        return Task.FromResult(_shared.FindById("shared") is { } d && Enum.TryParse(d.Kind, out PlanKind kind)
+            ? new Entitlement(d.Tier, kind, Time(d.StartedUtcTicks), Time(d.UntilUtcTicks), d.SharedBy)
             : null);
     }
 
@@ -126,7 +153,7 @@ internal sealed class LiteDbPlanStore : IPlanStore
         if (plan is null) _shared.Delete("shared");
         else _shared.Upsert(new SharedDocument
         {
-            Id = "shared", Tier = plan.Tier, Kind = plan.Kind, SharedBy = plan.SharedBy,
+            Id = "shared", Tier = plan.Tier, Kind = plan.Kind.ToString(), SharedBy = plan.SharedBy,
             StartedUtcTicks = plan.Started?.UtcTicks, UntilUtcTicks = plan.Until?.UtcTicks,
         });
         return Task.CompletedTask;
@@ -158,10 +185,19 @@ internal sealed class LiteDbPlanStore : IPlanStore
         public long Freed { get; set; }
     }
 
+    private sealed class BackedUpDocument
+    {
+        /// <summary>The day, by this device's own calendar: "2026-12-22".</summary>
+        [BsonId] public string Id { get; set; } = string.Empty;
+        /// <summary>The photos and videos backed up that day, by their keys.</summary>
+        public List<string> Items { get; set; } = [];
+    }
+
     private sealed class TestPlanDocument
     {
         public string Id { get; set; } = string.Empty;
-        public TestPlan Plan { get; set; }
+        /// <summary>The plan's name, as <see cref="TestPlan"/> writes it.</summary>
+        public string Plan { get; set; } = string.Empty;
     }
 
     private sealed class AcceptedDocument
@@ -178,8 +214,8 @@ internal sealed class LiteDbPlanStore : IPlanStore
         [BsonId] public string Id { get; set; } = string.Empty;
         /// <summary>Which plan.</summary>
         public PlanTier Tier { get; set; }
-        /// <summary>How it is paid for.</summary>
-        public PlanKind Kind { get; set; }
+        /// <summary>How it is paid for, as <see cref="PlanKind"/> writes it.</summary>
+        public string Kind { get; set; } = string.Empty;
         /// <summary>The phone that shared it.</summary>
         public string? SharedBy { get; set; }
         /// <summary>When it began, in UTC ticks.</summary>

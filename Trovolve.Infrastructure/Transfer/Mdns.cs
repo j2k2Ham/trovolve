@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Trovolve.Domain.Services;
 
 namespace Trovolve.Infrastructure.Transfer;
 
@@ -124,6 +126,22 @@ public static class Mdns
             labels.Add(Encoding.UTF8.GetString(message, position + 1, length));
             position += 1 + length;
         }
+    }
+
+    /// <summary>
+    /// A computer as its text tells of it, as an iPhone's own Bonjour gives the text while it browses: its id and name, and
+    /// where it waits; none when the text does not say where.
+    /// </summary>
+    /// <param name="text">The text, as DNS writes it: each entry after its length.</param>
+    /// <param name="instance">The instance's name, for what the text leaves out.</param>
+    /// <param name="connector">Connects to the addresses the text gives.</param>
+    public static FoundComputer? Computer(ReadOnlySpan<byte> text, string instance, IComputerConnector connector)
+    {
+        var said = Text(text.ToArray());
+        if (!said.TryGetValue("port", out var number) || !int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is 0 or > 65535) return null;
+        string[] hosts = said.TryGetValue("hosts", out var listed) ? listed.Split(',', StringSplitOptions.RemoveEmptyEntries) : [];
+        if (hosts.Length == 0) return null;
+        return new FoundComputer(said.GetValueOrDefault("id") ?? instance, said.GetValueOrDefault("name") ?? instance, ct => connector.ConnectAsync(hosts, port, ct));
     }
 
     private static Dictionary<string, string> Text(byte[]? data)

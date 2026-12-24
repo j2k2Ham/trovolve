@@ -1,3 +1,4 @@
+using Trovolve.Api.About;
 using Microsoft.Extensions.Logging.Abstractions;
 using Trovolve.Application.Plans;
 using Trovolve.Domain.Entities;
@@ -12,10 +13,10 @@ internal sealed class FakeAppStore : IAppStore
     /// <summary>What the store sells, at the prices the design shows.</summary>
     public List<StoreProduct> Products { get; } =
     [
-        new(PlanProducts.Yearly, "$19.99", 19.99m, "USD"),
+        new(PlanProducts.Yearly, "$29.99", 29.99m, "USD"),
         new(PlanProducts.Monthly, "$2.99", 2.99m, "USD"),
-        new(PlanProducts.Lifetime, "$39.00", 39m, "USD"),
-        new(PlanProducts.Family, "$29.99", 29.99m, "USD"),
+        new(PlanProducts.Family, "$39.99", 39.99m, "USD"),
+        new(PlanProducts.FamilyMonthly, "$3.99", 3.99m, "USD"),
     ];
 
     /// <summary>What the person has bought.</summary>
@@ -64,7 +65,7 @@ internal sealed class FakeAppStore : IAppStore
     {
         Reach(ct);
         Bought.Add(productId);
-        if (Answer == StoreAnswer.Bought) Purchases.Add(new StorePurchase(productId, TestClock.Day, productId == PlanProducts.Lifetime ? null : TestClock.Day.AddYears(1), Trial: false));
+        if (Answer == StoreAnswer.Bought) Purchases.Add(new StorePurchase(productId, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         return Task.FromResult(Answer);
     }
 
@@ -98,7 +99,14 @@ internal static class TestPlans
     public static DailyRemovals Removals(PlanParts? holder = null)
     {
         holder ??= new PlanParts();
-        return new DailyRemovals(holder.Store, new CodedProductSettings(), Subscription(holder), holder.Clock);
+        return new DailyRemovals(holder.Store, new FixedProductSettings(ProductLimits.Bundled), Subscription(holder), holder.Clock);
+    }
+
+    /// <summary>The free plan's daily backups, counted in <paramref name="holder"/>'s store, on its clock.</summary>
+    public static DailyBackups Backups(PlanParts? holder = null)
+    {
+        holder ??= new PlanParts();
+        return new DailyBackups(holder.Store, new FixedProductSettings(ProductLimits.Bundled), Subscription(holder), holder.Clock);
     }
 
     /// <summary>Removals with no limit: a store that says Pro was bought once.</summary>
@@ -111,7 +119,7 @@ internal static class TestPlans
     private static PlanParts ProParts()
     {
         var app = new FakeAppStore();
-        app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         return new PlanParts { App = app };
     }
 }

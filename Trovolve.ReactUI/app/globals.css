@@ -17,6 +17,13 @@
   --shadow: rgba(0, 0, 0, .5); --scrim: rgba(0, 1, 1, .72);
   /* The brand's teal black, in both themes: the phone apps' launch screens and the launch played on them. */
   --launch: #061415;
+  /* The loading card: the mark's five layers from the top, the glow behind them, and how it dims what is under it. */
+  --veil: rgba(4, 8, 10, .52);
+  --m1: #d1f2f8; --m2: #80dbeb; --m3: #3ebfc6; --m4: #1f9aa3; --m5: #007283; --glow: rgba(62, 191, 198, .34);
+  /* The map: land, the grid drawn where a device cannot draw it, water, forest, ice, borders, roads, and names with
+     the edge drawn round them. The skins have a land and a grid of their own. In hex, as the map's own library reads them. */
+  --map: #1b2224; --map-line: rgba(255, 255, 255, .045); --map-water: #0c1215; --map-green: #1c2b27; --map-ice: #2c363a;
+  --map-border: #5c6b70; --map-road: #3a474b; --map-text: #b9c3c7; --map-halo: #10171a;
   color-scheme: dark;
 }
 .light {
@@ -31,7 +38,10 @@
   --amber: #8a5600; --amber-bg: #ffedc1; --diff: #fff1cc;
   --ident: #00586b; --ident-bg: #d1f2f8;
   --same: #292f32; --same-bg: rgba(26, 38, 38, .08);
+  --m1: #3ebfc6; --m2: #1f9aa3; --m3: #007283; --m4: #00616d; --m5: #004f58; --glow: rgba(31, 154, 163, .22); --veil: rgba(28, 38, 48, .2);
   --shadow: rgba(28, 33, 44, .18); --scrim: rgba(30, 35, 37, .40);
+  --map: #eef1ee; --map-line: rgba(0, 0, 0, .045); --map-water: #bfd9e0; --map-green: #dbe8da; --map-ice: #f9fcfd;
+  --map-border: #94a3a5; --map-road: #cdd4d1; --map-text: #435053; --map-halo: #ffffff;
   color-scheme: light;
 }
 
@@ -80,15 +90,19 @@
    Should the program never answer, it shows after three seconds all the same, with whatever it can say. */
 /* The launch plays only on the app's first load: a reload never paints it. */
 html[data-launched] [data-launch] { display: none; }
+/* Its animation waits for the page to load, when an iPhone's web view first paints it (LAUNCH_HELD). */
+html[data-held] .tv-layer, html[data-held] .tv-name { animation-play-state: paused; }
 
 html[data-app] { background: #000; }
 html[data-app].light { background: #fff; }
 /* Until the phone's skin is known the page is hidden, on the launch screens' teal black, which the launch plays on. */
 html[data-app]:not([data-skin]) { background: var(--launch); }
 html[data-app]:not([data-skin]) body { visibility: hidden; animation: shown 0s 3s forwards; }
+/* The launch is the one thing shown meanwhile: it is the same teal black, and its seconds run from the page's start. */
+html[data-app]:not([data-skin]) [data-launch] { visibility: visible; }
 @keyframes shown { to { visibility: visible; } }
 
-/* Phones scroll without a scrollbar drawn, as their own apps do. */
+/* On a phone Trovolve draws the scroll bar itself, one over everything that scrolls (ScrollBars, and FastScroll in Library). */
 [data-skin] *::-webkit-scrollbar { display: none; }
 [data-skin] * { scrollbar-width: none; }
 
@@ -97,10 +111,42 @@ body { background: var(--bg); color: var(--t1); font-size: 14px; line-height: 1.
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--s3); border-radius: 5px; }
+/* A window's scrollbar keeps clear of its rounded corners, so it never runs past the window (Jamie, 2026-12-22). */
+:is([role='dialog'], [role='alertdialog'])::-webkit-scrollbar-track,
+:is([role='dialog'], [role='alertdialog']) *::-webkit-scrollbar-track { margin-block: 20px; }
 
 /* The bar that sweeps across while something of unknown length is under way. */
 @keyframes reading-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 .reading-sweep { animation: reading-sweep 1.4s ease-in-out infinite; }
+
+/* The loading card (components/Loading.tsx): it fades in once what is loading has taken a moment, and the brand's mark
+   works on it. Each layer drifts off to one side like a loose photo, gathers into the mark, drifts to the other side and
+   gathers again; the glow swells as they meet. Only transform and opacity move, which a phone draws without effort. */
+.loading { background: var(--veil); animation: loading-in .22s ease-out both; }
+.loading-card { background: var(--sheet, var(--pop)); border-radius: 28px; border: 1px solid var(--sep, var(--line)); box-shadow: 0 30px 90px var(--shadow); }
+@keyframes loading-in { from { opacity: 0; } to { opacity: 1; } }
+.loading-mark { position: relative; display: block; flex: none; }
+.loading-mark svg { position: relative; display: block; overflow: visible; }
+.loading-mark::before { content: ''; position: absolute; inset: -45%; border-radius: 50%; background: radial-gradient(closest-side, var(--glow), transparent); animation: loading-glow 2.1s ease-in-out infinite; }
+.loading-layer { transform-box: fill-box; transform-origin: center; animation: loading-gather 4.2s cubic-bezier(.45, .05, .2, 1) infinite both; }
+.loading-layer-1 { fill: var(--m1); stroke: var(--m1); --a: translate(-11px, -9px) rotate(-12deg); --b: translate(12px, -8px) rotate(10deg); animation-delay: .32s; }
+.loading-layer-2 { fill: var(--m2); stroke: var(--m2); --a: translate(12px, -4px) rotate(8deg); --b: translate(-11px, -5px) rotate(-9deg); animation-delay: .24s; }
+.loading-layer-3 { fill: var(--m3); stroke: var(--m3); --a: translate(-10px, 1px) rotate(-6deg); --b: translate(10px, 0) rotate(7deg); animation-delay: .16s; }
+.loading-layer-4 { fill: var(--m4); stroke: var(--m4); --a: translate(10px, 5px) rotate(11deg); --b: translate(-9px, 6px) rotate(-12deg); animation-delay: .08s; }
+.loading-layer-5 { fill: var(--m5); stroke: var(--m5); --a: translate(-7px, 11px) rotate(-18deg); --b: translate(8px, 10px) rotate(16deg); }
+@keyframes loading-gather {
+  0%, 100% { transform: var(--a); opacity: .45; }
+  20%, 34% { transform: none; opacity: 1; }
+  50% { transform: var(--b); opacity: .45; }
+  70%, 84% { transform: none; opacity: 1; }
+}
+@keyframes loading-glow { 0%, 100% { transform: scale(.72); opacity: .35; } 56% { transform: scale(1); opacity: 1; } }
+/* With reduced motion the mark stands still, and only its glow breathes. */
+@media (prefers-reduced-motion: reduce) {
+  .loading-layer { animation: none; }
+  .loading-mark::before { animation-name: loading-breathe; animation-duration: 3s; }
+}
+@keyframes loading-breathe { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 
 @layer components {
   /* Every button is a pill. */
@@ -120,6 +166,9 @@ body { background: var(--bg); color: var(--t1); font-size: 14px; line-height: 1.
 }
 /* A text field drawn without an outline of its own shows the ring on the frame it sits in. */
 :where(label, div):has(> input.outline-none:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* A file just opened full screen by a tap: a second tap is meant for the file, not for a button that came under the finger (lib/doubleTap.ts). */
+[data-opening] button { pointer-events: none; }
 
 /* For whoever has asked their system for less motion: nothing slides, sweeps or fades. */
 @media (prefers-reduced-motion: reduce) {

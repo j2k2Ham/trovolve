@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PhoneApp } from '../../../components/phone/PhoneApp';
 import { loadLastScan } from '../../../lib/lastScan';
 import type { Platform, TabId } from '../../../lib/phone';
-import type { FindingsDto, PairingStateDto, PlanDto, ScanProgressSnapshotDto } from '../../../types';
+import type { FindingsDto, PairingStateDto, PlanDto, ScanProgressSnapshotDto, ScanStatusDto } from '../../../types';
 import { deferred } from '../../deferred';
-import { plan } from '../../fixtures';
+import { OFFERS, plan } from '../../fixtures';
 import { width } from './frame';
 
 const api = vi.hoisted(() => ({
@@ -67,6 +67,8 @@ beforeEach(() => {
 interface AppProps {
   platform?: Platform;
   scanning?: boolean;
+  /** What the service says of the latest scan; undefined until it has said. */
+  status?: ScanStatusDto;
   progress?: ScanProgressSnapshotDto;
   onStarted?(id: string): void;
   onStop?(): void;
@@ -78,12 +80,12 @@ interface AppProps {
 }
 
 /** The phone layout, with what the page would give it. */
-function App({ platform = 'ios', scanning = false, progress, onStarted = vi.fn(), onStop = vi.fn(), notify = vi.fn(), onTab = vi.fn(), onAbout = vi.fn(), reading }: AppProps) {
+function App({ platform = 'ios', scanning = false, status, progress, onStarted = vi.fn(), onStop = vi.fn(), notify = vi.fn(), onTab = vi.fn(), onAbout = vi.fn(), reading }: AppProps) {
   const [tab, setTab] = React.useState<TabId>('library');
   // A scan started runs, as the page has it, until the test says otherwise.
   const [started, setStarted] = React.useState(false);
   return (
-    <PhoneApp platform={platform} tab={tab}
+    <PhoneApp platform={platform} tab={tab} status={status}
       toasts={[]} theme="dark" errorCount={0} settings={{ eraseAskTwice: true, distanceUnit: 'miles', phonesSeen: false, removeLocationWhenSharing: true }} onSettings={vi.fn()} scanning={scanning || started} progress={progress}
       onStarted={id => { setStarted(true); onStarted(id); }} onStopScan={onStop} notify={notify}
       onTab={next => { onTab(next); setTab(next); }} removeToast={vi.fn()} onTheme={vi.fn()} onErrors={vi.fn()} onSupport={vi.fn()} onHelp={vi.fn()} onAbout={onAbout} reading={reading} />
@@ -191,14 +193,16 @@ describe('the note asking for a backup', () => {
     const view = render(<App onAbout={onAbout} onStarted={started} />);
     await userEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     const note = cover(NOTE);
-    expect(note).toHaveTextContent('Trovolve asks before it removes or moves anything, and what it removes can be got back for a while. Even so, a mistake can lose a photo or video.');
-    expect(note).toHaveTextContent('Before you use Trovolve, keep a backup of the photos and videos you care about, and keep it up to date.');
+    expect(note).toHaveTextContent('Trovolve asks before it moves or removes anything, and what it removes can be restored for a while. Even so, a mistake can lose a photo or video.');
+    expect(note).not.toHaveTextContent('Before you use Trovolve');
     expect(note).toHaveTextContent('Using Trovolve means you accept its terms of use.');
     await userEvent.click(within(note).getByRole('button', { name: 'Read the terms of use' }));
     expect(onAbout).toHaveBeenCalledWith('terms');
     // While About shows the terms the note waits, hidden, and still nothing behind it starts.
     view.rerender(<App onAbout={onAbout} onStarted={started} reading />);
     expect(screen.queryByRole('region', { name: NOTE })).not.toBeInTheDocument();
+    // Hidden by its own class too: a display of its own would otherwise keep it drawn over the terms.
+    expect(document.querySelector(`section[aria-label="${NOTE}"]`)).toHaveClass('hidden');
     expect(api.libraryRoot).not.toHaveBeenCalled();
     view.rerender(<App onAbout={onAbout} onStarted={started} />);
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -283,12 +287,12 @@ describe('first launch: pairing a computer', () => {
     await userEvent.type(box, '482 917');
     await userEvent.click(screen.getByRole('button', { name: 'Pair' }));
     expect(api.enterPairingCode).toHaveBeenCalledExactlyOnceWith('482 917');
-    expect(screen.getByRole('status')).toHaveTextContent('Looking for the computer showing that code…');
+    expect(screen.getByText('Looking for the computer showing that code…')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pair' })).toBeDisabled();
 
     pairing = pairingAt({ stage: 'connecting', other: 'Studio iMac' });
     rerender(<App />);
-    expect(screen.getByRole('status')).toHaveTextContent('Connecting to Studio iMac…');
+    expect(screen.getByText('Connecting to Studio iMac…')).toBeInTheDocument();
     pairing = pairingAt({ stage: 'comparing', other: 'Studio iMac', check: '271 004' });
     rerender(<App />);
     const compare = cover('Compare the numbers');
@@ -356,6 +360,42 @@ describe('first launch: the first scan and what it found', () => {
     expect(stage()).toBe('offer');
   });
 
+  it('starts a first scan cut short again, once the service says none runs, and ends in what it found', async () => {
+    localStorage.setItem('trovolve-first-run', 'scan');
+    const started = vi.fn();
+    // Until the service has said, nothing starts: a scan may still be running.
+    const { rerender } = render(<App onStarted={started} />);
+    expect(cover('Scanning')).toHaveTextContent('Counting your photos and videos…');
+    // A scan the service names and has not finished is followed, not started again.
+    rerender(<App onStarted={started} status={{ instanceId: 'scan-0', completed: null, totalPhotos: 2050 }} />);
+    await act(async () => {});
+    expect(api.startScan).not.toHaveBeenCalled();
+
+    // The app was closed part way: the service knows of no scan.
+    rerender(<App onStarted={started} status={{ instanceId: '', completed: null, totalPhotos: 2050 }} />);
+    await vi.waitFor(() => expect(started).toHaveBeenCalledExactlyOnceWith('scan-1'));
+    expect(api.startScan).toHaveBeenCalledExactlyOnceWith({ primaryLocation: '/Photo Library', recursive: true });
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+  });
+
+  it('starts a first scan cut short again only once the note is answered', async () => {
+    localStorage.setItem('trovolve-first-run', 'scan');
+    const idle = { instanceId: 'scan-0', completed: '2026-12-21T12:00:00Z', totalPhotos: 2050 };
+    // While the service has not said whether the note was accepted, nothing starts.
+    api.useTerms.mockImplementation(() => { useAccepted(); return { data: undefined }; });
+    const { rerender } = render(<App status={idle} />);
+    await act(async () => {});
+    expect(api.startScan).not.toHaveBeenCalled();
+
+    api.useTerms.mockImplementation(() => ({ data: { accepted: useAccepted() } }));
+    acceptedOn(null);
+    rerender(<App status={idle} />);
+    await act(async () => {});
+    expect(api.startScan).not.toHaveBeenCalled();
+    await userEvent.click(within(cover('Keep a backup of photos you care about')).getByRole('button', { name: 'Accept and continue' }));
+    await vi.waitFor(() => expect(api.startScan).toHaveBeenCalledOnce());
+  });
+
   it('names an Android tablet as a tablet', () => {
     localStorage.setItem('trovolve-first-run', 'access');
     width(true);
@@ -387,7 +427,7 @@ describe('first launch: the first scan and what it found', () => {
   it('on Pro, or with nothing to free, goes straight to Clean up', async () => {
     const onTab = vi.fn();
     localStorage.setItem('trovolve-first-run', 'result');
-    currentPlan = plan({ tier: 'pro', kind: 'lifetime', leftToday: null });
+    currentPlan = plan({ tier: 'pro', kind: 'yearly', leftToday: null });
     const { unmount } = render(<App onTab={onTab} />);
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(onTab).toHaveBeenLastCalledWith('cleanup');
@@ -416,11 +456,26 @@ describe('first launch: the first scan and what it found', () => {
     expect(cover('Scan complete')).toHaveTextContent('The free plan removes 50 items a day');
   });
 
-  it('offers no plan before the store has been asked', () => {
+  it('chooses the first plan the store prices when it does not price the yearly one', () => {
     localStorage.setItem('trovolve-first-run', 'offer');
-    currentPlan = undefined;
+    currentPlan = plan({ offers: OFFERS.filter(o => o.kind === 'monthly') });
     render(<App />);
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Subscribe for $2.99 a month' })).toBeInTheDocument();
+  });
+
+  it("offers product.json's prices while the store has none for sale, saying buying is not available yet; before the plan is known, only going on with Free", async () => {
+    localStorage.setItem('trovolve-first-run', 'offer');
+    currentPlan = plan({ offers: [] });
+    const notify = vi.fn();
+    const { rerender } = render(<App notify={notify} />);
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Start 7-day free trial' }));
+    expect(notify).toHaveBeenLastCalledWith('Buying Pro is not available in this version of Trovolve yet.', 'info');
+    expect(api.buyPlan).not.toHaveBeenCalled();
+    currentPlan = undefined;
+    rerender(<App notify={notify} />);
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Start 7-day free trial' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Continue with Free' })).toBeEnabled();
   });
 });
@@ -437,8 +492,8 @@ describe('first launch: the one-time offer', () => {
     expect(within(offer).getAllByRole('listitem').map(li => li.textContent)).toEqual([
       'Unlimited removals every day', 'Automatic backup to Studio iMac', 'Video compression', 'Search, fix dates and the hidden vault',
     ]);
-    expect(within(offer).getAllByRole('radio')).toHaveLength(3);
-    expect(offer).toHaveTextContent('Free for 7 days, then $19.99 a year.');
+    expect(within(offer).getAllByRole('radio')).toHaveLength(2);
+    expect(offer).toHaveTextContent('Free for 7 days, then $29.99 a year.');
     await userEvent.click(screen.getByRole('button', { name: 'Continue with Free' }));
     expect(onTab).toHaveBeenLastCalledWith('cleanup');
     expect(stage()).toBe('done');
@@ -476,7 +531,7 @@ describe('first launch: the one-time offer', () => {
     currentPlan = plan({ offers: [] });
     found = undefined;
     render(<App onTab={onTab} />);
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
     expect(screen.getByRole('heading', { name: 'Free it all with Pro' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(stage()).toBe('done');

@@ -68,7 +68,17 @@ public sealed record BackupTile(string Id, bool Done);
 /// <param name="Problem">Why the last backup stopped.</param>
 /// <param name="Settings">How the phone backs up by itself.</param>
 public sealed record BackupState(BackupStage Stage, string? Computer, string? Folder, int Waiting, long WaitingBytes, int OnComputer, int Done, int Total, long Bytes, long TotalBytes,
-    DateTimeOffset? LastChecked, DateTimeOffset? LastBackup, IReadOnlyList<BackupTile> Strip, string? Problem, BackupSettings Settings);
+    DateTimeOffset? LastChecked, DateTimeOffset? LastBackup, IReadOnlyList<BackupTile> Strip, string? Problem, BackupSettings Settings)
+{
+    /// <summary>How many photos and videos the free plan backs up each day.</summary>
+    public int FreePerDay { get; init; }
+
+    /// <summary>How many more the free plan backs up today; null on Pro, which has no limit.</summary>
+    public int? LeftToday { get; init; }
+
+    /// <summary>Photos and videos the backup going on, or the last, left waiting for tomorrow, as today's free backups were used.</summary>
+    public int Held { get; init; }
+}
 
 /// <summary>Which of the library's pictures and videos are on the computer, and which wait, by their ids.</summary>
 /// <param name="Computer">The computer.</param>
@@ -130,6 +140,7 @@ public sealed class PhoneBackup
     private readonly IPhotoFileSystem _files;
     private readonly Subscription _plan;
     private readonly DailyRemovals _removals;
+    private readonly DailyBackups _backups;
     private readonly IDeviceStatus _device;
     private readonly IFavoritePhotos _favorites;
     private readonly string _name;
@@ -154,6 +165,7 @@ public sealed class PhoneBackup
         public long Bytes;
         public int Next;
         public string? Problem;
+        public int Held;
         // The trip folder this backup ends by making, and where the computer made it.
         public string? TripFolder;
         public string? Made;
@@ -174,6 +186,7 @@ public sealed class PhoneBackup
     /// <param name="files">Where they are kept.</param>
     /// <param name="plan">Automatic backup is part of Pro; the computer is told of the plan.</param>
     /// <param name="removals">What Safe to delete deletes counts toward the day's free removals.</param>
+    /// <param name="backups">The free plan backs up so many photos and videos a day.</param>
     /// <param name="device">What sort the phone is, whether it is charging, its storage, and whether iCloud keeps its photos.</param>
     /// <param name="favorites">The person's favorites, which Safe to delete can keep.</param>
     /// <param name="name">What this phone is called, as the computer shows it.</param>
@@ -184,9 +197,10 @@ public sealed class PhoneBackup
     /// <param name="terms">Whether the person accepted the note asking for a backup, which the phone and the computer tell each other.</param>
     /// <param name="log">The program's log, told how each backup ended.</param>
     public PhoneBackup(IBackupLedger ledger, IComputerFinder finder, IPairingStore pairs, OrganizeLibrary library, IPhotoFileSystem files, Subscription plan, DailyRemovals removals,
-        IDeviceStatus device, IFavoritePhotos favorites, string name, string root, TimeProvider clock, IVaultFiles vault, ILocationStore locations, TermsAcceptance terms,
-        ILogger<PhoneBackup> log)
+        DailyBackups backups, IDeviceStatus device, IFavoritePhotos favorites, string name, string root, TimeProvider clock, IVaultFiles vault, ILocationStore locations,
+        TermsAcceptance terms, ILogger<PhoneBackup> log)
     {
+        _backups = backups;
         _log = log;
         _terms = terms;
         _vault = vault;
@@ -216,17 +230,20 @@ public sealed class PhoneBackup
         var (items, on) = await ItemsAsync(ct);
         var waiting = items.Where(i => Waits(i, on, settings)).ToList();
         var onComputer = items.Count(i => On(i, on));
+        var today = await _backups.TodayAsync(ct);
         lock (_lock)
         {
             if (computer is null)
-                return new BackupState(BackupStage.Unpaired, null, null, waiting.Count, waiting.Sum(i => i.Bytes), 0, 0, 0, 0, 0, null, null, [], _forgotBecause, settings);
+                return new BackupState(BackupStage.Unpaired, null, null, waiting.Count, waiting.Sum(i => i.Bytes), 0, 0, 0, 0, 0, null, null, [], _forgotBecause, settings)
+                    { FreePerDay = today.PerDay, LeftToday = today.Left };
             var run = _run;
             var strip = run is null
                 ? [.. waiting.Take(StripSize).Select(i => new BackupTile(i.Main.Id, false))]
                 : Strip(run);
             return new BackupState(run?.Stage ?? BackupStage.Ready, computer.Name, computer.Folder, waiting.Count, waiting.Sum(i => i.Bytes), onComputer,
                 run?.Done.Count ?? 0, run is null ? 0 : run.Queue.Count + run.Hidden.Count, run?.Bytes ?? 0, run is null ? 0 : run.Queue.Sum(f => f.SizeBytes) + run.Hidden.Sum(f => f.Length),
-                computer.LastChecked, computer.LastBackup, strip, run?.Problem, settings);
+                computer.LastChecked, computer.LastBackup, strip, run?.Problem, settings)
+                { FreePerDay = today.PerDay, LeftToday = today.Left, Held = run?.Held ?? 0 };
         }
     }
 
@@ -545,15 +562,30 @@ public sealed class PhoneBackup
 
             var settings = await _ledger.SettingsAsync(stop);
             var (items, _) = await ItemsAsync(stop);
-            var queue = new List<LibraryFile>();
             var said = new Dictionary<string, string?>(StringComparer.Ordinal);
+            var needed = new List<(PhotoItem Item, List<LibraryFile> Files)>();
             foreach (var item in items.Where(i => only is null ? !i.Main.IsVideo || settings.IncludeVideos : only.Contains(i.Main.Id)))
+            {
+                var missing = new List<LibraryFile>();
                 foreach (var file in item.Files)
                 {
                     var sha = await ChecksumAsync(file, stop);
                     if (sha is not null && held.Contains(sha)) continue;
-                    queue.Add(file);
+                    missing.Add(file);
                     said[file.Id] = sha;
+                }
+                if (missing.Count > 0) needed.Add((item, missing));
+            }
+            // The free plan backs up so many a day; the rest wait for tomorrow, or for Pro.
+            var allowance = await _backups.TodayAsync(stop);
+            var allowed = allowance.Allowed(needed.Select(n => Key(n.Item)));
+            var queue = new List<LibraryFile>();
+            var itemOf = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (item, missing) in needed.Where(n => allowed.Contains(Key(n.Item))))
+                foreach (var file in missing)
+                {
+                    queue.Add(file);
+                    itemOf[file.Id] = Key(item);
                 }
             var hidden = new List<VaultFileInfo>();
             // The vault goes with a whole backup, sealed as it is kept; never with what was chosen to send.
@@ -569,6 +601,7 @@ public sealed class PhoneBackup
             {
                 run.Queue = queue;
                 run.Hidden = hidden;
+                run.Held = needed.Count - allowed.Count;
             }
             await Lists.SendAsync(channel, "offer", "files", [
                 .. queue.Select(f => (JsonNode)new JsonObject
@@ -598,6 +631,7 @@ public sealed class PhoneBackup
                 if ((sent.TryGetValue(id, out var mine) ? mine : said[id]) != check)
                     throw new TransferException("The computer's check of a file did not match this phone's. Back up again.");
                 await _ledger.KeepOnComputerAsync([check], all: false, stop);
+                if (itemOf.TryGetValue(id, out var item)) await _backups.RecordAsync(item, allowance, stop);
                 lock (_lock) run.Done.Add(id);
             }
             if (run.TripFolder is { } trip) await TripFolderAsync(channel, run, trip, items.Where(i => only!.Contains(i.Main.Id)), stop);
@@ -815,18 +849,22 @@ public sealed class PhoneBackup
 
     private static bool On(PhotoItem item, HashSet<string> on) => item.Files.All(f => on.Contains(f.Id));
 
+    /// <summary>What a photo or video is counted by toward the day's free backups, the same for every location: where its picture or video is.</summary>
+    internal static string Key(PhotoItem item) => item.Main.Path;
+
     // The computer is on unless the person turned it off among the locations.
     private async Task<bool> ComputerOnAsync(CancellationToken ct)
         => (await _locations.ListAsync(ct)).FirstOrDefault(l => l.Kind == LocationKind.Computer)?.On != false;
 
     // Whether a picture or video counts as backed up: every file of it checked on as many locations that are on as the
-    // person chose (any one, or two), the computer among them while it is on.
+    // person chose (any one, or two), the computer among them while it is on. On the free plan, on the computer.
     private async Task<Func<PhotoItem, bool>> BackedUpAsync(List<PhotoItem> items, HashSet<string> onComputer, CancellationToken ct)
     {
         var computerOn = await ComputerOnAsync(ct);
-        var need = await _locations.CountAtAsync(ct);
+        var pro = (await _plan.CurrentAsync(ct)).Pro;
+        var need = pro ? await _locations.CountAtAsync(ct) : 1;
         var others = new List<IReadOnlyDictionary<string, LocationCopy>>();
-        foreach (var location in (await _locations.ListAsync(ct)).Where(l => l.On && l.Kind != LocationKind.Computer)) others.Add(await _locations.CopiesAsync(location.Id, ct));
+        foreach (var location in (await _locations.ListAsync(ct)).Where(l => pro && l.On && l.Kind != LocationKind.Computer)) others.Add(await _locations.CopiesAsync(location.Id, ct));
         var sums = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var file in items.SelectMany(i => i.Files)) sums[file.Id] = await ChecksumAsync(file, ct);
         bool Held(IReadOnlyDictionary<string, LocationCopy> copies, LibraryFile f) => sums.GetValueOrDefault(f.Id) is { } sha && copies.ContainsKey(sha);

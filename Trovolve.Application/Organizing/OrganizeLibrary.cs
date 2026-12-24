@@ -33,8 +33,15 @@ public sealed record LibraryFile(string Id, string Path, long SizeBytes, DateTim
     /// by its size and the instant it was last changed: those stay with it when it is moved, and a copy that shares
     /// them shares the picture too.
     /// </summary>
-    public string PreviewKey => ContentHash
-        ?? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{System.IO.Path.GetExtension(Path).ToUpperInvariant()}|{SizeBytes}|{ModifiedUtc.Ticks}")));
+    public string PreviewKey => PreviewKeyOf(Path, ContentHash, SizeBytes, ModifiedUtc);
+
+    /// <summary>What the preview of a file is kept under (<see cref="PreviewKey"/>), as the scan's records know the file too.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="contentHash">The hash of its bytes; null when not worked out, as a video no other shares a size with.</param>
+    /// <param name="bytes">Its size.</param>
+    /// <param name="modifiedUtc">When it was last changed; null when that is not known.</param>
+    public static string PreviewKeyOf(string path, string? contentHash, long bytes, DateTime? modifiedUtc) => contentHash
+        ?? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{System.IO.Path.GetExtension(path).ToUpperInvariant()}|{bytes}|{modifiedUtc.GetValueOrDefault().Ticks}")));
 }
 
 /// <summary>How far the reading of a folder has got, with some of the files it has found.</summary>
@@ -61,6 +68,8 @@ public sealed class OrganizeLibrary
     private readonly IImageHashingService _hashing;
     private readonly IMediaDetailsStore _details;
     private readonly IPhotoFileSystem _files;
+    // What a phone's photo library keeps of each file itself, null where the files' own records are all there is.
+    private readonly ILibraryDetails? _library;
     private readonly byte[] _idKey;
     private readonly ConcurrentDictionary<string, LibraryFile> _known = new();
     private readonly ConcurrentDictionary<string, string> _paths = new();
@@ -101,6 +110,7 @@ public sealed class OrganizeLibrary
         _hashing = hashing;
         _details = details;
         _files = files;
+        _library = files as ILibraryDetails;
         _idKey = idKey ?? RandomNumberGenerator.GetBytes(32);
     }
 
@@ -116,8 +126,9 @@ public sealed class OrganizeLibrary
         if (string.IsNullOrWhiteSpace(root) || !_files.FolderExists(root)) throw new DirectoryNotFoundException($"Folder not found: {root}");
         var folder = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(root));
         var key = PhotoPath.Key(folder);
-        // The reading belongs to no one caller, so no caller's token is given to it.
-        var reading = _reading.GetOrAdd(key, _ => new Lazy<Task<IReadOnlyList<LibraryFile>>>(() => ReadAsync(folder, key, CancellationToken.None)));
+        // The reading belongs to no one caller, so no caller's token is given to it; and it runs on a thread of its own,
+        // never the caller's: on an iPhone the caller may be the main thread, whose screen would stand still meanwhile.
+        var reading = _reading.GetOrAdd(key, _ => new Lazy<Task<IReadOnlyList<LibraryFile>>>(() => Task.Run(() => ReadAsync(folder, key, CancellationToken.None))));
         return await reading.Value.WaitAsync(ct);
     }
 
@@ -148,8 +159,6 @@ public sealed class OrganizeLibrary
     {
         try
         {
-            // The rest runs off the caller's thread, so that the reading is under way, and can be asked about, at once.
-            await Task.Yield();
             var paths = PhotoFileEnumerator.Enumerate(_files, folder, recursive: true).ToList();
             var reading = _progress[key] = new Reading(paths.Count);
             try
@@ -226,9 +235,14 @@ public sealed class OrganizeLibrary
         var id = IdOf(key);
         _paths[id] = path;
         LibraryFile file;
-        if (scanned is not null && scanned.FileSizeBytes == now.Length && scanned.FileModifiedUtc == now.ModifiedUtc)
+        var scanStands = scanned is not null && scanned.FileSizeBytes == now.Length && scanned.FileModifiedUtc == now.ModifiedUtc;
+        // On a phone whose library keeps them, the library's details stand for every file, scanned or not, so that a
+        // Live Photo's picture and video are always paired the same way; the scan's hash is kept with them.
+        if (_library?.DetailsOf(path) is { } inLibrary)
+            file = new LibraryFile(id, path, now.Length, now.ModifiedUtc, inLibrary, FromScan: scanStands, scanStands ? scanned!.ContentHash : null);
+        else if (scanStands)
             file = new LibraryFile(id, path, now.Length, now.ModifiedUtc,
-                new MediaDetails(scanned.TakenOn, scanned.Width, scanned.Height, scanned.DurationSeconds, scanned.Latitude, scanned.Longitude, scanned.LivePhotoId), FromScan: true, scanned.ContentHash);
+                new MediaDetails(scanned!.TakenOn, scanned.Width, scanned.Height, scanned.DurationSeconds, scanned.Latitude, scanned.Longitude, scanned.LivePhotoId), FromScan: true, scanned.ContentHash);
         else if (kept is not null && kept.SizeBytes == now.Length && kept.ModifiedUtc == now.ModifiedUtc)
             file = new LibraryFile(id, path, now.Length, now.ModifiedUtc, kept.Details, FromScan: false, ContentHash: null);
         else
@@ -246,6 +260,7 @@ public sealed class OrganizeLibrary
     /// </summary>
     public Func<string, CancellationToken, Task<string?>> LivePhotoIds(Func<string, CancellationToken, Task<string?>> otherwise) => (path, ct) =>
     {
+        if (_library?.DetailsOf(path) is { } inLibrary) return Task.FromResult(inLibrary.LivePhotoId);
         return _files.Describe(path) is { } now && Known(now, PhotoPath.Key(path)) is { } known ? Task.FromResult(known.Details.LivePhotoId) : otherwise(path, ct);
     };
 

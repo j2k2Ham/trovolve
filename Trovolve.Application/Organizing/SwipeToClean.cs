@@ -1,5 +1,6 @@
 using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
+using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 
@@ -29,21 +30,19 @@ public sealed record SwipeWeekDay(DateOnly Date, bool Swiped);
 public sealed record SwipeState(DateOnly Date, IReadOnlyList<SwipeCard> Set, IReadOnlyList<SwipeCard> Earlier, IReadOnlyList<SwipeWeekDay> Week, int Streak, SwipeFreed? Freed, int Unswiped);
 
 /// <summary>
-/// Swipe to clean: a set of photos and videos a day, drawn at random among those never swiped, the same all day,
-/// each kept or marked to delete one at a time. Nothing is deleted while swiping: what is marked is deleted together
+/// Swipe to clean: a set of photos and videos a day, the same all day: first those left over from the set before, then
+/// others drawn at random among those never swiped; each kept or marked to delete one at a time. Nothing is deleted while swiping: what is marked is deleted together
 /// at the end, after the phone's own question, to its Recently Deleted or bin, the largest first and no more than the
 /// day's free removals allow; the rest stay marked for another day.
 /// </summary>
 public sealed class SwipeToClean
 {
-    /// <summary>How many photos and videos a day's set holds, at most.</summary>
-    public const int SetSize = 50;
-
     private readonly ISwipeStore _store;
     private readonly OrganizeLibrary _library;
     private readonly IPhotoFileSystem _files;
     private readonly PhoneBackup _backup;
     private readonly DailyRemovals _removals;
+    private readonly IProductSettingsSource _settings;
     private readonly string _root;
     private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -53,18 +52,30 @@ public sealed class SwipeToClean
     /// <param name="library">The library's pictures and videos, with their ids.</param>
     /// <param name="files">Where they are kept; on a phone, it deletes several together after one question.</param>
     /// <param name="backup">Which of them are on the computer, checked.</param>
-    /// <param name="removals">What is deleted counts toward the day's free removals.</param>
+    /// <param name="removals">What is deleted counts toward the day's free removals; it says too whether the plan is Pro.</param>
+    /// <param name="settings">The product's settings, for how many photos and videos a day's set holds on the free plan and on Pro.</param>
     /// <param name="root">The library's folder.</param>
     /// <param name="clock">Which day it is.</param>
-    public SwipeToClean(ISwipeStore store, OrganizeLibrary library, IPhotoFileSystem files, PhoneBackup backup, DailyRemovals removals, string root, TimeProvider clock)
+    public SwipeToClean(ISwipeStore store, OrganizeLibrary library, IPhotoFileSystem files, PhoneBackup backup, DailyRemovals removals, IProductSettingsSource settings, string root, TimeProvider clock)
     {
         _store = store;
         _library = library;
         _files = files;
         _backup = backup;
         _removals = removals;
+        _settings = settings;
         _root = root;
         _clock = clock;
+    }
+
+    /// <summary>
+    /// Whether today is done with, for the daily reminder: something swiped today, or nothing left to swipe in today's
+    /// set. Read from what is kept, without drawing a set or reading the library.
+    /// </summary>
+    public async Task<bool> SwipedTodayAsync(CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+        return await _store.DayAsync(ct) is { } day && day.Date == today && (day.Decisions.Count > 0 || day.Set.Count == 0);
     }
 
     /// <summary>How Swipe to clean stands today; the first time on a day, a new set is drawn.</summary>
@@ -191,15 +202,51 @@ public sealed class SwipeToClean
     private async Task<(SwipeDay Day, List<(string Key, PhotoItem Item)> Items)> TodayAsync(CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
-        var items = PhotoItem.Of(await _library.ListAsync(_root, ct)).Select(i => (Key: KeyOf(i), Item: i)).ToList();
-        if (await _store.DayAsync(ct) is { } day && day.Date == today) return (day, items);
+        // Copies of one picture share its checksum, and are one photo here, the first by path standing for them: a set
+        // holding the same picture twice, or two photos of one key, failed to be shown at all (Jamie's library, 2026-12-22).
+        var items = PhotoItem.Of(await _library.ListAsync(_root, ct)).Select(i => (Key: KeyOf(i), Item: i))
+            .OrderBy(i => i.Item.Main.Path, StringComparer.Ordinal).DistinctBy(i => i.Key, StringComparer.Ordinal).ToList();
+        var product = await _settings.GetAsync(ct);
+        // A free trial is Pro with an end: only the free plan has the smaller set (Jamie, 2026-12-22).
+        var size = (await _removals.TodayAsync(ct)).Unlimited ? product.ProSwipeSetSize : product.FreeSwipeSetSize;
+        var last = await _store.DayAsync(ct);
+        var day = last?.Date == today ? last : null;
+        if (day is not null && day.Set.Count == size) return (day, items);
         var swiped = await _store.SwipedAsync(ct);
+        var inSet = day?.Set.ToHashSet(StringComparer.Ordinal) ?? [];
         // Drawn the same way all day, should the day's record be lost; from a fixed order, so that the draw is the same.
-        var unswiped = items.Select(i => i.Key).Where(k => !swiped.Contains(k)).Order(StringComparer.Ordinal).ToArray();
+        var unswiped = items.Select(i => i.Key).Where(k => !swiped.Contains(k) && !inSet.Contains(k)).Order(StringComparer.Ordinal).ToArray();
         new Random(today.DayNumber).Shuffle(unswiped);
-        var drawn = new SwipeDay(today, [.. unswiped.Take(SetSize)], [], [], null);
-        await _store.SaveDayAsync(drawn, ct);
+        // What was drawn and never swiped comes first, then new photos fill the set (Jamie, 2026-12-23). One deleted some
+        // other way since, or swiped, no longer waits.
+        var left = (day is not null ? day.Waiting : last is not null ? [.. Undecided(last), .. last.Waiting] : []).Intersect(unswiped, StringComparer.Ordinal).ToList();
+        var next = left.Union(unswiped, StringComparer.Ordinal).ToList();
+        // A set drawn earlier today for another plan, or before product.json said otherwise, grows or shrinks to the size
+        // now; what was swiped of it stays.
+        var set = day is null ? [.. next.Take(size)]
+            : day.Set.Count < size ? [.. day.Set, .. next.Take(size - day.Set.Count)]
+            : Cut(day, size);
+        // Those cut from a set wait before those that waited already.
+        var drawn = (day ?? new SwipeDay(today, [], [], [], null)) with { Set = set, Waiting = [.. (day?.Set ?? []).Concat(left).Except(set, StringComparer.Ordinal)] };
+        if (day is null || drawn.Set.Count != day.Set.Count) await _store.SaveDayAsync(drawn, ct);
         return (drawn, items);
+    }
+
+    // The photos of a day's set never swiped, in order.
+    private static IEnumerable<string> Undecided(SwipeDay day) => day.Set.Except(day.Decisions.Select(d => d.Key), StringComparer.Ordinal);
+
+    // The first of a set drawn larger, up to `size`, and every photo swiped of it already.
+    private static List<string> Cut(SwipeDay day, int size)
+    {
+        var decided = day.Decisions.Select(d => d.Key).ToHashSet(StringComparer.Ordinal);
+        var room = size - decided.Count;
+        var kept = new List<string>();
+        foreach (var key in day.Set)
+        {
+            if (decided.Contains(key)) kept.Add(key);
+            else if (room-- > 0) kept.Add(key);
+        }
+        return kept;
     }
 
     private async Task<SwipeState> StateOfAsync(SwipeDay day, List<(string Key, PhotoItem Item)> items, CancellationToken ct)

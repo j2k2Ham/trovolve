@@ -11,7 +11,7 @@ import { group, groupsPage, photo } from './groups';
 import { plan } from '../../fixtures';
 
 const api = vi.hoisted(() => ({ useGroupsThrough: vi.fn(), useGroups: vi.fn(), removePhoto: vi.fn(), removeDuplicates: vi.fn(), removeGroups: vi.fn(), setKept: vi.fn(), undoChange: vi.fn(), useCategories: vi.fn(),
-  useCategoryPhotos: vi.fn(), useBursts: vi.fn() }));
+  useCategoryPhotos: vi.fn(), useBursts: vi.fn(), playVideo: vi.fn(async () => {}) }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
 const ROOT = '/Photo Library';
@@ -109,9 +109,9 @@ describe('Clean up\'s first screen', () => {
     expect(screen.getByText('21.0 MB can be freed')).toBeInTheDocument();
     expect(screen.getByText('38 of 50 free removals left today')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Get Pro' }));
-    expect(planGate.offer).toHaveBeenCalledWith('none');
+    expect(planGate.subscribe).toHaveBeenCalledWith();
     // Swipe to clean says so while today's set is being drawn.
-    expect(screen.getByRole('region', { name: 'Swipe to clean' })).toHaveTextContent('Drawing today\'s set…');
+    expect(screen.getByRole('status')).toHaveTextContent('Drawing today\'s set…');
     const find = within(screen.getByRole('region', { name: 'Find' })).getAllByRole('button').map(b => b.textContent);
     expect(find).toEqual(['Duplicates3 items · 21.0 MB', 'Similar shots1 item · 1 KB', 'Large videosNothing left to review', 'ScreenshotsNothing left to review',
       'BurstsNothing left to review', 'BlurryNothing left to review']);
@@ -207,11 +207,16 @@ describe('Clean up\'s list', () => {
       'IMG_4299.JPG1 duplicate · 12.0 MB+1', 'DLWL2718.MP42 duplicates · 9.0 MB+2', 'IMG_0712.JPG2 copies, all marked keep+2',
     ]);
     expect(within(row('IMG_0712.JPG')).getByText('2 copies, all marked keep')).toHaveClass('text-keep');
-    // A video has no preview: a play mark in its place.
-    expect(row('DLWL2718.MP4').querySelector('img')).toBeNull();
+    // A video by a still from it.
+    expect(row('DLWL2718.MP4').querySelectorAll('img')[1]).toHaveAttribute('src', 'http://localhost:7071/api/photos/DLWL2718.MP4/thumbnail');
     expect(row('IMG_4299.JPG').querySelectorAll('img')[1]).toHaveAttribute('src', 'http://localhost:7071/api/photos/IMG_4299.JPG/thumbnail');
 
+    const answer = api.useGroupsThrough.getMockImplementation()!;
+    api.useGroupsThrough.mockImplementation((mode: GroupMode) => ({ ...answer(mode), ...(mode === 'similar' && { data: undefined }) }));
     await turnTo('Similar shots');
+    expect(screen.getByRole('status')).toHaveTextContent('Finding similar shots…');
+    api.useGroupsThrough.mockImplementation(answer);
+    act(changed);
     expect(screen.getByText('Shots that look alike')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Duplicates to delete' })).not.toBeInTheDocument();
     expect(rows().map(r => r.textContent)).toEqual(['IMG_5101.HEIC3 similar shots+3']);
@@ -465,6 +470,8 @@ describe('the picture full screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'See DLWL2718.MP4 full screen' }));
     await userEvent.click(within(sheet('DLWL2718.MP4, full screen')).getByRole('button', { name: 'Next copy' }));
     const second = sheet('DLWL2718 (1).MP4, full screen');
+    await userEvent.click(within(second).getByRole('button', { name: 'Play DLWL2718 (1).MP4' }));
+    expect(api.playVideo).toHaveBeenCalledExactlyOnceWith('/Photo Library/DLWL2718 (1).MP4');
     expect(second).toHaveTextContent('Copy 2 of 2');
     await userEvent.click(within(second).getByRole('button', { name: 'Next copy' }));
     await userEvent.click(within(sheet('DLWL2718 (8E01B7C2).MP4, full screen')).getByRole('button', { name: 'Previous copy' }));
@@ -511,6 +518,22 @@ describe('Clean up on a tablet', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete IMG_4299.HEIC' }));
     await userEvent.click(within(sheet('Delete IMG_4299.HEIC?')).getByRole('button', { name: 'Delete IMG_4299.HEIC' }));
     expect(screen.getByRole('heading', { name: 'DLWL2718.MP4' })).toBeInTheDocument();
+  });
+
+  it('opens the duplicates from Find in place of the kind beside it, and that kind\'s screen never takes the whole screen', async () => {
+    api.useCategories.mockReturnValue({ data: report({ duplicates: [3, 21 * 1024 ** 2], blurry: [2, 4 * 1024 ** 2] }) });
+    show({ tablet: true, home: true });
+    const find = () => within(screen.getByRole('region', { name: 'Find' }));
+    await userEvent.click(find().getByRole('button', { name: /^Blurry/ }));
+    expect(screen.getByRole('region', { name: 'Blurry' })).toBeInTheDocument();
+    await userEvent.click(find().getByRole('button', { name: /^Duplicates/ }));
+    expect(screen.queryByRole('region', { name: 'Blurry' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1, name: 'Duplicates' })).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'IMG_4299.JPG' })).toBeInTheDocument();
+    // Back from the list comes to the first screen, with the largest kind beside it again.
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Clean up' })).toBeInTheDocument();
+    expect(find().getByRole('button', { name: /^Duplicates/ })).toBeInTheDocument();
   });
 
   it('says there is nothing left beside an empty list, and nothing before the groups are read', async () => {

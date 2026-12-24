@@ -117,7 +117,7 @@ public class PhotoSearchTests
         var onlyWords = await Search.SearchAsync("dog", ct);
         await Assert.That((onlyWords.ProNeeded, onlyWords.Total)).IsEqualTo((true, 0));
 
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         var pro = await Search.SearchAsync("dogs 2023", ct);
         await Assert.That((pro.ProNeeded, Names(pro).Single())).IsEqualTo((false, "IMG_1.HEIC"));
         await Assert.That(Names(await Search.SearchAsync("dog grass", ct)).Single()).IsEqualTo("IMG_1.HEIC");
@@ -207,7 +207,7 @@ public sealed class ViewerOnAPhoneTests : IDisposable
         // The two pictures of 2024; the sample video was taken in 2023.
         await Assert.That((free.GetProperty("proNeeded").GetBoolean(), free.GetProperty("total").GetInt32(), free.GetProperty("videos").GetInt32())).IsEqualTo((true, 2, 0));
         await Assert.That(free.GetProperty("parts").EnumerateArray().Select(p => p.GetProperty("kind").GetString()!)).IsEquivalentTo(["inPhoto", "year"], CollectionOrdering.Matching);
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         var pro = await PhoneAsync("GET", "search?q=dogs", ct);
         await Assert.That(pro.GetProperty("photos").EnumerateArray().Select(p => p.GetProperty("fileName").GetString()!)).IsEquivalentTo(["IMG_0001.JPG"]);
         await Assert.That((await PhoneAsync("GET", "search", ct)).GetProperty("total").GetInt32()).IsEqualTo(0);
@@ -254,11 +254,30 @@ public sealed class ViewerOnAPhoneTests : IDisposable
     }
 
     [Test]
+    public async Task A_Video_Shows_A_Still_And_Plays_In_The_Phones_Own_Player(CancellationToken ct)
+    {
+        _library.Add("AAAAAAAA-1", (LibraryFileKind.Photo, "IMG_0001.JPG", MediaSamples.Picture("ONE")));
+        _library.Add("BBBBBBBB-2", (LibraryFileKind.Video, "IMG_0002.MOV", MediaSamples.PlayableVideo));
+        _library.Still = (id, edge) => Encoding.UTF8.GetBytes($"{id} {edge}");
+        var frames = _phone.GetRequiredService<IVideoFrames>();
+        await Assert.That(Encoding.UTF8.GetString((await frames.FrameAsync(PathOf("IMG_0002.MOV"), 320, ct))!)).IsEqualTo("BBBBBBBB-2 320");
+
+        await Assert.That((await AskAsync("POST", "viewer/play", ct, new { path = PathOf("IMG_0002.MOV") })).Status).IsEqualTo(HttpStatusCode.NoContent);
+        await Assert.That(_library.Played.Single()).IsEqualTo("BBBBBBBB-2");
+        _library.Refuse = "The video could not be fetched from iCloud.";
+        await Assert.That(await AskAsync("POST", "viewer/play", ct, new { path = PathOf("IMG_0002.MOV") })).IsEqualTo((HttpStatusCode.Conflict, "The video could not be fetched from iCloud."));
+        await Assert.That(await AskAsync("POST", "viewer/play", ct, new { path = PathOf("IMG_0001.JPG") })).IsEqualTo((HttpStatusCode.Conflict, "IMG_0001.JPG is not a video in the library."));
+        await Assert.That(await AskAsync("POST", "viewer/play", ct, new { path = PathOf("IMG_0404.MOV") })).IsEqualTo((HttpStatusCode.Conflict, "IMG_0404.MOV is not a video in the library."));
+        await Assert.That(await AskAsync("POST", "viewer/play", ct)).IsEqualTo((HttpStatusCode.BadRequest, "Say which video."));
+        await Assert.That(await AskAsync("POST", "viewer/play", ct, new { path = "" })).IsEqualTo((HttpStatusCode.BadRequest, "Say which video."));
+    }
+
+    [Test]
     public async Task Only_A_Phone_Searches_Marks_Favorites_And_Shares_And_Only_The_Page_May_Ask(CancellationToken ct)
     {
         await Assert.That((await AskAsync("GET", "search?q=dog", ct, asPage: false)).Status).IsEqualTo(HttpStatusCode.Unauthorized);
         var computer = new TestApi();
-        foreach (var (method, path) in new[] { ("GET", "search"), ("GET", "viewer/details"), ("POST", "viewer/favorite"), ("POST", "share/photo") })
+        foreach (var (method, path) in new[] { ("GET", "search"), ("GET", "viewer/details"), ("POST", "viewer/favorite"), ("POST", "viewer/play"), ("POST", "share/photo") })
         {
             var refused = await computer.SendAsync((method == "GET" ? Http.Get(path) : Http.Post(path)).FromClient(), ct, path);
             await Assert.That((refused.StatusCode, refused.Text())).IsEqualTo((HttpStatusCode.NotFound, "Only a phone has this."));

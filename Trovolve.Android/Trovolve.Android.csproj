@@ -11,7 +11,7 @@
     <SupportedOSPlatformVersion>30</SupportedOSPlatformVersion>
     <RootNamespace>Trovolve.AndroidApp</RootNamespace>
     <ApplicationTitle>Trovolve</ApplicationTitle>
-    <ApplicationId>com.j2k2ham.trovolve</ApplicationId>
+    <ApplicationId>com.lostcreekforge.trovolve</ApplicationId>
     <!-- Its version, and the build number Google asks to rise with every upload, come from version.json (Directory.Build.targets). -->
     <TrovolvePart>android</TrovolvePart>
     <!-- The answers are written as JSON by reflection, as on the computer, and LiteDB maps its records the same way:

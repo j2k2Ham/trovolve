@@ -230,6 +230,27 @@ internal sealed class MemoryPlanStore : IPlanStore
     }
 
     private readonly Dictionary<DateOnly, (int Removed, long Freed)> _cleaned = [];
+    private readonly Dictionary<DateOnly, HashSet<string>> _backedUp = [];
+
+    /// <inheritdoc />
+    public Task<IReadOnlySet<string>> BackedUpOnAsync(DateOnly day, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_backedUp) return Task.FromResult<IReadOnlySet<string>>(_backedUp.TryGetValue(day, out var items) ? items.ToHashSet(StringComparer.Ordinal) : []);
+    }
+
+    /// <inheritdoc />
+    public Task AddBackedUpAsync(DateOnly day, IEnumerable<string> items, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_backedUp)
+        {
+            foreach (var other in _backedUp.Keys.Where(d => d != day).ToList()) _backedUp.Remove(other);
+            if (!_backedUp.TryGetValue(day, out var those)) _backedUp[day] = those = new HashSet<string>(StringComparer.Ordinal);
+            those.UnionWith(items);
+        }
+        return Task.CompletedTask;
+    }
 
     /// <inheritdoc />
     public Task<IReadOnlyDictionary<DateOnly, int>> RemovedInAsync(int year, CancellationToken ct)
@@ -333,6 +354,23 @@ internal sealed class MemoryUsageStore : IUsageStore
 internal sealed class MemoryTripStore : ITripStore
 {
     private HomeTown? _home;
+    private double? _away;
+
+    /// <inheritdoc />
+    public Task<double?> AwayMilesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(_away);
+    }
+
+    /// <inheritdoc />
+    public Task SaveAwayMilesAsync(double miles, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _away = miles;
+        return Task.CompletedTask;
+    }
+
     private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
 
     /// <inheritdoc />

@@ -9,7 +9,7 @@ import { location, locations, plan } from '../../fixtures';
 import { frame, gate, inFrame } from './frame';
 
 const api = vi.hoisted(() => ({
-  useLocations: vi.fn(), useLocationDetails: vi.fn(), turnOnLocation: vi.fn(), turnOffLocation: vi.fn(), locationInstead: vi.fn(), disconnectLocation: vi.fn(), removeLocation: vi.fn(),
+  useLocations: vi.fn(), useLocationDetails: vi.fn(), turnOnLocation: vi.fn(), turnOffLocation: vi.fn(), disconnectLocation: vi.fn(), removeLocation: vi.fn(),
   renameLocation: vi.fn(), setCountAt: vi.fn(), backUpToLocations: vi.fn(), checkLocations: vi.fn(), pauseLocations: vi.fn(), connectServer: vi.fn(), deleteSent: vi.fn(), forgetComputer: vi.fn(),
 }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
@@ -22,7 +22,7 @@ beforeEach(() => {
   details = {};
   api.useLocations.mockImplementation(() => listed);
   api.useLocationDetails.mockImplementation(() => details);
-  for (const change of [api.turnOnLocation, api.turnOffLocation, api.locationInstead, api.disconnectLocation, api.removeLocation, api.renameLocation, api.setCountAt,
+  for (const change of [api.turnOnLocation, api.turnOffLocation, api.disconnectLocation, api.removeLocation, api.renameLocation, api.setCountAt,
     api.backUpToLocations, api.checkLocations, api.pauseLocations]) change.mockResolvedValue(undefined);
   api.connectServer.mockResolvedValue('new');
   api.forgetComputer.mockResolvedValue({ computer: 'Studio iMac', told: true });
@@ -59,18 +59,20 @@ describe("Settings' Locations", () => {
     expect(screen.getByRole('status')).toHaveTextContent('Looking at where backups go…');
   });
 
-  it('lists the computer and the cloud services each with a switch, and one not available yet cannot be turned on', () => {
+  it('lists the computer and the cloud services each with a switch, what is part of Pro said so, and one not available yet cannot be turned on', () => {
     group({ locations: [...locations().locations.slice(0, 3), location({ id: 'dropbox', kind: 'dropbox', name: 'Dropbox', available: false })] });
     const list = within(screen.getByRole('region', { name: 'Locations' }));
     expect(list.getAllByRole('switch').map(s => s.getAttribute('aria-label'))).toEqual(['Studio iMac', 'Google Drive', 'OneDrive', 'Dropbox']);
     expect(list.getByRole('switch', { name: 'Dropbox' })).toBeDisabled();
     expect(list.getByText('Not available in this version yet')).toBeInTheDocument();
-    expect(screen.getByText(/The free plan backs up to your computer and one other location\./)).toBeInTheDocument();
+    expect(screen.getByText(/The free plan backs up to your computer\. Pro adds cloud storage and your own servers\./)).toBeInTheDocument();
     expect(list.getByRole('button', { name: /^Connect to server…\s*PRO$/ })).toBeInTheDocument();
+    // Every place but the computer, and Connect to server.
+    expect(list.getAllByText('PRO')).toHaveLength(4);
   });
 
   it('turns a location on, signing in as it does, and off, saying so', async () => {
-    const { notify, row } = group();
+    const { notify, row } = group({ pro: true });
     const signing = deferred<void>();
     api.turnOnLocation.mockReturnValueOnce(signing.promise);
     await userEvent.click(row('Dropbox'));
@@ -101,7 +103,7 @@ describe("Settings' Locations", () => {
   });
 
   it('pairs a computer first, from its switch or its row, and says why a sign-in did not happen', async () => {
-    const { notify, onPair, row } = group({ locations: [location({ id: 'computer', kind: 'computer', name: 'Computer' }), location()] });
+    const { notify, onPair, row } = group({ locations: [location({ id: 'computer', kind: 'computer', name: 'Computer' }), location()], pro: true });
     await userEvent.click(row('Computer'));
     expect(onPair).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole('button', { name: /^Computer\s*Not paired yet\. Tap to connect your computer\.$/ }));
@@ -115,50 +117,25 @@ describe("Settings' Locations", () => {
     expect(notify).toHaveBeenLastCalledWith('Google Drive signed Trovolve out.', 'error');
   });
 
-  it('on the free plan with another on besides the computer, opens the Pro sheet offering this one instead', async () => {
-    const [computer, , ...rest] = locations().locations;
-    const { notify, offered, row } = group({ locations: [computer, location({ on: true, connected: true }), ...rest] });
-    api.turnOnLocation.mockRejectedValueOnce(refused('The free plan backs up to your computer and one other location, and Google Drive is on.', 402));
-    await userEvent.click(row('Dropbox'));
-    const [reason, then, instead] = (offered.offer as ReturnType<typeof vi.fn>).mock.lastCall!;
-    expect([reason, instead.current, instead.wanted]).toEqual(['location', 'Google Drive', 'Dropbox']);
-    instead.run();
-    await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith('Dropbox is on in place of Google Drive.', 'ok'));
-    expect(api.locationInstead).toHaveBeenCalledWith('dropbox');
-    then();
-    await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith('Dropbox is on.', 'ok'));
-  });
-
-  it('once backups have gone to the one that is on besides the computer, the free plan keeps it: it is not turned off, and another is offered only with Pro', async () => {
-    const [computer, , ...rest] = locations().locations;
-    const { notify, offered, row } = group({ locations: [computer, location({ on: true, connected: true }), ...rest], held: 'google-drive' });
-    const held = 'Google Drive is the only location besides your computer the free plan can use, as your backups are there. Pro backs up to as many locations as you like.';
-    await userEvent.click(row('Google Drive'));
-    expect(notify).toHaveBeenLastCalledWith(held, 'info');
-    expect(api.turnOffLocation).not.toHaveBeenCalled();
-    // The computer goes off as ever.
+  it('on the free plan turns the computer on and off as ever, and for cloud storage opens the Pro sheet, turning it on once bought', async () => {
+    const { notify, offered, row } = group();
     await userEvent.click(row('Studio iMac'));
     expect(api.turnOffLocation).toHaveBeenCalledWith('computer');
-    api.turnOnLocation.mockRejectedValueOnce(refused('The free plan backs up to your computer and one other location, and your backups are on Google Drive.', 402));
     await userEvent.click(row('Dropbox'));
-    const [reason, , instead] = (offered.offer as ReturnType<typeof vi.fn>).mock.lastCall!;
-    expect([reason, instead.current, instead.run]).toEqual(['location', 'Google Drive', undefined]);
+    expect(api.turnOnLocation).not.toHaveBeenCalled();
+    const [reason, then] = (offered.offer as ReturnType<typeof vi.fn>).mock.lastCall!;
+    expect(reason).toBe('location');
+    then();
+    await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith('Dropbox is on.', 'ok'));
+    expect(api.turnOnLocation).toHaveBeenCalledWith('dropbox');
+  });
 
-    // Its own page says the same of Turn off, Disconnect and Remove location, asking nothing.
-    await userEvent.click(screen.getByRole('button', { name: /^Google Drive/ }));
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Google Drive' })).getByRole('button', { name: 'Turn off' }));
-    expect(notify).toHaveBeenLastCalledWith(held, 'info');
+  it('offers how many locations a copy is checked on only with Pro, as the free plan has the computer alone', () => {
+    group();
+    expect(screen.queryByText('Checked on')).not.toBeInTheDocument();
     cleanup();
-    const archive = { ...S3, account: null };
-    const drive = location({ on: true, connected: true });
-    for (const [l, button] of [[archive, 'Remove location'], [drive, 'Disconnect']] as const) {
-      const shown = group({ locations: [...locations().locations.slice(0, 1).map(c => ({ ...c, on: false })), l], held: l.id });
-      await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${l.name}`) }));
-      await userEvent.click(within(screen.getByRole('dialog', { name: l.name })).getByRole('button', { name: button }));
-      expect(shown.notify).toHaveBeenLastCalledWith(`${l.name} is the only location besides your computer the free plan can use, as your backups are there. Pro backs up to as many locations as you like.`, 'info');
-      expect(screen.queryByRole('dialog', { name: new RegExp(`^(Remove|Disconnect) `) })).not.toBeInTheDocument();
-      cleanup();
-    }
+    group({ pro: true }, 'pro');
+    expect(screen.getByText('Checked on')).toBeInTheDocument();
   });
 
   it('opens Connect to server on Pro, or the Pro sheet first on the free plan', async () => {

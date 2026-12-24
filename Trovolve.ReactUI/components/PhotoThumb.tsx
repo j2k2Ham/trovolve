@@ -3,6 +3,7 @@ import type { PhotoDto } from '../types';
 import { imageUrl, thumbnailUrl, videoUrl } from '../lib/apiClient';
 import { formatDuration, formatFile, formatPlace, formatTaken } from '../lib/format';
 import { Facts } from './HoverCard';
+import { VideoStill } from './VideoStill';
 
 /** What is known of a picture or video, on the card shown while its tile is pointed at. */
 export function PhotoFacts({ photo }: { readonly photo: PhotoDto }) {
@@ -15,28 +16,24 @@ export function PhotoFacts({ photo }: { readonly photo: PhotoDto }) {
   ]} />;
 }
 
-/** Small preview of a picture, or a dark tile with its playing time for a video (videos are never decoded). */
+/** Small preview of a picture; for a video a still from it, under a play mark, with its playing time. */
 export function PhotoThumb({ photo, className = '' }: { readonly photo: PhotoDto; readonly className?: string }) {
   if (photo.isVideo)
     return (
-      <span className={`flex flex-col items-center justify-center gap-1.5 bg-[#1c2124] text-white ${className}`}>
-        <span aria-hidden className="h-0 w-0 border-y-[9px] border-l-[15px] border-y-transparent border-l-white" />
-        {photo.durationSeconds != null && <span className="font-mono text-[13px]">{formatDuration(photo.durationSeconds)}</span>}
+      <span className={`relative block overflow-hidden ${className}`}>
+        <VideoStill src={thumbnailUrl(photo.id)} play={9} className="absolute inset-0" />
+        {photo.durationSeconds != null && <span className="absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 font-mono text-[12px] text-white">{formatDuration(photo.durationSeconds)}</span>}
       </span>
     );
   // Fetched at once, not as it scrolls into view: a page holds few enough for that, and none then appears late.
   return <img src={thumbnailUrl(photo.id)} alt="" decoding="async" className={`bg-s3 object-cover ${className}`} />;
 }
 
-/** The picture letterboxed at its true shape, its preview underneath while it loads; a still tile for a video. */
+/** The picture letterboxed at its true shape, its preview underneath while it loads; for a video a still from it. */
 export function PhotoStill({ photo }: { readonly photo: PhotoDto }) {
   if (photo.isVideo)
     return (
-      <span className="flex h-full w-full items-center justify-center bg-[#1c2124]">
-        <span aria-hidden className="flex h-14 w-14 items-center justify-center rounded-full bg-white/20">
-          <span className="ml-1 h-0 w-0 border-y-[10px] border-l-[16px] border-y-transparent border-l-white" />
-        </span>
-      </span>
+      <VideoStill src={imageUrl(photo.id)} fit="contain" play={14} className="h-full w-full" />
     );
   return (
     <span className="block h-full w-full bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url("${thumbnailUrl(photo.id)}")` }}>

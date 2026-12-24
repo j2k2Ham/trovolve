@@ -26,15 +26,17 @@ public sealed class PhonePairingTests : IDisposable
 
     public PhonePairingTests()
     {
-        _phone = new PhonePairing(_scanner, _finder, new TcpComputerConnector(TimeSpan.FromMilliseconds(300)), _phonePairs, _ledger, "Jamie's iPhone", TimeProvider.System, _phoneTerms);
+        _phone = new PhonePairing(_scanner, _finder, new TcpComputerConnector(), _phonePairs, _ledger, "Jamie's iPhone", TimeProvider.System, _phoneTerms);
     }
 
     public void Dispose() => _computers.ForEach(c => c.StopListening());
 
-    // A computer on this one's own network: unreachable and unreadable addresses first, as a QR code may list them.
+    // A computer on this one's own network: an address that cannot be read and one that turns the connection away first,
+    // as a QR code may list them. One that never answers would need a time limit too short for a busy machine; the
+    // connector's own tests have it.
     private ComputerPairing Computer(string name = "Studio iMac", MemoryPairs? pairs = null, TermsAcceptance? terms = null)
     {
-        var computer = new ComputerPairing(new TcpTransferListener(0), _advertiser, pairs ?? _computerPairs, name, () => ["not-an-address", "203.0.113.7", "127.0.0.1"],
+        var computer = new ComputerPairing(new TcpTransferListener(0), _advertiser, pairs ?? _computerPairs, name, () => ["not-an-address", "::1", "127.0.0.1"],
             TestBackups.Computer(Path.Combine(_home, "Pictures", "Trovolve"), home: _home, terms: terms), _clock, NullLogger<ComputerPairing>.Instance);
         _computers.Add(computer);
         return computer;
@@ -126,6 +128,7 @@ public sealed class PhonePairingTests : IDisposable
 
         await _phone.ScanAsync(ct);
         await _phone.Running;
+        await Assert.That((_phone.State.Stage, _phone.State.Problem)).IsEqualTo((PhonePairingStage.Paired, null));
 
         // The phone says it as it says goodbye, which the computer reads after showing it is paired.
         for (var waited = 0; await computerTerms.AcceptedAsync(ct) is null; waited++)

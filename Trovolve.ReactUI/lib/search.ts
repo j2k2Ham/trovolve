@@ -61,6 +61,12 @@ export function fileOf(photo: PhotoDto, files: readonly OrganizeFileDto[]): Orga
   return files.find(f => sameFolder(joinPath(f.folder, f.name), photo.sourcePath));
 }
 
+/** The library's files the photos given are, in their order, less any Library has not read yet. */
+export function filesOf(photos: readonly PhotoDto[], files: readonly OrganizeFileDto[]): OrganizeFileDto[] {
+  const byPath = new Map(files.map(f => [joinPath(f.folder, f.name), f]));
+  return photos.flatMap(p => byPath.get(p.sourcePath) ?? fileOf(p, files) ?? []);
+}
+
 /** What the Share photo sheet says it shares: "Shares a copy without location or camera details", or the original. */
 export function shareLine(removeLocation: boolean, removeCamera: boolean): string {
   const without = [removeLocation && 'location', removeCamera && 'camera details'].filter(Boolean);

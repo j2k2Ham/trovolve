@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  BUNDLE: com.j2k2ham.trovolve
+  BUNDLE: com.lostcreekforge.trovolve
   # Each release of .NET for iOS needs one Xcode, and is installed by its workload set on a matching .NET SDK; the
   # three move together, as each release's notes at https://github.com/dotnet/macios/releases say. GitHub's
   # macos-26 machines have Xcode 26.x only, so the newest workload (for Xcode 27) cannot build there yet. So the app
@@ -104,7 +104,7 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           echo "::notice title=Simulator::$(xcrun simctl list devices | grep "$udid")"
 
-      - name: Put a photo, a copy of it and a JPEG of it in the simulator's library
+      - name: Put a photo, a copy of it, a JPEG of it, photos to fix and a video in the simulator's library
         run: |
           mkdir -p samples
           python3 - samples/picture.bmp <<'EOF'
@@ -123,7 +123,8 @@ jobs:
           sips -s format heic samples/picture.bmp --out samples/IMG_0001.HEIC
           cp samples/IMG_0001.HEIC samples/IMG_0002.HEIC
           sips -s format jpeg samples/picture.bmp --out samples/IMG_0003.JPG
-          xcrun simctl addmedia "$UDID" samples/IMG_0001.HEIC samples/IMG_0002.HEIC samples/IMG_0003.JPG
+          swift Trovolve.iOS/Native/SelfCheckSamples.swift samples
+          xcrun simctl addmedia "$UDID" samples/IMG_*
 
       # A run's log can be read only by someone signed in to GitHub, but its notes by anyone: each command below that
       # fails puts its own last words on the run.
@@ -158,8 +159,9 @@ jobs:
           # The app rewrites its report after every step, and marks it finished at the end.
           for i in $(seq 1 600); do
             grep -q '"finished":true' "$report" 2>/dev/null && break
-            # A crash leaves a report on this Mac; there is then nothing to wait for.
-            ls ~/Library/Logs/DiagnosticReports/Trovolve* >/dev/null 2>&1 && break
+            # A crash of the app leaves a report on this Mac; there is then nothing to wait for. The widgets' own
+            # crashes (TrovolveWidgets-*) do not stop the app, and are looked for after.
+            ls ~/Library/Logs/DiagnosticReports/Trovolve.iOS-* >/dev/null 2>&1 && break
             sleep 1
           done
           echo "::notice title=Waited::$i seconds"
@@ -187,9 +189,18 @@ jobs:
           registered=$(xcrun simctl spawn "$UDID" pluginkit -m -A -p com.apple.widgetkit-extension 2>&1 | grep -c "$BUNDLE.widgets" || true)
           echo "::notice title=Widgets::registered with iOS: $registered"
           if [ "$registered" = "0" ]; then echo "::error title=Widgets::iOS did not register $BUNDLE.widgets"; exit 1; fi
-          group=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" groups 2>&1 | awk '/group.com.j2k2ham.trovolve/ {print $2}')
+          group=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" groups 2>&1 | awk '/group.com.lostcreekforge.trovolve/ {print $2}')
           if [ -z "$group" ] || [ ! -s "$group/widgets.json" ]; then echo "::error title=Widgets::the app wrote nothing into its App Group (${group:-none})"; exit 1; fi
           echo "::notice title=Widgets show::$(head -c 600 "$group/widgets.json")"
+          # iOS starts the extension to draw them while the self-check runs; registered is not enough, as an extension
+          # linked without _NSExtensionMain was registered and then stopped at every start (2026-12-20).
+          started=$(xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'process == "TrovolveWidgets"' 2>/dev/null | grep -oE 'TrovolveWidgets\[[0-9]+' | sort -u | wc -l | tr -d ' ')
+          echo "::notice title=Widgets::the extension started $started times"
+          for crash in ~/Library/Logs/DiagnosticReports/TrovolveWidgets-*; do
+            [ -f "$crash" ] || continue
+            echo "::error title=Widgets::the extension crashed: $(grep -oE '"indicator" *: *"[^"]*"' "$crash" | head -1)"
+            exit 1
+          done
 
       - name: What the app said
         if: failure()

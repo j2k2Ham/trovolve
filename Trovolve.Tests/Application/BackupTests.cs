@@ -204,6 +204,35 @@ public sealed class BackupTests : IDisposable
     }
 
     [Test]
+    public async Task The_Free_Plan_Backs_Up_Ten_A_Day_A_Live_Photo_As_One_And_The_Rest_Wait_For_Tomorrow_Or_Pro(CancellationToken ct)
+    {
+        Library();
+        await PairedAsync(ct);
+        var clock = (TestClock)_phone.GetRequiredService<TimeProvider>();
+        var store = _phone.GetRequiredService<IPlanStore>();
+        // Nine backed up already today, elsewhere: one is left.
+        await store.AddBackedUpAsync(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), [.. Enumerable.Range(1, 9).Select(n => $"elsewhere {n}")], ct);
+        var before = await PhoneAsync("GET", "backup", ct);
+        await Assert.That((before.GetProperty("freePerDay").GetInt32(), before.GetProperty("leftToday").GetInt32(), before.GetProperty("held").GetInt32())).IsEqualTo((10, 1, 0));
+
+        var first = await BackedUpAsync(ct);
+        await Assert.That((first.GetProperty("onComputer").GetInt32(), first.GetProperty("waiting").GetInt32(), first.GetProperty("leftToday").GetInt32(), first.GetProperty("held").GetInt32()))
+            .IsEqualTo((1, 2, 0, 2));
+        // The one that went is counted once, whatever else it goes to today.
+        await Assert.That((await store.BackedUpOnAsync(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct)).Count).IsEqualTo(10);
+
+        // The next day the rest go.
+        clock.Now = clock.Now.AddDays(1);
+        var next = await BackedUpAsync(ct);
+        await Assert.That((next.GetProperty("onComputer").GetInt32(), next.GetProperty("waiting").GetInt32(), next.GetProperty("leftToday").GetInt32(), next.GetProperty("held").GetInt32()))
+            .IsEqualTo((3, 0, 8, 0));
+
+        // Pro has no limit, and counts nothing.
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
+        await Assert.That((await PhoneAsync("GET", "backup", ct)).GetProperty("leftToday").ValueKind).IsEqualTo(JsonValueKind.Null);
+    }
+
+    [Test]
     public async Task What_Is_No_Longer_On_The_Computer_As_It_Was_Is_Sent_Again_And_A_File_Only_Touched_Still_Counts(CancellationToken ct)
     {
         Library();
@@ -238,7 +267,7 @@ public sealed class BackupTests : IDisposable
         // Off it is never due.
         await Assert.That((await PhoneAsync("POST", "backup/auto", ct)).GetProperty("total").GetInt32()).IsEqualTo(0);
 
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         var saved = await PhoneAsync("POST", "backup/settings", ct, Settings(automatic: true, videos: false));
         await Assert.That((saved.GetProperty("settings").GetProperty("automatic").GetBoolean(), saved.GetProperty("waiting").GetInt32())).IsEqualTo((true, 2));
 
@@ -268,7 +297,7 @@ public sealed class BackupTests : IDisposable
         var state = await PhoneAsync("GET", "backup", ct);
         await Assert.That((state.GetProperty("stage").GetString(), state.GetProperty("computer").ValueKind, state.GetProperty("waiting").GetInt32())).IsEqualTo(("unpaired", JsonValueKind.Null, 3));
         await Assert.That(await AskAsync("POST", "backup/start", ct)).IsEqualTo((HttpStatusCode.Conflict, "Pair with a computer first: in Settings, choose Computer."));
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         _device.Charging = true;
         await PhoneAsync("POST", "backup/settings", ct, Settings(automatic: true));
         await Assert.That(await Backup.AutomaticAsync(ct)).IsFalse();
@@ -634,14 +663,14 @@ public sealed class BackupTests : IDisposable
         // The Live Photo, with its video, and the next largest; the picture stays.
         await Assert.That(_library.RecentlyDeleted.Order()).IsEquivalentTo(["AAAAAAAA-1", "CCCCCCCC-3"], CollectionOrdering.Matching);
         await Assert.That(removed.GetProperty("bytes").GetInt64()).IsEqualTo(MediaSamples.Picture("LIVE-1").LongLength + MediaSamples.Movie("LIVE-1").LongLength + MediaSamples.Movie(creationDate: "2026-10-10T10:00:00+0000").LongLength);
-        await Assert.That((await PhoneAsync("GET", "plan", ct)).GetProperty("leftToday").GetInt32()).IsEqualTo(48);
+        await Assert.That((await PhoneAsync("GET", "plan", ct)).GetProperty("leftToday").GetInt32()).IsEqualTo(8);
         await Assert.That((await PhoneAsync("GET", "backup/safe", ct)).GetProperty("removable").GetProperty("count").GetInt32()).IsEqualTo(1);
 
         // Over what is left today, nothing goes.
-        await _phone.GetRequiredService<IPlanStore>().AddRemovedAsync(DateOnly.FromDateTime(TestClock.Day.LocalDateTime), 48, ct);
+        await _phone.GetRequiredService<IPlanStore>().AddRemovedAsync(DateOnly.FromDateTime(TestClock.Day.LocalDateTime), 8, ct);
         var over = await AskAsync("POST", "backup/remove", ct);
-        await Assert.That((over.Status, over.Text.Contains("50", StringComparison.Ordinal))).IsEqualTo((HttpStatusCode.Conflict, true));
-        await _phone.GetRequiredService<IPlanStore>().AddRemovedAsync(DateOnly.FromDateTime(TestClock.Day.LocalDateTime), -48, ct);
+        await Assert.That((over.Status, over.Text.Contains("10", StringComparison.Ordinal))).IsEqualTo((HttpStatusCode.Conflict, true));
+        await _phone.GetRequiredService<IPlanStore>().AddRemovedAsync(DateOnly.FromDateTime(TestClock.Day.LocalDateTime), -8, ct);
         var rest = await PhoneAsync("POST", "backup/remove", ct, "not a request");
         await Assert.That((rest.GetProperty("removed").GetInt32(), rest.GetProperty("left").GetInt32())).IsEqualTo((1, 0));
         // Nothing left to delete: nothing is asked.
@@ -670,7 +699,7 @@ public sealed class BackupTests : IDisposable
     {
         var services = new TestApi().Services;
         var computer = new PhoneBackup(new MemoryBackupLedger(), new FakeComputerFinder(), new MemoryPairs("pc"), services.GetRequiredService<Trovolve.Application.Organizing.OrganizeLibrary>(),
-            TestFiles.Disk, TestPlans.Subscription(), TestPlans.Removals(), new FakeDevice(), new FakeFavorites(), "PC", In("Pictures"), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(), TestPlans.Terms(), NullLogger<PhoneBackup>.Instance);
+            TestFiles.Disk, TestPlans.Subscription(), TestPlans.Removals(), TestPlans.Backups(), new FakeDevice(), new FakeFavorites(), "PC", In("Pictures"), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(), TestPlans.Terms(), NullLogger<PhoneBackup>.Instance);
         var refused = await new BackupApi(new TestApi(s => s.AddSingleton(computer))).RemoveAsync(Http.Post("backup/remove").FromClient(), ct);
         await Assert.That((refused.StatusCode, refused.Text())).IsEqualTo((HttpStatusCode.Conflict, "Only a phone deletes what is on its computer."));
         var neither = await new BackupApi(new TestApi()).RemoveAsync(Http.Post("backup/remove").FromClient(), ct);
@@ -706,7 +735,7 @@ public sealed class BackupTests : IDisposable
         Library();
         var id = await TripAsync(ct);
         // Trip folders are part of Pro (Jamie, 2026-11-20).
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         await PairedAsync(ct);
 
         var trips = await PhoneAsync("GET", "trips", ct);
@@ -743,6 +772,16 @@ public sealed class BackupTests : IDisposable
         await Assert.That((await PhoneAsync("GET", "trips", ct)).GetProperty("homeChosen").GetBoolean()).IsFalse();
         await Assert.That(await AskAsync("POST", "trips/home", ct, new { town = new { town = "" } })).IsEqualTo((HttpStatusCode.BadRequest, "Say which town is home."));
         await Assert.That((await AskAsync("POST", "trips/home", ct, "not a request")).Status).IsEqualTo(HttpStatusCode.BadRequest);
+        // Any town can be home, found by its name, and home reaches as far as the person says.
+        var found = await PhoneAsync("GET", "trips/towns?q=butte,%20mont", ct);
+        await Assert.That((found[0].GetProperty("town").GetString(), found[0].GetProperty("region").GetString(), found[0].GetProperty("days").GetInt32())).IsEqualTo(("Butte", "Montana", 3));
+        await Assert.That((await PhoneAsync("GET", "trips", ct)).GetProperty("awayMiles").GetDouble()).IsEqualTo(30);
+        await Assert.That((await AskAsync("POST", "trips/away", ct, new { miles = 400 })).Status).IsEqualTo(HttpStatusCode.NoContent);
+        var wide = await PhoneAsync("GET", "trips", ct);
+        await Assert.That((wide.GetProperty("awayMiles").GetDouble(), wide.GetProperty("trips").GetArrayLength())).IsEqualTo((400, 0));
+        foreach (var body in new object[] { new { miles = 0 }, "not a request" })
+            await Assert.That(await AskAsync("POST", "trips/away", ct, body)).IsEqualTo((HttpStatusCode.BadRequest, "Choose a distance from 1 to 500 miles."));
+        await AskAsync("POST", "trips/away", ct, new { miles = 30 });
 
         // The next backup sends the rest, and none of the trip's copies again.
         var after = await BackedUpAsync(ct);
@@ -757,7 +796,7 @@ public sealed class BackupTests : IDisposable
     {
         Library();
         var id = await TripAsync(ct);
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         await PairedAsync(ct);
         await BackedUpAsync(ct);
         var phoneId = (await NotedOnComputerAsync("14 items backed up and checked", ct)).GetProperty("id").GetString()!;
@@ -832,7 +871,7 @@ public sealed class BackupTests : IDisposable
         await Assert.That(await AskAsync("POST", "fixes/names", ct, new { kind = "date" })).IsEqualTo((HttpStatusCode.Conflict, "Renaming copies by date is part of Pro."));
         foreach (var body in new object[] { new { kind = "sideways" }, "not a request" })
             await Assert.That(await AskAsync("POST", "fixes/names", ct, body)).IsEqualTo((HttpStatusCode.BadRequest, "Say how to name the files."));
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         await Assert.That((await AskAsync("POST", "fixes/names", ct, new { kind = "date" })).Status).IsEqualTo(HttpStatusCode.Accepted);
         await Backup.Running;
         names = (await PhoneAsync("GET", "fixes", ct)).GetProperty("names");
@@ -854,7 +893,7 @@ public sealed class BackupTests : IDisposable
         var files = _phone.GetRequiredService<IPhotoFileSystem>();
         var picture = files.FilesIn(_root).Single(p => p.EndsWith("IMG_0002.JPG", StringComparison.Ordinal));
         await _phone.GetRequiredService<IPhotoRepository>().AddOrUpdateAsync(new Photo { SourcePath = picture, FileName = "IMG_0002.JPG", TakenOn = new DateTime(2026, 3, 2, 14, 31, 7) }, ct);
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         var computer = await ScriptedComputerAsync(ct);
         await Assert.That((await AskAsync("POST", "fixes/names", ct, new { kind = "datePlace" })).Status).IsEqualTo(HttpStatusCode.Accepted);
         var channel = await computer.WaitAsync(ct);
@@ -883,7 +922,7 @@ public sealed class BackupTests : IDisposable
         var id = await TripAsync(ct);
         // On the free plan a trip folder is refused before anything else: it is part of Pro (Jamie, 2026-11-20).
         await Assert.That(await AskAsync("POST", $"trips/{id}/folder", ct)).IsEqualTo((HttpStatusCode.PaymentRequired, "Trip folders on your computer are part of Pro."));
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Lifetime, TestClock.Day, null, Trial: false));
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false));
         await Assert.That(await AskAsync("POST", $"trips/{id}/folder", ct)).IsEqualTo((HttpStatusCode.Conflict, "Pair with a computer first: in Settings, choose Computer."));
         await Assert.That((await PhoneAsync("GET", "trips", ct)).GetProperty("computer").ValueKind).IsEqualTo(JsonValueKind.Null);
         foreach (var (method, path) in new[] { ("GET", "trips/nope"), ("POST", "trips/nope/folder") })
@@ -918,7 +957,7 @@ public sealed class BackupTests : IDisposable
     {
         var computer = await new TestApi().SendAsync(Http.Get("trips").FromClient(), ct, "trips");
         await Assert.That((computer.StatusCode, computer.Text())).IsEqualTo((HttpStatusCode.NotFound, "Only a phone has Trips."));
-        foreach (var (method, path) in new[] { ("GET", "trips"), ("GET", "trips/towns"), ("POST", "trips/home"), ("GET", "trips/x"), ("POST", "trips/x/folder"), ("POST", "trips/x/name") })
+        foreach (var (method, path) in new[] { ("GET", "trips"), ("GET", "trips/towns"), ("POST", "trips/home"), ("POST", "trips/away"), ("GET", "trips/x"), ("POST", "trips/x/folder"), ("POST", "trips/x/name") })
         {
             var stranger = await _router.AnswerAsync(method, new Uri("app://trovolve/api/" + path), [], null, ct);
             await Assert.That(stranger.Status).IsEqualTo((int)HttpStatusCode.Unauthorized);

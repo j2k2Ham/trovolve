@@ -14,7 +14,14 @@ public sealed record SwipeDecision(string Key, bool Delete);
 /// <param name="Decisions">What was decided, in the order it was; Undo takes back the last.</param>
 /// <param name="Spared">Photos marked to delete that were tapped on the summary to be kept after all.</param>
 /// <param name="Freed">What the last deletion of the day deleted, for its summary; null before one.</param>
-public sealed record SwipeDay(DateOnly Date, IReadOnlyList<string> Set, IReadOnlyList<SwipeDecision> Decisions, IReadOnlyList<string> Spared, SwipeFreed? Freed);
+public sealed record SwipeDay(DateOnly Date, IReadOnlyList<string> Set, IReadOnlyList<SwipeDecision> Decisions, IReadOnlyList<string> Spared, SwipeFreed? Freed)
+{
+    /// <summary>
+    /// Photos drawn for this day or one before and never swiped, that the set had no room for: they come first in the
+    /// next set with room, before any new photo (Jamie, 2026-12-23).
+    /// </summary>
+    public IReadOnlyList<string> Waiting { get; init; } = [];
+}
 
 /// <summary>What a deletion at the end of a session did.</summary>
 /// <param name="Deleted">How many photos and videos went to the phone's Recently Deleted or bin.</param>

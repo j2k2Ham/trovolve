@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { appIconUrl } from '../../lib/apiClient';
-import { PhoneContext, useForm, WORDS, type Collection, type Foot, type PhoneFrame, type Place, type Platform, type TabId } from '../../lib/phone';
+import { PhoneContext, TIMINGS, useForm, WORDS, type Collection, type Foot, type PhoneFrame, type Place, type Platform, type TabId } from '../../lib/phone';
+import type { TimingsDto } from '../../types';
 import type { Toast } from '../Toaster';
-import { BackupIcon, CleanUpIcon, FixIcon, GearIcon, OrganizeIcon, PlacesIcon, SidebarIcon, TimelineIcon, VaultIcon } from './Icons';
+import { BackupIcon, CleanUpIcon, FixIcon, MenuIcon, OrganizeIcon, PlacesIcon, SidebarIcon, TimelineIcon, VaultIcon } from './Icons';
 import { PlaceContext } from './Screens';
 import { PhoneToaster } from './PhoneToaster';
 
@@ -43,9 +44,14 @@ interface Props {
   readonly sheet?: React.ReactNode;
   /** A screen of its own over the tabs, such as Welcome or Scanning; the tabs wait behind it, out of reach. */
   readonly cover?: React.ReactElement | null;
+  /** The screen is scrolling: a phone's tab bar slides away until it stops (Jamie, 2026-12-23). */
+  readonly scrolling?: boolean;
+  /** How long things take, from product.json, once the service has said. */
+  readonly timings?: TimingsDto;
   /** Turns to a tab; turning to the one showing goes back to its first screen. */
   onTab(tab: TabId): void;
-  onSettings(): void;
+  /** Opens the menu, standing by what opened it. */
+  onMenu(from: HTMLElement): void;
   removeToast(id: number): void;
 }
 
@@ -54,7 +60,7 @@ interface Props {
  * sidebar on an iPad, a rail on an Android tablet), the tab's screens, and its messages. It tells every screen inside
  * where it is through `usePhone`.
  */
-export function PhoneShell({ platform, tab, foot: asked, counts, place: placed, placeScreen, screens, toasts, notice, sheet, cover, onTab, onPlace, onSettings, removeToast }: Props) {
+export function PhoneShell({ platform, tab, foot: asked, counts, place: placed, placeScreen, screens, toasts, notice, sheet, cover, scrolling = false, timings = TIMINGS, onTab, onPlace, onMenu, removeToast }: Props) {
   const form = useForm();
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -69,9 +75,9 @@ export function PhoneShell({ platform, tab, foot: asked, counts, place: placed, 
 
   const foot = cover ? 'none' : asked;
   const frame = useMemo<PhoneFrame>(() => ({
-    platform, form, ios, tablet, words: WORDS[platform], sidebarHidden: ios && tablet && sidebarHidden, foot: tablet ? 'tabs' : foot, openSettings: onSettings,
-    place, placeSlot: place ? slot : null,
-  }), [platform, form, ios, tablet, sidebarHidden, foot, onSettings, place, slot]);
+    platform, form, ios, tablet, words: WORDS[platform], sidebarHidden: ios && tablet && sidebarHidden, foot: tablet ? 'tabs' : foot, openMenu: onMenu,
+    timings, place, placeSlot: place ? slot : null,
+  }), [platform, form, ios, tablet, sidebarHidden, foot, onMenu, timings, place, slot]);
 
   const bars = !tablet && foot === 'tabs';
   return (
@@ -80,8 +86,8 @@ export function PhoneShell({ platform, tab, foot: asked, counts, place: placed, 
       {!ios && <div aria-hidden className="fixed inset-x-0 top-0 z-30 h-[var(--safe-t)] bg-bg" />}
       {!ios && <div aria-hidden className={`fixed inset-x-0 bottom-0 z-30 h-[var(--safe-b)] ${!tablet && foot !== 'none' ? 'bg-bar' : 'bg-bg'}`} />}
       <div inert={!!cover} className={`fixed inset-x-0 flex overflow-hidden bg-bg font-ui text-t1 ${ios ? 'inset-y-0' : 'bottom-[var(--safe-b)] top-[var(--safe-t)]'}`}>
-        {ios && tablet && !sidebarHidden && <Sidebar tab={tab} place={place} counts={counts} onTab={onTab} onPlace={p => onPlace?.(p)} onHide={() => setSidebarHidden(true)} />}
-        {!ios && tablet && <Rail tab={tab} place={place} onTab={onTab} onPlace={p => onPlace?.(p)} />}
+        {ios && tablet && !sidebarHidden && <Sidebar tab={tab} place={place} counts={counts} onTab={onTab} onPlace={p => onPlace?.(p)} onMenu={onMenu} onHide={() => setSidebarHidden(true)} />}
+        {!ios && tablet && <Rail tab={tab} place={place} onTab={onTab} onPlace={p => onPlace?.(p)} onMenu={onMenu} />}
         <main className="relative flex min-w-0 flex-1 flex-col">
           {ios && tablet && sidebarHidden && <FloatingTabs tab={place ? undefined : tab} onTab={onTab} onShow={() => setSidebarHidden(false)} />}
           {notice}
@@ -92,7 +98,7 @@ export function PhoneShell({ platform, tab, foot: asked, counts, place: placed, 
           {place && <div ref={setSlot} className="flex min-h-0 min-w-0 flex-1"><PlaceContext.Provider value>{place === 'settings' && placeScreen}</PlaceContext.Provider></div>}
         </main>
       </div>
-      {bars && (ios ? <GlassTabBar tab={tab} onTab={onTab} /> : <NavigationBar tab={tab} onTab={onTab} />)}
+      {bars && (ios ? <GlassTabBar tab={tab} away={scrolling} onTab={onTab} /> : <NavigationBar tab={tab} away={scrolling} onTab={onTab} />)}
       {cover}
       {sheet}
       <PhoneToaster toasts={toasts} remove={removeToast} />
@@ -109,12 +115,19 @@ interface TabsProps {
 interface PlacesProps extends TabsProps {
   readonly place?: Place;
   onPlace(place: Place): void;
+  /** Opens the menu, which Settings is in, from the foot. */
+  onMenu(from: HTMLElement): void;
+}
+
+interface BarProps extends TabsProps {
+  /** Out of sight below the screen, while the screen scrolls. */
+  readonly away: boolean;
 }
 
 /** The iPhone's tabs: a floating capsule of glass, the tab showing lit in a pill of its own. */
-function GlassTabBar({ tab, onTab }: TabsProps) {
+function GlassTabBar({ tab, away, onTab }: BarProps) {
   return (
-    <nav aria-label="Tabs" className="fixed inset-x-4 bottom-[22px] z-20 grid h-16 grid-cols-4 rounded-full bg-bar p-1 shadow-bar [border:var(--bar-bd)] backdrop-blur-[24px] backdrop-saturate-[1.8]">
+    <nav aria-label="Tabs" inert={away} className={`fixed inset-x-4 bottom-[22px] z-20 grid h-16 grid-cols-4 rounded-full bg-bar p-1 shadow-bar transition-transform duration-200 [border:var(--bar-bd)] backdrop-blur-[24px] backdrop-saturate-[1.8] ${away ? 'translate-y-[120px]' : ''}`}>
       {TABS.map(({ id, name, Icon }) => (
         <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} onClick={() => onTab(id)}
           className={`flex flex-col items-center justify-center gap-[2px] rounded-full transition-colors duration-200 ${id === tab ? 'bg-bar-hi text-bar-on' : 'text-bar-off'}`}>
@@ -127,9 +140,9 @@ function GlassTabBar({ tab, onTab }: TabsProps) {
 }
 
 /** Android's navigation bar: across the foot, each tab's icon in an indicator that fills for the tab showing. */
-function NavigationBar({ tab, onTab }: TabsProps) {
+function NavigationBar({ tab, away, onTab }: BarProps) {
   return (
-    <nav aria-label="Tabs" className="fixed inset-x-0 bottom-[var(--safe-b)] z-20 grid h-20 grid-cols-4 bg-bar pt-3">
+    <nav aria-label="Tabs" inert={away} className={`fixed inset-x-0 bottom-[var(--safe-b)] z-20 grid h-20 grid-cols-4 bg-bar pt-3 transition-transform duration-200 ${away ? 'translate-y-[calc(100%+var(--safe-b))]' : ''}`}>
       {TABS.map(({ id, name, Icon }) => <MaterialTab key={id} name={name} Icon={Icon} on={id === tab} onClick={() => onTab(id)} />)}
     </nav>
   );
@@ -137,16 +150,16 @@ function NavigationBar({ tab, onTab }: TabsProps) {
 
 /**
  * Android's rail on a tablet: down the left, the app's icon above the tabs, Library's collections under a line, and
- * Settings at the foot.
+ * the menu at the foot, Settings lit there while it shows.
  */
-function Rail({ tab, place, onTab, onPlace }: PlacesProps) {
+function Rail({ tab, place, onTab, onPlace, onMenu }: PlacesProps) {
   return (
     <nav aria-label="Tabs" className="flex w-24 shrink-0 flex-col items-center gap-[14px] overflow-y-auto bg-rail pb-4 pt-6">
       <img src={appIconUrl} alt="" className="mb-4 h-9 w-9 rounded-[10px]" />
       {TABS.map(({ id, name, Icon }) => <MaterialTab key={id} name={name} Icon={Icon} on={!place && id === tab} onClick={() => onTab(id)} />)}
       <span aria-hidden className="h-px w-12 shrink-0 bg-sep" />
       {COLLECTIONS.map(({ id, name, Icon }) => <MaterialTab key={id} name={name} Icon={Icon} on={place === id} onClick={() => onPlace(id)} />)}
-      <span className="mt-auto"><MaterialTab name="Settings" Icon={GearIcon} on={place === 'settings'} onClick={() => onPlace('settings')} /></span>
+      <span className="mt-auto"><MaterialTab name="Menu" Icon={MenuIcon} on={place === 'settings'} iconOnly onClick={e => onMenu(e.currentTarget)} /></span>
     </nav>
   );
 }
@@ -155,15 +168,18 @@ interface MaterialTabProps {
   readonly name: string;
   readonly Icon: (p: { size?: number }) => React.ReactElement;
   readonly on: boolean;
-  onClick(): void;
+  /** The icon alone, its name said only to a screen reader and as a tip (the menu, Jamie, 2026-12-22). */
+  readonly iconOnly?: boolean;
+  onClick(e: React.MouseEvent<HTMLButtonElement>): void;
 }
 
 /** One of Android's tabs: its icon in a 56 × 32 indicator, its name under it. */
-function MaterialTab({ name, Icon, on, onClick }: MaterialTabProps) {
+function MaterialTab({ name, Icon, on, iconOnly, onClick }: MaterialTabProps) {
   return (
-    <button type="button" aria-current={on ? 'page' : undefined} onClick={onClick} className="flex w-20 flex-col items-center gap-1 justify-self-center">
+    <button type="button" aria-current={on ? 'page' : undefined} aria-label={iconOnly ? name : undefined} title={iconOnly ? name : undefined}
+      onClick={onClick} className="flex w-20 flex-col items-center gap-1 justify-self-center">
       <span className={`grid h-8 w-14 place-items-center rounded-2xl transition-colors duration-200 ${on ? 'bg-bar-hi text-bar-on' : 'text-bar-off'}`}><Icon /></span>
-      <span className={`text-[12px] ${on ? 'font-bold text-t1' : 'font-medium text-bar-off'}`}>{name}</span>
+      {!iconOnly && <span className={`text-[12px] ${on ? 'font-bold text-t1' : 'font-medium text-bar-off'}`}>{name}</span>}
     </button>
   );
 }
@@ -178,16 +194,18 @@ interface SideRowProps {
   readonly Icon: (p: { size?: number }) => React.ReactElement;
   readonly on: boolean;
   readonly count?: string;
-  onClick(): void;
+  /** The icon alone, its name said only to a screen reader and as a tip (the menu, Jamie, 2026-12-22). */
+  readonly iconOnly?: boolean;
+  onClick(e: React.MouseEvent<HTMLButtonElement>): void;
 }
 
 /** One row of an iPad's sidebar: its icon, its name, and how many it holds; lit while it shows. */
-function SideRow({ name, Icon, on, count, onClick }: SideRowProps) {
+function SideRow({ name, Icon, on, count, iconOnly, onClick }: SideRowProps) {
   return (
-    <button type="button" aria-current={on ? 'page' : undefined} onClick={onClick}
-      className={`flex h-[46px] shrink-0 items-center gap-3 rounded-full px-[14px] text-[16px] ${on ? 'bg-bar-hi font-semibold text-bar-on' : 'font-medium text-t1'}`}>
+    <button type="button" aria-current={on ? 'page' : undefined} aria-label={iconOnly ? name : undefined} title={iconOnly ? name : undefined} onClick={onClick}
+      className={`flex h-[46px] shrink-0 items-center gap-3 rounded-full px-[14px] text-[16px] ${iconOnly ? 'self-start' : ''} ${on ? 'bg-bar-hi font-semibold text-bar-on' : 'font-medium text-t1'}`}>
       <Icon size={22} />
-      <span className="flex-1 text-left">{name}</span>
+      {!iconOnly && <span className="flex-1 text-left">{name}</span>}
       {count && ' '}
       {count && <span className="text-[13px] font-normal tabular-nums text-t2">{count}</span>}
     </button>
@@ -196,9 +214,9 @@ function SideRow({ name, Icon, on, count, onClick }: SideRowProps) {
 
 /**
  * An iPad's sidebar: a floating glass panel with the app's name, each tab with how many it holds, Library's collections
- * under their own heading, and Settings at its foot.
+ * under their own heading, and the menu at its foot, lit while Settings shows.
  */
-function Sidebar({ tab, place, counts, onTab, onPlace, onHide }: SidebarProps) {
+function Sidebar({ tab, place, counts, onTab, onPlace, onMenu, onHide }: SidebarProps) {
   return (
     <div className="flex w-[300px] shrink-0 animate-fade-in pb-[14px] pl-[14px] pt-[calc(var(--safe-t)+6px)]">
       <nav aria-label="Tabs" className="flex flex-1 flex-col gap-[2px] rounded-[26px] bg-side p-[10px] shadow-bar [border:var(--bar-bd)] backdrop-blur-[24px]">
@@ -211,13 +229,16 @@ function Sidebar({ tab, place, counts, onTab, onPlace, onHide }: SidebarProps) {
         <h2 className="px-[14px] pb-1 pt-4 text-[13px] font-semibold text-t2">Collections</h2>
         {COLLECTIONS.map(({ id, name, Icon }) => <SideRow key={id} name={name} Icon={Icon} on={place === id} count={counts[id]} onClick={() => onPlace(id)} />)}
         <span className="mt-auto" />
-        <SideRow name="Settings" Icon={GearIcon} on={place === 'settings'} onClick={() => onPlace('settings')} />
+        <SideRow name="Menu" Icon={MenuIcon} on={place === 'settings'} iconOnly onClick={e => onMenu(e.currentTarget)} />
       </nav>
     </div>
   );
 }
 
-/** With an iPad's sidebar hidden: a round button to bring it back, and the tabs in a floating glass bar at the top. */
+/**
+ * With an iPad's sidebar hidden: a round button to bring it back, and the tabs in a floating glass bar at the top, each
+ * with its icon beside its name, as the sidebar has them (Jamie, 2026-12-22).
+ */
 function FloatingTabs({ tab, onTab, onShow }: TabsProps & { onShow(): void }) {
   const glass = 'bg-bar shadow-bar [border:var(--bar-bd)] backdrop-blur-[24px]';
   return (
@@ -225,9 +246,9 @@ function FloatingTabs({ tab, onTab, onShow }: TabsProps & { onShow(): void }) {
       <button type="button" aria-label="Show sidebar" title="Show sidebar" onClick={onShow}
         className={`absolute left-4 top-[calc(var(--safe-t)+8px)] z-[22] grid h-11 w-11 place-items-center rounded-full text-t1 ${glass}`}><SidebarIcon /></button>
       <nav aria-label="Tabs" className={`absolute left-1/2 top-[calc(var(--safe-t)+8px)] z-[22] flex h-11 -translate-x-1/2 gap-[2px] rounded-full p-1 ${glass}`}>
-        {TABS.map(({ id, name }) => (
+        {TABS.map(({ id, name, Icon }) => (
           <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} onClick={() => onTab(id)}
-            className={`h-9 whitespace-nowrap rounded-full px-[18px] text-[15px] font-semibold ${id === tab ? 'bg-bar-hi text-bar-on' : 'text-t1'}`}>{name}</button>
+            className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full pl-3 pr-[16px] text-[15px] font-semibold ${id === tab ? 'bg-bar-hi text-bar-on' : 'text-t1'}`}><Icon size={18} />{name}</button>
         ))}
       </nav>
     </>

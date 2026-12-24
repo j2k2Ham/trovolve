@@ -4,8 +4,7 @@ import { acceptTerms, termsNow, useTerms } from './apiClient';
 export const BACKUP_NOTE = {
   title: 'Keep a backup of photos you care about',
   lines: [
-    'Trovolve asks before it removes or moves anything, and what it removes can be got back for a while. Even so, a mistake can lose a photo or video.',
-    'Before you use Trovolve, keep a backup of the photos and videos you care about, and keep it up to date.',
+    'Trovolve asks before it moves or removes anything, and what it removes can be restored for a while. Even so, a mistake can lose a photo or video.',
     'Using Trovolve means you accept its terms of use.',
   ],
   terms: 'Read the terms of use',
@@ -18,9 +17,9 @@ export const BACKUP_NOTE = {
 /**
  * Whether the note asking the person to keep a backup is due, as it is until they accept it once, on any of their
  * devices (Jamie, 2026-11-23: once per person): the service keeps the day, and a phone and its computer tell each other.
- * Not due until the service has answered. `check` asks the service again, as pairing may just have told it.
+ * Not due until the service has answered, which `known` says. `check` asks the service again, as pairing may just have told it.
  */
-export function useBackupNote(): { readonly due: boolean; accept(): Promise<unknown>; check(): Promise<boolean> } {
+export function useBackupNote(): { readonly due: boolean; readonly known: boolean; accept(): Promise<unknown>; check(): Promise<boolean> } {
   const accepted = useTerms().data?.accepted;
-  return { due: accepted === null, accept: acceptTerms, check: async () => (await termsNow()).accepted !== null };
+  return { due: accepted === null, known: accepted !== undefined, accept: acceptTerms, check: async () => (await termsNow()).accepted !== null };
 }

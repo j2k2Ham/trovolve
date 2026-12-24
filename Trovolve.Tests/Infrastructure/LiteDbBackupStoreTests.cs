@@ -123,7 +123,7 @@ public class LiteDbBackupStoreTests
             () => ledger.SaveSettingsAsync(BackupSettings.Default, gone), () => ledger.OnComputerAsync(gone), () => ledger.KeepOnComputerAsync(["aa"], true, gone),
             () => ledger.ChecksumAsync("f", 1, DateTime.UnixEpoch, gone), () => ledger.KeepChecksumAsync("f", 1, DateTime.UnixEpoch, "aa", gone),
             () => ledger.FoldersMadeAsync(gone), () => ledger.KeepFolderMadeAsync("2026-07 Glacier", gone), () => ledger.ForgetComputerAsync(gone),
-            () => db.TripHome().HomeAsync(gone), () => db.TripHome().SaveHomeAsync(null, gone), () => db.TripHome().NamesAsync(gone), () => db.TripHome().SaveNameAsync("t", null, gone),
+            () => db.TripHome().HomeAsync(gone), () => db.TripHome().SaveHomeAsync(null, gone), () => db.TripHome().NamesAsync(gone), () => db.TripHome().AwayMilesAsync(gone), () => db.TripHome().SaveAwayMilesAsync(1, gone), () => db.TripHome().SaveNameAsync("t", null, gone),
         ];
         foreach (var ask in asked) await Assert.That(ask).Throws<OperationCanceledException>();
         await Assert.That((await store.PhonesAsync(ct)).Count).IsEqualTo(0);
@@ -162,6 +162,10 @@ public class LiteDbBackupStoreTests
         await Assert.That(await db.TripHome().HomeAsync(ct)).IsEqualTo(bozeman);
         await db.TripHome().SaveHomeAsync(null, ct);
         await Assert.That(await db.TripHome().HomeAsync(ct)).IsNull();
+
+        await Assert.That(await db.TripHome().AwayMilesAsync(ct)).IsNull();
+        await db.TripHome().SaveAwayMilesAsync(45, ct);
+        await Assert.That(await db.TripHome().AwayMilesAsync(ct)).IsEqualTo(45);
 
         await db.TripHome().SaveNameAsync("t1", "Spring break", ct);
         await db.TripHome().SaveNameAsync("t2", "Glacier", ct);

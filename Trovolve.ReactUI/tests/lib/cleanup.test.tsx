@@ -181,6 +181,16 @@ describe('Clean up\'s state on a phone or tablet', () => {
     expect([result.current.listing, result.current.group, result.current.copy]).toEqual([false, undefined, 0]);
   });
 
+  it('never has a list and a category\'s screen open together', () => {
+    const { result } = renderHook(() => useCleanUp(true));
+    act(() => result.current.open('blurry'));
+    act(() => result.current.openList('duplicates'));
+    expect([result.current.listing, result.current.opened]).toEqual([true, undefined]);
+    act(() => result.current.review('group-B.JPG'));
+    act(() => result.current.open('free'));
+    expect([result.current.listing, result.current.opened, result.current.group, result.current.copy]).toEqual([false, 'free', undefined, 0]);
+  });
+
   it('shows none of the other kind\'s groups while the kind turned to is being read', () => {
     reading = 'similar';
     const { result } = renderHook(() => useCleanUp(true));

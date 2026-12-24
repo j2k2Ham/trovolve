@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  backUpToLocations, checkLocations, connectServer, forgetComputer, organizeThumbnailUrl, deleteSent, disconnectLocation, locationInstead, pauseLocations, removeLocation, renameLocation, setCountAt,
-  turnOffLocation, turnOnLocation, useLocationDetails, useLocations, type ApiError,
+  backUpToLocations, checkLocations, connectServer, forgetComputer, deleteSent, disconnectLocation, pauseLocations, removeLocation, renameLocation, setCountAt,
+  turnOffLocation, turnOnLocation, useLocationDetails, useLocations,
 } from '../../lib/apiClient';
 import { checkedAt } from '../../lib/backup';
 import { formatBytes } from '../../lib/format';
 import { items } from '../../lib/library';
 import {
-  CLOUD_FOLDERS, CLOUD_TILES, detailRows, heldLine, isCloud, isServer, KIND_NAMES, progressLine, SERVER_KINDS, startingSettings, statusLine, storageAmount, type ServerField,
+  CLOUD_FOLDERS, CLOUD_TILES, detailRows, isCloud, isServer, KIND_NAMES, progressLine, SERVER_KINDS, startingSettings, statusLine, storageAmount, type ServerField,
 } from '../../lib/locations';
 import { limitLine } from '../../lib/plan';
 import { deviceWord, usePhone } from '../../lib/phone';
@@ -16,14 +16,16 @@ import type { ToastKind } from '../Toaster';
 import { HeaderTextButton, ListGroup, ListRow, PhoneButton, Radio, Segmented, StickyFooter } from './Controls';
 import { CloudIcon, LaptopIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
-import { PhotoGrid } from './PhotoGrid';
+import { PhotoMonths } from './PhotoMonths';
+import { PickArea } from './PickArea';
 import { LayerScreen, PlaceContext, PushedHeader, useInPlace } from './Screens';
 import { ConfirmSheet, Sheet } from './Sheet';
+import { Loading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const status = (e: unknown) => (e as Partial<ApiError>).status;
+const status = (e: unknown) => (e as { status?: number }).status;
 
 /** A location's tile: the computer's glyph, the brand's Locations for a server, or a cloud service's letter on its colour. */
 export function LocationTile({ location }: { readonly location: Pick<LocationDto, 'kind'> }) {
@@ -51,12 +53,12 @@ export function LocationsGroup({ notify, onPair, chosen, onChoose }: {
   /** On a tablet's Backup, shows a location's page, or Connect to server (`connect`), beside the list instead of over it. */
   onChoose?(what: string): void;
 }) {
-  const data = useLocations(true).data;
+  const asked = useLocations(true), data = asked.data;
   const gate = usePlanGate();
   const [signingIn, setSigningIn] = useState<string>();
   const [open, setOpen] = useState<string>();
   const [connecting, setConnecting] = useState<LocationDto | true>();
-  if (!data) return <p role="status" className="px-1 text-[14px] text-t2">Looking at where backups go…</p>;
+  if (!data) return <Loading says="Looking at where backups go…" failed={asked.error} />;
 
   async function act(run: () => Promise<void>, done?: string) {
     try {
@@ -68,24 +70,20 @@ export function LocationsGroup({ notify, onPair, chosen, onChoose }: {
   }
 
   async function turn(location: LocationDto, on: boolean) {
-    if (!on && location.id === data!.held) return notify(heldLine(location.name), 'info');
     if (!on) return act(() => turnOffLocation(location.id), `${location.name} is off. Nothing there was deleted.`);
     if (location.kind === 'computer' && !location.connected) return onPair();
+    // The free plan backs up to the computer alone (Jamie, 2026-12-23); the rest open the Pro sheet, and turn on once it is bought.
+    if (location.kind !== 'computer' && !data!.pro) return gate.offer('location', () => void signIn(location));
+    return signIn(location);
+  }
+
+  async function signIn(location: LocationDto) {
     setSigningIn(location.id);
     try {
       await turnOnLocation(location.id);
       notify(`${location.name} is on.`, 'ok');
     } catch (e) {
-      if (status(e) === 402) {
-        // The free plan always backs up to the computer; the one it counts is the other that is on.
-        const on = data!.locations.find(l => l.on && l.id !== location.id && l.kind !== 'computer')!;
-        const current = on.name;
-        // Once backups have gone to the one that is on, the free plan stays with it: only Pro adds another.
-        gate.offer('location', () => void act(() => turnOnLocation(location.id), `${location.name} is on.`),
-          { current, wanted: location.name, run: on.id === data!.held ? undefined : () => void act(() => locationInstead(location.id), `${location.name} is on in place of ${current}.`) });
-      } else {
-        notify(said(e), status(e) === 409 ? 'info' : 'error');
-      }
+      notify(said(e), status(e) === 409 ? 'info' : 'error');
     } finally {
       setSigningIn(undefined);
     }
@@ -104,7 +102,7 @@ export function LocationsGroup({ notify, onPair, chosen, onChoose }: {
                 onClick={() => (l.kind === 'computer' && !l.connected ? onPair() : onChoose ? onChoose(l.id) : setOpen(l.id))}>
                 <LocationTile location={l} />
                 <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-[16px]">{l.name}</span>
+                  <span className="flex min-w-0 items-center gap-2 text-[16px]"><span className="truncate">{l.name}</span>{!data.pro && l.kind !== 'computer' && <Pro />}</span>
                   <span className={`truncate text-[13px] ${l.problem ? 'text-danger-t' : 'text-t2'}`}>{signingIn === l.id ? 'Signing in…' : statusLine(l)}</span>
                 </span>
               </button>
@@ -117,16 +115,17 @@ export function LocationsGroup({ notify, onPair, chosen, onChoose }: {
             </li>
           ))}
           <ListRow chevron onClick={connect}>
-            <span className="flex items-center gap-2 text-acc">Connect to server…{!data.pro && <span className="rounded-full bg-acc-soft px-[7px] text-[11px] font-bold text-on-acc-soft">PRO</span>}</span>
+            <span className="flex items-center gap-2 text-acc">Connect to server…{!data.pro && <Pro />}</span>
           </ListRow>
         </ListGroup>
         <p className="px-1 text-[13px] leading-[1.45] text-t2">
           {data.pro
             ? 'Turn on the places that should keep a copy of your photos and videos. Trovolve backs up to every one that is on.'
-            : 'Turn on the places that should keep a copy of your photos and videos. The free plan backs up to your computer and one other location. Pro adds as many as you like.'}
+            : 'Turn on the places that should keep a copy of your photos and videos. The free plan backs up to your computer. Pro adds cloud storage and your own servers.'}
         </p>
       </div>
-      <div className="flex flex-col gap-2">
+      {/* The free plan has the computer alone, so there is nothing to choose (Jamie, 2026-12-23). */}
+      {data.pro && <div className="flex flex-col gap-2">
         <ListGroup header="Safe to delete">
           <ListRow detail={<Segmented<'1' | '2'> label="Count a photo as backed up when its copy is checked on" options={[{ id: '1', label: 'Any location' }, { id: '2', label: '2 locations' }]}
             value={data.countAt === 2 ? '2' : '1'} onChange={v => void act(() => setCountAt(Number(v)))} className="w-[230px]" />}>Checked on</ListRow>
@@ -136,15 +135,18 @@ export function LocationsGroup({ notify, onPair, chosen, onChoose }: {
             ? 'A photo counts as backed up once its copy is checked on 2 locations that are on.'
             : 'A photo counts as backed up once its copy is checked on any location that is on.'}
         </p>
-      </div>
+      </div>}
       {/* Over everything, Settings on a tablet included. */}
       <PlaceContext.Provider value={false}>
-        {opened && <LocationScreen location={opened} held={opened.id === data.held} notify={notify} onEdit={() => { setOpen(undefined); setConnecting(opened); }} onClose={() => setOpen(undefined)} />}
+        {opened && <LocationScreen location={opened} notify={notify} onEdit={() => { setOpen(undefined); setConnecting(opened); }} onClose={() => setOpen(undefined)} />}
         {connecting && <ConnectServerScreen editing={connecting === true ? undefined : connecting} notify={notify} onClose={() => setConnecting(undefined)} />}
       </PlaceContext.Provider>
     </>
   );
 }
+
+/** The badge beside what is part of Pro, on the free plan. */
+const Pro = () => <span className="shrink-0 rounded-full bg-acc-soft px-[7px] text-[11px] font-bold text-on-acc-soft">PRO</span>;
 
 /** The switch's look beside the input it draws. */
 const SwitchLook = ({ on }: { readonly on: boolean }) => (
@@ -153,8 +155,6 @@ const SwitchLook = ({ on }: { readonly on: boolean }) => (
 
 interface ScreenProps {
   readonly location: LocationDto;
-  /** Backups have gone here on the free plan, which is held to it: it is not turned off, signed out of or removed. */
-  readonly held?: boolean;
   /** On a tablet's Backup, how backing up to the locations stands, and its buttons. */
   readonly actions?: React.ReactNode;
   notify: Notify;
@@ -168,7 +168,7 @@ interface ScreenProps {
  * how a location added is reached (its keys masked), Rename and Edit for one added, and Turn off, Disconnect or Remove
  * location, none of which deletes anything there.
  */
-export function LocationScreen({ location, held, actions, notify, onEdit, onClose }: ScreenProps) {
+export function LocationScreen({ location, actions, notify, onEdit, onClose }: ScreenProps) {
   const inPlace = useInPlace();
   const { platform, tablet, ios } = usePhone();
   const details = useLocationDetails(location.id).data;
@@ -244,9 +244,9 @@ export function LocationScreen({ location, held, actions, notify, onEdit, onClos
           </>
         )}
         <div className="flex flex-col gap-2">
-          {location.on && <PhoneButton kind="secondary" onClick={() => (held ? notify(heldLine(location.name), 'info') : void act(() => turnOffLocation(location.id), `${location.name} is off. Nothing there was deleted.`, false))}>Turn off</PhoneButton>}
-          {isCloud(location.kind) && location.connected && <PhoneButton kind="danger" onClick={() => (held ? notify(heldLine(location.name), 'info') : setAsking('disconnect'))}>Disconnect</PhoneButton>}
-          {isServer(location.kind) && <PhoneButton kind="danger" onClick={() => (held ? notify(heldLine(location.name), 'info') : setAsking('remove'))}>Remove location</PhoneButton>}
+          {location.on && <PhoneButton kind="secondary" onClick={() => void act(() => turnOffLocation(location.id), `${location.name} is off. Nothing there was deleted.`, false)}>Turn off</PhoneButton>}
+          {isCloud(location.kind) && location.connected && <PhoneButton kind="danger" onClick={() => setAsking('disconnect')}>Disconnect</PhoneButton>}
+          {isServer(location.kind) && <PhoneButton kind="danger" onClick={() => setAsking('remove')}>Remove location</PhoneButton>}
           {location.kind === 'computer' && location.connected && <PhoneButton kind="danger" onClick={() => setAsking('forget')}>Forget this computer</PhoneButton>}
           <p className="px-1 text-center text-[13px] leading-[1.45] text-t2">Files at {location.name} are not deleted. Photos backed up only here stop counting as safe to delete.</p>
         </div>
@@ -467,9 +467,9 @@ export function SentSheet({ sent, location, cloudPhotos, notify, onDone }: {
  * Send now on a tablet (T8): Library's pictures and videos to choose from, filling the pane beside Backup's list, and
  * Send to… with how many are chosen.
  */
-export function SendPicker({ files, onSend, onClose }: { readonly files: readonly OrganizeFileDto[]; onSend(ids: string[]): void; onClose(): void }) {
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const tap = (id: string) => setPicked(before => { const next = new Set(before); if (!next.delete(id)) next.add(id); return next; });
+export function SendPicker({ files, startWith, onSend, onClose }: { readonly files: readonly OrganizeFileDto[]; /** What was sent last, chosen already (Jamie, 2026-12-23). */ readonly startWith?: readonly string[]; onSend(ids: string[]): void; onClose(): void }) {
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => { const before = new Set(startWith); return new Set(files.filter(f => before.has(f.id)).map(f => f.id)); });
+  const tap = useCallback((id: string) => setPicked(before => { const next = new Set(before); if (!next.delete(id)) next.add(id); return next; }), []);
   const bytes = files.filter(f => picked.has(f.id)).reduce((n, f) => n + f.sizeBytes, 0);
   const all = picked.size === files.length && files.length > 0;
   return (
@@ -481,14 +481,13 @@ export function SendPicker({ files, onSend, onClose }: { readonly files: readonl
         </div>
       </StickyFooter>
     )}>
-      <PushedHeader title="Choose photos" trailing={(
+      <PushedHeader title="Choose photos" hides trailing={(
         <span className="flex gap-1">
           <HeaderTextButton onClick={() => setPicked(all ? new Set() : new Set(files.map(f => f.id)))}>{all ? 'Deselect all' : 'Select all'}</HeaderTextButton>
           <HeaderTextButton onClick={onClose}>Cancel</HeaderTextButton>
         </span>
       )} />
-      <PhotoGrid selecting selected={picked} onTap={tap}
-        items={files.map(f => ({ id: f.id, name: f.name, thumbnail: f.isVideo ? undefined : organizeThumbnailUrl(f.id) }))} />
+      <PickArea ids={files.map(f => f.id)} choosing picked={picked} onPicked={setPicked}><PhotoMonths files={files} selecting selected={picked} onTap={tap} /></PickArea>
     </LayerScreen>
   );
 }
