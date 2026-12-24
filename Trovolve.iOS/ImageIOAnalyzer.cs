@@ -4,6 +4,7 @@ using ImageIO;
 using Vision;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
+using Trovolve.Infrastructure.Imaging;
 
 namespace Trovolve.iOS;
 
@@ -18,6 +19,9 @@ public sealed class ImageIOAnalyzer : IImageAnalyzer
 
     /// <inheritdoc />
     public bool LabelsPictures => true;
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<string> DecoderNames { get; } = [AppleChip.ImageIO];
 
     /// <inheritdoc />
     public Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct) => Task.Run(() => Analyze(imageStream), ct);
@@ -43,7 +47,7 @@ public sealed class ImageIOAnalyzer : IImageAnalyzer
         // Decoded at the size sharpness is measured at (ImageFingerprint.SharpnessEdge), so it is measured as it is.
         var sharpness = ImageFingerprint.Sharpness(Rgb(work, (int)work.Width, (int)work.Height), (int)work.Width, (int)work.Height);
         return new ImageAnalysis(sideways ? down : across, sideways ? across : down, PictureTypes.FormatOf(source.TypeIdentifier), null,
-            ImageFingerprint.PerceptualHash(signature), signature, Jpeg(thumbnail, 0.82f), sharpness, Labels(work));
+            ImageFingerprint.PerceptualHash(signature), signature, Jpeg(thumbnail, 0.82f), AppleChip.ImageIO, sharpness, Labels(work));
     }
 
     // What Vision sees in the picture, as words ("dog", "sport ball"). None where it cannot run, as on a simulator

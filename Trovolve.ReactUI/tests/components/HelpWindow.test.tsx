@@ -99,6 +99,7 @@ describe('the guide itself', () => {
     expect(ids('trip folders', 'computer')).toContain('phones');
     expect(ids('file names', 'computer')).toContain('phones');
     expect(ids('rename by date', 'computer')).toEqual(['phones']);
+    expect(ids('after an update', 'computer')).toEqual(['scan']);
     expect(ids('unpair', 'computer')).toEqual(['phones']);
     expect(ids('forget this phone', 'computer')).toEqual(['phones']);
     expect(ids('report a problem', 'computer')).toEqual(['menu']);
@@ -110,6 +111,7 @@ describe('the guide itself', () => {
       expect(ids('cancel subscription', platform)).toEqual(['phone-plan']);
       expect(ids('report a problem', platform)).toEqual(['phone-settings']);
       expect(ids('email support', platform)).toEqual(['phone-settings']);
+      expect(ids('after an update', platform)).toContain('phone-cleanup');
       expect(ids('dupes', platform)).toEqual(['phone-cleanup']);
       expect(ids('trip', platform)).toEqual(['phone-start', 'library', 'phone-organize', 'phone-plan', 'phone-settings']);
       expect(ids('vacation', platform)).toEqual(['library']);

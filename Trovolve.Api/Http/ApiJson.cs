@@ -99,6 +99,9 @@ internal sealed record ScanProgressAnswer(
 /// <param name="SecondaryPercent">How far through the second folder it is.</param>
 /// <param name="OverallPercent">How far through both it is.</param>
 /// <param name="TotalPhotos">Files on record from every scan so far.</param>
+/// <param name="PicturesToReadAgain">Pictures among them whose record is out of date, which the next scan reads again.</param>
+/// <param name="VideosToReadAgain">Videos among them whose record is out of date.</param>
+/// <param name="ReadsAs">How pictures are read now, which changes whenever records go out of date.</param>
 internal sealed record ScanStatusAnswer(
     [property: JsonPropertyName("instanceId")] string InstanceId,
     [property: JsonPropertyName("started")] DateTime Started,
@@ -110,7 +113,10 @@ internal sealed record ScanStatusAnswer(
     [property: JsonPropertyName("secondaryProcessed")] int SecondaryProcessed,
     [property: JsonPropertyName("secondaryPercent")] double SecondaryPercent,
     [property: JsonPropertyName("overallPercent")] double OverallPercent,
-    [property: JsonPropertyName("totalPhotos")] int TotalPhotos);
+    [property: JsonPropertyName("totalPhotos")] int TotalPhotos,
+    [property: JsonPropertyName("picturesToReadAgain")] int PicturesToReadAgain,
+    [property: JsonPropertyName("videosToReadAgain")] int VideosToReadAgain,
+    [property: JsonPropertyName("readsAs")] string ReadsAs);
 
 /// <summary>A file removed.</summary>
 /// <param name="HeldAt">Where it waits now.</param>

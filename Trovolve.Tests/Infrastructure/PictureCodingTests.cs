@@ -134,7 +134,33 @@ public class PictureCodingTests
     /// <summary>A decoder that must never be asked: what the analyzer refuses, it refuses first.</summary>
     private sealed class NeverAsked : IPictureDecoder
     {
+        /// <inheritdoc />
+        public IReadOnlyList<string> Names => ["Never asked"];
+
+        /// <inheritdoc />
         public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct) => throw new InvalidOperationException("The decoder was asked.");
+    }
+
+    /// <summary>A decoder that reads GIFs by its fallback, and everything else its main way.</summary>
+    private sealed class TwoWays : IPictureDecoder
+    {
+        /// <inheritdoc />
+        public IReadOnlyList<string> Names => ["Main", "Fallback"];
+
+        /// <inheritdoc />
+        public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
+            => Task.FromResult(new DecodedPicture(1, 1, [1, 2, 3]) { ReadBy = format == PictureFormat.Gif ? "Fallback" : null });
+    }
+
+    [Test]
+    public async Task A_Reading_Is_Named_By_The_Decoders_Main_Way_Whatever_The_Format_Or_By_Its_Fallback(CancellationToken ct)
+    {
+        var analyzer = new PictureAnalyzer(new TwoWays());
+        await Assert.That(analyzer.DecoderNames).IsEquivalentTo(["Main", "Fallback"]);
+        async Task<string> ReadBy(byte[] start) => (await analyzer.AnalyzeAsync(new MemoryStream([.. start, .. new byte[32]]), ct)).ReadBy;
+        await Assert.That(await ReadBy([0xFF, 0xD8, 0xFF, 0xE0])).IsEqualTo("Main");
+        await Assert.That(await ReadBy([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])).IsEqualTo("Main");
+        await Assert.That(await ReadBy("GIF89a"u8.ToArray())).IsEqualTo("Fallback");
     }
 
     [Test]
@@ -157,6 +183,7 @@ public class PictureCodingTests
     [Test]
     public async Task A_Computer_With_No_Decoder_Trovolve_Uses_Says_So_For_Every_Picture(CancellationToken ct)
     {
+        await Assert.That(new UnavailablePictureDecoder().Names).IsEmpty();
         var refused = await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => new UnavailablePictureDecoder().DecodeAsync([0xFF, 0xD8, 0xFF], PictureFormat.Jpeg, ct));
         await Assert.That(refused!.Message).IsEqualTo("Trovolve reads pictures on Windows and on a Mac, with the system's own decoder; this computer has none it can use.");
         await Assert.ThrowsAsync<OperationCanceledException>(() => new UnavailablePictureDecoder().DecodeAsync([], PictureFormat.Jpeg, new CancellationToken(canceled: true)));

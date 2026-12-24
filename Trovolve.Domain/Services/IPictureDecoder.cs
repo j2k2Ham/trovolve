@@ -11,6 +11,12 @@ namespace Trovolve.Domain.Services;
 /// <param name="Rgb">Its pixels: <paramref name="Width"/> × <paramref name="Height"/> × 3 bytes.</param>
 public sealed record DecodedPicture(int Width, int Height, byte[] Rgb)
 {
+    /// <summary>
+    /// The name of the way it was read (<see cref="IPictureDecoder.Names"/>), where the decoder's main way could not read it
+    /// and another did; null for the main one.
+    /// </summary>
+    public string? ReadBy { get; init; }
+
     /// <summary>The widest or tallest picture decoded, in pixels: wider than any phone's panorama. A larger one is unreadable.</summary>
     public const int MaxEdge = 32_768;
 
@@ -38,6 +44,14 @@ public sealed record DecodedPicture(int Width, int Height, byte[] Rgb)
 /// </summary>
 public interface IPictureDecoder
 {
+    /// <summary>
+    /// What its readings are known by, kept with every picture's record: the main way first, one name for every format it
+    /// reads, so that a HEIC and the JPEG made from it can be compared; then any fallback, whose readings are not to be
+    /// compared with the main way's. Pictures under different names are never compared by their pixels, so a decoder that
+    /// comes to read a picture otherwise takes a new name, or the scan's version rises.
+    /// </summary>
+    IReadOnlyList<string> Names { get; }
+
     /// <summary>
     /// Decodes a picture at full size, the right way up, in standard colours.
     /// </summary>

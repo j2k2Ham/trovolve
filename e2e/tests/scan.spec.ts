@@ -1,5 +1,17 @@
+import type { Page } from '@playwright/test';
 import { expect, message, test } from '../fixtures/app';
-import { menu } from '../fixtures/screens';
+import { Phone } from '../fixtures/phone';
+import { menu, phoneTab } from '../fixtures/screens';
+
+const READ_AGAIN = 'The next scan reads every picture again, so it takes longer. Your results stay until then.';
+
+/** Stands in for records of an earlier version, as the program can only write those of its own: how many pictures the next scan reads again. */
+async function toReadAgain(page: Page, pictures: () => number) {
+  await page.route(url => url.pathname.endsWith('/api/scan/status'), async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), picturesToReadAgain: pictures() } });
+  });
+}
 
 test.describe('scanning', () => {
   test('a first visit asks for a folder, scans it and shows the copies found @phone', async ({ page, photos, isMobile }) => {
@@ -37,6 +49,48 @@ test.describe('scanning', () => {
     // With results, the scan offers both.
     await expect(page.getByText('Start over')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Back to results' })).toBeVisible();
+  });
+
+  test('after an update that reads pictures anew, the results stay, and what is left to be read again is said @phone', async ({ page, photos, service }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1 });
+    photos.copy('IMG_0001.JPG', 'Copies/IMG_0001.JPG');
+    await service.scan(photos.root);
+    let left = 1240;
+    await toReadAgain(page, () => left);
+    const said = message(page, READ_AGAIN);
+    const line = page.getByText('1,240 pictures still to be read again. Scan again to finish.');
+    await page.goto('/');
+    await expect(said).toBeVisible();
+    await expect(line).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Duplicates 1' })).toBeVisible();
+    // Said once only; the line stays until all is read.
+    await page.reload();
+    await expect(line).toBeVisible();
+    await expect(said).toHaveCount(0);
+    await page.getByRole('button', { name: 'Go to the scan screen' }).click();
+    await expect(page.getByRole('heading', { name: 'Find duplicate photos and videos' })).toBeVisible();
+    left = 0;
+    await page.reload();
+    await expect(page.getByRole('tab', { name: 'Duplicates 1' })).toBeVisible();
+    await expect(line).toHaveCount(0);
+  });
+
+  test('on a phone, Clean up says what is still to be read again, on its first screen and over its lists @phone', async ({ page, photos, service }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1 });
+    photos.copy('IMG_0001.JPG', 'Copies/IMG_0001.JPG');
+    await service.scan(photos.root);
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    await toReadAgain(page, () => 1240);
+    await page.goto('/');
+    await expect(message(page, READ_AGAIN)).toBeVisible();
+    await phoneTab(page, 'Clean up');
+    const left = page.getByRole('region', { name: 'Still to be read again' });
+    await expect(left).toContainText('1,240 pictures still to be read again. Scan again to finish.');
+    await expect(left.getByRole('button', { name: 'Scan again' })).toBeVisible();
+    await page.getByRole('region', { name: 'Find' }).getByRole('button', { name: /^Duplicates/ }).click();
+    await expect(left).toContainText('1,240 pictures still to be read again.');
   });
 
   test('a folder and its backup are scanned together, and copies between them are found', async ({ page, photos }) => {

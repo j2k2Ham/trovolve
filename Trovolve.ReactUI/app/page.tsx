@@ -34,6 +34,7 @@ import { originalsStay, someGroups } from '../lib/cleanup';
 import { fromScanned } from '../lib/organize';
 import { binName, formatBytes, leaf, linkedFiles } from '../lib/format';
 import { limitLine, overLimit } from '../lib/plan';
+import { readAgainLine, useReadAgainSaid } from '../lib/readAgain';
 import type { GuidePlace } from '../lib/guide';
 import { forgetOrganizeRoot, loadLastScan, loadOrganizeRoot, saveLastScan, useLastScan } from '../lib/lastScan';
 import { startsFresh, useAppSettings } from '../lib/settings';
@@ -191,6 +192,12 @@ export default function HomePage() {
   // Until the service has said whether anything was scanned, neither screen shows: Clean up's results would flash up
   // before the scan page when there are none (Jamie, 2026-11-24).
   const screen = scanning ? 'setup' : chosen ?? (!status.data ? 'waiting' : hasResults && !fresh ? 'results' : 'setup');
+
+  // An updated Trovolve says once that the next scan takes longer, when the launch no longer covers the message.
+  const [launched, setLaunched] = useState(false);
+  const launchGone = useCallback(() => setLaunched(true), []);
+  useReadAgainSaid(launched && !!status.data && !scanning && !fresh, status.data, push);
+  const readAgain = readAgainLine(status.data);
 
   // While the other tab's groups are still loading, the previous tab's are not shown in its place.
   const data = groups.data?.mode === mode ? groups.data : undefined;
@@ -434,6 +441,12 @@ export default function HomePage() {
         ) : (
           <>
             {!categories && !data && !offline && <Loading says={mode === 'duplicates' ? 'Finding your duplicates…' : 'Finding similar shots…'} />}
+            {readAgain && (
+              <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-s1 px-4 py-2.5 text-[14px] text-t2 lg:px-6">
+                <span className="min-w-0 flex-1">{readAgain}</span>
+                <button type="button" onClick={changeFolders} className="pill-outline h-8 px-4 text-[13px]">Go to the scan screen</button>
+              </div>
+            )}
             {/* On a narrow screen the bar wraps: the tabs and the switch, then the search, then what deleting would free. */}
             <div className={`min-h-[72px] shrink-0 flex-wrap items-stretch gap-x-5 gap-y-2.5 border-b border-line px-4 pb-3 lg:flex-nowrap lg:px-6 lg:pb-0 ${showReview ? 'hidden lg:flex' : 'flex'}`}>
               <div className="flex h-12 gap-6 lg:h-auto" role="tablist">
@@ -639,7 +652,7 @@ export default function HomePage() {
 
       {!platform && <Toaster toasts={toasts} remove={remove} />}
       {/* The launch comes before everything else, on every program, while the page finds out which it is (Jamie, 2026-11-24). */}
-      <Launch />
+      <Launch onGone={launchGone} />
     </div>
   );
 }

@@ -30,6 +30,9 @@ public sealed class WicPictureDecoder : IPictureDecoder
     private static readonly Lazy<bool> HevcInstalled = new(AskForHevc);
 
     /// <inheritdoc />
+    public IReadOnlyList<string> Names { get; } = ["Windows"];
+
+    /// <inheritdoc />
     public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
         => Task.Run(() => Decode(picture, format), ct);
 

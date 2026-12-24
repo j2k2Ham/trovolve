@@ -80,9 +80,10 @@ public static class PhotoMatcher
         => ulong.TryParse(hex, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out hash)
            && hex!.Length == 16;
 
-    /// <summary>How two photos compare; null when they are unrelated or cannot be compared.</summary>
+    /// <summary>How two photos compare; null when they are unrelated, or cannot be compared, as two read by different decoders cannot.</summary>
     public static Verdict? Compare(Photo a, Photo b)
     {
+        if (!a.ReadAlike(b)) return null;
         if (a.Signature?.Length != Edge * Edge * 3 || b.Signature?.Length != Edge * Edge * 3) return null;
         if (!TryParseHash(a.PerceptualHash, out var ha) || !TryParseHash(b.PerceptualHash, out var hb)) return null;
         var bits = HashDistance(ha, hb);

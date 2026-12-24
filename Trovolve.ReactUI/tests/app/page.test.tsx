@@ -80,7 +80,7 @@ beforeEach(() => {
   for (const mock of Object.values(api)) mock.mockReset();
   stopLogs.mockReset();
   groupsFor = mode => ({ data: mode === 'similar' ? groupsPage([burst], {}, 'similar') : groupsPage([groupA, groupB]) });
-  statusNow = { data: { instanceId: '', totalPhotos: 6941 } };
+  statusNow = { data: { instanceId: '', totalPhotos: 6941, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
   progressFor = () => ({});
   api.useGroups.mockImplementation((mode, filter, page, hideKept) => groupsFor(mode, filter, page, hideKept));
   // A phone reads the groups as one list, from the same answers.
@@ -121,6 +121,36 @@ const toast = (name: string | RegExp) => screen.findByText(name);
 const setupHeading = () => screen.queryByRole('heading', { name: 'Find duplicate photos and videos' });
 const area = (name: string) => within(screen.getByRole('group', { name: 'Area' })).getByRole('button', { name });
 
+describe('after an update that reads pictures anew', () => {
+  const SAID = 'The next scan reads every picture again, so it takes longer. Your results stay until then.';
+  // As on a reload, the launch goes at once.
+  beforeEach(() => { document.documentElement.setAttribute('data-launched', ''); });
+  afterEach(() => { document.documentElement.removeAttribute('data-launched'); });
+
+  it('says once that the next scan takes longer, and keeps the results, with what is left to read and the way to the scan screen', async () => {
+    statusNow = { data: { instanceId: '', totalPhotos: 6941, picturesToReadAgain: 1240, videosToReadAgain: 0, readsAs: '4 Windows' } };
+    const { unmount } = open();
+    expect(await screen.findByText(SAID, undefined, { timeout: 4000 })).toBeVisible();
+    expect(tile('IMG_5000.JPG')).toBeVisible();
+    expect(screen.getByText('1,240 pictures still to be read again. Scan again to finish.')).toBeVisible();
+    await click('Go to the scan screen');
+    expect(setupHeading()).toBeInTheDocument();
+    unmount();
+
+    open();
+    expect(await screen.findByText(/still to be read again/)).toBeVisible();
+    await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+    expect(screen.queryByText(SAID)).toBeNull();
+  });
+
+  it('says nothing of it when every record is up to date', async () => {
+    open();
+    await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+    expect(screen.queryByText(SAID)).toBeNull();
+    expect(screen.queryByText(/still to be read again/)).toBeNull();
+  });
+});
+
 describe('on a narrow screen', () => {
   // The two panes are told apart by their display classes: below the wide breakpoint only one of them shows.
   const shows = (el: HTMLElement) => !el.classList.contains('hidden');
@@ -156,7 +186,7 @@ describe('on a narrow screen', () => {
 
 describe('which screen is shown', () => {
   it('is the setup screen when nothing has been scanned yet', () => {
-    statusNow = { data: { instanceId: '', totalPhotos: 0 } };
+    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
     open();
     expect(setupHeading()).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
@@ -166,7 +196,7 @@ describe('which screen is shown', () => {
 
   it('is the results when there are some, with the folders named from the last scan', async () => {
     saveLastScan({ root: 'C:\\Users\\jamie\\Phone Pictures', second: '', recursive: true });
-    statusNow = { data: { instanceId: 'x', totalPhotos: 6941, completed: '2026-10-07T16:25:00' } };
+    statusNow = { data: { instanceId: 'x', totalPhotos: 6941, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', completed: '2026-10-07T16:25:00' } };
     open();
     expect(setupHeading()).not.toBeInTheDocument();
     expect(screen.getByLabelText('Scanned folders')).toHaveTextContent(/^Phone Pictures · 6,941 files · scanned /);
@@ -187,7 +217,7 @@ describe('which screen is shown', () => {
     expect(screen.getByText('Loading your results…')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
-    statusNow = { data: { instanceId: '', totalPhotos: 0 } };
+    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
     refresh();
     expect(setupHeading()).toBeInTheDocument();
     expect(screen.queryByText('Loading your results…')).not.toBeInTheDocument();
@@ -405,7 +435,7 @@ describe("Clean up's categories on a computer", () => {
 
 describe('scanning', () => {
   it('shows the scan running, then what it found and the results', async () => {
-    statusNow = { data: { instanceId: '', totalPhotos: 0 } };
+    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
     let done = false;
     progressFor = id => (id === 'scan-7' ? { data: snapshot(done ? { completedUtc: '2026-10-07T12:01:00Z', overallPercent: 100 } : {}) } : {});
     const { refresh, unmount } = open();
@@ -422,7 +452,7 @@ describe('scanning', () => {
     expect(within(screen.getByLabelText('Full log')).getAllByRole('listitem')).toHaveLength(200);
 
     done = true;
-    statusNow = { data: { instanceId: 'scan-7', totalPhotos: 100 } };
+    statusNow = { data: { instanceId: 'scan-7', totalPhotos: 100, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
     refresh();
     expect(await toast('Scan finished: 263 duplicate groups and 170 similar groups')).toBeInTheDocument();
     expect(setupHeading()).not.toBeInTheDocument();
@@ -452,7 +482,7 @@ describe('scanning', () => {
 
   it('follows a scan it did not start, as when the page is loaded again while one is running, and says when that one finishes', async () => {
     // The service holds a few files already, so without knowing of the scan the page would show results half made.
-    statusNow = { data: { instanceId: 'scan-9', totalPhotos: 40, completed: null } };
+    statusNow = { data: { instanceId: 'scan-9', totalPhotos: 40, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', completed: null } };
     let done = false;
     progressFor = id => (id === 'scan-9' ? { data: snapshot({ instanceId: 'scan-9', ...(done ? { completedUtc: '2026-10-07T12:01:00Z', overallPercent: 100 } : {}) }) } : {});
     const { refresh } = open();
@@ -463,7 +493,7 @@ describe('scanning', () => {
     expect(api.startScan).not.toHaveBeenCalled();
 
     done = true;
-    statusNow = { data: { instanceId: 'scan-9', totalPhotos: 100, completed: '2026-10-07T12:01:00Z' } };
+    statusNow = { data: { instanceId: 'scan-9', totalPhotos: 100, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', completed: '2026-10-07T12:01:00Z' } };
     refresh();
     expect(await toast('Scan finished: 263 duplicate groups and 170 similar groups')).toBeInTheDocument();
     expect(tab(/Duplicates/)).toBeInTheDocument();
@@ -530,7 +560,7 @@ describe('scanning', () => {
   });
 
   it('keeps a failed start as an error, in the toast and in the list', async () => {
-    statusNow = { data: { instanceId: '', totalPhotos: 0 } };
+    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
     open();
     await click('Scan');
     expect(await within(screen.getByRole('log', { name: 'Messages' })).findByText('Choose a base folder to scan.')).toBeInTheDocument();
@@ -1367,7 +1397,7 @@ describe('clearing the results', () => {
     expect(setupHeading()).not.toBeInTheDocument();
 
     await userEvent.click(within(await ask()).getByRole('button', { name: 'Clear results' }));
-    statusNow = { data: { instanceId: '', totalPhotos: 0 } };
+    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
     refresh();
     expect(await screen.findByRole('heading', { name: 'Find duplicate photos and videos' })).toBeInTheDocument();
     // Nothing is left to go back to.

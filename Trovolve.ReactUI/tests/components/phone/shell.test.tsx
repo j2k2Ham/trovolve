@@ -502,7 +502,7 @@ describe('Trovolve on a phone', () => {
     const [tab, setTab] = React.useState<TabId>(start);
     const [theme, setTheme] = React.useState<'auto' | 'dark' | 'light'>('auto');
     return (
-      <PhoneApp platform={platform} tab={tab} status={{ instanceId: 's', completed: '2026-11-10T16:25:00Z', totalPhotos: 2 }}
+      <PhoneApp platform={platform} tab={tab} status={{ instanceId: 's', completed: '2026-11-10T16:25:00Z', totalPhotos: 2, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' }}
         toasts={[]} theme={theme} version="1.4.0" timings={{ swipeNextSeconds: 0, yearCardSeconds: 7, holdSeconds: 2 }} errorCount={0} settings={settings} onSettings={onSettings} onTab={setTab} removeToast={vi.fn()} onTheme={setTheme}
         scanning={false} onStarted={vi.fn()} onStopScan={vi.fn()} notify={notify} onErrors={vi.fn()} onSupport={vi.fn()} onHelp={vi.fn()} onAbout={onAbout} />
     );

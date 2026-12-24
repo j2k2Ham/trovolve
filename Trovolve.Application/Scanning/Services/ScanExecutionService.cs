@@ -17,7 +17,22 @@ public class ScanExecutionService : IScanExecutionService
     /// Raised whenever a scan starts recording something new about a file. Records written by an earlier
     /// version are read again rather than trusted as "unchanged".
     /// </summary>
-    public const int AnalysisVersion = 3;
+    public const int AnalysisVersion = 4;
+
+    /// <summary>
+    /// Whether a record is out of date, so that the next scan reads its file again: an earlier version of the scan wrote it,
+    /// or its picture was read in a way <paramref name="analyzer"/> no longer reads by, as when the library is now on another chip.
+    /// </summary>
+    /// <param name="record">What a scan recorded.</param>
+    /// <param name="analyzer">What reads pictures here now.</param>
+    public static bool IsOutOfDate(Photo record, IImageAnalyzer analyzer)
+        => record.AnalysisVersion != AnalysisVersion || (record.ReadBy is { } name && !analyzer.DecoderNames.Contains(name));
+
+    /// <summary>
+    /// How pictures are read here now, "4 Windows": the version of the scan's measures and the decoder's names. It changes
+    /// whenever records go out of date, so that the page says so once for each change.
+    /// </summary>
+    public static string ReadsAs(IImageAnalyzer analyzer) => $"{AnalysisVersion} {string.Join(", ", analyzer.DecoderNames)}";
 
     private readonly IPhotoRepository _repo;
     private readonly IImageHashingService _hash;
@@ -90,10 +105,10 @@ public class ScanExecutionService : IScanExecutionService
             _log?.Log(instanceId, "Info", $"Scanning {primary.Count + secondary.Count} files");
 
             // What a file took to read in earlier scans says how long this one will be: that much for each
-            // file it has not seen before. The files it has seen are mostly skipped, in next to no time.
+            // file it has not seen before, or whose record is out of date. The rest are mostly skipped, in next to no time.
             if (_history is not null)
             {
-                var seen = (await _repo.GetAllAsync(ct)).Select(p => PhotoPath.Key(p.SourcePath)).ToHashSet();
+                var seen = (await _repo.GetAllAsync(ct)).Where(p => !IsOutOfDate(p, _analyzer)).Select(p => PhotoPath.Key(p.SourcePath)).ToHashSet();
                 var unseen = primary.Concat(secondary).Count(f => !seen.Contains(PhotoPath.Key(f)));
                 _progress.Expect(instanceId, ScanEstimate.SecondsPerFileRead(await _history.RecentAsync(10, ct)) * unseen);
             }
@@ -164,7 +179,7 @@ public class ScanExecutionService : IScanExecutionService
         // being a copy of any of them, so it is recorded but never matched.
         var needsHash = info.Length > 0 && (!isVideo || run.SharedVideoSizes.Contains(info.Length));
         var existing = await _repo.GetByPathAsync(file, ct);
-        if (existing is not null && existing.AnalysisVersion == AnalysisVersion
+        if (existing is not null && !IsOutOfDate(existing, _analyzer)
             && existing.FileSizeBytes == info.Length && existing.FileModifiedUtc == info.ModifiedUtc
             && (existing.ContentHash is not null || !needsHash)
             // A phone that labels pictures reads once more a picture measured before it did.
@@ -230,6 +245,7 @@ public class ScanExecutionService : IScanExecutionService
             photo.EncodedQuality = analysis.EncodedQuality;
             photo.PerceptualHash = analysis.PerceptualHash.ToString("X16");
             photo.Signature = analysis.Signature;
+            photo.ReadBy = analysis.ReadBy;
             photo.Sharpness = analysis.Sharpness;
             photo.Labels = analysis.Labels is { } labels ? [.. labels] : null;
             await _thumbnails.SaveAsync(photo.ContentHash!, analysis.ThumbnailJpeg, ct);

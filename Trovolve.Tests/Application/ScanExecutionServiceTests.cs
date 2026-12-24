@@ -420,6 +420,54 @@ public sealed class ScanExecutionServiceTests : IDisposable
     }
 
     [Test]
+    public async Task A_Record_Names_How_Its_Picture_Was_Read_And_One_Read_Another_Way_Is_Read_Again(CancellationToken ct)
+    {
+        _analyzer.Names.Add("Stand-in's fallback");
+        Write("a.jpg", "picture a");
+        Write("b.heic", FakeAnalyzer.ByFallback + "picture b");
+        Write("broken.heic", FakeAnalyzer.Undecodable);
+        Write("clip.mov", "a video");
+        await ScanAsync(ct);
+        var photos = (await _repo.GetAllAsync(ct)).ToDictionary(p => p.FileName);
+        await Assert.That((photos["a.jpg"].ReadBy, photos["b.heic"].ReadBy, photos["broken.heic"].ReadBy, photos["clip.mov"].ReadBy))
+            .IsEqualTo(("Stand-in", "Stand-in's fallback", null, null));
+        photos["a.jpg"].IsKept = true;
+        await _repo.AddOrUpdateAsync(photos["a.jpg"], ct);
+
+        // Each name the decoder still reads by stands, its fallback's too.
+        await Assert.That((await ScanAsync(ct, instance: "again")).Unchanged).IsEqualTo(4);
+
+        // The same library on another chip, whose decoder reads by a name of its own: what was decoded is read again.
+        _analyzer.Names[0] = "Another";
+        var summary = await ScanAsync(ct, instance: "moved");
+        await Assert.That((summary.Analyzed, summary.Unchanged)).IsEqualTo((1, 3));
+        var a = (await _repo.GetAllAsync(ct)).Single(p => p.FileName == "a.jpg");
+        await Assert.That((a.ReadBy, a.IsKept, a.Id)).IsEqualTo(("Another", true, photos["a.jpg"].Id));
+    }
+
+    [Test]
+    public async Task Files_Whose_Records_Are_Out_Of_Date_Count_In_The_Time_A_Scan_Is_Expected_To_Take(CancellationToken ct)
+    {
+        var history = new History();
+        var service = new ScanExecutionService(_repo, new Sha256ImageHashingService(), _analyzer, Mock.Of<IPhotoMetadataExtractor>(), _thumbnails, _progress, _disk,
+            parallelism: 2, history: history, time: new SteppingClock());
+        foreach (var name in new[] { "a.jpg", "b.jpg", "c.jpg" }) Write(name, name);
+        await service.RunAsync(new ScanRequest(_root.FullName, null, true), "first", ct);
+        await _repo.AddOrUpdateAsync(TestPhotos.Make("a.jpg", folder: _root.FullName, version: ScanExecutionService.AnalysisVersion - 1), ct);
+        history.Scans.Insert(0, new ScanRecord { Seconds = 200, Read = 100, Total = 100 });
+
+        // One of an earlier version, at two seconds a file.
+        await service.RunAsync(new ScanRequest(_root.FullName, null, true), "second", ct);
+        await Assert.That(_progress.Get("second").ExpectedSeconds).IsEqualTo(2);
+
+        // Every one of them, once the decoder reads by another name.
+        _analyzer.Names[0] = "Another";
+        history.Scans.Insert(0, new ScanRecord { Seconds = 200, Read = 100, Total = 100 });
+        await service.RunAsync(new ScanRequest(_root.FullName, null, true), "third", ct);
+        await Assert.That(_progress.Get("third").ExpectedSeconds).IsEqualTo(6);
+    }
+
+    [Test]
     public async Task Names_The_Latest_Pictures_Read_That_Have_A_Preview_Read_Again_Or_Not(CancellationToken ct)
     {
         Write("a.jpg", "picture a");
@@ -517,6 +565,12 @@ public sealed class ScanExecutionServiceTests : IDisposable
         /// <summary>What a file holds that the analyzer cannot decode.</summary>
         public const string Undecodable = "not an image";
         private int _calls;
+        /// <summary>The names its readings go by, its main one first.</summary>
+        public List<string> Names { get; } = ["Stand-in"];
+        /// <summary>What a file read by the decoder's fallback starts with.</summary>
+        public const string ByFallback = "fallback ";
+        /// <inheritdoc />
+        public IReadOnlyCollection<string> DecoderNames => Names;
         /// <summary>How many pictures were decoded.</summary>
         public int Calls => _calls;
 
@@ -527,7 +581,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
             using var reader = new StreamReader(imageStream, leaveOpen: true);
             var content = await reader.ReadToEndAsync(ct);
             if (content == Undecodable) throw new UnreadableImageException("no decode delegate");
-            return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3]);
+            return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0]);
         }
 
         // Different content gives an unrelated hash, as different pictures do.

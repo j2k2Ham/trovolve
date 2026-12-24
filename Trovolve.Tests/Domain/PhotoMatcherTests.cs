@@ -307,4 +307,17 @@ public class PhotoMatcherTests
         var b = Make("DSC_2.JPG", taken: second.AddSeconds(seconds), signature: Signature(difference));
         await Assert.That(PhotoMatcher.Compare(a, b)!.Kind).IsEqualTo(expected);
     }
+
+    [Test]
+    [Arguments("ImageIO", 4, true)]
+    [Arguments("WIC", 4, false)]        // another decoder
+    [Arguments(null, 4, false)]         // a record from before decoders were named
+    [Arguments("ImageIO", 3, false)]    // the same decoder, measured by an earlier version
+    public async Task Pictures_Are_Compared_Only_When_Both_Were_Read_The_Same_Way(string? readBy, int version, bool compared)
+    {
+        var one = Make("a.HEIC", taken: Shot, readBy: "ImageIO", version: 4);
+        var other = Make("a.JPG", taken: Shot, readBy: readBy, version: version);
+        await Assert.That(PhotoMatcher.Compare(one, other) is not null).IsEqualTo(compared);
+        await Assert.That(PhotoMatcher.Compare(other, one) is not null).IsEqualTo(compared);
+    }
 }
