@@ -359,7 +359,10 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
   - [ ] **Before release, on production:** Google's and Apple's own credentials, and Allow Localhost off unless the computer's sign-in needs it.
   - Not tried: Apple, Google, an expired code, any of it from the app, and Resend refusing or being down. `Trovolve.Accounts` has no check on GitHub yet.
   - **The privacy policy rewritten for accounts** (Jamie, 2026-12-24), to ship with them and not before: what an account keeps, Neon and Resend, deleting it, and rights. It now also covers Android, backing up to cloud storage and servers, sharing, and the diagnostics Google's ML Kit sends on Android, which it left out. Not checked by a lawyer. Its promises to build: deleting the account in the app, copies in backups and logs gone within 30 days, a person's data on request, no accounts under 13.
-  - Still to change for accounts: the terms, the FAQ, the guide, the README and the stores' privacy answers.
+  - **The rest that must match it** (Jamie, 2026-12-24), to ship with accounts too: the terms (**Your account**, **Purchases and subscriptions**), eight questions in the FAQ, the README's *Accounts*, `PrivacyInfo.xcprivacy`, and the stores' privacy answers (`docs/store-privacy-answers.md`). Checked: the web site's tests, the manifest read as a property list. Not checked: Xcode or App Store Connect taking the manifest; a lawyer.
+  - [ ] The user guide, with the sign-in screens, as it names their buttons; the README's plan section then too, and the FAQ checked against the screens.
+  - [ ] A page on trovolve.com saying how to delete an account, which Google Play asks for.
+  - Confirmed by Jamie (2026-12-24): an account is for one person, 13 the youngest (older where the law asks), and we may close one that is misused. The terms now say **Move to Recycle Bin** (**Move to Trash**) and a phone's Recently Deleted in place of Delete permanently.
   - Not confirmed by Jamie: listed in the issue.
 
 ### Phone and tablet design (Jamie, 2026-11-10)

@@ -17,6 +17,7 @@ Cross-platform photo duplicate & near-duplicate detection.
 | `Trovolve.ReactUI` | Next.js (React) web client |
 | `Trovolve.Tests` | Automated tests of everything above the UI |
 | `Trovolve.Benchmarks` | A benchmark of the duplicate analysis, run by hand |
+| `Trovolve.Accounts` | The accounts server, in TypeScript on Neon; not part of `Trovolve.sln` (see *Accounts*) |
 
 Beside them:
 
@@ -365,6 +366,16 @@ Trovolve is free, with two limits: the free plan removes **10 photos and videos 
 - **What else is Pro** (Jamie, 2026-11-20): beside no daily limit, automatic backup, video compression, searching for what is in photos, fixing dates and places, the hidden vault and more than one location, **Organize** and **Trips**: moving Organize's suggestions by place or by date (`OrganizeMover.ApplySuggestionAsync`, `suggested` on `organize/apply`) and making a trip's folder on the computer (`PhoneBackup.MakeFolderAsync`). On the free plan both are shown with their real counts, and acting on them opens the Pro sheet on a phone, or says on a computer that Pro bought on the phone covers it. Moving files the person chose (Library's **Add to album**, the computer's folders of their own) stays free, as do a trip's name and home.
 - **One subscription across a person's devices**: it is tied to the store account that bought it, so it covers every iPhone and iPad signed in to that Apple ID (Restore on another), or every Android phone and tablet signed in to that Google account, and the computers those phones pair with. A computer cannot buy; the full design of accounts and licences waits for Trovolve's own server. Where the phones point to Trovolve for Mac and PC (Subscription, Connect your computer, Backup with no computer) is `product.json`'s `downloadUrl`; until it is set they say it is coming soon.
 
+### Accounts
+
+**Being built** ([#190](https://github.com/j2k2Ham/trovolve/issues/190)): today only the server that sends the emails exists, and no program has a sign-in yet, so the plan still works as described above. Decided by Jamie (2026-12-24): the free plan needs no account, and every other plan needs one, a free trial too; a computer paired with a phone that has Pro gets it without signing in; signing out stops Pro on that device; an account is signed in on 4 devices at most.
+
+- Accounts are Neon Auth's, in Postgres on Neon, with two branches: `production` and `development`. Nothing about photos is kept there.
+- `Trovolve.Accounts/src` is a Neon Function. Neon hands it every code to send (its signed `send.otp` webhook, at `/neon-auth`), and it sends the email through Resend. **An account with a password is sent no sign-in code**, but an email saying that it uses a password. When it cannot look the account up, it sends nothing.
+- In `Trovolve.Accounts`: `npm test` runs its tests and fails below 100% of lines and branches (all but `index.ts`, which only joins it to Postgres, Resend and Neon), and `npm run check` checks its types.
+- To deploy, with `RESEND_API_KEY` in a settings file that git ignores: `neon deploy --env .env.local` for `development`; `neon deploy --branch production --env .env.production.local --no-env-pull` for production, where `--no-env-pull` keeps the local settings on `development`.
+- A deploy does not carry Neon Auth's own settings. Each branch needs `require_email_verification` and `revoke_sessions_on_password_reset` on, `auto_sign_in_after_verification` off (with it on, a code that confirms an email signs in an account with a password), and the webhook to its own function.
+
 ### Decoding pictures safely
 
 On a computer Magick.NET decodes every picture a scan reads. Each is read as the one format its first bytes say (`PictureSignature`: JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC/HEIF, AVIF), never a format Magick guesses, so a file named .jpg that holds SVG, PostScript or ImageMagick's own scripts is refused before Magick sees it, and counted as unreadable. A picture wider or taller than 32,768 pixels, of more than 16 frames, or needing more than 2 GB of disk is refused too. On a phone the system's own decoder reads them.
@@ -705,7 +716,7 @@ base64 -w0 distribution.p12   # the value of APPLE_CERTIFICATE_P12
 
 Keep `trovolve.key` and the `.p12` file out of the repository. In App Store Connect the app needs a record with the same id; each build then appears in TestFlight once Apple has processed it.
 
-`Trovolve.iOS/PrivacyInfo.xcprivacy` is what Apple asks every app to declare: Trovolve tracks no one and collects nothing, and the only "required reason" uses are the .NET runtime's own (file dates, free space, time since start). It must change if the app ever sends anything off the phone, a map included.
+`Trovolve.iOS/PrivacyInfo.xcprivacy` is what Apple asks every app to declare: Trovolve tracks no one, collects only what an account needs (email address, name, user id, device id and purchase history, for the app to work), and the only "required reason" uses are the .NET runtime's own (file dates, free space, time since start). It must change with anything else the app sends to us, and agree with the answers given to both stores, which are in `docs/store-privacy-answers.md`.
 
 ## The Android app
 

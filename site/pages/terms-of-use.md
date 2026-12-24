@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last updated: December 23, 2026
+Last updated: December 24, 2026
 
 These terms are an agreement between you and {{publisher}} ("we", "us"), who makes {{name}}. By installing or using {{name}}, you agree to them. If you do not agree, do not use {{name}}.
 
@@ -16,11 +16,16 @@ You may not copy, sell, rent, lend or distribute {{name}}, or take it apart or c
 
 ## Your photos are your responsibility
 
-{{name}} finds copies and similar photos, suggests which to keep, and moves, removes and sorts files when you ask it to. It is careful: a file it removes is set aside, not erased, and can be put back with Undo until you choose Delete permanently, which erases it for good. But computers, phones, disks and software can fail, and the choice of what to remove is yours.
+{{name}} finds copies and similar photos, suggests which to keep, and moves, removes and sorts files when you ask it to. It is careful:
+
+- On a computer, a file it removes is set aside, not erased, and Undo can put it back until you choose Move to Recycle Bin (Move to Trash on a Mac). From there you can restore it until the bin is emptied. If the file is on a drive with no such bin, choosing this erases it for good, and {{name}} says so before it asks.
+- On a phone or tablet, a photo or video it deletes goes to Recently Deleted (the bin on Android), where you can restore it for 30 days.
+
+But computers, phones, disks and software can fail, and the choice of what to remove is yours.
 
 - Keep a backup of photos you care about before you use {{name}}, and keep it up to date.
 - Look at what {{name}} is about to remove before you confirm, and check the folders it suggests before you move files.
-- Use Delete permanently only when you are sure.
+- Choose Move to Recycle Bin or Move to Trash, and empty a bin, only when you are sure.
 
 We are not responsible for photos or other files that are lost, removed, moved or changed, whatever the cause.
 
@@ -36,9 +41,23 @@ As far as the law allows, we are not liable for any indirect, incidental, specia
 
 The maps {{name}} shows are made from OpenStreetMap's data, © OpenStreetMap contributors, under the Open Database License, at https://www.openstreetmap.org/copyright. They are a guide to where photos were taken, not for finding your way. Links to other sites, such as OpenStreetMap, take you to services we do not run, under their own terms.
 
-## Purchases
+## Your account
 
-If {{name}} offers anything for sale, it is sold through the store you downloaded {{name}} from, under that store's terms. On the App Store, Apple handles payment and refunds, and a subscription can be managed or cancelled in your Apple account's settings.
+You can use the free version of {{name}} without an account. You need one to start a free trial or to use any paid plan.
+
+- You must be at least 13 to make an account, or older where the law of your country asks for it. If you are not yet an adult there, a parent or guardian must agree to these terms for you.
+- Use an email address of your own, and keep your password and the codes we send you to yourself. Tell us at {{supportEmail}} if you think someone else is using your account.
+- An account is for one person, and may be signed in on a limited number of devices at once, which {{name}} shows you.
+- You can delete your account at any time in {{name}}, in Settings, under Account. Deleting it does not cancel a subscription, and does not delete any photos or backups.
+- We may close an account that is used to break these terms or the law, or to harm {{name}} or other people. Where we can, we will tell you first, and why.
+
+## Purchases and subscriptions
+
+- Paid plans are sold through the App Store and Google Play, under that store's terms. The store takes the payment and handles refunds.
+- A paid plan is a subscription. It renews by itself, for the same length of time and at the price then shown by the store, until you cancel it. Cancel at least 24 hours before it renews, in your account's settings in the store you bought it from. You keep the plan until the end of the time you paid for.
+- If a plan starts with a free trial, you are charged when the trial ends, unless you cancel at least 24 hours before that.
+- A plan belongs to the {{name}} account it was linked to when you bought it or first signed in, and to no other. It works on the devices signed in to that account, and on computers paired with a phone or tablet that has it. On a device where you sign out, the plan stops until you sign in again.
+- When a plan ends, {{name}} goes back to the free version. Your photos stay where they are, and nothing already backed up is deleted. What {{name}} keeps hidden goes back to your photo library.
 
 ## Updates and ending
 

@@ -36,6 +36,38 @@ No. The map of the world is part of {{name}} and is drawn on your own device, so
 
 To your own computer. Cloud storage (Google Drive, OneDrive and Dropbox) and your own servers are part of Pro. If Pro ends, {{name}} stops backing up to them, and nothing already there is deleted.
 
+### Do I need an account?
+
+Not for the free version. A free trial and every paid plan need one, so that your plan can follow you to your other devices. A computer paired with a phone or tablet that has Pro does not need to sign in itself.
+
+### How do I sign in?
+
+With a code we email you, with your email address and a password, or with Apple or Google. You choose, in Settings, under Account.
+
+### Why did I not get a sign-in code?
+
+If your account has a password, it no longer uses codes, and the email we send says so: sign in with your email address and password instead, or with Apple or Google. Otherwise, look in your junk mail, and check that you typed the address correctly. A code works once, for 5 minutes, so ask for a new one if it is older.
+
+### I forgot my password. What do I do?
+
+Choose **Forgot password** where you sign in. We email you a code, with which you choose a new password. This signs your account out on every device.
+
+### How many devices can I use?
+
+Your account can be signed in on 4 devices at once. To use another, sign out on one of them, or remove it in Settings, under Account. A computer that has Pro only through a paired phone or tablet does not count.
+
+### What happens if I sign out?
+
+Pro stops on that device until you sign in again, even if you bought it there. Your photos and backups stay where they are.
+
+### How do I delete my account?
+
+In Settings, under Account, choose **Delete account**. If you no longer have {{name}}, write to {{supportEmail}} from the email address of the account. Your photos and backups are not touched. Deleting the account does not cancel a subscription: cancel that in the App Store or Google Play.
+
+### Does my account hold my photos?
+
+No. It holds your email address, how you sign in, your devices and your plan. Your photos, their names and places, and your searches never reach us.
+
 ### Why does a video show no picture?
 
 The picture is made by your phone or computer itself, so a video it cannot read shows only a play mark. On a phone, one kept only in iCloud is fetched first. A video {{name}} cannot show may still play in another app.
@@ -50,7 +82,7 @@ Duplicates are copies of the same file. Similar shots are different pictures tha
 
 ### How do I remove {{name}} and everything it keeps?
 
-On an iPhone or iPad, delete the app. On a computer, delete the program and {{name}}'s data folder for your user account. Files you removed but have not erased are still in the `_Trovolve_Removed` folders.
+On a phone or tablet, delete the app. On a computer, delete the program and {{name}}'s data folder for your user account. Files you removed but have not erased are still in the `_Trovolve_Removed` folders. If you made an account, delete it first (see **How do I delete my account?**).
 
 ## Writing to us
 
