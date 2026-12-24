@@ -143,9 +143,13 @@ public sealed class CompressionTests : IDisposable
     {
         Pro();
         var videos = await VideosAsync(ct, count: 2);
+        // Held until the answer is read: in memory, both videos can be done before it is written.
+        var answered = new TaskCompletionSource();
+        _library.Compressing = (_, token) => answered.Task.WaitAsync(token);
         var started = await PhoneAsync("POST", "compress/start", ct, new { ids = videos.Select(v => v.Id.Value).ToArray(), quality = "balanced" });
         await Assert.That((started.GetProperty("stage").GetString(), started.GetProperty("quality").GetString(), started.GetProperty("total").GetInt32()))
             .IsEqualTo(("running", "balanced", 2));
+        answered.SetResult();
 
         var done = await FinishedAsync(ct);
         var target = VideoTargets.For(CompressionQuality.Balanced, 3840, 2160);
