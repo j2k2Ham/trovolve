@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { test } from "node:test";
+import type { Email } from "../src/emails.ts";
+import { accountsServer, type Outside } from "../src/handler.ts";
+import { resend } from "../src/resend.ts";
+
+const NOW = 1_800_000_000_000;
+const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+const b64 = (text: string) => Buffer.from(text).toString("base64url");
+
+/** A notice signed as Neon signs its own, with any header changed or taken away. */
+function notice(type: string, change: Record<string, string | null> = {}, event = "send.otp", at = String(NOW)): Request {
+  const body = JSON.stringify({ event_id: "e1", event_type: event, user: { email: "a@b.c" }, event_data: { otp_code: "123456", otp_type: type } });
+  const head = b64('{"alg":"EdDSA"}');
+  const signature = crypto.sign(null, Buffer.from(`${head}.${b64(`${at}.${b64(body)}`)}`), privateKey).toString("base64url");
+  const headers = new Headers({
+    "neon-better-auth-signature": `${head}..${signature}`,
+    "neon-better-auth-signature-kid": "k1",
+    "neon-better-auth-timestamp": at,
+  });
+  for (const [name, value] of Object.entries(change)) value === null ? headers.delete(name) : headers.set(name, value);
+  return new Request("https://x/neon-auth", { method: "POST", body, headers });
+}
+
+/** The server with the outside world stood in for, and what it sent and logged. */
+function server(change: Partial<Outside> = {}) {
+  const sent: { email: Email; id: string }[] = [];
+  const log: string[] = [];
+  const answer = accountsServer({
+    fetchKeys: async () => ({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1" }] }),
+    hasPassword: async () => false,
+    send: async (email, id) => void sent.push({ email, id }),
+    now: () => NOW,
+    log: (line) => log.push(line),
+    ...change,
+  });
+  return { answer, sent, log };
+}
+
+test("a sign-in code goes to an account with no password", async () => {
+  const { answer, sent, log } = server();
+  assert.equal((await answer(notice("sign-in"))).status, 204);
+  assert.equal(sent[0]!.id, "e1");
+  assert.equal(sent[0]!.email.to, "a@b.c");
+  assert.match(sent[0]!.email.text, /to sign in:\n\n123456/);
+  assert.ok(!log.join().includes("123456") && !log.join().includes("a@b.c"));
+});
+
+test("an account with a password is sent no sign-in code", async () => {
+  const { answer, sent } = server({ hasPassword: async () => true });
+  assert.equal((await answer(notice("sign-in"))).status, 204);
+  assert.match(sent[0]!.email.subject, /uses a password/);
+  assert.ok(!JSON.stringify(sent).includes("123456"));
+});
+
+test("a password code goes to an account with a password", async () => {
+  const { answer, sent } = server({ hasPassword: async () => true });
+  await answer(notice("forget-password"));
+  assert.match(sent[0]!.email.text, /new password:\n\n123456/);
+});
+
+test("a code confirming an email says so", async () => {
+  const { answer, sent } = server();
+  await answer(notice("email-verification"));
+  assert.match(sent[0]!.email.text, /confirm your email address:\n\n123456/);
+});
+
+test("no code goes when the account cannot be looked up", async () => {
+  const { answer, sent } = server({ hasPassword: async () => { throw new Error("down"); } });
+  assert.equal((await answer(notice("sign-in"))).status, 502);
+  assert.equal(sent.length, 0);
+});
+
+test("any other notice is taken and nothing is sent", async () => {
+  const { answer, sent } = server();
+  assert.equal((await answer(notice("sign-in", {}, "user.created"))).status, 204);
+  assert.equal(sent.length, 0);
+});
+
+test("a notice that is not Neon's is refused", async () => {
+  const { answer, sent } = server();
+  const other = notice("forget-password").headers.get("neon-better-auth-signature")!;
+  const refused = [
+    notice("sign-in", { "neon-better-auth-signature": null }),
+    notice("sign-in", { "neon-better-auth-signature-kid": null }),
+    notice("sign-in", { "neon-better-auth-timestamp": null }),
+    notice("sign-in", { "neon-better-auth-signature-kid": "k2" }),
+    notice("sign-in", { "neon-better-auth-signature": "a.b" }),
+    notice("sign-in", { "neon-better-auth-signature": "a.b.c" }),
+    notice("sign-in", { "neon-better-auth-signature": other }),
+    notice("sign-in", {}, "send.otp", "soon"),
+    notice("sign-in", {}, "send.otp", String(NOW - 5 * 60_000 - 1)),
+    notice("sign-in", {}, "send.otp", String(NOW + 5 * 60_000 + 1)),
+  ];
+  for (const request of refused) assert.equal((await answer(request)).status, 401);
+  assert.equal(sent.length, 0);
+});
+
+test("anything but Neon's notices is not found", async () => {
+  const { answer } = server();
+  assert.equal((await answer(new Request("https://x/neon-auth"))).status, 404);
+  assert.equal((await answer(new Request("https://x/", { method: "POST" }))).status, 404);
+});
+
+test("Resend is asked once for each notice, and a refusal is an error without the address", async () => {
+  const asked: RequestInit[] = [];
+  const email = { to: "a@b.c", subject: "s", text: "t" };
+  const send = (status: number) => resend("key", "me", async (_, init) => (asked.push(init!), new Response("a@b.c", { status })));
+  await send(200)(email, "e1");
+  assert.equal((asked[0]!.headers as Record<string, string>)["Idempotency-Key"], "e1");
+  assert.deepEqual(JSON.parse(asked[0]!.body as string), { from: "me", to: ["a@b.c"], subject: "s", text: "t" });
+  await assert.rejects(send(403)(email, "e1"), { message: "Resend answered 403" });
+});

@@ -5,6 +5,14 @@ export default defineConfig({
   auth: true,
   functions: {
     hello: { name: "Hello World", source: "./hello.ts" },
+    accounts: {
+      name: "Accounts",
+      source: "./src/index.ts",
+      env: {
+        RESEND_API_KEY: { value: process.env.RESEND_API_KEY, required: true },
+        EMAIL_FROM: "Trovolve <signin@trovolve.com>",
+      },
+    },
   },
   // Branch policy: per-branch tuning
   branch: (branch) => {
