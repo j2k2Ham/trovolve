@@ -1,4 +1,5 @@
 import { codeEmail, usesPasswordEmail, type Email } from "./emails.ts";
+import { handOn } from "./return.ts";
 import { isFromNeon, type FetchKeys } from "./signature.ts";
 
 /** What the server asks of the outside world, so that the tests can stand in for it. */
@@ -20,10 +21,12 @@ interface CodeNotice {
   event_data: { otp_code: string; otp_type: string };
 }
 
-/** The accounts server: answers Neon's notice that a code is to be sent. */
+/** The accounts server: answers Neon's notice that a code is to be sent, and hands a browser back to Trovolve. */
 export function accountsServer(outside: Outside): (request: Request) => Promise<Response> {
   return async (request) => {
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/neon-auth") return new Response(null, { status: 404 });
+    const address = new URL(request.url);
+    if (request.method === "GET" && address.pathname === "/return") return handOn(address);
+    if (request.method !== "POST" || address.pathname !== "/neon-auth") return new Response(null, { status: 404 });
 
     const body = await request.text();
     if (!(await isFromNeon(body, request.headers, outside.fetchKeys, outside.now()))) return new Response(null, { status: 401 });

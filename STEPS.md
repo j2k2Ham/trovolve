@@ -357,7 +357,7 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
   - Jamie received both emails from `signin@trovolve.com`, the code and "uses a password".
   - [x] **Production set up for codes and passwords** (by Jamie, 2026-12-24): the function deployed with a Resend key of its own, `auto_sign_in_after_verification` off, `require_email_verification` and `revoke_sessions_on_password_reset` on, the `send.otp` webhook to production's function, and `https://trovolve.com` allowed. Checked: the settings read back, an unsigned notice refused, and one sign-in code taken by Resend. Not checked there: signing in with it, or the password rule. The settings are not in `neon.ts`, so a deploy does not carry them.
   - [ ] **Before release, on production:** Google's and Apple's own credentials, and Allow Localhost off unless the computer's sign-in needs it.
-  - Not tried: Apple, Google, an expired code, any of it from the app, and Resend refusing or being down. `Trovolve.Accounts` has no check on GitHub yet.
+  - Not tried: Apple, an expired code, any of it from the app, and Resend refusing or being down. `Trovolve.Accounts` has no check on GitHub yet.
   - **The privacy policy rewritten for accounts** (Jamie, 2026-12-24), to ship with them and not before: what an account keeps, Neon and Resend, deleting it, and rights. It now also covers Android, backing up to cloud storage and servers, sharing, and the diagnostics Google's ML Kit sends on Android, which it left out. Not checked by a lawyer. Its promises to build: deleting the account in the app, copies in backups and logs gone within 30 days, a person's data on request, no accounts under 13.
   - **The rest that must match it** (Jamie, 2026-12-24), to ship with accounts too: the terms (**Your account**, **Purchases and subscriptions**), eight questions in the FAQ, the README's *Accounts*, `PrivacyInfo.xcprivacy`, and the stores' privacy answers (`docs/store-privacy-answers.md`). Checked: the web site's tests, the manifest read as a property list. Not checked: Xcode or App Store Connect taking the manifest; a lawyer.
   - [ ] The user guide, with the sign-in screens, as it names their buttons; the README's plan section then too, and the FAQ checked against the screens.
@@ -365,6 +365,11 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
   - [ ] A page on trovolve.com saying how to delete an account, which Google Play asks for.
   - Confirmed by Jamie (2026-12-24): an account is for one person, 13 the youngest (older where the law asks), and we may close one that is misused. The terms now say **Move to Recycle Bin** (**Move to Trash**) and a phone's Recently Deleted in place of Delete permanently.
   - Not confirmed by Jamie: listed in the issue.
+  - **Signing in with Google, tried on `development`** (2026-12-24, by Jamie in a browser on this PC, with a small program standing in for Trovolve and Neon's shared Google sign-in):
+    - The browser came back to the program through a return page of ours (`Trovolve.Accounts/src/return.ts`), and Google opened the account Jamie had already made with an emailed code: no second account. The session and the pass were good.
+    - The answer the browser carries was refused a second time, without the program's secret, and with somebody else's. A try with a wrong secret uses it up, so the person then signs in again.
+    - Found: cancelling at Google, simulated, ends on Neon's bare error page ("Code not found") and never comes back, so the sign-in screen must offer another try by itself. Jamie's first tries, in an ordinary browser window, stopped on Google's own page after choosing the account; an incognito window went through. Whether an extension or that window's cookies and Google sign-ins stopped it is not known.
+    - Checked: the accounts server's 16 tests at 100%, `tsc` clean; the return page deployed to `development`, whose trusted domains now hold the function's address. Not checked: an account with a password; the iPhone and Android; a Mac; Google credentials of Trovolve's own; anything on `production`.
 
 ### Phone and tablet design (Jamie, 2026-11-10)
 

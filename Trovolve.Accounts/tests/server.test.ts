@@ -97,10 +97,15 @@ test("a notice that is not Neon's is refused", async () => {
   assert.equal(sent.length, 0);
 });
 
-test("anything but Neon's notices is not found", async () => {
+test("a browser coming back from Google is handed on", async () => {
+  assert.equal((await server().answer(new Request("https://x/return?port=47999"))).status, 302);
+});
+
+test("anything else is not found", async () => {
   const { answer } = server();
   assert.equal((await answer(new Request("https://x/neon-auth"))).status, 404);
   assert.equal((await answer(new Request("https://x/", { method: "POST" }))).status, 404);
+  assert.equal((await answer(new Request("https://x/return?port=47999", { method: "POST" }))).status, 404);
 });
 
 test("Resend is asked once for each notice, and a refusal is an error without the address", async () => {

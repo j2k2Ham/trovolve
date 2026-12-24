@@ -372,10 +372,11 @@ Trovolve is free, with two limits: the free plan removes **10 photos and videos 
 
 - Accounts are Neon Auth's, in Postgres on Neon, with two branches: `production` and `development`. Nothing about photos is kept there.
 - `Trovolve.Accounts/src` is a Neon Function. Neon hands it every code to send (its signed `send.otp` webhook, at `/neon-auth`), and it sends the email through Resend. **An account with a password is sent no sign-in code**, but an email saying that it uses a password. When it cannot look the account up, it sends nothing.
+- **Coming back from Google** (`src/return.ts`, `GET /return?port=…`): Neon returns only to a web address it was told of, so this page hands the browser on to the program waiting on that port of the same computer, and nowhere else. The answer the browser carries works once, and only with the secret that program kept when it began the sign-in. The phones' way back is not built yet.
 - **The device limit** (`src/devices.ts`) reads `devicesPerAccount` from `product.json`, which also fills the number into the terms and the FAQ. Nothing calls it yet: the server keeps no devices until signing in is built.
 - In `Trovolve.Accounts`: `npm test` runs its tests and fails below 100% of lines and branches (all but `index.ts`, which only joins it to Postgres, Resend and Neon), and `npm run check` checks its types.
 - To deploy, with `RESEND_API_KEY` in a settings file that git ignores: `neon deploy --env .env.local` for `development`; `neon deploy --branch production --env .env.production.local --no-env-pull` for production, where `--no-env-pull` keeps the local settings on `development`.
-- A deploy does not carry Neon Auth's own settings. Each branch needs `require_email_verification` and `revoke_sessions_on_password_reset` on, `auto_sign_in_after_verification` off (with it on, a code that confirms an email signs in an account with a password), and the webhook to its own function.
+- A deploy does not carry Neon Auth's own settings. Each branch needs `require_email_verification` and `revoke_sessions_on_password_reset` on, `auto_sign_in_after_verification` off (with it on, a code that confirms an email signs in an account with a password), the webhook to its own function, and that function's address among its trusted domains (on `development` only so far).
 
 ### Decoding pictures safely
 
