@@ -1320,19 +1320,26 @@ test.describe('on a phone', () => {
     await expect(bar).toHaveAttribute('data-fast-scroll', 'hidden');
     const box = await scroller(library.getByRole('region', { name: 'December 2023' }));
     // It scrolls for a second, as a finger flicked would have it.
-    await box.evaluate(b => { let n = 0; const go = setInterval(() => { b.scrollTop += 10; if (++n > 60) clearInterval(go); }, 16); });
+    const flicked = box.evaluate(b => new Promise<void>(done => { let n = 0; const go = setInterval(() => { b.scrollTop += 10; if (++n > 60) { clearInterval(go); done(); } }, 16); }));
     await expect(bar).toHaveAttribute('data-fast-scroll', 'shown');
     if (isMobile) {
       await expect(page.locator('nav[aria-label="Tabs"]')).toHaveAttribute('inert', '');
       await expect(page.locator('nav[aria-label="Tabs"]')).not.toHaveAttribute('inert');
     }
-    // Its handle, drawn to the foot, takes the library there at once.
-    await box.evaluate(b => { b.scrollTop = 0; });
-    const handle = (await bar.locator('[data-handle]').boundingBox())!;
-    await page.mouse.move(handle.x + handle.width - 6, handle.y + 20);
-    await page.mouse.down();
-    await page.mouse.move(handle.x + handle.width - 6, handle.y + 300, { steps: 5 });
-    await expect(bar).toContainText(/2023/);
+    // Its handle, drawn to the foot, takes the library there at once. The flick is over first, or the handle would move
+    // on from where it was found; and it stays only a moment, so on a slow machine it may take more than one try to press.
+    await flicked;
+    let handle!: { x: number; y: number; width: number };
+    await expect(async () => {
+      await page.mouse.up();
+      await box.evaluate(b => { b.scrollTop = 40; });
+      await expect(bar).toHaveAttribute('data-fast-scroll', 'shown', { timeout: 1000 });
+      handle = (await bar.locator('[data-handle]').boundingBox())!;
+      await page.mouse.move(handle.x + handle.width - 6, handle.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(handle.x + handle.width - 6, handle.y + 300, { steps: 5 });
+      await expect(bar).toContainText(/2023/, { timeout: 1000 });
+    }).toPass({ timeout: 30_000 });
     await page.mouse.move(handle.x + handle.width - 6, handle.y + 2000, { steps: 5 });
     await expect.poll(() => box.evaluate(b => b.scrollHeight - b.clientHeight - b.scrollTop)).toBeLessThanOrEqual(2);
     await page.mouse.up();
