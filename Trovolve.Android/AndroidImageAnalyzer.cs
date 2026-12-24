@@ -13,7 +13,7 @@ namespace Trovolve.AndroidApp;
 
 /// <summary>
 /// Pictures decoded by the phone itself, which reads HEIC, JPEG and the rest and turns them the right way up, and
-/// measured as on a computer. Magick.NET, which a computer uses, has no build for a phone. What is in each is named by
+/// measured as on a computer. A computer has decoders of its own. What is in each is named by
 /// Google's ML Kit, on the phone, with the model Google Play services keeps.
 /// </summary>
 public sealed class AndroidImageAnalyzer : IImageAnalyzer

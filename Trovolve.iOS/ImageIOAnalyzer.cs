@@ -9,7 +9,7 @@ namespace Trovolve.iOS;
 
 /// <summary>
 /// Pictures decoded by the phone itself, which reads HEIC, JPEG and the rest, and measured as on a computer.
-/// Magick.NET, which a computer uses, has no build for a phone. What is in each is named by Apple's Vision, on the phone.
+/// A computer has decoders of its own. What is in each is named by Apple's Vision, on the phone.
 /// </summary>
 public sealed class ImageIOAnalyzer : IImageAnalyzer
 {
