@@ -309,7 +309,7 @@ export const GUIDE: GuideTopic[] = [
           'Under **Goes to**, **Change** picks another place: make the new folder there, or put the files straight into the folder you pick.',
           'Choose **Move** or **Copy**. A copy leaves the originals where they are and uses that much more space.',
           'Leave the tick on to bring Live Photo videos and edit files along with their pictures.',
-          'Press the **Move** button at the bottom right, which says how many files will go.',
+          'Press the **Move** button at the bottom right, which says how many files will go. It waits while Trovolve checks for names already taken there; everything else works meanwhile.',
         ],
       },
       {
@@ -1067,7 +1067,7 @@ export const GUIDE: GuideTopic[] = [
           'Change its name if you like, and **Change**, beside **Made inside**, to choose where it is made.',
           'Its files are shown by year, month or place. Tap any file to leave it where it is; it shows **Stays**. **Show more** shows more of them.',
           'Tap a file twice to see it whole, with when and where it was taken, **Share**, **Favorite** and **Info**; it still moves with the rest. A video plays from there. **Back** goes back to the preview.',
-          'Tap **Move**, which says how many files go. The message after has **Undo**, and the suggestion shows **Moved**.',
+          'Tap **Move**, which says how many files go. It waits while Trovolve checks for names already taken there; everything else works meanwhile. The message after has **Undo**, and the suggestion shows **Moved**.',
         ],
       },
       {

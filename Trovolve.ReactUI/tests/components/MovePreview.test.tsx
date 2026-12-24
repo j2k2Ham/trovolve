@@ -231,8 +231,10 @@ describe('the preview', () => {
     expect(destination()).toHaveTextContent(`${ROOT}\\Anaconda\\`);
     expect(side()).toHaveTextContent('Split into a subfolder for each year: 2021, 2022, 2023.');
     expect(side()).not.toHaveTextContent('A new folder is made.');
-    // Meanwhile it says what it is waiting for.
-    expect(within(side()).getByRole('status')).toHaveTextContent('Checking what is already there…');
+    // Meanwhile it says what it is waiting for, by the button that waits, with no card over the files.
+    expect(document.querySelector('[data-loading]')).toBeNull();
+    expect(moveButton()).toBeDisabled();
+    expect(within(side()).getByRole('status')).toHaveTextContent('Checking for names already taken…');
     await act(async () => waiting.resolve(planned({ basePath: ROOT, folderName: 'Anaconda', direct: false }, ['a', 'b', 'c', 'd'], { exists: true })));
     expect(side()).toHaveTextContent('This folder already exists, so the files are added to it.');
     expect(within(side()).queryByRole('status')).not.toBeInTheDocument();
@@ -576,7 +578,7 @@ describe('names already taken', () => {
       return { ...all, clashes: all.clashes.slice(1), taken: { [`${ROOT}\\Anaconda\\2023`]: ['MOV_8203.MP4'] } };
     });
     show({ subfolderOf: f => byYear(f) });
-    expect(within(side()).getByRole('status')).toHaveTextContent('Checking what is already there…');
+    expect(within(side()).getByRole('status')).toHaveTextContent('Checking for names already taken…');
     expect(clashWindow()).toHaveAccessibleName('Name already taken: IMG_6435.JPG');
     expect(clashWindow()).toHaveTextContent('1 of 2');
     expect(bins().every(x => (x as HTMLButtonElement).disabled)).toBe(true);

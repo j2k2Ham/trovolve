@@ -14,6 +14,7 @@ import {
 import type { OrganizeBatchDto, OrganizeFileDto, OrganizePlanDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
 import { VideoStill } from '../VideoStill';
+import { CheckingNames } from '../CheckingNames';
 import { Loading, LoadingMark } from '../Loading';
 import { EnlargeIcon } from '../organize/shared';
 import { WorldMap, type MapSpot } from '../WorldMap';
@@ -491,10 +492,6 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
           </div>
         </div>
         {current?.problem && <p role="alert" className="text-[14px] text-danger-t">{current.problem}</p>}
-        {/* Asked again as the name is typed, it says so in a line, over nothing. */}
-        {request !== undefined && !current && (answer
-          ? <p role="status" className="text-[14px] text-t2">Checking what is already there…</p>
-          : <Loading says="Checking what is already there…" />)}
         {clashes.length > 0 && (reviewed ? (
           <p className="rounded-cell bg-keep-soft px-4 py-3.5 text-[15px] text-keep">{clashes.length === 1 ? '1 name' : `${clashes.length.toLocaleString()} names`} reviewed.</p>
         ) : (
@@ -541,7 +538,7 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
       <StickyFooter>
         <PhoneButton disabled={busy || !plan || going.length === 0 || folderName === undefined}
           onClick={() => (gate.plan?.tier === 'free' ? gate.offer('organize', () => void move()) : void move())}>Move {files(going.length)}</PhoneButton>
-        <p className="text-center text-[13px] text-t2">Into {goesTo(destination, root, words, platform)}. Undo puts them back.</p>
+        <CheckingNames checking={request !== undefined && !current} className="text-[13px] text-t2">Into {goesTo(destination, root, words, platform)}. Undo puts them back.</CheckingNames>
       </StickyFooter>
 
       {createPortal(<>

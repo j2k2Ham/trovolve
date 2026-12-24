@@ -737,11 +737,16 @@ describe('Organize, the rest of the way', () => {
     api.planOrganize.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     show();
     await userEvent.click(row('Uptown Butte'));
+    // The files are shown already: only Move waits, and a line by it says for what.
+    expect(screen.getByRole('status')).toHaveTextContent('Checking for names already taken…');
+    expect(document.querySelector('[data-loading]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Move 1 file' })).toBeDisabled();
     await userEvent.type(screen.getByRole('textbox'), 's');
     await userEvent.type(screen.getByRole('textbox'), 'x');
     await act(async () => { first.resolve({ destination: 'old', exists: false, items: [], clashes: [], taken: {}, companions: 0 }); second.reject(new Error('Too late.')); });
     expect(screen.queryByText('Too late.')).not.toBeInTheDocument();
     expect(await screen.findByText('Into Photo Library › Uptown Buttesx. Undo puts them back.')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Move 1 file' })).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

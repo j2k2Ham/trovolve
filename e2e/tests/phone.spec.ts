@@ -979,6 +979,34 @@ test.describe('on a phone', () => {
     await expect(trips).toContainText(/No trips|trip/);
   });
 
+  test('A preview in Organize shows its files with no loading card while names are checked, which a line by Move says @phone', async ({ page, photos }) => {
+    photos.picture('IMG_0001.JPG', { seed: 1, at: PLACES.butte, taken: new Date(2023, 6, 4, 10, 0) });
+    const phone = new Phone();
+    phone.root = photos.root;
+    await phone.attach(page);
+    let answer!: () => void;
+    const answered = new Promise<void>(done => { answer = done; });
+    await page.route(url => url.pathname.endsWith('/api/organize/plan'), async route => { await answered; await route.fallback(); });
+    await page.goto('/');
+    await phoneTab(page, 'Organize');
+    const butte = page.getByRole('list', { name: 'Suggestions' }).getByRole('button', { name: /^Butte/ });
+    await expect(butte).toContainText('1 file', { timeout: 60_000 });
+    await butte.click();
+    const main = page.getByRole('main'), checking = main.getByText('Checking for names already taken…'), note = main.getByText(/Undo puts them back\.$/);
+    await expect(checking).toHaveCSS('opacity', '1');
+    await expect(note).toHaveCSS('opacity', '0');
+    await expect(page.locator('[data-loading]:visible')).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Move 1 file' })).toBeDisabled();
+    // What needs no answer works meanwhile.
+    await main.getByRole('button', { name: 'IMG_0001.JPG' }).click();
+    await expect(main.getByText('Stays')).toBeVisible();
+    await main.getByRole('button', { name: 'IMG_0001.JPG' }).click();
+    answer();
+    await expect(main.getByRole('button', { name: 'Move 1 file' })).toBeEnabled();
+    await expect(checking).toHaveCount(0);
+    await expect(note).toHaveCSS('opacity', '1');
+  });
+
   test('Of several things waited for at once one loading card shows, and scrolling by a scroll bar puts it away', async ({ page, photos, service }) => {
     // As a tablet, today's set to swipe is beside the largest kind there is to clean up: both are fetched together.
     await page.setViewportSize({ width: 1180, height: 420 });
