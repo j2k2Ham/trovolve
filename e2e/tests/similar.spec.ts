@@ -3,9 +3,8 @@ import { photoFiles, question } from '../fixtures/screens';
 
 test.describe('similar shots', () => {
   test('burst frames are offered apart from the duplicates, and one is deleted while the best shot stays', async ({ page, photos, service }) => {
-    // Two seconds apart: times with no part of a second, as these have, count as one instant up to a second apart.
     photos.picture('Burst/IMG_0010.JPG', { seed: 10, taken: new Date(2023, 1, 2, 9, 0, 1) });
-    photos.picture('Burst/IMG_0011.JPG', { seed: 10, brighter: 1, taken: new Date(2023, 1, 2, 9, 0, 3) });
+    photos.picture('Burst/IMG_0011.JPG', { seed: 10, brighter: 1, taken: new Date(2023, 1, 2, 9, 0, 2) });
     photos.picture('Other/IMG_0020.JPG', { seed: 20 });
     await service.scan(photos.root);
     await page.goto('/');
@@ -28,7 +27,7 @@ test.describe('similar shots', () => {
   test('ticked groups of similar shots are deleted together, each best shot staying', async ({ page, photos, service }) => {
     for (const [seed, minute] of [[30, 1], [40, 2]]) {
       photos.picture(`Burst/A${seed}.JPG`, { seed, taken: new Date(2023, 1, 2, 9, minute, 1) });
-      photos.picture(`Burst/B${seed}.JPG`, { seed, brighter: 1, taken: new Date(2023, 1, 2, 9, minute, 3) });
+      photos.picture(`Burst/B${seed}.JPG`, { seed, brighter: 1, taken: new Date(2023, 1, 2, 9, minute, 2) });
     }
     await service.scan(photos.root);
     await page.goto('/');

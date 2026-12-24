@@ -15,6 +15,10 @@ Each platform decodes pictures with the system's own decoder (WIC, ImageIO, Andr
   - 0.5 for the same picture when both files have a capture time, or only one does.
   - 0.2 when neither has one.
   - 2.0 for similar shots.
+- **Three guards** (Jamie, 2026-12-24, issue 171), each of which can only turn a duplicate into a similar shot. Taking out brightness, contrast and colour would otherwise call these copies:
+  - A black-and-white version of a colour photo: one file has less than half the other's colour, an even tint aside.
+  - Nearly blank pictures (contrast under 5 grey levels) that are not as bright as each other, within 1 level.
+  - Two files whose capture times both lack a part of a second, unless the times are equal and the luma within 0.2.
 - **Blurry** is today's Laplacian variance at 512 pixels, below 170 in place of 400.
 - **WIC's HEIC is corrected after decoding** (superseded by ADR 0003: Windows reads HEIC through Trovolve's own HEIF reader and Media Foundation, with no correction and no start-up check; the nclx rendering stands): its fixed bias is added back before the colour transform, with a check at start-up on a HEIC of known values. Every platform renders nclx 12/1/6 as Display P3 with the sRGB curve, converted to sRGB. nclx 2/2/6 is shown as it is.
 - **An iPhone's HEIC and JPEG are paired by metadata** (Apple's `PhotoIdentifier`, or the capture time to the sub-second with a guard against edits) only where a HEIC cannot be decoded, on a PC without the HEVC extension. Everywhere else the pixels decide.

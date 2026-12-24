@@ -29,14 +29,34 @@ public static class PhotoMatcher
     /// <summary><see cref="GradientDifference"/> up to which two photos are shown together as similar shots.</summary>
     public const double SimilarDifference = 2.0;
 
-    /// <summary><see cref="LumaDifference"/> up to which two photos are the same picture when both record one capture time, or only one records any.</summary>
+    /// <summary>
+    /// <see cref="LumaDifference"/> up to which two photos are the same picture when both record one capture time to a part
+    /// of a second, or only one records it so closely or at all.
+    /// </summary>
     public const double SameDifference = 0.5;
 
     /// <summary>
-    /// <see cref="LumaDifference"/> up to which two photos are the same picture when neither records a capture time.
-    /// About the closest pair of burst frames measured, because the pixels are then the only evidence.
+    /// <see cref="LumaDifference"/> up to which two photos are the same picture when neither records a capture time, or
+    /// both record the same whole second, which two frames of a burst can share. About the closest pair of burst frames
+    /// measured, because the pixels are then the only evidence.
     /// </summary>
     public const double UnconfirmedSameDifference = 0.2;
+
+    // Three kinds of picture the measures alone would wrongly call copies are only similar shots. The limits lie well clear
+    // of the photos above, where a copy kept at least 94% of its original's colour, the plainest photo had a contrast of 6.9,
+    // and one photo through two decoders was at most 0.8 levels lighter or darker.
+
+    // A picture with less than this share of the other's colour is a black-and-white version of it, not a copy.
+    private const double SameColourShare = 0.5;
+
+    // Colour that varies by less than this, in levels, is a decoder's rounding in a grey picture.
+    private const double HardlyColoured = 2;
+
+    // Under this contrast, in grey levels, a picture is nearly blank: how bright it is is then all there is to it.
+    private const double NearlyBlank = 5;
+
+    // Average difference, in grey levels, up to which two nearly blank pictures are as bright as each other.
+    private const double SameBrightness = 1;
 
     private const int Edge = ImageFingerprint.SignatureEdge;
 
@@ -84,9 +104,15 @@ public static class PhotoMatcher
         // An edited version is the owner's work, not a redundant copy, however alike it looks.
         if (PhotoNaming.IsEditedRender(a.FileName) != PhotoNaming.IsEditedRender(b.FileName)) return false;
 
+        if (OnlyOneIsColoured(a.Signature, b.Signature) || AreBlanksOfOtherBrightness(a.Signature, b.Signature)) return false;
+
         // Burst frames look the same at this scale but were taken at different moments.
         if (a.TakenOn is { } ta && b.TakenOn is { } tb)
+        {
+            // A camera that records no part of a second gives several frames one time, so the pixels must agree more closely.
+            if (ta.Millisecond == 0 && tb.Millisecond == 0) return ta == tb && difference <= UnconfirmedSameDifference;
             return (ta - tb).Duration() <= CaptureTolerance(ta, tb) && difference <= SameDifference;
+        }
 
         // One copy lost its capture time, as happens when a picture is shared or re-saved: nothing contradicts the match.
         if (a.TakenOn.HasValue != b.TakenOn.HasValue) return difference <= SameDifference;
@@ -98,6 +124,41 @@ public static class PhotoMatcher
     // are tens of milliseconds apart). A copy that lost its sub-second part is allowed the whole second.
     private static TimeSpan CaptureTolerance(DateTime a, DateTime b)
         => a.Millisecond != 0 && b.Millisecond != 0 ? TimeSpan.FromMilliseconds(10) : TimeSpan.FromSeconds(1);
+
+    private static bool OnlyOneIsColoured(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+    {
+        double x = Colourfulness(a), y = Colourfulness(b);
+        return Math.Max(x, y) >= HardlyColoured && Math.Min(x, y) < SameColourShare * Math.Max(x, y);
+    }
+
+    // How much red and blue vary against green over the picture, in levels. An even tint counts for nothing, as a decoder
+    // can give one.
+    private static double Colourfulness(ReadOnlySpan<byte> rgb)
+    {
+        double red = 0, blue = 0, squares = 0;
+        for (int i = 0; i < rgb.Length; i += 3)
+        {
+            int r = rgb[i] - rgb[i + 1], b = rgb[i + 2] - rgb[i + 1];
+            red += r;
+            blue += b;
+            squares += r * r + b * b;
+        }
+        const double cells = Edge * Edge;
+        return Math.Sqrt((squares - (red * red + blue * blue) / cells) / cells);
+    }
+
+    // Taking out the brightness of a black frame and a white one leaves only their noise, so blanks are compared as they are.
+    private static bool AreBlanksOfOtherBrightness(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+    {
+        Span<double> x = stackalloc double[Edge * Edge], y = stackalloc double[Edge * Edge];
+        ImageFingerprint.Luma(a, x);
+        ImageFingerprint.Luma(b, y);
+        if (Math.Min(MeanAndContrast(x).Contrast, MeanAndContrast(y).Contrast) >= NearlyBlank) return false;
+        double apart = 0;
+        for (int i = 0; i < x.Length; i++) apart += Math.Abs(x[i] - y[i]);
+        // A shade over the limit, so that a difference of exactly one level is not lost to rounding.
+        return apart / x.Length > SameBrightness + NoContrast;
+    }
 
     /// <summary>
     /// How far apart the brightness of two pictures' cells is, in grey levels, once each picture's own brightness and

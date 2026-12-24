@@ -283,6 +283,12 @@ No two systems' decoders give a photo exactly the same colours, so two pictures 
 1. **Edges:** the steps in brightness between neighbouring cells. Over 2.0 the two are unrelated.
 2. **Brightness:** the cells themselves. Up to 0.5 the two are one capture when their capture times agree or only one records a time, and up to 0.2 when neither does; otherwise they are similar shots. This is the difference a group's members carry.
 
+Three kinds of picture the measures alone would wrongly call copies are only similar shots, so **Delete all duplicates** never takes one (Jamie, 2026-12-24):
+
+- **A black-and-white version of a colour photo:** one file has less than half the other's colour. An even tint is not counted as colour.
+- **Nearly blank pictures**, such as a black frame and a white one: when either has next to no contrast (under 5 grey levels), the two must be as bright as each other, within 1 level on average.
+- **Frames of one second:** when neither file's capture time has a part of a second, the times must be equal and the brightness within 0.2.
+
 ### HEIC or JPEG
 
 When the same picture exists at the same resolution as both a HEIC and a JPEG, the JPEG is kept, because it opens on anything. A lossless file (PNG, TIFF, BMP) is kept ahead of either.

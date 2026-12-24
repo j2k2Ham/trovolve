@@ -250,4 +250,61 @@ public class PhotoMatcherTests
         await Assert.That(PhotoMatcher.GradientDifference(across, Grey((_, y) => y < 16 ? 50 : 150))).IsEqualTo(3.225806).Within(1e-6);
         await Assert.That(PhotoMatcher.GradientDifference(across, Grey((x, _) => x < 8 ? 50 : 150))).IsEqualTo(3.225806).Within(1e-6);
     }
+
+    [Test]
+    public async Task A_Black_And_White_Version_Of_A_Colour_Photo_Is_Only_Similar(CancellationToken ct)
+    {
+        // Red on one half and blue on the other, as bright as the grey picture everywhere.
+        var colour = Colour((x, y) => x < 16 ? (Scene(x, y) + 20, Scene(x, y) - 10.2, Scene(x, y)) : (Scene(x, y), Scene(x, y) - 3.9, Scene(x, y) + 20));
+        var original = Make("IMG_1.HEIC", taken: Shot, signature: colour);
+        var grey = Make("IMG_1 bw.JPG", taken: Shot);
+        await Assert.That(PhotoMatcher.LumaDifference(original.Signature!, grey.Signature!)).IsLessThan(PhotoMatcher.UnconfirmedSameDifference);
+        await Assert.That(PhotoMatcher.Compare(original, grey)!.Kind).IsEqualTo(MatchKind.Similar);
+        await Assert.That(PhotoMatcher.Compare(grey, original)!.Kind).IsEqualTo(MatchKind.Similar);
+        // Two saves of either are still copies, as is one whose colour is only a little weaker.
+        await Assert.That(PhotoMatcher.Compare(grey, Make("again.JPG", taken: Shot))!.Kind).IsEqualTo(MatchKind.SamePicture);
+        var weaker = Colour((x, y) => x < 16 ? (Scene(x, y) + 18, Scene(x, y) - 9.2, Scene(x, y)) : (Scene(x, y), Scene(x, y) - 3.5, Scene(x, y) + 18));
+        await Assert.That(PhotoMatcher.Compare(original, Make("IMG_1.JPG", taken: Shot, signature: weaker))!.Kind).IsEqualTo(MatchKind.SamePicture);
+    }
+
+    [Test]
+    public async Task A_Trace_Of_Colour_In_A_Grey_Picture_Leaves_Its_Copy_A_Duplicate(CancellationToken ct)
+    {
+        // As a decoder's rounding leaves: one level of red in every other column.
+        var traced = Colour((x, y) => (Scene(x, y) + x % 2, Scene(x, y), Scene(x, y)));
+        await Assert.That(PhotoMatcher.Compare(Make("scan.png", taken: Shot), Make("scan.jpg", taken: Shot, signature: traced))!.Kind).IsEqualTo(MatchKind.SamePicture);
+    }
+
+    [Test]
+    public async Task Nearly_Blank_Pictures_Are_Copies_Only_When_As_Bright_As_Each_Other(CancellationToken ct)
+    {
+        // The same faint noise on a dark frame and on a light one: with brightness taken out they do not differ at all.
+        static byte[] Blank(double level) => Grey((x, y) => level + (x + y) % 2);
+        var dark = Make("a.jpg", taken: Shot, signature: Blank(10));
+        var light = Make("b.jpg", taken: Shot, signature: Blank(240));
+        await Assert.That(PhotoMatcher.LumaDifference(dark.Signature!, light.Signature!)).IsEqualTo(0).Within(1e-9);
+        await Assert.That(PhotoMatcher.Compare(dark, light)!.Kind).IsEqualTo(MatchKind.Similar);
+        await Assert.That(PhotoMatcher.Compare(light, dark)!.Kind).IsEqualTo(MatchKind.Similar);
+        // A level apart is within what two decoders make of one picture; two levels are not.
+        await Assert.That(PhotoMatcher.Compare(dark, Make("c.jpg", taken: Shot, signature: Blank(11)))!.Kind).IsEqualTo(MatchKind.SamePicture);
+        await Assert.That(PhotoMatcher.Compare(dark, Make("d.jpg", taken: Shot, signature: Blank(12)))!.Kind).IsEqualTo(MatchKind.Similar);
+        // The same pattern faded almost to nothing is no copy of the picture it came from, either way round.
+        var scene = Make("e.jpg", taken: Shot);
+        var faded = Make("f.jpg", taken: Shot, signature: Grey((x, y) => 116.5 + (Scene(x, y) - 116.5) / 10));
+        await Assert.That(PhotoMatcher.Compare(scene, faded)!.Kind).IsEqualTo(MatchKind.Similar);
+        await Assert.That(PhotoMatcher.Compare(faded, scene)!.Kind).IsEqualTo(MatchKind.Similar);
+    }
+
+    [Test]
+    [Arguments(0, 0.18, MatchKind.SamePicture)]
+    [Arguments(0, 0.21, MatchKind.Similar)] // two frames of one second can look this alike
+    [Arguments(1, 0, MatchKind.Similar)] // the next second's frame
+    [Arguments(-1, 0, MatchKind.Similar)]
+    public async Task Times_In_Whole_Seconds_Must_Be_Equal_And_The_Pixels_Closer(int seconds, double difference, MatchKind expected, CancellationToken ct)
+    {
+        var second = Shot.AddMilliseconds(-Shot.Millisecond);
+        var a = Make("DSC_1.JPG", taken: second);
+        var b = Make("DSC_2.JPG", taken: second.AddSeconds(seconds), signature: Signature(difference));
+        await Assert.That(PhotoMatcher.Compare(a, b)!.Kind).IsEqualTo(expected);
+    }
 }
