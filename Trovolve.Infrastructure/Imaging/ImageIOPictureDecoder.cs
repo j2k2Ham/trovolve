@@ -20,7 +20,10 @@ public sealed class ImageIOPictureDecoder : IPictureDecoder
     private const string CoreGraphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
     private const int IntNumber = 9, Utf8 = 0x08000100, NoneSkipLast = 5, HighQuality = 3;
 
-    private static readonly Lazy<Keys> Names = new(() => new Keys());
+    private static readonly Lazy<Keys> Constants = new(() => new Keys());
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> Names { get; } = [AppleChip.ImageIO];
 
     /// <inheritdoc />
     public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
@@ -28,7 +31,7 @@ public sealed class ImageIOPictureDecoder : IPictureDecoder
 
     private static DecodedPicture Decode(byte[] picture, PictureFormat format)
     {
-        var keys = Names.Value;
+        var keys = Constants.Value;
         // Every object made, let go of in the end whatever happens.
         var made = new List<IntPtr>();
         IntPtr Keep(IntPtr thing)

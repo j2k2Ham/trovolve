@@ -25,9 +25,12 @@ describe('Launch', () => {
 
   it('does not play again on a reload, which the layout marked before the page was drawn', () => {
     document.documentElement.setAttribute('data-launched', '');
-    const { container } = render(<Launch />);
+    const gone = vi.fn();
+    const { container } = render(<Launch onGone={gone} />);
+    expect(gone).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(0); });
     expect(container.firstElementChild).toBeNull();
+    expect(gone).toHaveBeenCalledOnce();
   });
 
   it('says so when the browser refuses to keep that it has played', () => {

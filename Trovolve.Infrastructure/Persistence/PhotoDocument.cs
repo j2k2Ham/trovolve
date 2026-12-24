@@ -21,6 +21,8 @@ internal sealed class PhotoDocument
     public long? FileModifiedUtcTicks { get; set; }
     /// <summary>Which version of the scan wrote the record.</summary>
     public int AnalysisVersion { get; set; }
+    /// <summary>The name of the decoder that read the picture.</summary>
+    public string? ReadBy { get; set; }
     /// <summary>The folder the scan was started on.</summary>
     public string? ScanRoot { get; set; }
     /// <summary>The hash of the file's bytes.</summary>
@@ -74,6 +76,7 @@ internal sealed class PhotoDocument
         FileSizeBytes = p.FileSizeBytes,
         FileModifiedUtcTicks = p.FileModifiedUtc?.Ticks,
         AnalysisVersion = p.AnalysisVersion,
+        ReadBy = p.ReadBy,
         ScanRoot = p.ScanRoot,
         ContentHash = p.ContentHash,
         PerceptualHash = p.PerceptualHash,
@@ -108,6 +111,7 @@ internal sealed class PhotoDocument
             FileSizeBytes = FileSizeBytes,
             FileModifiedUtc = FileModifiedUtcTicks is { } m ? new DateTime(m, DateTimeKind.Utc) : null,
             AnalysisVersion = AnalysisVersion,
+            ReadBy = ReadBy,
             ScanRoot = ScanRoot,
             ContentHash = ContentHash,
             PerceptualHash = PerceptualHash,

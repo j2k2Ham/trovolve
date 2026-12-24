@@ -230,6 +230,8 @@ One folder is enough: copies inside it, in the folder itself or in its subfolder
 
 A scan builds on the one before it: files that have not changed since are skipped, files that have gone are forgotten at the end, and copies marked keep stay marked. That makes a second scan of a large library take seconds rather than minutes.
 
+An update of Trovolve may read or measure pictures in a new way. Its next scan then reads every picture again, once, keeping the keep marks; until it does, Clean up shows the results there were. A message says so once, as the updated page first opens. While any record is still out of date, as when that scan is stopped part way, Clean up says so above its results ("1,240 pictures still to be read again. Scan again to finish."), on the computer and the phones, from `picturesToReadAgain` and `videosToReadAgain` on `GET /api/scan/status`, whose `readsAs` says how pictures are read now, so that the message is said once for each change.
+
 To run a scan from nothing instead, tick **Start over** on the setup screen before pressing Scan (it, and **Back to results**, are shown only while there are results): everything recorded by earlier scans is forgotten first, and every file is read again. **Clear results**, in the menu, does the forgetting on its own, without scanning, and Clean up goes back to the scan screen, the last folders still filled in. Either way only Trovolve's record goes, with its previews and keep marks; the photos, and anything already moved to `_Trovolve_Removed`, stay where they are.
 
 A scan runs in the service, not in the page. A page that is loaded again while one is running, or opened in another tab, shows that scan's progress and says when it has finished, as the page that started it does.
@@ -240,7 +242,7 @@ When a scan finds no duplicates, the Duplicates tab, which is the one that opens
 
 While a scan runs, the setup screen says how long is left. The service works that out and sends it with the progress (`secondsLeft` on `GET /api/scan/progress/{id}`):
 
-- At first it goes by earlier scans: what a file took to read in the last three scans that read at least 50 files, for every file this scan has not seen before. Files already on record are mostly skipped and cost next to nothing.
+- At first it goes by earlier scans: what a file took to read in the last three scans that read at least 50 files, for every file this scan has not seen before, or whose record is out of date. The rest are mostly skipped and cost next to nothing.
 - Once the scan has run 10 seconds and has 50 files behind it, it goes by its own pace instead.
 - With no earlier scan and too little of this one, it says it is still working it out.
 
@@ -264,7 +266,7 @@ If the service does stop answering, the page says so in a bar under the header, 
 
 ## How duplicates are found
 
-A scan reads every picture (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC/HEIF) and video (MOV, MP4, M4V, 3GP) under the chosen folders and keeps one record per file path, so scanning again never makes a file a duplicate of itself. Unchanged files are skipped on later scans.
+A scan reads every picture (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC/HEIF) and video (MOV, MP4, M4V, 3GP) under the chosen folders and keeps one record per file path, so scanning again never makes a file a duplicate of itself. Unchanged files are skipped on later scans, unless their record is out of date (below).
 
 Videos are matched only as identical files and are never decoded. Identical files have identical sizes, so a video is read in full only when another video has exactly its size; the rest are recorded from their headers alone.
 
@@ -282,6 +284,8 @@ No two systems' decoders give a photo exactly the same colours, so two pictures 
 
 1. **Edges:** the steps in brightness between neighbouring cells. Over 2.0 the two are unrelated.
 2. **Brightness:** the cells themselves. Up to 0.5 the two are one capture when their capture times agree or only one records a time, and up to 0.2 when neither does; otherwise they are similar shots. This is the difference a group's members carry.
+
+Even so, the same file through two decoders is too far apart to be compared. So each record names how its picture was read: the decoder (`ReadBy`) and the version of the scan's measures (`AnalysisVersion`). A decoder has one name for every format its main way reads, so that a HEIC and its JPEG can be compared ("Windows", "Android", or "ImageIO" with the chip's family on a Mac, iPhone or iPad), and a name of its own for any other way it falls back on. Two pictures are compared by their pixels only when both were read the same way; otherwise only exact copies are matched, by checksum. A record of an earlier version, or under a name its decoder no longer reads by, is out of date, and the next scan reads its file again.
 
 ### HEIC or JPEG
 

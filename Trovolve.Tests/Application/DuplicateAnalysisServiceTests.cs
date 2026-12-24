@@ -50,6 +50,25 @@ public class DuplicateAnalysisServiceTests
     }
 
     [Test]
+    public async Task Pictures_Read_Two_Ways_Are_Matched_By_Their_Bytes_Alone(CancellationToken ct)
+    {
+        // One picture four times: a HEIC and its JPEG as an earlier version read them, and the JPEG's copy and another
+        // format of it as this one did. By pixels alone, all four are the same.
+        var heic = Make("a.HEIC", taken: Shot, version: 3);
+        var jpeg = Make("a.JPG", contentHash: "J", taken: Shot, format: "JPEG", version: 3);
+        var copy = Make("a (1).JPG", contentHash: "J", taken: Shot, format: "JPEG", readBy: "Windows", version: 4);
+        var tiff = Make("a.TIF", taken: Shot, readBy: "Windows", version: 4);
+
+        // The earlier results stand among themselves.
+        var earlier = DuplicateAnalysisService.Analyze([heic, jpeg]).Duplicates.Single();
+        await Assert.That(earlier.Members.Single().Match).IsEqualTo(MatchKind.SamePicture);
+        // Read two ways, only the bytes tell.
+        await Assert.That(DuplicateAnalysisService.Analyze([heic, tiff]).Duplicates).IsEmpty();
+        await Assert.That(DuplicateAnalysisService.Analyze([heic, tiff]).Similar).IsEmpty();
+        await Assert.That(DuplicateAnalysisService.Analyze([jpeg, copy]).Duplicates.Single().Members.Single().Match).IsEqualTo(MatchKind.Identical);
+    }
+
+    [Test]
     public async Task The_Other_Format_And_An_Identical_Twin_Join_The_Kept_Jpeg(CancellationToken ct)
     {
         var heic = Make("IMG_4198.HEIC", taken: Shot, size: 3_000);

@@ -64,14 +64,15 @@ public sealed class LiteDbPhotoRepositoryTests
         photo.Sharpness = 412.5;
         photo.IsScreenshot = true;
         photo.BurstId = "BURST-A";
+        photo.ReadBy = "Windows";
         await db.Photos().AddOrUpdateAsync(photo, ct);
         var plain = TestPhotos.Make("IMG_0002.JPG");
         await db.Photos().AddOrUpdateAsync(plain, ct);
 
         var back = await db.Photos().GetAsync(photo.Id, ct);
-        await Assert.That((back!.Sharpness, back.IsScreenshot, back.BurstId)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A"));
+        await Assert.That((back!.Sharpness, back.IsScreenshot, back.BurstId, back.ReadBy)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A", (string?)"Windows"));
         var moved = back.MovedTo(Path.Combine(Path.GetTempPath(), "Trips", "IMG_0001.JPG"));
-        await Assert.That((moved.Sharpness, moved.IsScreenshot, moved.BurstId)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A"));
+        await Assert.That((moved.Sharpness, moved.IsScreenshot, moved.BurstId, moved.ReadBy)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A", (string?)"Windows"));
         var none = await db.Photos().GetAsync(plain.Id, ct);
         await Assert.That((none!.Sharpness, none.IsScreenshot, none.BurstId)).IsEqualTo(((double?)null, false, (string?)null));
     }

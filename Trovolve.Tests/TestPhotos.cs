@@ -28,7 +28,9 @@ internal static class TestPhotos
         int? quality = null,
         long size = 1_000_000,
         PhotoSet set = PhotoSet.Primary,
-        bool kept = false)
+        bool kept = false,
+        string? readBy = null,
+        int version = 0)
         => new()
         {
             SourcePath = Path.Combine(folder ?? Path.Combine(Path.GetTempPath(), "photos"), name),
@@ -43,7 +45,9 @@ internal static class TestPhotos
             EncodedQuality = quality,
             TakenOn = taken,
             Set = set,
-            IsKept = kept
+            IsKept = kept,
+            ReadBy = readBy,
+            AnalysisVersion = version
         };
 
     /// <summary>A video record as a scan leaves it: never decoded, and hashed only when its size is shared.</summary>

@@ -18,6 +18,9 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder) : IImageAnalyzer
     public const int ViewQuality = 88;
 
     /// <inheritdoc />
+    public IReadOnlyCollection<string> DecoderNames => decoder.Names;
+
+    /// <inheritdoc />
     public async Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct)
     {
         var (bytes, format) = await ReadAsync(imageStream, ct);
@@ -31,7 +34,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder) : IImageAnalyzer
         // Stretched to a square on purpose: aspect ratio is checked separately, and a fixed grid lets two signatures be compared cell by cell.
         var signature = Pixels.Resize(work.Rgb, work.Width, work.Height, ImageFingerprint.SignatureEdge, ImageFingerprint.SignatureEdge);
         return new ImageAnalysis(picture.Width, picture.Height, format.ToString().ToUpperInvariant(), format == PictureFormat.Jpeg ? JpegQuality.Estimate(bytes) : null,
-            ImageFingerprint.PerceptualHash(signature), signature, thumbnail, sharpness);
+            ImageFingerprint.PerceptualHash(signature), signature, thumbnail, picture.ReadBy ?? decoder.Names[0], sharpness);
     }
 
     /// <inheritdoc />

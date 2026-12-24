@@ -1,6 +1,8 @@
 using Trovolve.Domain.Repositories;
 using Trovolve.Application.Scanning.Interfaces;
 using System.Net;
+using Trovolve.Application.Scanning.Services;
+using Trovolve.Domain.Services;
 using Trovolve.Api.Http;
 
 namespace Trovolve.Api.Scanning;
@@ -10,18 +12,21 @@ internal sealed class ScanStatusEndpoints
 {
     private readonly IPhotoRepository _repo;
     private readonly IScanProgressStore _progress;
+    private readonly IImageAnalyzer _analyzer;
 
-    /// <summary>Status from <paramref name="progress"/>, with the records in <paramref name="repo"/> counted.</summary>
-    public ScanStatusEndpoints(IPhotoRepository repo, IScanProgressStore progress) { _repo = repo; _progress = progress; }
+    /// <summary>Status from <paramref name="progress"/>, with the records in <paramref name="repo"/> counted, and those <paramref name="analyzer"/> would read again.</summary>
+    public ScanStatusEndpoints(IPhotoRepository repo, IScanProgressStore progress, IImageAnalyzer analyzer) { _repo = repo; _progress = progress; _analyzer = analyzer; }
 
     /// <summary>GET /api/scan/status: how far the latest scan has got, so the page can follow one still running after a reload.</summary>
     public async Task<ApiResponse> GetStatusAsync(ApiRequest req, CancellationToken ct)
     {
         var photos = await _repo.GetAllAsync(ct);
+        var outOfDate = photos.Where(p => ScanExecutionService.IsOutOfDate(p, _analyzer)).ToList();
+        var videos = outOfDate.Count(p => p.IsVideo);
         var snap = _progress.GetLatest();
         var resp = req.CreateResponse(HttpStatusCode.OK);
         var payload = new ScanStatusAnswer(snap.InstanceId, snap.StartedUtc, snap.CompletedUtc, snap.PrimaryTotal, snap.PrimaryProcessed, snap.PrimaryPercent,
-            snap.SecondaryTotal, snap.SecondaryProcessed, snap.SecondaryPercent, snap.OverallPercent, photos.Count);
+            snap.SecondaryTotal, snap.SecondaryProcessed, snap.SecondaryPercent, snap.OverallPercent, photos.Count, outOfDate.Count - videos, videos, ScanExecutionService.ReadsAs(_analyzer));
         await resp.WriteAsJsonAsync(payload, ct);
         return resp;
     }

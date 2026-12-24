@@ -419,7 +419,7 @@ public sealed class OrganizeEndpointsTests : IDisposable
         var unscanned = _f.Put("IMG_2.JPG");
         await _f.ScannedAsync(scanned, ct, contentHash: "ABCDEF");
         _thumbnails.Saved["ABCDEF"] = [9, 8, 7];
-        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ImageAnalysis(4, 3, "JPEG", null, 0, [], [1, 2]));
+        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ImageAnalysis(4, 3, "JPEG", null, 0, [], [1, 2], "Stand-in"));
 
         var cached = await _api.ThumbnailAsync(Http.Get("t"), await _f.IdAsync(scanned, ct), ct);
         await Assert.That(cached.Bytes()).IsEquivalentTo(new byte[] { 9, 8, 7 }, CollectionOrdering.Matching);

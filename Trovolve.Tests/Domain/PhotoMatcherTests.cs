@@ -250,4 +250,17 @@ public class PhotoMatcherTests
         await Assert.That(PhotoMatcher.GradientDifference(across, Grey((_, y) => y < 16 ? 50 : 150))).IsEqualTo(3.225806).Within(1e-6);
         await Assert.That(PhotoMatcher.GradientDifference(across, Grey((x, _) => x < 8 ? 50 : 150))).IsEqualTo(3.225806).Within(1e-6);
     }
+
+    [Test]
+    [Arguments("ImageIO", 4, true)]
+    [Arguments("WIC", 4, false)]        // another decoder
+    [Arguments(null, 4, false)]         // a record from before decoders were named
+    [Arguments("ImageIO", 3, false)]    // the same decoder, measured by an earlier version
+    public async Task Pictures_Are_Compared_Only_When_Both_Were_Read_The_Same_Way(string? readBy, int version, bool compared)
+    {
+        var one = Make("a.HEIC", taken: Shot, readBy: "ImageIO", version: 4);
+        var other = Make("a.JPG", taken: Shot, readBy: readBy, version: version);
+        await Assert.That(PhotoMatcher.Compare(one, other) is not null).IsEqualTo(compared);
+        await Assert.That(PhotoMatcher.Compare(other, one) is not null).IsEqualTo(compared);
+    }
 }

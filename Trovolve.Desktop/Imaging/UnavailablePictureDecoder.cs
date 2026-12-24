@@ -10,6 +10,9 @@ namespace Trovolve.Desktop.Imaging;
 public sealed class UnavailablePictureDecoder : IPictureDecoder
 {
     /// <inheritdoc />
+    public IReadOnlyList<string> Names => [];
+
+    /// <inheritdoc />
     public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

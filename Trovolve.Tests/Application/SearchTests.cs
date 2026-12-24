@@ -324,6 +324,9 @@ internal sealed class LabellingAnalyzer : IImageAnalyzer
     public bool LabelsPictures => Labelling;
 
     /// <inheritdoc />
+    public IReadOnlyCollection<string> DecoderNames => _decoder.DecoderNames;
+
+    /// <inheritdoc />
     public async Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct)
     {
         using var copy = new MemoryStream();

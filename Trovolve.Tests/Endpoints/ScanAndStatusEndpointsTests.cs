@@ -144,6 +144,23 @@ public sealed class ScanAndStatusEndpointsTests : IDisposable
     }
 
     [Test]
+    public async Task Status_Counts_The_Records_The_Next_Scan_Reads_Again_Pictures_And_Videos_Apart(CancellationToken ct)
+    {
+        const int now = ScanExecutionService.AnalysisVersion;
+        var repo = new InMemoryPhotoRepository();
+        foreach (var photo in new[]
+        {
+            TestPhotos.Make("now.jpg", version: now, readBy: "Magick.NET"), TestPhotos.Make("unreadable.jpg", version: now),
+            TestPhotos.Make("earlier.jpg", version: now - 1), TestPhotos.Make("another.jpg", version: now, readBy: "Another decoder"), TestPhotos.Make("clip.mov", version: now - 1)
+        }) await repo.AddOrUpdateAsync(photo, ct);
+
+        var json = (await Scans(s => s.AddSingleton<IPhotoRepository>(repo)).GetStatusAsync(Http.Get("scan/status"), ct)).Json();
+
+        await Assert.That((json.GetProperty("totalPhotos").GetInt32(), json.GetProperty("picturesToReadAgain").GetInt32(), json.GetProperty("videosToReadAgain").GetInt32())).IsEqualTo((5, 2, 1));
+        await Assert.That(json.GetProperty("readsAs").GetString()).IsEqualTo($"{now} Magick.NET");
+    }
+
+    [Test]
     [Arguments(null, null, false, false)]
     [Arguments("C:/photos", "D:/backup", true, true)]
     public async Task Health_Says_Which_Folders_Are_Configured(string? primary, string? secondary, bool hasPrimary, bool hasSecondary, CancellationToken ct)

@@ -89,7 +89,7 @@ export const GUIDE: GuideTopic[] = [
     title: 'Scanning for duplicates',
     summary: 'Choosing the folders, starting a scan, and what happens while it runs.',
     go: { label: 'Go to the scan screen', place: 'scan' },
-    keywords: ['rescan', 'search', 'find copies', 'folder', 'drive', 'disk', 'backup folder', 'subfolders'],
+    keywords: ['rescan', 'search', 'find copies', 'folder', 'drive', 'disk', 'backup folder', 'subfolders', 'after an update', 'read again'],
     sections: [
       {
         steps: [
@@ -106,6 +106,13 @@ export const GUIDE: GuideTopic[] = [
           'The screen shows how far the scan has got, how many files are done and roughly how long is left. **Show full log** shows what it is doing, line by line.',
           'A first scan reads every file, which takes minutes for some thousands of files; HEIC pictures take the longest. Later scans skip every file that has not changed, so they are much quicker.',
           'A scan runs in the background. You can go to Organize meanwhile, and if the page is loaded again it picks the scan up where it is. When the scan finishes, a message says how many groups it found and the results are shown.',
+        ],
+      },
+      {
+        heading: 'After an update that reads pictures in a new way',
+        text: [
+          'Now and then an update of Trovolve reads and measures pictures better than before. A message then says once that the next scan reads every picture again, so it takes about as long as a first scan. Until you scan, Clean up keeps the results you had, and what you marked keep stays marked.',
+          'While any picture is still to be read again, as when that scan is stopped part way, Clean up says how many above its results: “1,240 pictures still to be read again. Scan again to finish.” **Go to the scan screen**, beside it, takes you there. Until the scan is finished some duplicates may be missing, as pictures read the old way and the new way are matched only when they are exact copies.',
         ],
       },
       {
@@ -875,7 +882,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'Clean up',
     summary: 'Swipe to clean, a set of photos a day; what Find finds, from copies and similar shots to large videos, screenshots, bursts and blurry shots; compressing videos; Free up space and low-storage alerts.',
-    keywords: ['duplicates', 'copies', 'copy', 'same photo', 'twice', 'dupes', 'similar', 'burst', 'compare', 'keep', 'original', 'free space', 'scan again', 'swipe', 'streak', 'daily', 'tinder', 'left', 'right',
+    keywords: ['duplicates', 'copies', 'copy', 'same photo', 'twice', 'dupes', 'similar', 'burst', 'compare', 'keep', 'original', 'free space', 'scan again', 'after an update', 'read again', 'swipe', 'streak', 'daily', 'tinder', 'left', 'right',
       'screenshot', 'large videos', 'big videos', 'blur', 'out of focus', 'whatsapp', 'telegram', 'storage', 'full', 'space', 'compress', 'shrink', 'smaller', 'hevc',
       'notification', 'alert', 'running out'],
     sections: [
@@ -1009,6 +1016,8 @@ export const GUIDE: GuideTopic[] = [
           'At the top of **Duplicates**, **Delete all duplicates** deletes every copy in every group, keeping the best copy of each, after a question saying how many go and how much they take.',
           'Similar shots are different pictures, so they are never deleted all at once: go through them a group at a time.',
           'The foot of Clean up says when Trovolve last read your library, and **Scan again** reads it again. A scan reads only what has changed since.',
+          'Now and then an update of Trovolve reads pictures in a new way. A message then says once that the next scan reads every picture again, so it takes longer. Until then Clean up keeps the results you had, and what you marked keep stays marked.',
+          'While any picture is still to be read again, as when that scan is stopped part way, Clean up says how many at its top, with **Scan again** to finish. Until then some duplicates may be missing.',
         ],
       },
       {

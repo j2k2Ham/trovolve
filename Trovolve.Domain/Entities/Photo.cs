@@ -17,6 +17,11 @@ public class Photo
     public DateTime? FileModifiedUtc { get; init; }
     /// <summary>Which version of the scan wrote this record; an older record is read again instead of being trusted.</summary>
     public int AnalysisVersion { get; init; }
+    /// <summary>
+    /// The name of the decoder that read the picture (<see cref="Services.IPictureDecoder.Names"/>); null for a video, a
+    /// picture that could not be read, and a record from before decoders were named.
+    /// </summary>
+    public string? ReadBy { get; set; }
     /// <summary>Folder the scan was started on; removed files are held beneath it.</summary>
     public string? ScanRoot { get; set; }
     /// <summary>Hash of the file's bytes: files with the same one are identical.</summary>
@@ -63,6 +68,12 @@ public class Photo
     /// <summary>Whether the file is a video, by its extension.</summary>
     public bool IsVideo => MediaFiles.IsVideo(FileName);
 
+    /// <summary>
+    /// Whether two pictures were read and measured the same way. No two decoders give a file quite the same pixels, so only
+    /// then can the two be compared by them (docs/adr/0002).
+    /// </summary>
+    public bool ReadAlike(Photo other) => AnalysisVersion == other.AnalysisVersion && ReadBy == other.ReadBy;
+
     /// <summary>The same photo, recorded at the path its file was moved to.</summary>
     public Photo MovedTo(string newPath)
     {
@@ -74,6 +85,7 @@ public class Photo
             FileSizeBytes = FileSizeBytes,
             FileModifiedUtc = FileModifiedUtc,
             AnalysisVersion = AnalysisVersion,
+            ReadBy = ReadBy,
             ScanRoot = ScanRoot,
             ContentHash = ContentHash,
             PerceptualHash = PerceptualHash,

@@ -123,6 +123,12 @@ export interface ScanStatusDto {
   completed?: string | null;
   /** Files on record from every scan so far. */
   totalPhotos: number;
+  /** Pictures among them whose record is out of date, as after an update that reads them anew: the next scan reads them again. */
+  picturesToReadAgain: number;
+  /** Videos among them whose record is out of date. */
+  videosToReadAgain: number;
+  /** How pictures are read now, "4 Windows", which changes whenever records go out of date. */
+  readsAs: string;
 }
 
 /** The folders to scan, whether their subfolders are looked in, and whether earlier results are forgotten first. */

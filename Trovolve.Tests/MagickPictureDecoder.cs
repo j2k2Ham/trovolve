@@ -25,6 +25,9 @@ internal sealed class MagickPictureDecoder : IPictureDecoder
     public static PictureAnalyzer Analyzer { get; } = new(new MagickPictureDecoder());
 
     /// <inheritdoc />
+    public IReadOnlyList<string> Names => ["Magick.NET"];
+
+    /// <inheritdoc />
     public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct) => Task.Run(() =>
     {
         try
