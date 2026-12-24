@@ -20,7 +20,8 @@ export function fill(text, product) {
     .replaceAll('{{name}}', product.name)
     .replaceAll('{{publisher}}', product.publisher)
     .replaceAll('{{supportEmail}}', product.supportEmail?.trim() || '(the support address is not set yet)')
-    .replaceAll('{{governingLaw}}', product.governingLaw?.trim() || '(the place whose law applies is not set yet)');
+    .replaceAll('{{governingLaw}}', product.governingLaw?.trim() || '(the place whose law applies is not set yet)')
+    .replaceAll('{{devicesPerAccount}}', String(product.devicesPerAccount));
 }
 
 const words = parts => parts.map(part => {

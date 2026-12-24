@@ -47,7 +47,7 @@ You can use the free version of {{name}} without an account. You need one to sta
 
 - You must be at least 13 to make an account, or older where the law of your country asks for it. If you are not yet an adult there, a parent or guardian must agree to these terms for you.
 - Use an email address of your own, and keep your password and the codes we send you to yourself. Tell us at {{supportEmail}} if you think someone else is using your account.
-- An account is for one person, and may be signed in on a limited number of devices at once, which {{name}} shows you.
+- An account is for one person, and may be signed in on up to {{devicesPerAccount}} phones and tablets at once. Computers do not count toward that number.
 - You can delete your account at any time in {{name}}, in Settings, under Account. Deleting it does not cancel a subscription, and does not delete any photos or backups.
 - We may close an account that is used to break these terms or the law, or to harm {{name}} or other people. Where we can, we will tell you first, and why.
 

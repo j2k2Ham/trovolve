@@ -60,7 +60,7 @@ If you make an account, we keep:
 - your plan: which one, which store it was bought from, the store's identifier for the purchase, whether it is a trial, when it renews or ends, and the store's notices that it was renewed, cancelled or refunded;
 - the day you accepted the terms of use.
 
-We use this only to sign you in, to give your devices the plan you have, to keep to the number of devices an account may have, to keep accounts safe, to answer you, and to meet our legal duties. We never use it for advertising.
+We use this only to sign you in, to give your devices the plan you have, to keep to the number of phones and tablets an account may be signed in on, to keep accounts safe, to answer you, and to meet our legal duties. We never use it for advertising.
 
 We email you only about your account, such as a code to sign in or to choose a new password.
 
