@@ -218,15 +218,14 @@ public class PictureDecodersTests
     {
         using var picture = Picture(7, 400, 300);
         var plain = await decoder.Analyzer.AnalyzeAsync(Encode(picture, MagickFormat.Jpeg), ct);
-        // In the four inks of a printer; with a table cut short; with half its profile missing from the file; and with a
-        // profile for greys on a picture that has colours.
+        // In the four inks of a printer; with a table cut short; and with a profile for greys on a picture that has colours.
         using var printed = picture.Clone();
         printed.TransformColorSpace(ColorProfiles.SRGB, ColorProfiles.CoatedFOGRA39);
         using var cutShort = picture.Clone();
         cutShort.SetProfile(new ColorProfile(TestProfiles.Holding([("A2B0", new byte[40])])));
         var file = Encode(picture, MagickFormat.Jpeg).ToArray();
         foreach (var (what, bytes) in new[] { ("CMYK", Encode(printed, MagickFormat.Jpeg).ToArray()), ("cut short", Encode(cutShort, MagickFormat.Jpeg).ToArray()),
-            ("half missing", WithProfile(file, ColorProfiles.AdobeRGB1998.ToByteArray()![..280], parts: 2)), ("grey", WithProfile(file, TestProfiles.Holding([("kTRC", TestProfiles.Power(2.2))], colours: "GRAY"))) })
+            ("grey", WithProfile(file, TestProfiles.Holding([("kTRC", TestProfiles.Power(2.2))], colours: "GRAY"))) })
         {
             var read = await decoder.Analyzer.AnalyzeAsync(new MemoryStream(bytes), ct);
             // Shown much as it is, whoever converts it: inks cannot show every colour, so not exactly. What each makes of
@@ -313,6 +312,8 @@ public class PictureDecodersTests
         var table = TestProfiles.Holding([("A2B0", TestProfiles.OldTable(false, 3, 9, c => [0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2], (128 + 60 * (c[0] - c[1])) / 255, (128 + 60 * (c[1] - c[2])) / 255], x => x, x => x))], through: "Lab ");
         foreach (var (what, bytes) in new[] { ("none", colours), ("Adobe RGB", WithProfile(colours, ColorProfiles.AdobeRGB1998.ToByteArray()!)), ("a table", WithProfile(colours, table)),
             ("a grey picture", greys), ("a grey curve", WithProfile(greys, TestProfiles.Holding([("kTRC", TestProfiles.Power(1.8))], colours: "GRAY"))),
+            // Windows finds none in it, and Magick cannot use what is left: its numbers, for both.
+            ("half a profile", WithProfile(colours, ColorProfiles.AdobeRGB1998.ToByteArray()![..280], parts: 2)),
             ("a PNG's number", byNumber) })
         {
             var magick = await MagickPictureDecoder.Analyzer.AnalyzeAsync(new MemoryStream(bytes), ct);
