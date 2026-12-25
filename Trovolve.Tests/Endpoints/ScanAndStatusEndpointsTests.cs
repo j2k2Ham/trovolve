@@ -161,6 +161,58 @@ public sealed class ScanAndStatusEndpointsTests : IDisposable
     }
 
     [Test]
+    [Arguments(SystemPart.HevcVideoExtensions, "hevcVideoExtensions")]
+    [Arguments(SystemPart.MediaFeaturePack, "mediaFeaturePack")]
+    [Arguments(null, null)]
+    public async Task Status_Counts_The_Pictures_That_Wait_And_Says_What_They_Need(SystemPart? missing, string? needs, CancellationToken ct)
+    {
+        const int now = ScanExecutionService.AnalysisVersion;
+        var repo = new InMemoryPhotoRepository();
+        await repo.SaveAllAsync([TestPhotos.Waiting("IMG_1.HEIC", version: now), TestPhotos.Waiting("IMG_2.HEIC", version: now),
+            TestPhotos.Make("a.jpg", version: now), TestPhotos.Make("earlier.jpg", version: now - 1)], ct);
+
+        var json = (await Scans(s => s.AddSingleton<IPhotoRepository>(repo).AddSingleton(Lacks(missing))).GetStatusAsync(Http.Get("scan/status"), ct)).Json();
+
+        var waiting = json.GetProperty("waiting").EnumerateArray().Single();
+        await Assert.That((waiting.GetProperty("reason").GetString(), waiting.GetProperty("count").GetInt32(), waiting.GetProperty("needs").GetString())).IsEqualTo(("hevc", 2, needs));
+        // Counted once: those that can be read now are not said to be out of date as well.
+        await Assert.That(json.GetProperty("picturesToReadAgain").GetInt32()).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Status_Says_Nothing_Waits_When_Nothing_Does(CancellationToken ct)
+    {
+        var json = (await Scans(s => s.AddSingleton(Lacks(SystemPart.HevcVideoExtensions))).GetStatusAsync(Http.Get("scan/status"), ct)).Json();
+        await Assert.That(json.GetProperty("waiting").GetArrayLength()).IsEqualTo(0);
+    }
+
+    // What reads pictures on a computer that lacks a part of the system, or none.
+    private static IImageAnalyzer Lacks(SystemPart? missing)
+    {
+        var analyzer = new Mock<IImageAnalyzer>();
+        analyzer.Setup(a => a.DecoderNames).Returns(["Stand-in"]);
+        analyzer.Setup(a => a.Missing).Returns(missing);
+        return analyzer.Object;
+    }
+
+    [Test]
+    [Arguments(SystemPart.HevcVideoExtensions, "hevc")]
+    [Arguments(null, null)]
+    public async Task A_Photo_Is_Said_To_Wait_Only_While_It_Cannot_Be_Read(SystemPart? missing, string? said, CancellationToken ct)
+    {
+        Trovolve.Domain.Entities.Photo waiting = TestPhotos.Waiting("IMG_1.HEIC"), other = TestPhotos.Make("a.jpg", format: "JPEG");
+        // Read by an earlier version, or before the extension went, and not scanned since: there is nothing to show it with either.
+        var readBefore = TestPhotos.Make("IMG_2.HEIC", format: "HEIC");
+        var analysis = new Mock<IDuplicateAnalysisService>();
+        analysis.Setup(a => a.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new DuplicateAnalysis([new DuplicateGroup(waiting, [new DuplicateMember(other, MatchKind.Identical, 0, 0), new DuplicateMember(readBefore, MatchKind.Identical, 0, 0)])], []));
+
+        var group = (await Scans(s => s.AddSingleton(analysis.Object).AddSingleton(Lacks(missing))).GetDuplicateGroupsAsync(Http.Get("scan/groups").FromClient(), ct)).Json().GetProperty("items")[0];
+
+        await Assert.That(group.GetProperty("keeper").GetProperty("waiting").GetString()).IsEqualTo(said);
+        await Assert.That(group.GetProperty("members").EnumerateArray().Select(m => m.GetProperty("photo").GetProperty("waiting").GetString())).IsEquivalentTo([null, said], CollectionOrdering.Matching);
+    }
+
+    [Test]
     [Arguments(null, null, false, false)]
     [Arguments("C:/photos", "D:/backup", true, true)]
     public async Task Health_Says_Which_Folders_Are_Configured(string? primary, string? secondary, bool hasPrimary, bool hasSecondary, CancellationToken ct)

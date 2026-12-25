@@ -14,9 +14,10 @@ namespace Trovolve.Api.Scanning;
 internal sealed class PhotoDtoMapper
 {
     private readonly IPlaceNameResolver _places;
+    private readonly IImageAnalyzer _analyzer;
 
-    /// <summary>Names places through <paramref name="places"/>.</summary>
-    public PhotoDtoMapper(IPlaceNameResolver places) => _places = places;
+    /// <summary>Names places through <paramref name="places"/>, and says which photos <paramref name="analyzer"/> cannot read yet.</summary>
+    public PhotoDtoMapper(IPlaceNameResolver places, IImageAnalyzer analyzer) { _places = places; _analyzer = analyzer; }
 
     /// <summary>The photo as the page shows it.</summary>
     public D.PhotoItemDto Map(Photo p) => new()
@@ -37,7 +38,8 @@ internal sealed class PhotoDtoMapper
         Longitude = p.Longitude,
         PlaceName = p.Latitude is { } latitude && p.Longitude is { } longitude ? _places.Describe(latitude, longitude) : null,
         Set = p.Set.ToString(),
-        Kept = p.IsKept
+        Kept = p.IsKept,
+        Waiting = WaitingNames.Now(p.ShownOnlyWith, _analyzer)
     };
 }
 

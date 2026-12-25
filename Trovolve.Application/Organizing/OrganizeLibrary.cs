@@ -15,7 +15,8 @@ namespace Trovolve.Application.Organizing;
 /// <param name="Details">When and where it was taken, as the file says.</param>
 /// <param name="FromScan">What is known came from a scan's record rather than from reading the file.</param>
 /// <param name="ContentHash">The hash of the file's bytes, once worked out.</param>
-public sealed record LibraryFile(string Id, string Path, long SizeBytes, DateTime ModifiedUtc, MediaDetails Details, bool FromScan, string? ContentHash)
+/// <param name="ShownOnlyWith">What the scan's record says showing the picture needs of the system; null for nothing, or where no scan has met the file.</param>
+public sealed record LibraryFile(string Id, string Path, long SizeBytes, DateTime ModifiedUtc, MediaDetails Details, bool FromScan, string? ContentHash, WaitingReason? ShownOnlyWith = null)
 {
     /// <summary>The file's name, extension included.</summary>
     public string Name => System.IO.Path.GetFileName(Path);
@@ -23,6 +24,8 @@ public sealed record LibraryFile(string Id, string Path, long SizeBytes, DateTim
     public string Folder => System.IO.Path.GetDirectoryName(Path)!;
     /// <summary>Whether the file is a video, by its extension.</summary>
     public bool IsVideo => MediaFiles.IsVideo(Path);
+    /// <summary>Why the picture waits where the system lacks what reads it: as its record says, or, for one no scan has read, its name.</summary>
+    public WaitingReason? Waits => FromScan ? ShownOnlyWith : MediaFiles.IsHeic(Path) ? WaitingReason.Hevc : null;
     /// <summary>Nothing in the file says when it was taken, so the date is the file's own.</summary>
     public bool DateFromFile => Details.TakenOn is null;
     /// <summary>When it was taken, as the camera's clock had it; failing that, when the file was last changed.</summary>
@@ -242,7 +245,7 @@ public sealed class OrganizeLibrary
             file = new LibraryFile(id, path, now.Length, now.ModifiedUtc, inLibrary, FromScan: scanStands, scanStands ? scanned!.ContentHash : null);
         else if (scanStands)
             file = new LibraryFile(id, path, now.Length, now.ModifiedUtc,
-                new MediaDetails(scanned!.TakenOn, scanned.Width, scanned.Height, scanned.DurationSeconds, scanned.Latitude, scanned.Longitude, scanned.LivePhotoId), FromScan: true, scanned.ContentHash);
+                new MediaDetails(scanned!.TakenOn, scanned.Width, scanned.Height, scanned.DurationSeconds, scanned.Latitude, scanned.Longitude, scanned.LivePhotoId), FromScan: true, scanned.ContentHash, scanned.ShownOnlyWith);
         else if (kept is not null && kept.SizeBytes == now.Length && kept.ModifiedUtc == now.ModifiedUtc)
             file = new LibraryFile(id, path, now.Length, now.ModifiedUtc, kept.Details, FromScan: false, ContentHash: null);
         else

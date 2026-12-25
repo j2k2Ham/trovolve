@@ -149,6 +149,14 @@ body { background: var(--bg); color: var(--t1); font-size: 14px; line-height: 1.
 @keyframes loading-breathe { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 
 @layer components {
+  /* What a picture that waits says, by the room there is for it: a strip's tile has none for more than a word. */
+  .waiting-still { container-type: size; }
+  .waiting-still .in-full { display: none; }
+  @container (min-width: 88px) and (min-height: 56px) {
+    .waiting-still .in-full { display: block; }
+    .waiting-still .in-short { display: none; }
+  }
+
   /* Every button is a pill. */
   .pill { @apply inline-flex items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap transition disabled:cursor-not-allowed; }
   .pill-quiet { @apply pill bg-s2 text-t1 hover:bg-s3 disabled:opacity-40; }

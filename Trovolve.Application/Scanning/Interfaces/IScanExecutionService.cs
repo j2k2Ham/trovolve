@@ -13,7 +13,8 @@ public sealed record ScanRequest(string PrimaryPath, string? SecondaryPath, bool
 /// <param name="Unchanged">Files skipped because they were unchanged since the last scan.</param>
 /// <param name="Unreadable">Files that could not be opened, and pictures that could not be decoded.</param>
 /// <param name="Pruned">Records dropped because their file is no longer part of the scanned folders.</param>
-public sealed record ScanSummary(int Total, int Analyzed, int Unchanged, int Unreadable, int Pruned);
+/// <param name="Waiting">Of all the pictures found, those this device cannot read yet, whether met in this scan or an earlier one, when they are among <paramref name="Unchanged"/> too.</param>
+public sealed record ScanSummary(int Total, int Analyzed, int Unchanged, int Unreadable, int Pruned, int Waiting = 0);
 
 /// <summary>Scans folders for pictures and videos, and records what each is.</summary>
 public interface IScanExecutionService

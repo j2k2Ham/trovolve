@@ -21,6 +21,9 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder) : IImageAnalyzer
     public IReadOnlyCollection<string> DecoderNames => decoder.Names;
 
     /// <inheritdoc />
+    public SystemPart? Missing => decoder.Missing;
+
+    /// <inheritdoc />
     public async Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct)
     {
         var (bytes, format) = await ReadAsync(imageStream, ct);

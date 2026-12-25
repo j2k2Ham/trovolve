@@ -24,11 +24,22 @@ public sealed class WindowsPictureDecoder(IHevcDecoder hevc, IPictureDecoder oth
     public IReadOnlyList<string> Names { get; } = [Main, WindowsHeif, .. others.Names.Skip(1)];
 
     /// <inheritdoc />
+    public SystemPart? Missing => hevc.Missing;
+
+    /// <inheritdoc />
     public async Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
     {
         if (format != PictureFormat.Heic) return await others.DecodeAsync(picture, format, ct);
         if (await Task.Run(() => _heic.Read(picture, ct), ct) is { } read) return read;
-        var windows = await others.DecodeAsync(picture, format, ct);
-        return windows with { ReadBy = windows.ReadBy ?? WindowsHeif };
+        try
+        {
+            var windows = await others.DecodeAsync(picture, format, ct);
+            return windows with { ReadBy = windows.ReadBy ?? WindowsHeif };
+        }
+        // Windows' reader needs the same decoder. Its error codes do not say which part is missing, so they are not asked.
+        catch (UnreadableImageException ex) when (hevc.Missing is { } missing)
+        {
+            throw new WaitingPictureException(missing, ex);
+        }
     }
 }

@@ -1,5 +1,6 @@
 using LiteDB;
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.Tests.Infrastructure;
@@ -54,6 +55,18 @@ public sealed class LiteDbPhotoRepositoryTests
         await Assert.That((read.ScanRoot, read.PerceptualHash, read.Width, read.Height, read.Format, read.EncodedQuality)).IsEqualTo((photo.ScanRoot, "00000000000000FF", 4032, 3024, "HEIC", 94));
         await Assert.That(read.Signature).IsEquivalentTo(new byte[] { 1, 2, 3 }, CollectionOrdering.Matching);
         await Assert.That((read.CameraModel, read.Latitude, read.Longitude, read.Set, read.IsKept)).IsEqualTo(("iPhone", 35.2, -80.8, PhotoSet.Primary, true));
+    }
+
+    [Test]
+    public async Task That_A_Picture_Waits_Is_Read_Back_And_Goes_With_It_When_It_Is_Moved(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        Photo waiting = TestPhotos.Waiting("IMG_0001.HEIC"), plain = TestPhotos.Make("IMG_0002.JPG");
+        await db.Photos().SaveAllAsync([waiting, plain], ct);
+
+        var back = await db.Photos().GetAsync(waiting.Id, ct);
+        await Assert.That((back!.Waiting, back.MovedTo(Path.Combine(Path.GetTempPath(), "Trips", "IMG_0001.HEIC")).Waiting)).IsEqualTo(((WaitingReason?)WaitingReason.Hevc, (WaitingReason?)WaitingReason.Hevc));
+        await Assert.That((await db.Photos().GetAsync(plain.Id, ct))!.Waiting).IsNull();
     }
 
     [Test]

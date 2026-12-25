@@ -23,10 +23,10 @@ public static class Bursts
     /// <summary>The fewest shots that make a burst, where the phone does not mark it.</summary>
     public const int Fewest = 3;
 
-    /// <summary>The bursts among the pictures given, latest first; videos and screenshots are no part of one.</summary>
+    /// <summary>The bursts among the pictures given, latest first; videos and screenshots are no part of one, nor pictures that wait, of which none can be told to be the sharpest.</summary>
     public static IReadOnlyList<Burst> Of(IEnumerable<Photo> photos)
     {
-        var pictures = photos.Where(p => !p.IsVideo && !p.IsScreenshot).ToList();
+        var pictures = photos.Where(p => p is { IsVideo: false, IsScreenshot: false, Waiting: null }).ToList();
         var bursts = pictures.Where(p => p.BurstId is not null).GroupBy(p => p.BurstId!)
             .Where(g => g.Count() >= 2).Select(g => g.OrderBy(p => p.TakenOn).ToList()).ToList();
         foreach (var camera in pictures.Where(p => p.BurstId is null && p.TakenOn is not null).GroupBy(p => p.CameraModel ?? string.Empty))

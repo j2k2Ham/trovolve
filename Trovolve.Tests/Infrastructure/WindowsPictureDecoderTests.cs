@@ -2,6 +2,7 @@ using Trovolve.Desktop.Imaging;
 using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
+using Trovolve.Infrastructure.Imaging;
 
 namespace Trovolve.Tests.Infrastructure;
 
@@ -13,7 +14,8 @@ public class WindowsPictureDecoderTests
 {
     /// <summary>Stands in for Windows Imaging Component: a picture of one pixel, under the name it is told.</summary>
     /// <param name="readBy">The name of the way it says it read the picture; null for its main one.</param>
-    private sealed class StandInWic(string? readBy = null) : IPictureDecoder
+    /// <param name="refuses">Whether it can read nothing, as where Windows lacks an extension.</param>
+    private sealed class StandInWic(string? readBy = null, bool refuses = false) : IPictureDecoder
     {
         /// <summary>The formats it was asked for.</summary>
         public List<PictureFormat> Asked { get; } = [];
@@ -25,6 +27,7 @@ public class WindowsPictureDecoderTests
         public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
         {
             Asked.Add(format);
+            if (refuses) throw new UnreadableImageException("Windows' own words.");
             return Task.FromResult(new DecodedPicture(1, 1, [7, 7, 7]) { ReadBy = readBy, MatchesByPixels = readBy is null });
         }
     }
@@ -79,5 +82,51 @@ public class WindowsPictureDecoderTests
         await Assert.That(refused!.Message).IsEqualTo("Install HEVC Video Extensions.");
         await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => decoder.DecodeAsync(new TestHeif().Write()[..60], PictureFormat.Heic, ct));
         await Assert.That(wic.Asked).IsEmpty();
+    }
+
+    [Test]
+    public async Task What_Windows_Lacks_For_A_Heic_Is_What_Its_Hevc_Decoder_Lacks(CancellationToken ct)
+    {
+        var hevc = StandInHevc.Of(9, 128, 128);
+        var decoder = new WindowsPictureDecoder(hevc, new StandInWic());
+        await Assert.That((decoder.Missing, new PictureAnalyzer(decoder).Missing)).IsEqualTo(((SystemPart?)null, (SystemPart?)null));
+        hevc.Missing = SystemPart.MediaFeaturePack;
+        await Assert.That((decoder.Missing, new PictureAnalyzer(decoder).Missing)).IsEqualTo(((SystemPart?)SystemPart.MediaFeaturePack, (SystemPart?)SystemPart.MediaFeaturePack));
+    }
+
+    [Test]
+    public async Task A_Heic_Left_To_Windows_Waits_Too_Where_Windows_Has_No_Hevc_Decoder(CancellationToken ct)
+    {
+        var file = new TestHeif { Kind = "iden" }.Write();
+        var hevc = StandInHevc.Of(9, 128, 128);
+        var decoder = new WindowsPictureDecoder(hevc, new StandInWic(refuses: true));
+        // With one, it is Windows' to say what is wrong.
+        var refused = await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => decoder.DecodeAsync(file, PictureFormat.Heic, ct));
+        await Assert.That(refused!.Message).IsEqualTo("Windows' own words.");
+
+        hevc.Missing = SystemPart.HevcVideoExtensions;
+        var waits = await Assert.ThrowsExactlyAsync<WaitingPictureException>(() => decoder.DecodeAsync(file, PictureFormat.Heic, ct));
+        await Assert.That(waits!.InnerException).IsTypeOf<UnreadableImageException>();
+        // Anything but a HEIC never waits for it, nor one Windows reads after all.
+        await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => decoder.DecodeAsync([1], PictureFormat.WebP, ct));
+        await Assert.That((await new WindowsPictureDecoder(hevc, new StandInWic()).DecodeAsync(file, PictureFormat.Heic, ct)).ReadBy).IsEqualTo("Windows, its own HEIF");
+    }
+
+    [Test]
+    public async Task What_Is_Missing_Is_Looked_For_Again_Every_Few_Seconds_Until_It_Is_There(CancellationToken ct)
+    {
+        var clock = new TestClock();
+        var looked = 0;
+        SystemPart? now = SystemPart.HevcVideoExtensions;
+        var check = new MissingPart(() => { looked++; return now; }, clock);
+        // Asked for each of thousands of photos, the system is not.
+        await Assert.That((check.Now, check.Now, looked)).IsEqualTo(((SystemPart?)SystemPart.HevcVideoExtensions, (SystemPart?)SystemPart.HevcVideoExtensions, 1));
+        now = null;
+        clock.Now += MissingPart.LooksEvery;
+        await Assert.That((check.Now, looked)).IsEqualTo(((SystemPart?)null, 2));
+        // Once it is there it is never looked for again.
+        now = SystemPart.HevcVideoExtensions;
+        clock.Now += TimeSpan.FromDays(1);
+        await Assert.That((check.Now, looked)).IsEqualTo(((SystemPart?)null, 2));
     }
 }

@@ -216,6 +216,13 @@ public class PictureCodingTests
     }
 
     [Test]
+    public async Task Nothing_Is_Missing_Where_A_Decoder_Does_Not_Say_So(CancellationToken ct)
+    {
+        await Assert.That(MagickPictureDecoder.Analyzer.Missing).IsNull();
+        await Assert.That(((IImageAnalyzer)new Trovolve.Tests.Application.LabellingAnalyzer()).Missing).IsNull();
+    }
+
+    [Test]
     public async Task A_Computer_With_No_Decoder_Trovolve_Uses_Says_So_For_Every_Picture(CancellationToken ct)
     {
         await Assert.That(new UnavailablePictureDecoder().Names).IsEmpty();
@@ -225,17 +232,15 @@ public class PictureCodingTests
     }
 
     [Test]
-    [Arguments(PictureFormat.Heic, false, false, "Install HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store to read this kind of HEIC picture.")]
-    [Arguments(PictureFormat.Heic, false, true, "Install HEIF Image Extensions from the Microsoft Store to read this kind of HEIC picture.")]
-    [Arguments(PictureFormat.Heic, true, false, "Install HEVC Video Extensions from the Microsoft Store to read photos from an iPhone.")]
-    [Arguments(PictureFormat.Heic, true, true, null)]
-    [Arguments(PictureFormat.WebP, false, true, "Install Webp Image Extensions from the Microsoft Store to read WebP pictures.")]
-    [Arguments(PictureFormat.WebP, true, true, null)]
-    [Arguments(PictureFormat.Avif, false, true, "Install AV1 Video Extension from the Microsoft Store to read AVIF pictures.")]
-    [Arguments(PictureFormat.Avif, true, true, null)]
-    [Arguments(PictureFormat.Jpeg, false, false, null)]
-    public async Task Windows_Says_Which_Free_Extension_To_Install_For_A_Picture_It_Cannot_Read(PictureFormat format, bool readerFound, bool hevcInstalled, string? said)
-        => await Assert.That(WindowsExtensions.Missing(format, readerFound, hevcInstalled)).IsEqualTo(said);
+    [Arguments(PictureFormat.Heic, false, "Install HEIF Image Extensions from the Microsoft Store to read this kind of HEIC picture.")]
+    [Arguments(PictureFormat.Heic, true, null)]
+    [Arguments(PictureFormat.WebP, false, "Install Webp Image Extensions from the Microsoft Store to read WebP pictures.")]
+    [Arguments(PictureFormat.WebP, true, null)]
+    [Arguments(PictureFormat.Avif, false, "Install AV1 Video Extension from the Microsoft Store to read AVIF pictures.")]
+    [Arguments(PictureFormat.Avif, true, null)]
+    [Arguments(PictureFormat.Jpeg, false, null)]
+    public async Task Windows_Says_Which_Extension_To_Install_For_A_Picture_It_Cannot_Read(PictureFormat format, bool readerFound, string? said)
+        => await Assert.That(WindowsExtensions.Missing(format, readerFound)).IsEqualTo(said);
 
     [Test]
     public async Task A_Png_Carries_A_Profile_Only_When_One_Of_Its_Parts_Before_The_Picture_Is_One(CancellationToken ct)

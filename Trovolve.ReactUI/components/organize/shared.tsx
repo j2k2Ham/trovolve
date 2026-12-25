@@ -5,6 +5,7 @@ import { fileLine, placeInFull, relativeFolder } from '../../lib/organize';
 import type { OrganizeFileDto, OrganizePlaceDto } from '../../types';
 import { Facts } from '../HoverCard';
 import { VideoStill } from '../VideoStill';
+import { WaitingStill } from '../WaitingStill';
 
 /** "1 file", "4,212 files". */
 export const countFiles = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'file' : 'files'}`;
@@ -17,7 +18,7 @@ export const countFiles = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'fil
 export const cardWide = 'block w-full truncate text-left after:absolute after:inset-0 after:rounded-[14px] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brand';
 
 /** A file's picture, small: its preview, or for a video a still from it under a play mark. */
-export function Thumb({ file, className = '', play = 14, duration = false }: { readonly file: Pick<OrganizeFileDto, 'id' | 'isVideo' | 'durationSeconds'>; readonly className?: string; readonly play?: number; readonly duration?: boolean }) {
+export function Thumb({ file, className = '', play = 14, duration = false }: { readonly file: Pick<OrganizeFileDto, 'id' | 'isVideo' | 'durationSeconds' | 'waiting'>; readonly className?: string; readonly play?: number; readonly duration?: boolean }) {
   if (file.isVideo)
     return (
       <span className={`relative block overflow-hidden ${className}`}>
@@ -25,6 +26,7 @@ export function Thumb({ file, className = '', play = 14, duration = false }: { r
         {duration && file.durationSeconds != null && <span className="absolute right-1.5 top-1.5 rounded bg-black/60 px-1.5 font-mono text-[11.5px] font-medium text-white">{formatDuration(file.durationSeconds)}</span>}
       </span>
     );
+  if (file.waiting) return <WaitingStill className={className} />;
   // The tile is what is dragged, not the picture inside it.
   return <img src={organizeThumbnailUrl(file.id)} alt="" loading="lazy" decoding="async" draggable={false} className={`bg-s3 object-cover ${className}`} />;
 }

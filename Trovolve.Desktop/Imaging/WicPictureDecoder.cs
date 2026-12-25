@@ -9,7 +9,7 @@ namespace Trovolve.Desktop.Imaging;
 
 /// <summary>
 /// Decodes pictures with Windows Imaging Component, which Windows has built in for JPEG, PNG, GIF, BMP and TIFF, and
-/// which reads HEIC, WebP and AVIF once their free extensions are installed from the Microsoft Store. Where one is
+/// which reads HEIC, WebP and AVIF once their extensions are installed from the Microsoft Store. Where one is
 /// missing, the picture is unreadable, and the message says which to install (<see cref="WindowsExtensions"/>).
 /// An iPhone's HEIC comes here only when Trovolve's own reader leaves it (<see cref="WindowsPictureDecoder"/>).
 /// Colours in a profile of their own are turned to standard ones by Trovolve (<see cref="ColourConversion"/>), as Windows'
@@ -32,9 +32,6 @@ public sealed class WicPictureDecoder : IPictureDecoder
     private const int ComponentFailedToStart = unchecked((int)0x88982F8B);
     private const int ProfileContext = 1, Srgb = 1;
     private const short UnsignedShort = 18;
-
-    // Whether HEVC Video Extensions are installed, asked of Media Foundation once, when a HEIC first fails.
-    private static readonly Lazy<bool> HevcInstalled = new(() => MediaFoundationHevcDecoder.IsInstalled);
 
     private const string TrovolvesColours = "Windows, Trovolve's colours", WindowsColours = "Windows, its own colours";
 
@@ -60,9 +57,11 @@ public sealed class WicPictureDecoder : IPictureDecoder
             if (result >= 0) return;
             // Windows Server lists a reader for a format whose extension is missing, which then fails to start.
             if (result == ComponentFailedToStart && format is PictureFormat.WebP or PictureFormat.Avif) readerFound = false;
+            // Of a HEIC its codes say nothing sure: without one extension or the other they differ by Windows.
+            if (format == PictureFormat.Heic) readerFound = WindowsPackages.IsInstalled(WindowsPackages.HeifImageExtensions);
             // Windows' own error, its words and number, kept with the one Trovolve knows a picture it cannot read by.
             var windows = Marshal.GetExceptionForHR(result) ?? new COMException($"Windows could not read the picture (0x{result:X8}).", result);
-            throw new UnreadableImageException(WindowsExtensions.Missing(format, readerFound, format != PictureFormat.Heic || HevcInstalled.Value) ?? windows.Message, windows);
+            throw new UnreadableImageException(WindowsExtensions.Missing(format, readerFound) ?? windows.Message, windows);
         }
 
         var pinned = GCHandle.Alloc(picture, GCHandleType.Pinned);

@@ -1,3 +1,4 @@
+using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.Domain.Entities;
@@ -18,10 +19,18 @@ public class Photo
     /// <summary>Which version of the scan wrote this record; an older record is read again instead of being trusted.</summary>
     public int AnalysisVersion { get; init; }
     /// <summary>
-    /// The name of the decoder that read the picture (<see cref="Services.IPictureDecoder.Names"/>); null for a video, a
+    /// The name of the decoder that read the picture (<see cref="IPictureDecoder.Names"/>); null for a video, a
     /// picture that could not be read, and a record from before decoders were named.
     /// </summary>
     public string? ReadBy { get; set; }
+    /// <summary>Why the picture waits, where this device could not read it though it is whole (<see cref="WaitingPictureException"/>); null for every other.</summary>
+    public WaitingReason? Waiting { get; set; }
+    /// <summary>
+    /// Why the picture cannot be shown wherever the system lacks what reads it: it waits, or it was read while the system
+    /// could, by an earlier version or before the extension went, and has not been scanned since. Null for every other,
+    /// a damaged one among them.
+    /// </summary>
+    public WaitingReason? ShownOnlyWith => Waiting ?? (Format is "HEIC" or "HEIF" ? WaitingReason.Hevc : null);
     /// <summary>Folder the scan was started on; removed files are held beneath it.</summary>
     public string? ScanRoot { get; set; }
     /// <summary>Hash of the file's bytes: files with the same one are identical.</summary>
@@ -34,7 +43,7 @@ public class Photo
     public int Width { get; set; }
     /// <summary>Height in pixels as displayed (orientation applied).</summary>
     public int Height { get; set; }
-    /// <summary>The picture's format as its decoder names it ("JPEG", "HEIC"); null for a video or a file that could not be decoded.</summary>
+    /// <summary>The picture's format as its decoder names it ("JPEG", "HEIC"); null for a video or a file that could not be decoded. One that waits is "HEIC", as its first bytes say.</summary>
     public string? Format { get; set; }
     /// <summary>Encoder quality (1-100) when the format records one (JPEG).</summary>
     public int? EncodedQuality { get; set; }
@@ -54,7 +63,7 @@ public class Photo
     public PhotoSet Set { get; set; }
     /// <summary>The person marked it to keep, so no bulk removal takes it.</summary>
     public bool IsKept { get; set; }
-    /// <summary>How sharp the picture is (<see cref="Services.ImageFingerprint.Sharpness"/>); null for a video, or a picture not measured yet.</summary>
+    /// <summary>How sharp the picture is (<see cref="ImageFingerprint.Sharpness"/>); null for a video, or a picture not measured yet.</summary>
     public double? Sharpness { get; set; }
     /// <summary>A picture of the screen, as the phone marks it, or as its name or folder says.</summary>
     public bool IsScreenshot { get; set; }
@@ -104,6 +113,7 @@ public class Photo
             FileModifiedUtc = FileModifiedUtc,
             AnalysisVersion = AnalysisVersion,
             ReadBy = ReadBy,
+            Waiting = Waiting,
             ScanRoot = ScanRoot,
             ContentHash = ContentHash,
             PerceptualHash = PerceptualHash,

@@ -31,6 +31,7 @@ public sealed class HeifReader(IHevcDecoder hevc)
     /// photo (<see cref="HdrIsNotRead"/>), which no one is to read as an ordinary one: its numbers mean other colours, and
     /// each system makes its own of them.
     /// </exception>
+    /// <exception cref="WaitingPictureException">The file is whole, and the system has no HEVC decoder yet.</exception>
     public DecodedPicture? Read(byte[] file, CancellationToken ct)
     {
         try
@@ -59,6 +60,12 @@ public sealed class HeifReader(IHevcDecoder hevc)
         var shown = grid.Tiles.Select((tile, i) => (Tile: tile, Place: Place(i % grid.Across * grid.TileWidth, i / grid.Across * grid.TileHeight)))
             .Where(t => t.Place.Left < way.Shown.Right && t.Place.Top < way.Shown.Bottom && t.Place.Right > way.Shown.Left && t.Place.Bottom > way.Shown.Top).ToList();
         var coded = shown.Select(t => new HevcImage(t.Tile.Settings.ParameterSets, HeifFile.WithStartCodes(t.Tile), grid.TileWidth, grid.TileHeight, grid.Samples));
+        if (hevc.Missing is { } missing)
+        {
+            // Each taken from the file all the same: a damaged photo is unreadable whatever the person adds.
+            foreach (var _ in coded) ct.ThrowIfCancellationRequested();
+            throw new WaitingPictureException(missing);
+        }
         // Made once the first tile has been decoded, so that a file that only claims to be enormous takes no memory.
         byte[]? rgb = null;
         var drawn = 0;

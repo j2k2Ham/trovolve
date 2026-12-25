@@ -17,6 +17,6 @@ On Windows, Trovolve reads HEIC photos only through Windows' own codecs (WIC, wi
 
 - A PC without the extension still finds byte-for-byte copies (by SHA-256) and an iPhone's HEIC and JPEG pairs (by Apple's `PhotoIdentifier` or the capture time to the sub-second). Both are included in Delete all duplicates. Other HEIC files wait, with a placeholder, until the extension is installed.
 - Clean up says how many HEIC files wait, links to the Store and reads them once the extension is installed. On a Windows N edition, it says to add the Media Feature Pack first.
-- The web site's Windows requirements and the FAQ name the extension and its price. The FAQ also gives the iPhone's own JPEG setting (*Transfer to Mac or PC: Automatic*) as the free way round.
+- The web site's Windows requirements and the FAQ name the extension and its price. The FAQ does not give the iPhone's own setting (*Transfer to Mac or PC: Automatic*) as a free way round: it gave a Windows 11 PC the HEIC originals (issues 60 and 93; amended 2026-12-25).
 - The same extension lets Media Foundation decode HEVC video, which the effort to find duplicate videos builds on.
 - Checked (issue 56): the extensions and WIC's HEIC decoding work on Arm PCs; current Windows 11 media carries the free edition, so buying is mainly for older installs, Windows 10, Server and N editions; HDR HEIC decode as their standard picture. Not yet checked: an N edition, the paid edition, the Store link opened. A lawyer should confirm that this leaves Trovolve no HEVC licence to take.

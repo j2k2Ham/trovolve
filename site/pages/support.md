@@ -44,9 +44,15 @@ The picture is made by your phone or computer itself, so a video it cannot read 
 
 When {{name}} first asked to see your photos, you may have chosen to allow only some. The scan screen then says so: **Choose more photos** opens the phone's own picker, and **Open Settings** goes to where all of them can be allowed, under Privacy & Security, then Photos, then {{name}}.
 
+### What does {{name}} need on a Windows PC?
+
+To read the photos an iPhone saves as HEIC, Microsoft's HEVC Video Extensions: already on many newer PCs, otherwise $0.99 from the Microsoft Store. Without it those photos wait, and an iPhone's videos may show no picture; JPEG photos need nothing more. A Mac reads HEIC as it is.
+
 ### Why can {{name}} not read the photos from my iPhone on Windows?
 
-iPhones save photos as HEIC. On Windows, {{name}} reads them once HEVC Video Extensions are installed from the Microsoft Store. A few HEIC pictures, such as one with see-through parts, need HEIF Image Extensions too. The scan's log says which extension is missing. A Mac reads HEIC as it is.
+iPhones save photos as HEIC, which Windows reads only with Microsoft's HEVC Video Extensions. Many newer PCs have the extension already; where one does not, the Microsoft Store sells it for $0.99. Until it is installed those photos wait: Clean up says how many, with a button that opens the Store, and exact copies of them are still found. Once it is installed, scan again and they are read.
+
+A Windows edition with N in its name needs its Media Feature Pack first, from Windows Settings, under Optional features. A few HEIC pictures, such as one with see-through parts, need HEIF Image Extensions too, which are free; after installing them, tick **Start over** before you scan. A Mac reads HEIC as it is.
 
 ### Does {{name}} read the HEIF photos (.HIF) my camera saves?
 

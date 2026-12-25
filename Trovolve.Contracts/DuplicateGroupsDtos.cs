@@ -39,6 +39,8 @@ public sealed class PhotoItemDto
     [JsonPropertyName("set")] public string? Set { get; init; }
     /// <summary>The user has marked this photo to keep; bulk removal skips it.</summary>
     [JsonPropertyName("kept")] public bool Kept { get; init; }
+    /// <summary>Why the picture cannot be shown yet: "hevc" where Windows lacks HEVC Video Extensions; null for one that can be.</summary>
+    [JsonPropertyName("waiting")] public string? Waiting { get; init; }
 }
 
 /// <summary>A photo matched against the one a group keeps.</summary>

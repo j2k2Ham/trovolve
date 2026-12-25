@@ -59,6 +59,15 @@ public class CleanUpKindsTests
     }
 
     [Test]
+    public async Task Pictures_That_Wait_Are_No_Part_Of_A_Burst_As_None_Can_Be_Called_The_Sharpest(CancellationToken ct)
+    {
+        var waiting = Enumerable.Range(0, 3).Select(i => TestPhotos.Waiting($"W{i}.HEIC", taken: At.AddMilliseconds(100 * i))).ToList();
+        await Assert.That(Bursts.Of(waiting)).IsEmpty();
+        var burst = Bursts.Of([.. waiting, Shot("A1.JPG", At, 900, null), Shot("A2.JPG", At.AddMilliseconds(400), 2400, null), Shot("A3.JPG", At.AddMilliseconds(800), 1200, null)]).Single();
+        await Assert.That(burst.Shots.Select(s => s.FileName)).IsEquivalentTo(["A1.JPG", "A2.JPG", "A3.JPG"], CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task A_Burst_The_Phone_Marks_Is_One_However_Few_Or_Far_Apart_And_The_Latest_Comes_First(CancellationToken ct)
     {
         var bursts = Bursts.Of([

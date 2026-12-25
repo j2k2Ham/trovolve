@@ -401,6 +401,7 @@ export function resolveNames(files: readonly OrganizeFileDto[], plan: OrganizePl
     const coming = arrivals.filter(a => family.test(a.name)).map(a => ({
       id: a.file.id, name: a.name, sizeBytes: a.file.sizeBytes, date: a.file.date, width: a.file.width, height: a.file.height,
       isVideo: a.file.isVideo, placeName: null, identical: false, incoming: true, folder: a.file.folder, ownName: a.file.name,
+      waiting: a.file.waiting,
     }));
     result.clashes.push({
       file, folder, base, ext, mode, wanted, bad, auto, final,
