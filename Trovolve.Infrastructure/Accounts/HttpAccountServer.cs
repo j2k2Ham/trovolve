@@ -140,9 +140,19 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     }
 
     /// <inheritdoc />
-    public async Task<bool> DeleteAccountAsync(string pass, CancellationToken ct)
+    public Task<bool> IsFreshAsync(string pass, CancellationToken ct) => ProvenAsync(HttpMethod.Get, "fresh", pass, null, ct);
+
+    /// <inheritdoc />
+    public Task<bool> ConnectAsync(string pass, string other, CancellationToken ct)
+        => ProvenAsync(HttpMethod.Post, "sign-ins", pass, Body(new OtherSignIn(other), HttpAccountJson.Default.OtherSignIn), ct);
+
+    /// <inheritdoc />
+    public Task<bool> DeleteAccountAsync(string pass, CancellationToken ct) => ProvenAsync(HttpMethod.Delete, "account", pass, null, ct);
+
+    /// <summary>Asks for what only a person just signed in may do; false when they must sign in again first.</summary>
+    private async Task<bool> ProvenAsync(HttpMethod method, string path, string pass, HttpContent? body, CancellationToken ct)
     {
-        using var answer = await ServerAsync(HttpMethod.Delete, "account", pass, null, ct);
+        using var answer = await ServerAsync(method, path, pass, body, ct);
         if (answer.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return false;
         return answer.IsSuccessStatusCode ? true : throw await RefusedAsync(answer, ct);
     }
@@ -239,6 +249,7 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     internal sealed record BrowserBegun(string Url);
     internal sealed record Person(string Email);
     internal sealed record SignedInPerson(Person User);
+    internal sealed record OtherSignIn(string Pass);
     internal sealed record PassGiven(string Token);
     internal sealed record NewDevice(string Id, string Kind, string Name);
     internal sealed record KeyGiven(string Key);
@@ -260,6 +271,7 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
 [JsonSerializable(typeof(HttpAccountServer.BrowserBegun))]
 [JsonSerializable(typeof(AccountRead))]
 [JsonSerializable(typeof(HttpAccountServer.SignedInPerson))]
+[JsonSerializable(typeof(HttpAccountServer.OtherSignIn))]
 [JsonSerializable(typeof(HttpAccountServer.PassGiven))]
 [JsonSerializable(typeof(HttpAccountServer.NewDevice))]
 [JsonSerializable(typeof(HttpAccountServer.KeyGiven))]

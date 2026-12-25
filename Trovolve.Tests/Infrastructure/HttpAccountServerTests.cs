@@ -134,17 +134,28 @@ public sealed class HttpAccountServerTests
         _network.On(HttpMethod.Post, $"{Server}/devices", _ => FakeNetwork.Json("""{"key":"k"}""", HttpStatusCode.Created))
             .On(HttpMethod.Get, $"{Server}/devices", _ => FakeNetwork.Json("""{"devices":[{"id":"i","kind":"phone","name":"Jo's iPhone","seenAt":"2026-12-24T10:00:00.000Z"}]}"""))
             .On(HttpMethod.Delete, $"{Server}/", _ => FakeNetwork.Status(HttpStatusCode.NoContent))
-            .On(HttpMethod.Get, $"{Server}/account", _ => FakeNetwork.Json("""{"email":"jo@example.com","hasPassword":true}"""));
+            .On(HttpMethod.Get, $"{Server}/account", _ => FakeNetwork.Json("""{"email":"jo@example.com","hasPassword":true,"signIns":[{"email":"jo@example.com","password":true,"google":false,"apple":true}]}"""));
         var accounts = Accounts();
         await Assert.That(await accounts.AddDeviceAsync("pass", "id", "computer", "PC", ct)).IsEqualTo("k");
         await Assert.That((await accounts.DevicesAsync("pass", ct))!.Single()).IsEqualTo(new AccountDevice("i", "phone", "Jo's iPhone", new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero)));
         await Assert.That(await accounts.RemoveDeviceAsync("pass", "a/b", ct)).IsTrue();
         await Assert.That(await accounts.DeleteAccountAsync("pass", ct)).IsTrue();
-        await Assert.That(await accounts.AccountAsync("key", ct)).IsEqualTo(new AccountRead(true));
+        var account = await accounts.AccountAsync("key", ct);
+        await Assert.That((account!.HasPassword, account.SignIns.Single())).IsEqualTo((true, new AccountWay("jo@example.com", true, false, true)));
         await accounts.SignOutAsync("key", ct);
         await Assert.That(_network.Asked.Select(a => $"{a.Method} {a.Url[Server.Length..]} {a.Headers["Authorization"]}")).IsEquivalentTo(
             ["POST /devices Bearer pass", "GET /devices Bearer pass", "DELETE /devices/a%2Fb Bearer pass", "DELETE /account Bearer pass", "GET /account Bearer key", "DELETE /device Bearer key"], CollectionOrdering.Matching);
         await Assert.That(_network.Asked[0].Body).IsEqualTo("""{"id":"id","kind":"computer","name":"PC"}""");
+    }
+
+    [Test]
+    public async Task Another_Sign_In_Is_Connected_By_Its_Own_Pass(CancellationToken ct)
+    {
+        _network.On(HttpMethod.Get, $"{Server}/fresh", _ => FakeNetwork.Status(HttpStatusCode.NoContent))
+            .On(HttpMethod.Post, $"{Server}/sign-ins", _ => FakeNetwork.Status(HttpStatusCode.NoContent));
+        var accounts = Accounts();
+        await Assert.That((await accounts.IsFreshAsync("mine", ct), await accounts.ConnectAsync("mine", "theirs", ct))).IsEqualTo((true, true));
+        await Assert.That(_network.Asked.Select(a => $"{a.Method} {a.Headers["Authorization"]} {a.Body}")).IsEquivalentTo(["GET Bearer mine ", """POST Bearer mine {"pass":"theirs"}"""], CollectionOrdering.Matching);
     }
 
     [Test]

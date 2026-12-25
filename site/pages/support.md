@@ -44,6 +44,10 @@ Not for the free version. A free trial and every paid plan need one, so that you
 
 With a code we email you, with your email address and a password, or with Apple or Google. You choose, in Settings, under Account.
 
+### My Google or Apple Account has another email address. Can it open the same account?
+
+Yes. Sign in, then in Settings, under Account, choose **Connect Google** or **Connect Apple**. From then on both open the one account. If yours had already made a {{name}} account of its own, that one becomes part of the account you are signed in to, and the devices signed in to it are signed out.
+
 ### Why did I not get a sign-in code?
 
 If your account has a password, it no longer uses codes, and the email we send says so: sign in with your email address and password instead, or with Apple or Google. Otherwise, look in your junk mail, and check that you typed the address correctly. A code works once, for 5 minutes, so ask for a new one if it is older.

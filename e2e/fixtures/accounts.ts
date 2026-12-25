@@ -22,6 +22,9 @@ export class AccountServers {
   fresh = true;
   /** The sign-in used for the list of devices still lasts, as it does for a week. */
   lasting = true;
+  /** The sign-ins connected to jo@example.com's, by the address of each. */
+  readonly connected = new Map<string, 'google' | 'apple'>();
+  private provider: 'google' | 'apple' = 'google';
   /** The address Google and Apple say the person has. */
   browserOpens = 'jo@example.com';
   /** The answers brought back by a browser that are still unused, each with the secret it needs. */
@@ -48,6 +51,7 @@ export class AccountServers {
       }
       if (to.pathname === '/sign-in/social') {
         const { provider, callbackURL } = JSON.parse(body) as Record<string, string>;
+        this.provider = provider as 'google' | 'apple';
         const secret = `session_challenge=c${++this.made}`;
         res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `${secret}; Path=/` })
           .end(JSON.stringify({ url: `${to.origin}/${provider}?${new URLSearchParams({ back: callbackURL, secret })}`, redirect: false }));
@@ -84,7 +88,11 @@ export class AccountServers {
       case 'GET /token': return this.lasting ? { status: 200, answer: { token: 'pass' } } : no;
       case 'POST /sign-out': return { status: 200, answer: { success: true } };
       case 'GET /devices': return { status: 200, answer: { devices: [...this.devices.values()] } };
-      case 'GET /account': return this.devices.has(bearer) ? { status: 200, answer: { email: '', hasPassword: this.password !== undefined } } : no;
+      case 'GET /account': return this.devices.has(bearer) ? { status: 200, answer: { email: '', hasPassword: this.password !== undefined, signIns: this.signIns() } } : no;
+      case 'GET /fresh': return this.fresh ? { status: 204 } : { status: 403, answer: { error: 'sign_in_again' } };
+      case 'POST /sign-ins':
+        this.connected.set(this.browserOpens, this.provider);
+        return { status: 204 };
       case 'DELETE /device': this.devices.delete(bearer); return { status: 204 };
       case 'DELETE /account':
         if (!this.fresh) return { status: 403, answer: { error: 'sign_in_again' } };
@@ -100,6 +108,11 @@ export class AccountServers {
     if (!asked.startsWith('DELETE /devices/')) return { status: 404, answer: {} };
     this.remove(decodeURIComponent(asked.slice('DELETE /devices/'.length)));
     return { status: 204 };
+  }
+
+  private signIns() {
+    return [{ email: 'jo@example.com', password: this.password !== undefined, google: false, apple: false },
+      ...[...this.connected].map(([email, by]) => ({ email, password: false, google: by === 'google', apple: by === 'apple' }))];
   }
 
   /** Google's or Apple's page, where the person says yes or no. */

@@ -104,7 +104,7 @@ test("a browser coming back from Google is handed on", async () => {
 });
 
 test("a device is answered, with Neon's pass checked", async () => {
-  const { answer } = server({ account: async (key) => (key === "k" ? { email: "a@b.c", hasPassword: false } : null) });
+  const { answer } = server({ account: async (key) => (key === "k" ? { email: "a@b.c", hasPassword: false, signIns: [] } : null) });
   assert.equal((await answer(new Request("https://x/account", { headers: { authorization: "Bearer k" } }))).status, 200);
   assert.equal((await answer(new Request("https://x/devices", { headers: { authorization: "Bearer a.b.c" } }))).status, 401);
 });

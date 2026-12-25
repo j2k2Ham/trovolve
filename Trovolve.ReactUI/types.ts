@@ -1071,8 +1071,8 @@ export type AccountProvider = 'google' | 'apple';
 
 /** The latest sign-in in the browser. */
 export interface AccountBrowserDto {
-  /** The person is at Google or Apple, this device is signed in, or it ended without signing in. */
-  state: 'waiting' | 'done' | 'failed';
+  /** The person is at Google or Apple, it is done, it ended without signing in, or it was not begun as the person must sign in here again before connecting. */
+  state: 'waiting' | 'done' | 'failed' | 'signInAgain';
   /** Where the browser goes to sign in; null once it is over. */
   url: string | null;
   /** Why it failed, for the person to read; null when it has not. */
@@ -1090,10 +1090,20 @@ export interface AccountDeviceDto {
   thisOne: boolean;
 }
 
+/** One of the sign-ins that open the account: an address, and the ways in it has besides an emailed code. */
+export interface AccountSignInDto {
+  email: string;
+  password: boolean;
+  google: boolean;
+  apple: boolean;
+}
+
 /** The devices signed in to the account; none unless done. */
 export interface AccountDevicesDto {
   state: AccountAnswer;
   /** The account has a password, and so is sent no sign-in codes; null when that was not asked, or this device is signed in to none. */
   hasPassword: boolean | null;
+  /** Every sign-in that opens the account, the first joined first; none when hasPassword is null. */
+  signIns: AccountSignInDto[];
   devices: AccountDeviceDto[];
 }

@@ -52,12 +52,14 @@ public sealed class AccountBrowserRequest
 {
     /// <summary>"google" or "apple".</summary>
     [JsonPropertyName("provider")] public string Provider { get; init; } = string.Empty;
+    /// <summary>Connects it to the account this device is signed in to, rather than signing the device in.</summary>
+    [JsonPropertyName("connect")] public bool Connect { get; init; }
 }
 
 /// <summary>The latest sign-in in the browser.</summary>
 public sealed class AccountBrowserDto
 {
-    /// <summary>"waiting" while the person is at Google or Apple, "done" once this device is signed in, or "failed".</summary>
+    /// <summary>"waiting" while the person is at Google or Apple, "done" once this device is signed in or the sign-in connected, "failed", or "signInAgain" when the person must sign in here again before connecting one.</summary>
     [JsonPropertyName("state")] public string State { get; init; } = string.Empty;
     /// <summary>Where the browser goes to sign in; null once it is over.</summary>
     [JsonPropertyName("url")] public string? Url { get; init; }
@@ -87,6 +89,19 @@ public sealed class AccountDeviceDto
     [JsonPropertyName("thisOne")] public bool ThisOne { get; init; }
 }
 
+/// <summary>One of the sign-ins that open the account.</summary>
+public sealed class AccountSignInDto
+{
+    /// <summary>Its address.</summary>
+    [JsonPropertyName("email")] public string Email { get; init; } = string.Empty;
+    /// <summary>Whether it has a password.</summary>
+    [JsonPropertyName("password")] public bool Password { get; init; }
+    /// <summary>Whether a Google Account opens it.</summary>
+    [JsonPropertyName("google")] public bool Google { get; init; }
+    /// <summary>Whether an Apple Account opens it.</summary>
+    [JsonPropertyName("apple")] public bool Apple { get; init; }
+}
+
 /// <summary>The devices signed in, or what came of asking for something only a person just signed in may do.</summary>
 public sealed class AccountDevicesDto
 {
@@ -94,6 +109,8 @@ public sealed class AccountDevicesDto
     [JsonPropertyName("state")] public string State { get; init; } = string.Empty;
     /// <summary>Whether the account has a password, and so is sent no sign-in codes; null when that was not asked, or this device is signed in to none.</summary>
     [JsonPropertyName("hasPassword")] public bool? HasPassword { get; init; }
+    /// <summary>Every sign-in that opens the account, the first joined first; empty when hasPassword is null.</summary>
+    [JsonPropertyName("signIns")] public IReadOnlyList<AccountSignInDto> SignIns { get; init; } = [];
     /// <summary>The devices, latest first; empty unless done.</summary>
     [JsonPropertyName("devices")] public IReadOnlyList<AccountDeviceDto> Devices { get; init; } = [];
 }

@@ -75,13 +75,28 @@ public sealed class AccountEndpointsTests
     }
 
     [Test]
+    public async Task Google_Is_Connected_Through_The_Browser_And_Listed_And_A_Late_Sign_In_Is_Asked_For(CancellationToken ct)
+    {
+        await PostAsync("account/sign-in", ct, new { email = "jo@example.com", code = "123456" });
+        (_server.BrowserOpens, _server.Fresh) = ("jo.other@example.com", false);
+        await Assert.That((await PostAsync("account/browser/start", ct, new { provider = "google", connect = true })).Text()).IsEqualTo("""{"state":"signInAgain","url":null,"problem":null}""");
+        _server.Fresh = true;
+        await Assert.That((await PostAsync("account/browser/start", ct, new { provider = "google", connect = true })).Text()).IsEqualTo("""{"state":"waiting","url":"https://sign-in.example/Google","problem":null}""");
+        var back = await _api.SendAsync(Http.Get($"account/browser/back?ticket={_server.Ticket}&neon_auth_session_verifier=answer"), ct);
+        await Assert.That(back.Text()).Contains("<h1>Google is connected</h1><p>jo.other@example.com now opens your Trovolve account too.</p>");
+        await Assert.That((await GetAsync("account/devices", ct)).Text()).Contains("""
+            "hasPassword":false,"signIns":[{"email":"jo@example.com","password":false,"google":false,"apple":false},{"email":"jo.other@example.com","password":false,"google":true,"apple":false}],
+            """.Trim());
+    }
+
+    [Test]
     public async Task A_Browser_That_Did_Not_Sign_In_Is_Told_Why_And_Nothing_It_Carries_Is_Run(CancellationToken ct)
     {
         _server.BrowserOpens = "<b>@example.com";
         await PostAsync("account/sign-in", ct, new { email = "jo@example.com", code = "123456" });
         await PostAsync("account/browser/start", ct, new { provider = "google" });
         var other = (await _api.SendAsync(Http.Get($"account/browser/back?ticket={_server.Ticket}&neon_auth_session_verifier=answer"), ct)).Text();
-        await Assert.That(other).Contains("<h1>You are not signed in</h1><p>With Google you signed in as &lt;b&gt;@example.com, which is another Trovolve account.");
+        await Assert.That(other).Contains("<h1>That did not work</h1><p>With Google you signed in as &lt;b&gt;@example.com, which is another Trovolve account.");
         await Assert.That((await _api.SendAsync(Http.Get("account/browser/back?ticket=%3Cscript%3E&error=%3Cscript%3E"), ct)).Text()).Contains("That sign-in is over.").And.DoesNotContain("<script>");
 
         await PostAsync("account/browser/start", ct, new { provider = "google" });

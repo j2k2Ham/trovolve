@@ -72,6 +72,24 @@ internal sealed class FakeAccountServer : IAccountServer
         return Task.CompletedTask;
     }
 
+    /// <summary>The addresses that open the account besides the first, as other sign-ins connected to it.</summary>
+    public List<string> Connected { get; } = [];
+
+    /// <inheritdoc />
+    public Task<bool> IsFreshAsync(string pass, CancellationToken ct)
+    {
+        Ask("fresh", ct);
+        return Task.FromResult(Fresh);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> ConnectAsync(string pass, string other, CancellationToken ct)
+    {
+        Ask($"connect {other} to {pass}", ct);
+        if (Fresh) Connected.Add(BrowserOpens);
+        return Task.FromResult(Fresh);
+    }
+
     /// <summary>The account Google or Apple opens.</summary>
     public string BrowserOpens { get; set; } = "jo@example.com";
     /// <summary>The ticket of the last sign-in begun in the browser.</summary>
@@ -151,7 +169,7 @@ internal sealed class FakeAccountServer : IAccountServer
     public Task<AccountRead?> AccountAsync(string key, CancellationToken ct)
     {
         Ask("opens", ct);
-        return Task.FromResult(Devices.ContainsKey(key) ? new AccountRead(Password is not null) : null);
+        return Task.FromResult(Devices.ContainsKey(key) ? new AccountRead(Password is not null, [new("jo@example.com", Password is not null, false, false), .. Connected.Select(e => new AccountWay(e, false, true, false))]) : null);
     }
 
     /// <inheritdoc />

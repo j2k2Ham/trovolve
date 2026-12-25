@@ -1334,7 +1334,8 @@ test.describe('on a phone', () => {
     let handle!: { x: number; y: number; width: number };
     await expect(async () => {
       await page.mouse.up();
-      await box.evaluate(b => { b.scrollTop = 40; });
+      // Somewhere else each try, as the bar comes back only when the screen moves.
+      await box.evaluate(b => { b.scrollTop = b.scrollTop === 40 ? 80 : 40; });
       await expect(bar).toHaveAttribute('data-fast-scroll', 'shown', { timeout: 1000 });
       handle = (await bar.locator('[data-handle]').boundingBox())!;
       await page.mouse.move(handle.x + handle.width - 6, handle.y + 20);

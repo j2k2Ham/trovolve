@@ -6,6 +6,7 @@ import { answerDevice } from "../src/routes.ts";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const PASS: Pass = { userId: "u", issuedAt: new Date(0) };
+const OTHER: Pass = { userId: "o", issuedAt: new Date(0) };
 const phone: Device = { id: ID, kind: "phone", name: "Mine", seenAt: new Date(0) };
 
 /** Asks for one thing with the token "pass", the accounts answering as they are told and writing down what they are asked. */
@@ -19,7 +20,7 @@ async function ask(method: string, path: string, answers: Partial<Accounts> = {}
     headers: authorization ? { authorization } : {},
     body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
   });
-  const answer = await answerDevice(request, path, { accounts, readPass: async (token) => (token === "pass" ? PASS : null) });
+  const answer = await answerDevice(request, path, { accounts, readPass: async (token) => ({ pass: PASS, other: OTHER })[token] ?? null });
   return { asked, status: answer?.status, said: answer?.body ? await answer.json() : null, answer };
 }
 
@@ -60,8 +61,8 @@ test("the devices are listed, and one removed", async () => {
 });
 
 test("a device reads its account and signs out with its own key", async () => {
-  const read = await ask("GET", "/account", { account: async () => ({ email: "a@b.c", hasPassword: true }) }, undefined, "Bearer key");
-  assert.deepEqual([read.status, read.said, read.asked], [200, { email: "a@b.c", hasPassword: true }, [["account", "key"]]]);
+  const read = await ask("GET", "/account", { account: async () => ({ email: "a@b.c", hasPassword: true, signIns: [] }) }, undefined, "Bearer key");
+  assert.deepEqual([read.status, read.said, read.asked], [200, { email: "a@b.c", hasPassword: true, signIns: [] }, [["account", "key"]]]);
   const out = await ask("DELETE", "/device", { signOut: async () => {} }, undefined, "Bearer key");
   assert.deepEqual([out.status, out.asked], [204, [["signOut", "key"]]]);
 });
@@ -72,18 +73,32 @@ test("an account is deleted, or a sign-in asked for first", async () => {
   assert.deepEqual([stale.status, stale.said], [403, { error: "sign_in_again" }]);
 });
 
+test("another sign-in is connected by its own pass, both signed in lately", async () => {
+  const { status, asked } = await ask("POST", "/sign-ins", { connect: async () => "connected" }, { pass: "other" });
+  assert.deepEqual([status, asked], [204, [["connect", PASS, OTHER]]]);
+  const stale = await ask("POST", "/sign-ins", { connect: async () => "stale" }, { pass: "other" });
+  assert.deepEqual([stale.status, stale.said], [403, { error: "sign_in_again" }]);
+  assert.equal((await ask("POST", "/sign-ins", { connect: async () => null }, { pass: "other" })).status, 401);
+  for (const body of ["{", "null", {}, { pass: 1 }, { pass: "nobody's" }, { pass: "other", more: "x".repeat(5000) }]) {
+    const none = await ask("POST", "/sign-ins", {}, body);
+    assert.deepEqual([none.status, none.asked], [401, []]);
+  }
+  assert.equal((await ask("GET", "/fresh", { fresh: async () => true })).status, 204);
+  assert.equal((await ask("GET", "/fresh", { fresh: async () => false })).status, 403);
+});
+
 test("a pass or key that opens nothing is signed out", async () => {
-  const none = { signIn: async () => null, devices: async () => null, remove: async () => false, account: async () => null, delete: async () => null };
-  const asked: [string, string, unknown?][] = [["POST", "/devices", { id: ID, kind: "phone", name: "x" }], ["GET", "/devices"], ["DELETE", `/devices/${ID}`], ["GET", "/account"], ["DELETE", "/account"]];
+  const none = { signIn: async () => null, devices: async () => null, remove: async () => false, account: async () => null, delete: async () => null, fresh: async () => null };
+  const asked: [string, string, unknown?][] = [["POST", "/devices", { id: ID, kind: "phone", name: "x" }], ["GET", "/devices"], ["DELETE", `/devices/${ID}`], ["GET", "/account"], ["GET", "/fresh"], ["DELETE", "/account"]];
   for (const [method, path, body] of asked)
-    for (const authorization of ["Bearer pass", "Bearer other", "Basic pass", null]) {
+    for (const authorization of ["Bearer pass", "Bearer nobody", "Basic pass", null]) {
       const { status, said } = await ask(method, path, none, body, authorization);
       assert.deepEqual([status, said], [401, { error: "signed_out" }], `${method} ${path} ${authorization}`);
     }
 });
 
 test("a device's key opens nothing that takes a pass", async () => {
-  for (const [method, path] of [["POST", "/devices"], ["GET", "/devices"], ["DELETE", `/devices/${ID}`], ["DELETE", "/account"]] as const) {
+  for (const [method, path] of [["POST", "/devices"], ["GET", "/devices"], ["DELETE", `/devices/${ID}`], ["GET", "/fresh"], ["POST", "/sign-ins"], ["DELETE", "/account"]] as const) {
     const { status, asked } = await ask(method, path, {}, undefined, "Bearer key");
     assert.deepEqual([status, asked], [401, []]);
   }

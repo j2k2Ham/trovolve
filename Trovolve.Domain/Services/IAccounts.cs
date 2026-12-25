@@ -17,9 +17,17 @@ public sealed class AccountException : Exception
 /// <param name="SeenAt">When it last asked for the account.</param>
 public sealed record AccountDevice(string Id, string Kind, string Name, DateTimeOffset SeenAt);
 
+/// <summary>One of the sign-ins that open an account: an address, and the ways in it has besides an emailed code.</summary>
+/// <param name="Email">Its address.</param>
+/// <param name="Password">Whether it has a password.</param>
+/// <param name="Google">Whether a Google Account opens it.</param>
+/// <param name="Apple">Whether an Apple Account opens it.</param>
+public sealed record AccountWay(string Email, bool Password, bool Google, bool Apple);
+
 /// <summary>What a device's key may read of its account.</summary>
 /// <param name="HasPassword">Whether it is signed in to with a password, and so is sent no sign-in codes.</param>
-public sealed record AccountRead(bool HasPassword);
+/// <param name="SignIns">Every sign-in that opens it, the first joined first.</param>
+public sealed record AccountRead(bool HasPassword, IReadOnlyList<AccountWay> SignIns);
 
 /// <summary>Whose accounts a person can sign in with, in place of a code or a password.</summary>
 public enum AccountProvider
@@ -92,6 +100,15 @@ public interface IAccountServer
 
     /// <summary>Signs another device out; false when the pass opens nothing any more.</summary>
     Task<bool> RemoveDeviceAsync(string pass, string id, CancellationToken ct);
+
+    /// <summary>Whether the person signed in lately enough to connect another sign-in; false too when the pass opens nothing any more.</summary>
+    Task<bool> IsFreshAsync(string pass, CancellationToken ct);
+
+    /// <summary>
+    /// Connects the sign-in of the other pass to this one's account, so that both open it; an account it had of its own
+    /// becomes this one, its devices signed out. False when the person must sign in again first.
+    /// </summary>
+    Task<bool> ConnectAsync(string pass, string other, CancellationToken ct);
 
     /// <summary>Deletes the account; false when the person must sign in again first.</summary>
     Task<bool> DeleteAccountAsync(string pass, CancellationToken ct);

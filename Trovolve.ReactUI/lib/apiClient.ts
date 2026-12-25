@@ -434,6 +434,21 @@ export async function startBrowserSignIn(provider: AccountProvider): Promise<str
   return begun.url!;
 }
 
+/**
+ * Begins connecting a Google or Apple Account to the account signed in to; answers with where to send the browser, or null
+ * when the person must sign in here again first.
+ */
+export async function connectInBrowser(provider: AccountProvider): Promise<string | null> {
+  const begun = await json<AccountBrowserDto>(`${accountBrowserUrl}/start`, { method: 'POST', body: JSON.stringify({ provider, connect: true }) });
+  await mutate(accountBrowserUrl, begun, { revalidate: false });
+  return begun.url;
+}
+
+/** Asks again for what opens the account and where it is signed in, once the browser has connected another sign-in. */
+export function connectedByBrowser() {
+  return mutate(accountDevicesUrl);
+}
+
 /** Gives up the sign-in in the browser, so that it signs nothing in should the person finish it later. */
 export async function cancelBrowserSignIn() {
   await json<AccountBrowserDto>(`${accountBrowserUrl}/cancel`, { method: 'POST' });

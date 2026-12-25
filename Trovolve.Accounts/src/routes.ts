@@ -34,9 +34,20 @@ async function describedDevice(request: Request): Promise<NewDevice | null> {
   return shown === "" ? null : { id: id.toLowerCase(), kind: kind as NewDevice["kind"], name: [...shown].slice(0, LONGEST_NAME).join("") };
 }
 
+/** The other pass in a request to connect a sign-in, or an empty one when there is none. */
+async function otherPass(request: Request): Promise<string> {
+  const text = await request.text();
+  try {
+    const pass: unknown = text.length > LARGEST_BODY ? null : JSON.parse(text)?.pass;
+    return typeof pass === "string" ? pass : "";
+  } catch {
+    return "";
+  }
+}
+
 /**
- * Answers a device about its account; null when the address is none of these. Signing in, the list of devices and
- * deleting take Neon's pass; the device's own key reads the account and signs the device out, and does nothing else.
+ * Answers a device about its account; null when the address is none of these. Signing in, the list of devices,
+ * connecting another sign-in and deleting take Neon's pass; the device's own key reads the account and signs the device out, and does nothing else.
  */
 export async function answerDevice(request: Request, path: string, { accounts, readPass }: AccountRoutes): Promise<Response | null> {
   const asked = `${request.method} ${path}`;
@@ -52,7 +63,7 @@ export async function answerDevice(request: Request, path: string, { accounts, r
   }
 
   const removing = /^DELETE \/devices\/([^/]+)$/.exec(asked)?.[1];
-  if (!removing && !["POST /devices", "GET /devices", "DELETE /account"].includes(asked)) return null;
+  if (!removing && !["POST /devices", "GET /devices", "GET /fresh", "POST /sign-ins", "DELETE /account"].includes(asked)) return null;
   const pass = await readPass(token);
   if (!pass) return signedOut();
 
@@ -63,6 +74,18 @@ export async function answerDevice(request: Request, path: string, { accounts, r
   if (asked === "GET /devices") {
     const devices = await accounts.devices(pass);
     return devices ? json({ devices }) : signedOut();
+  }
+  if (asked === "GET /fresh") {
+    const fresh = await accounts.fresh(pass);
+    if (fresh === null) return signedOut();
+    return fresh ? done() : refused(403, "sign_in_again");
+  }
+  if (asked === "POST /sign-ins") {
+    // Neither sign-in is taken on another's word: each brings the pass Neon gave it.
+    const other = await readPass(await otherPass(request));
+    const outcome = other && (await accounts.connect(pass, other));
+    if (!outcome) return signedOut();
+    return outcome === "connected" ? done() : refused(403, "sign_in_again");
   }
   if (asked === "DELETE /account") {
     const outcome = await accounts.delete(pass);

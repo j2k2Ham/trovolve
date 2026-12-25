@@ -149,7 +149,7 @@ test.describe('the account, in Settings on a computer', () => {
     };
 
     const refused = await away('Google', 'No');
-    await expect(refused.getByRole('heading', { name: 'You are not signed in' })).toBeVisible();
+    await expect(refused.getByRole('heading', { name: 'That did not work' })).toBeVisible();
     await expect(message(page, 'Google did not sign you in. Try again, or sign in another way.')).toBeVisible();
 
     const [left] = await Promise.all([page.waitForEvent('popup'), window.getByRole('button', { name: 'Continue with Apple' }).click()]);
@@ -166,7 +166,7 @@ test.describe('the account, in Settings on a computer', () => {
     await expect(tab.getByRole('heading', { name: 'You are signed in' })).toBeVisible();
     await accessible(tab, 'The page the browser ends on');
     await expect(message(page, 'Signed in as jo@example.com.')).toBeVisible();
-    await expect(window.getByRole('listitem')).toHaveCount(1);
+    await expect(window.getByRole('list', { name: 'Signed in on' }).getByRole('listitem')).toHaveCount(1);
     // The answer works once: the same page loaded again changes nothing.
     await tab.reload();
     await expect(tab.getByText('That sign-in is over. Try again.')).toBeVisible();
@@ -178,6 +178,38 @@ test.describe('the account, in Settings on a computer', () => {
     await away('Apple', 'Yes, sign in');
     await expect(message(page, /With Apple you signed in as sam@example\.com, which is another Trovolve account/)).toBeVisible();
     await expect(window.getByText('Signed in as jo@example.com')).toBeVisible();
+
+    const logs = join(program.data, 'logs');
+    for (const log of readdirSync(logs)) expect(readFileSync(join(logs, log), 'utf8')).not.toMatch(/@example\.com|session_challenge|verifier/);
+  });
+
+  test('connects Google with another address after a code, and signs in again with either', async ({ page, program, servers }) => {
+    await page.goto('/');
+    const window = await signIn(page);
+    [servers.fresh, servers.browserOpens] = [false, 'jo.other@example.com'];
+    const google = window.getByRole('list', { name: 'Google and Apple' }).getByRole('listitem').filter({ hasText: 'Google' });
+    await expect(google).toContainText('Not connected');
+    await window.getByRole('button', { name: 'Connect Google' }).click();
+    await expect(window.getByText(/Before Google is connected, sign in once more/)).toBeVisible();
+    await accessible(page, 'Settings, signing in before connecting Google');
+    await window.getByRole('button', { name: 'Email me a code' }).click();
+    await window.getByLabel('Code').fill(CODE);
+    const [tab] = await Promise.all([page.waitForEvent('popup'), window.getByRole('button', { name: 'Connect Google' }).click()]);
+    await tab.getByRole('link', { name: 'Yes, sign in' }).click();
+    await expect(tab.getByRole('heading', { name: 'Google is connected' })).toBeVisible();
+    await expect(message(page, 'Google connected. It now opens this account too.')).toBeVisible();
+    await expect(google).toContainText('Connected · jo.other@example.com');
+    await expect(window.getByText('Signed in as jo@example.com')).toBeVisible();
+    await accessible(page, 'Settings, Google connected');
+
+    // Another address, but the same account now.
+    servers.lasting = false;
+    await page.reload();
+    await settings(page);
+    await window.getByRole('button', { name: 'Sign in again' }).click();
+    const [again] = await Promise.all([page.waitForEvent('popup'), window.getByRole('button', { name: 'Continue with Google' }).click()]);
+    await again.getByRole('link', { name: 'Yes, sign in' }).click();
+    await expect(window.getByText('Signed in as jo.other@example.com')).toBeVisible();
 
     const logs = join(program.data, 'logs');
     for (const log of readdirSync(logs)) expect(readFileSync(join(logs, log), 'utf8')).not.toMatch(/@example\.com|session_challenge|verifier/);
@@ -203,7 +235,7 @@ test.describe('the account, in Settings on a computer', () => {
     await window.getByRole('button', { name: 'Email me a code' }).click();
     await window.getByLabel('Code').fill(CODE);
     await window.getByRole('button', { name: 'Sign in' }).click();
-    await expect(window.getByRole('listitem')).toHaveCount(1);
+    await expect(window.getByRole('list', { name: 'Signed in on' }).getByRole('listitem')).toHaveCount(1);
 
     servers.fresh = false;
     await window.getByRole('button', { name: 'Delete account…' }).click();

@@ -56,14 +56,15 @@ internal sealed class AccountEndpoints(AccountSignIn? account)
         return await StateAsync(req, ct);
     }, ct);
 
-    /// <summary>POST /api/account/browser/start: begins a sign-in with Google or Apple, and says where to send the browser.</summary>
+    /// <summary>POST /api/account/browser/start: begins a sign-in with Google or Apple, to sign in here or to connect to the account, and says where to send the browser.</summary>
     public Task<ApiResponse> StartBrowserAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, async account =>
     {
-        var asked = (await req.ReadJsonAsync<AccountBrowserRequest>(ApiJson.Reading, ct))?.Provider;
-        AccountProvider? provider = asked switch { "google" => AccountProvider.Google, "apple" => AccountProvider.Apple, _ => null };
+        var asked = await req.ReadJsonAsync<AccountBrowserRequest>(ApiJson.Reading, ct) ?? new AccountBrowserRequest();
+        AccountProvider? provider = asked.Provider switch { "google" => AccountProvider.Google, "apple" => AccountProvider.Apple, _ => null };
         if (provider is null) return await Answers.RefuseAsync(req, HttpStatusCode.BadRequest, "Trovolve signs in with Google or Apple.", ct);
         // The browser comes back to the port the page itself reached this program on.
-        return await Answers.JsonAsync(req, Shown(await account.StartBrowserAsync(provider.Value, req.Url.Port, ct)), ct);
+        var begun = asked.Connect ? await account.StartConnectingAsync(provider.Value, req.Url.Port, ct) : await account.StartBrowserAsync(provider.Value, req.Url.Port, ct);
+        return await Answers.JsonAsync(req, Shown(begun), ct);
     }, ct);
 
     /// <summary>GET /api/account/browser: how far that sign-in has got.</summary>
@@ -84,8 +85,14 @@ internal sealed class AccountEndpoints(AccountSignIn? account)
     {
         if (_account is null) return req.CreateResponse(HttpStatusCode.NotFound);
         var brought = HttpUtility.ParseQueryString(req.Url.Query);
-        try { return await PageAsync(req, "You are signed in", $"Trovolve is signed in as {await _account.ReturnedAsync(brought["ticket"], brought["neon_auth_session_verifier"], brought["error"], ct)}.", ct); }
-        catch (AccountException ex) { return await PageAsync(req, "You are not signed in", ex.Message, ct); }
+        try
+        {
+            var (email, provider, connected) = await _account.ReturnedAsync(brought["ticket"], brought["neon_auth_session_verifier"], brought["error"], ct);
+            return connected
+                ? await PageAsync(req, $"{provider} is connected", $"{email} now opens your Trovolve account too.", ct)
+                : await PageAsync(req, "You are signed in", $"Trovolve is signed in as {email}.", ct);
+        }
+        catch (AccountException ex) { return await PageAsync(req, "That did not work", ex.Message, ct); }
     }
 
     /// <summary>The page the person's browser ends on.</summary>
@@ -138,7 +145,8 @@ internal sealed class AccountEndpoints(AccountSignIn? account)
     private static AccountDevicesDto Listed(AccountDevices found) => new()
     {
         State = Name(found.Answer),
-        HasPassword = found.HasPassword,
+        HasPassword = found.Account?.HasPassword,
+        SignIns = [.. (found.Account?.SignIns ?? []).Select(s => new AccountSignInDto { Email = s.Email, Password = s.Password, Google = s.Google, Apple = s.Apple })],
         Devices = [.. found.Devices.Select(d => new AccountDeviceDto { Id = d.Id, Kind = d.Kind, Name = d.Name, SeenAt = d.SeenAt, ThisOne = d.Id == found.Self })],
     };
 

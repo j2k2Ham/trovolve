@@ -94,6 +94,10 @@ internal static partial class TrovolveLog
     [LoggerMessage(EventId = 1700, Level = LogLevel.Information, Message = "Signed in to a Trovolve account")]
     public static partial void AccountSignedIn(ILogger log);
 
+    /// <summary>Another sign-in was connected to the account.</summary>
+    [LoggerMessage(EventId = 1704, Level = LogLevel.Information, Message = "Connected {Provider} to the Trovolve account")]
+    public static partial void AccountConnected(ILogger log, Domain.Services.AccountProvider provider);
+
     /// <summary>This device was signed out, here or from another device.</summary>
     [LoggerMessage(EventId = 1701, Level = LogLevel.Information, Message = "Signed out of the Trovolve account")]
     public static partial void AccountSignedOut(ILogger log);

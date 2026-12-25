@@ -132,7 +132,7 @@ public sealed class AccountSignInTests
     {
         var account = await SignedInAsync(ct);
         _server.Devices["phone"] = new AccountDevice("phone-id", "phone", "Jo's iPhone", TestClock.Day);
-        await Assert.That((await account.DevicesAsync(ct)).HasPassword).IsFalse();
+        await Assert.That((await account.DevicesAsync(ct)).Account!.HasPassword).IsFalse();
         _server.Asked.Clear();
         await account.SendPasswordCodeAsync(" jo@example.com ", ct);
         await account.SetPasswordAsync("jo@example.com", "123 456", " Eight ch 1! ", ct);
@@ -140,7 +140,7 @@ public sealed class AccountSignInTests
         // Kept exactly as typed, spaces and all.
         await Assert.That(_server.Password).IsEqualTo(" Eight ch 1! ");
         var found = await account.DevicesAsync(ct);
-        await Assert.That((found.Answer, found.HasPassword, found.Devices.Single().Id)).IsEqualTo((AccountAnswer.Done, true, SelfDashed));
+        await Assert.That((found.Answer, found.Account!.HasPassword, found.Devices.Single().Id)).IsEqualTo((AccountAnswer.Done, true, SelfDashed));
 
         await account.SignOutAsync(ct);
         await account.SignInWithPasswordAsync("Jo@example.com", " Eight ch 1! ", ct);
@@ -148,7 +148,7 @@ public sealed class AccountSignInTests
         // Its session over, the account's password is known all the same, as signing in again asks for it.
         _server.Sessions.Clear();
         found = await account.DevicesAsync(ct);
-        await Assert.That((found.Answer, found.HasPassword)).IsEqualTo((AccountAnswer.SignInAgain, true));
+        await Assert.That((found.Answer, found.Account!.HasPassword)).IsEqualTo((AccountAnswer.SignInAgain, true));
         await Assert.That(_log.Lines.Any(l => l.ToString()!.Contains("Eight", StringComparison.Ordinal))).IsFalse();
     }
 
@@ -178,7 +178,8 @@ public sealed class AccountSignInTests
         _server.Asked.Clear();
         foreach (var other in new Func<Task>[] { () => account.SignInWithPasswordAsync("sam@example.com", "password", ct), () => account.SetPasswordAsync("sam@example.com", "123456", "Long enough 1!", ct) })
             await Assert.That((await Assert.ThrowsAsync<AccountException>(other))!.Message).IsEqualTo("Sign out first, then sign in with another email address.");
-        await Assert.That(_server.Asked).IsEmpty();
+        // Asked only whether that address opens this account too.
+        await Assert.That(_server.Asked).IsEquivalentTo(["opens", "opens"], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -316,7 +317,7 @@ public sealed class AccountSignInTests
         await Assert.That(account.Browser).IsEqualTo(begun);
         await Assert.That(_server.Asked).IsEquivalentTo([$"browser to {provider} back to 7071"]);
 
-        await Assert.That(await account.ReturnedAsync(_server.Ticket, "answer", null, ct)).IsEqualTo("jo@example.com");
+        await Assert.That(await account.ReturnedAsync(_server.Ticket, "answer", null, ct)).IsEqualTo(new BrowserReturned("jo@example.com", provider, false));
         await Assert.That((account.Email, account.Browser)).IsEqualTo(("jo@example.com", new BrowserSignInState(BrowserStage.Done)));
         // The same address loaded again, as by the Back button, asks nothing and changes nothing.
         var asked = _server.Asked.Count;
@@ -404,5 +405,101 @@ public sealed class AccountSignInTests
         await account.ReturnedAsync(_server.Ticket, "answer", null, gone.Token);
         await Assert.That((account.Email, account.Browser.Stage)).IsEqualTo(("jo@example.com", BrowserStage.Failed));
         await Assert.ThrowsAsync<OperationCanceledException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, gone.Token));
+    }
+
+    /// <summary>The address another sign-in has, connected here by the browser.</summary>
+    private async Task<AccountSignIn> ConnectedAsync(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.BrowserOpens = "jo.other@example.com";
+        await account.StartConnectingAsync(AccountProvider.Google, 7071, ct);
+        await account.ReturnedAsync(_server.Ticket, "answer", null, ct);
+        return account;
+    }
+
+    [Test]
+    public async Task Google_With_Another_Address_Is_Connected_And_This_Device_Stays_Signed_In_As_It_Was(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.BrowserOpens = "jo.other@example.com";
+        _server.Asked.Clear();
+        await Assert.That(await account.StartConnectingAsync(AccountProvider.Google, 7071, ct)).IsEqualTo(new BrowserSignInState(BrowserStage.Waiting, "https://sign-in.example/Google"));
+        var kept = _secrets.Kept;
+        await Assert.That(await account.ReturnedAsync(_server.Ticket, "answer", null, ct)).IsEqualTo(new BrowserReturned("jo.other@example.com", AccountProvider.Google, true));
+
+        // Each sign-in proves itself, and the other's session ends, as it is not kept here.
+        await Assert.That(_server.Asked).IsEquivalentTo(
+            ["pass", "fresh", "browser to Google back to 7071", "browser back", "pass", "pass", "connect pass of session-3 to pass of session-1", "end session"], CollectionOrdering.Matching);
+        await Assert.That((account.Email, _secrets.Kept, account.Browser.Stage, _server.Sessions.Single())).IsEqualTo(("jo@example.com", kept, BrowserStage.Done, "session-1"));
+        await Assert.That((await account.DevicesAsync(ct)).Account!.SignIns.Select(s => s.Email)).IsEquivalentTo(["jo@example.com", "jo.other@example.com"]);
+        await Assert.That(_log.Lines.Any(l => l.ToString()!.Contains("example.com", StringComparison.OrdinalIgnoreCase))).IsFalse();
+    }
+
+    [Test]
+    public async Task Any_Sign_In_Connected_To_The_Account_Signs_In_Again_Here(CancellationToken ct)
+    {
+        var account = await ConnectedAsync(ct);
+        await account.StartBrowserAsync(AccountProvider.Google, 7071, ct);
+        await account.ReturnedAsync(_server.Ticket, "answer", null, ct);
+        await Assert.That(account.Email).IsEqualTo("jo.other@example.com");
+        await account.SignInAsync("JO@example.com", "123456", ct);
+        await Assert.That(account.Email).IsEqualTo("jo@example.com");
+        await Assert.ThrowsAsync<AccountException>(() => account.SignInAsync("sam@example.com", "123456", ct));
+        // Signed out from another device, this one is signed in to none, so any address may sign in.
+        _server.Devices.Clear();
+        await account.SignInAsync("sam@example.com", "123456", ct);
+        await Assert.That(account.Email).IsEqualTo("sam@example.com");
+    }
+
+    [Test]
+    public async Task Connecting_Needs_This_Device_Signed_In_And_Lately(CancellationToken ct)
+    {
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => Started().StartConnectingAsync(AccountProvider.Apple, 7071, ct)))!.Message).IsEqualTo("Sign in here first, then connect Apple.");
+        var account = await SignedInAsync(ct);
+        _server.Fresh = false;
+        await Assert.That(await account.StartConnectingAsync(AccountProvider.Apple, 7071, ct)).IsEqualTo(new BrowserSignInState(BrowserStage.SignInAgain));
+        _server.Fresh = true;
+        _server.Sessions.Clear();
+        await Assert.That((await account.StartConnectingAsync(AccountProvider.Apple, 7071, ct)).Stage).IsEqualTo(BrowserStage.SignInAgain);
+        await Assert.That(_server.Ticket).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("stale")]
+    [Arguments("mine")]
+    [Arguments("theirs")]
+    public async Task Too_Long_At_Google_Connects_Nothing_And_Says_So(string gone, CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        await account.StartConnectingAsync(AccountProvider.Google, 7071, ct);
+        if (gone == "stale") _server.Fresh = false;
+        if (gone == "mine") _server.Sessions.Clear();
+        if (gone == "theirs") _server.Meanwhile = what => { if (what == "pass") _server.Sessions.Clear(); };
+        var stopped = await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct));
+        await Assert.That(stopped!.Message).IsEqualTo("It is too long since you signed in here, so nothing was connected. Press Connect Google again.");
+        await Assert.That((account.Browser.Problem, _server.Connected.Count, account.Email, _server.Asked[^1])).IsEqualTo((stopped.Message, 0, "jo@example.com", "end session"));
+    }
+
+    [Test]
+    [Arguments(null)]
+    [Arguments("sam@example.com")]
+    public async Task Signed_Out_Or_In_To_Another_Account_Meanwhile_Nothing_Is_Connected(string? now, CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        await account.StartConnectingAsync(AccountProvider.Google, 7071, ct);
+        await account.SignOutAsync(ct);
+        if (now is not null) await account.SignInAsync(now, "123456", ct);
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct)))!.Message).IsEqualTo("That sign-in is over. Try again.");
+        await Assert.That((account.Email, _server.Connected.Count)).IsEqualTo((now, 0));
+    }
+
+    [Test]
+    [Arguments("access_denied", "Google did not sign you in, so nothing was connected. Try again.")]
+    [Arguments("account_not_linked", "The email address of that Google Account has a Trovolve account that is not confirmed yet. Sign out, sign in once with a code emailed to that address, then sign in here again and connect it.")]
+    public async Task Refused_While_Connecting_It_Says_What_To_Do(string refusal, string words, CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        await account.StartConnectingAsync(AccountProvider.Google, 7071, ct);
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, null, refusal, ct)))!.Message).IsEqualTo(words);
     }
 }

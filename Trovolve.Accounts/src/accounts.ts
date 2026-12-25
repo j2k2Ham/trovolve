@@ -19,14 +19,25 @@ export interface Device extends NewDevice {
 /** What came of a device signing in: its key, the devices that fill the account, or neither when the pass opens nothing. */
 export type SignedIn = { key: string } | { full: Device[] } | null;
 
-/** How lately a person must have signed in to delete the account. */
+/** How lately a person must have signed in to delete the account, or to connect another sign-in to it. */
 export const FRESH_MINUTES = 10;
+
+/** One of the sign-ins that open an account: a Neon Auth user, and the ways in it has besides an emailed code. */
+export interface SignIn {
+  email: string;
+  password: boolean;
+  google: boolean;
+  apple: boolean;
+}
 
 /** What a device's own key may read of its account. */
 export interface AccountRead {
+  /** The email this device signed in with. */
   email: string;
   /** It is signed in to with a password, and so is sent no sign-in codes. */
   hasPassword: boolean;
+  /** Every sign-in that opens the account, the first joined first. */
+  signIns: SignIn[];
 }
 
 /** Trovolve's accounts, kept in Postgres beside Neon Auth's own tables. */
@@ -36,6 +47,13 @@ export interface Accounts {
    * password on a confirmed address counts, or a stranger could stop somebody's codes by signing up with their address.
    */
   hasPassword(email: string): Promise<boolean>;
+  /** Whether the person signed in lately enough to delete the account or connect to it; null when the pass opens no account. */
+  fresh(pass: Pass): Promise<boolean | null>;
+  /**
+   * Joins the other pass's sign-in to the first's account, so that both open it. An account the other had of its own ends:
+   * its sign-ins come along, and its devices are signed out. "stale" when either must sign in again first.
+   */
+  connect(pass: Pass, other: Pass): Promise<"connected" | "stale" | null>;
   /** Signs a device in, making the account at its first. */
   signIn(pass: Pass, device: NewDevice): Promise<SignedIn>;
   /** The devices signed in, latest first; null when the pass opens nothing. */
@@ -65,9 +83,29 @@ const withPassword = (users: string) => `exists (
   select 1 from neon_auth.account a join neon_auth."user" p on p.id = a."userId"
   where p.id in (${users}) and p."emailVerified" and a.password is not null)`;
 
-/** The devices whose keys still work: a password reset, a closed account or a deleted user ends them by itself. */
+/**
+ * The devices whose keys still work: a password reset, a closed account or a deleted user ends them by itself. A password
+ * another sign-in had from before it was connected (`a` is its row, in unchangedSince) is no reset of this account's.
+ */
 const LIVE = `devices d join neon_auth."user" u on u.id = d.user_id
-  where ${OPEN} and ${unchangedSince("d.proved_at", "select s.user_id from sign_ins s where s.account_id = d.account_id")}`;
+  where ${OPEN} and ${unchangedSince("d.proved_at", `select s.user_id from sign_ins s where s.account_id = d.account_id and (s.user_id = d.user_id or s.joined_at <= a."updatedAt")`)}`;
+
+/**
+ * Ends the Neon sessions a password reset on another of the account's sign-ins should have ended: Neon ends only those of
+ * the user whose password it was. False when the pass can have come from none that is left.
+ */
+async function endSessionsBeforeReset(query: Query, pass: Pass, accountId: string): Promise<boolean> {
+  const ended = await query<{ userId: string }>(
+    `delete from neon_auth.session x using sign_ins mine
+     where mine.user_id = x."userId" and mine.account_id = $1 and exists (
+       select 1 from sign_ins s join neon_auth.account a on a."userId" = s.user_id
+       where s.account_id = $1 and s.user_id <> x."userId" and a.password is not null and a."updatedAt" >= s.joined_at and a."updatedAt" > x."createdAt")
+     returning x."userId"`,
+    [accountId],
+  );
+  if (!ended.some(({ userId }) => userId === pass.userId)) return true;
+  return (await query('select 1 from neon_auth.session where "userId" = $1 limit 1', [pass.userId])).length > 0;
+}
 
 /** Who a pass opens an account for; null when it opens nothing any more. */
 async function holder(query: Query, pass: Pass): Promise<{ accountId: string | null } | null> {
@@ -77,7 +115,14 @@ async function holder(query: Query, pass: Pass): Promise<{ accountId: string | n
        and ${unchangedSince("$2::timestamptz", "select u.id union select s.user_id from sign_ins s where s.account_id = mine.account_id")}`,
     [pass.userId, pass.issuedAt],
   );
-  return found ?? null;
+  if (!found) return null;
+  return found.accountId === null || (await endSessionsBeforeReset(query, pass, found.accountId)) ? found : null;
+}
+
+/** Whether the person signed in within the last minutes, however old the session of this pass. */
+async function signedInLately(query: Query, pass: Pass): Promise<boolean> {
+  const lately = await query(`select 1 from neon_auth.session where "userId" = $1 and "createdAt" > now() - make_interval(mins => $2) limit 1`, [pass.userId, FRESH_MINUTES]);
+  return lately.length > 0;
 }
 
 /** Makes one person's sign-ins and deletions wait for each other, so that none works from what another is changing. */
@@ -97,6 +142,31 @@ export function accounts(transaction: Transaction, limit = DEVICES_PER_ACCOUNT):
           [email],
         );
         return found.length > 0;
+      }),
+
+    fresh: (pass) =>
+      transaction(async (query) => {
+        const who = await holder(query, pass);
+        return who?.accountId ? signedInLately(query, pass) : null;
+      }),
+
+    connect: (pass, other) =>
+      transaction(async (query) => {
+        // Always in the same order, so that two devices connecting the same two people cannot wait for each other for ever.
+        for (const person of [pass, other].sort((a, b) => a.userId.localeCompare(b.userId))) await oneAtATime(query, person);
+        const [mine, theirs] = [await holder(query, pass), await holder(query, other)];
+        if (!mine?.accountId || !theirs) return null;
+        if (!(await signedInLately(query, pass)) || !(await signedInLately(query, other))) return "stale";
+        if (theirs.accountId === mine.accountId) return "connected";
+
+        const both = [mine.accountId, theirs.accountId].filter((id) => id !== null);
+        const held = await query("select 1 from accounts where id = any($1::uuid[]) order by id for update", [both]);
+        if (held.length < both.length) return null;
+        // Once subscriptions are built (#190), an account with a plan of its own must be refused here, and the person told why.
+        await query("update sign_ins set account_id = $1, joined_at = now() where account_id = $2", [mine.accountId, theirs.accountId]);
+        await query("delete from accounts where id = $1", [theirs.accountId]);
+        await query("insert into sign_ins (user_id, account_id) values ($1, $2) on conflict (user_id) do nothing", [other.userId, mine.accountId]);
+        return "connected";
       }),
 
     signIn: (pass, device) =>
@@ -144,13 +214,16 @@ export function accounts(transaction: Transaction, limit = DEVICES_PER_ACCOUNT):
 
     account: (key) =>
       transaction(async (query) => {
-        const [found] = await query<AccountRead>(
-          `select u.email, ${withPassword("select s.user_id from sign_ins s where s.account_id = d.account_id")} as "hasPassword" from ${LIVE} and d.key_hash = $1`,
-          [hash(key)],
-        );
+        const [found] = await query<{ email: string; accountId: string }>(`select u.email, d.account_id as "accountId" from ${LIVE} and d.key_hash = $1`, [hash(key)]);
         if (!found) return null;
         await query("update devices set seen_at = now() where key_hash = $1", [hash(key)]);
-        return found;
+        const withProvider = (name: string) => `exists (select 1 from neon_auth.account a where a."userId" = u.id and a."providerId" = '${name}')`;
+        const signIns = await query<SignIn>(
+          `select u.email, ${withPassword("u.id")} as password, ${withProvider("google")} as google, ${withProvider("apple")} as apple
+           from sign_ins s join neon_auth."user" u on u.id = s.user_id where s.account_id = $1 order by s.joined_at, u.email`,
+          [found.accountId],
+        );
+        return { email: found.email, hasPassword: signIns.some(({ password }) => password), signIns };
       }),
 
     signOut: (key) => transaction(async (query) => void (await query("delete from devices where key_hash = $1", [hash(key)]))),
@@ -160,11 +233,7 @@ export function accounts(transaction: Transaction, limit = DEVICES_PER_ACCOUNT):
         await oneAtATime(query, pass);
         const who = await holder(query, pass);
         if (!who) return null;
-        const fresh = await query(
-          `select 1 from neon_auth.session where "userId" = $1 and "createdAt" > now() - make_interval(mins => $2) limit 1`,
-          [pass.userId, FRESH_MINUTES],
-        );
-        if (fresh.length === 0) return "stale";
+        if (!(await signedInLately(query, pass))) return "stale";
 
         await query("select 1 from accounts where id = $1 for update", [who.accountId]);
         // Neon's own sessions and ways in go with its user.

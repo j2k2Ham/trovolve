@@ -49,7 +49,7 @@ test("a first sign-in makes the account, and its key reads it", async () => {
   const someone = await person();
   const key = await keyFor(someone.pass);
   assert.match(key, /^[\w-]{43}$/);
-  assert.deepEqual(await made.account(key), { email: someone.email, hasPassword: false });
+  assert.deepEqual(await made.account(key), { email: someone.email, hasPassword: false, signIns: [{ email: someone.email, password: false, google: false, apple: false }] });
   assert.equal((await query("select 1 from accounts")).length, 1);
 });
 
@@ -150,6 +150,7 @@ test("a reset on one sign-in ends the devices of every sign-in of the account", 
   const [one, other] = [await person(), await person(60)];
   await keyFor(one.pass);
   await join(other.id, one.id);
+  await query("update sign_ins set joined_at = now() - interval '1 hour'");
   const key = await keyFor(passFor(one.id, 5));
   assert.ok(await made.account(key));
   await query('update neon_auth.account set "updatedAt" = $1 where "userId" = $2', [new Date(Date.now() - MINUTE), other.id]);
@@ -209,11 +210,94 @@ test("a password counts for every sign-in of the account, and for nobody else", 
   assert.equal(await made.hasPassword(one.email), true);
   assert.equal(await made.hasPassword(stranger.email), false);
   assert.equal(await made.hasPassword("nobody@b.c"), false);
-  assert.deepEqual(await made.account(key), { email: one.email, hasPassword: true });
+  const read = await made.account(key);
+  assert.deepEqual([read!.email, read!.hasPassword, read!.signIns.map(({ password }) => password)], [one.email, true, [false, true]]);
 });
 
 test("a password on an address nobody confirmed stops no codes", async () => {
   const someone = await person(60);
   await query('update neon_auth."user" set "emailVerified" = false where id = $1', [someone.id]);
   assert.equal(await made.hasPassword(someone.email), false);
+});
+
+/** Marks a person as having signed in with Google or Apple. */
+const withProvider = (userId: string, name: string) => query(`insert into neon_auth.account ("userId", "providerId", "updatedAt") values ($1, $2, now())`, [userId, name]);
+
+test("a sign-in connected opens the same account, and both are listed", async () => {
+  const [one, google] = [await person(60), await person()];
+  await withProvider(google.id, "google");
+  await withProvider(one.id, "apple");
+  const key = await keyFor(one.pass);
+  assert.equal(await made.connect(one.pass, google.pass), "connected");
+  assert.equal(await made.connect(one.pass, google.pass), "connected", "connected already");
+  assert.equal(await made.connect(one.pass, one.pass), "connected", "Google with the account's own address");
+  assert.deepEqual((await made.account(key))!.signIns, [
+    { email: one.email, password: true, google: false, apple: true },
+    { email: google.email, password: false, google: true, apple: false },
+  ]);
+  await keyFor(google.pass, device("computer", "By Google"));
+  assert.equal((await made.devices(one.pass))!.length, 2);
+  assert.equal((await query("select 1 from accounts")).length, 1);
+});
+
+test("an account the other had of its own ends, its sign-ins coming along and its devices signed out", async () => {
+  const [one, other, others] = [await person(), await person(), await person()];
+  const [key, gone] = [await keyFor(one.pass), await keyFor(other.pass)];
+  await join(others.id, other.id);
+  assert.equal(await made.connect(one.pass, other.pass), "connected");
+  assert.ok(await made.account(key));
+  assert.equal(await made.account(gone), null);
+  assert.equal((await query("select 1 from accounts")).length, 1);
+  assert.equal((await made.account(await keyFor(others.pass)))!.signIns.length, 3);
+});
+
+test("connecting needs both signed in lately, and an account to connect to", async () => {
+  const [one, other] = [await person(), await person()];
+  assert.equal(await made.fresh(one.pass), null);
+  assert.equal(await made.connect(one.pass, other.pass), null);
+  await keyFor(one.pass);
+  assert.equal(await made.fresh(one.pass), true);
+  assert.equal(await made.connect(one.pass, passFor(crypto.randomUUID())), null);
+  const age = (user: string, minutes: number) => query('update neon_auth.session set "createdAt" = now() - make_interval(mins => $2) where "userId" = $1', [user, minutes]);
+  await age(other.id, 11);
+  assert.equal(await made.connect(one.pass, other.pass), "stale");
+  await age(other.id, 0);
+  await age(one.id, 11);
+  assert.equal(await made.fresh(one.pass), false);
+  assert.equal(await made.connect(one.pass, other.pass), "stale");
+  assert.equal((await query("select 1 from sign_ins")).length, 1);
+});
+
+test("an account deleted as another sign-in is connected joins nothing", async () => {
+  const [one, other] = [await person(), await person()];
+  await keyFor(one.pass);
+  const slow = accounts((work) => transaction((on) => work((text, values) => on(text.includes("for update") ? text.replace("order by", "and false order by") : text, values))));
+  assert.equal(await slow.connect(one.pass, other.pass), null);
+  assert.equal((await query("select 1 from sign_ins")).length, 1);
+});
+
+test("a password from before its sign-in was connected signs no device out, and one changed since does", async () => {
+  const [one, other] = [await person(), await person(1)];
+  const key = await keyFor(passFor(one.id, 5));
+  assert.equal(await made.connect(one.pass, other.pass), "connected");
+  assert.ok(await made.account(key));
+  await query('update neon_auth.account set "updatedAt" = now() where "userId" = $1', [other.id]);
+  assert.equal(await made.account(key), null);
+});
+
+test("a password reset ends the sessions of every other sign-in from before it", async () => {
+  const [one, google] = [await person(60), await person()];
+  await keyFor(one.pass);
+  assert.equal(await made.connect(one.pass, google.pass), "connected");
+  await query('update neon_auth.account set "updatedAt" = now() where "userId" = $1', [one.id]);
+  // Neon gave this pass after the reset, from a session of before it.
+  const late = { userId: google.id, issuedAt: new Date(Date.now() + 2000) };
+  assert.equal(await made.devices(late), null);
+  assert.deepEqual(await query('select 1 from neon_auth.session where "userId" = $1', [google.id]), []);
+  assert.equal((await query('select 1 from neon_auth.session where "userId" = $1', [one.id])).length, 1, "its own user's are Neon's to end");
+
+  // Signed in again since, by Google, the account opens, though another old session is only now ended.
+  await query(`insert into neon_auth.session ("userId", "createdAt") values ($1, now()), ($1, now() - interval '1 day')`, [google.id]);
+  assert.ok(await made.devices(late));
+  assert.equal((await query('select 1 from neon_auth.session where "userId" = $1', [google.id])).length, 1);
 });

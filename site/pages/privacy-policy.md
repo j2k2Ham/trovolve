@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 24, 2026
+Last updated: December 25, 2026
 
 This policy explains what {{name}} does with information about you and your photos. {{name}} is made by {{publisher}} ("we", "us"). If you have a question about it, write to {{supportEmail}}.
 
@@ -53,7 +53,7 @@ You can use the free version of {{name}} without an account. You need one to sta
 
 If you make an account, we keep:
 
-- your email address, and your name if you sign in with Apple or Google and they give it to us. Apple lets you hide your email address, and we then receive one that forwards to you;
+- your email address, that of each Apple or Google Account you connect to your account, and your name if you sign in with Apple or Google and they give it to us. Apple lets you hide your email address, and we then receive one that forwards to you;
 - how you sign in: a password, kept only in a scrambled form that we cannot read, or the identifier Apple or Google gives us for you. We never receive your Apple or Google password;
 - your sign-ins: when each was made and when it ends, with the internet address and the kind of browser or app it came from;
 - the devices you are signed in on: each one's name, its kind and when it was last used, so that you can see and remove them;

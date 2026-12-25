@@ -23,8 +23,8 @@ public enum AccountAnswer
 /// <param name="Answer">Whether they could.</param>
 /// <param name="Devices">The devices, latest first; empty when they could not.</param>
 /// <param name="Self">This device's own id among them.</param>
-/// <param name="HasPassword">Whether the account has a password; null when this device is signed in to none.</param>
-public sealed record AccountDevices(AccountAnswer Answer, IReadOnlyList<AccountDevice> Devices, string Self, bool? HasPassword);
+/// <param name="Account">What the account is signed in to with; null when this device is signed in to none.</param>
+public sealed record AccountDevices(AccountAnswer Answer, IReadOnlyList<AccountDevice> Devices, string Self, AccountRead? Account);
 
 /// <summary>How far a sign-in in the browser has got.</summary>
 public enum BrowserStage
@@ -35,7 +35,15 @@ public enum BrowserStage
     Done,
     /// <summary>It ended without signing in.</summary>
     Failed,
+    /// <summary>It was not begun: the person must sign in here again before another sign-in is connected.</summary>
+    SignInAgain,
 }
+
+/// <summary>What the browser did as it came back.</summary>
+/// <param name="Email">The address Google or Apple signed the person in with.</param>
+/// <param name="Provider">Which of the two.</param>
+/// <param name="Connected">It was connected to the account this device is signed in to, rather than signing the device in.</param>
+public sealed record BrowserReturned(string Email, AccountProvider Provider, bool Connected);
 
 /// <summary>The latest sign-in in the browser.</summary>
 /// <param name="Stage">How far it has got.</param>
@@ -168,19 +176,38 @@ public sealed class AccountSignIn
         return state;
     }
 
+    /// <summary>
+    /// Begins a sign-in with Google or Apple that is connected to the account this device is signed in to, so that both open
+    /// it. As it lets somebody in for good, the person must have signed in here within the last minutes.
+    /// </summary>
+    /// <exception cref="AccountException">It could not begin, and why.</exception>
+    public async Task<BrowserSignInState> StartConnectingAsync(AccountProvider provider, int port, CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try
+        {
+            if (Current() is not { } kept) throw new AccountException($"Sign in here first, then connect {provider}.");
+            if (await _server.PassAsync(kept.Session, ct) is not { } pass || !await _server.IsFreshAsync(pass, ct)) return new(BrowserStage.SignInAgain);
+            var begun = await StartBrowserAsync(provider, port, ct);
+            lock (_travelling) _trip = _trip! with { Connects = kept.Email };
+            return begun;
+        }
+        finally { _turn.Release(); }
+    }
+
     /// <summary>Gives up the sign-in in the browser: should the browser come back later, it signs nothing in.</summary>
     public void CancelBrowser()
     {
         lock (_travelling) _trip = null;
     }
 
-    /// <summary>The browser came back: signs this device in, or in again to the same account, and gives the account's email.</summary>
+    /// <summary>The browser came back: signs this device in, or in again to the same account, or connects the sign-in it brought to it.</summary>
     /// <param name="ticket">The mark of the sign-in it was sent out with, without which it is no browser of ours.</param>
     /// <param name="answer">What it brought back; null when Google or Apple gave none.</param>
     /// <param name="refusal">Neon's word for why there is no answer.</param>
     /// <param name="ct">Stops it only before the answer is used.</param>
     /// <exception cref="AccountException">This device was not signed in, and why.</exception>
-    public async Task<string> ReturnedAsync(string? ticket, string? answer, string? refusal, CancellationToken ct)
+    public async Task<BrowserReturned> ReturnedAsync(string? ticket, string? answer, string? refusal, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         Trip trip;
@@ -194,7 +221,7 @@ public sealed class AccountSignIn
             // The answer works once, so what follows is finished whoever has stopped waiting.
             var email = await FinishBrowserAsync(trip, answer, refusal, CancellationToken.None);
             End(trip, new(BrowserStage.Done));
-            return email;
+            return new(email, trip.Provider, trip.Connects is not null);
         }
         catch (AccountException ex)
         {
@@ -210,26 +237,58 @@ public sealed class AccountSignIn
             // Neon's word came by way of the browser, so only what looks like one is written down.
             var word = refusal is { Length: > 0 and <= 60 } && refusal.All(c => char.IsAsciiLetterLower(c) || c == '_') ? refusal : "nothing it knows";
             TrovolveLog.AccountFailed(_log, new AccountException($"The browser brought back {word}."), $"Signing in with {trip.Provider}");
-            throw new AccountException(refusal == "account_not_linked"
-                // Somebody signed up with this address and never confirmed it, perhaps not its owner. A code from its inbox settles whose it is.
-                ? $"Your email address has a Trovolve account that is not confirmed yet. Sign in with an emailed code once; after that, {trip.Provider} works too."
-                : $"{trip.Provider} did not sign you in. Try again, or sign in another way.");
+            // Somebody signed up with this address and never confirmed it, perhaps not its owner. A code from its inbox settles whose it is.
+            throw new AccountException((refusal == "account_not_linked", trip.Connects is not null) switch
+            {
+                (true, false) => $"Your email address has a Trovolve account that is not confirmed yet. Sign in with an emailed code once; after that, {trip.Provider} works too.",
+                (true, true) => $"The email address of that {trip.Provider} Account has a Trovolve account that is not confirmed yet. Sign out, sign in once with a code emailed to that address, then sign in here again and connect it.",
+                (false, false) => $"{trip.Provider} did not sign you in. Try again, or sign in another way.",
+                (false, true) => $"{trip.Provider} did not sign you in, so nothing was connected. Try again.",
+            });
         }
         var email = string.Empty;
         await InTurnAsync(async () =>
         {
             var person = await _server.FinishBrowserAsync(trip.Secret, answer, ct);
-            if (Current() is { } before && !IsSame(before.Email, person.Email))
+            if (trip.Connects is not null) await ConnectAsync(trip, person, ct);
+            else if (!await IsThisAccountAsync(person.Email, ct))
             {
-                // Not kept here, so it is ended there; should that fail it ends by itself within days.
-                try { await _server.EndSessionAsync(person.Session, ct); }
-                catch (AccountException ex) { TrovolveLog.AccountFailed(_log, ex, "Ending the other account's session"); }
-                throw new AccountException($"With {trip.Provider} you signed in as {person.Email}, which is another Trovolve account. Choose the one for {before.Email}, or sign out here first.");
+                await EndAsync(person.Session, ct);
+                throw new AccountException($"With {trip.Provider} you signed in as {person.Email}, which is another Trovolve account. Choose the one for {Current()!.Email}, or sign out here first.");
             }
-            await FinishAsync(person, $"{trip.Provider} signed you in, but Trovolve could not finish. Try again.", ct);
+            else await FinishAsync(person, $"{trip.Provider} signed you in, but Trovolve could not finish. Try again.", ct);
             email = person.Email;
         }, ct);
         return email;
+    }
+
+    /// <summary>Connects the person the browser signed in to the account of this device, which stays signed in as it was.</summary>
+    private async Task ConnectAsync(Trip trip, AccountSession person, CancellationToken ct)
+    {
+        try
+        {
+            // Signed out here meanwhile, or in to another: not the account the person was connecting to.
+            if (Current() is not { } kept || kept.Email != trip.Connects) throw new AccountException(Over);
+            if (await _server.PassAsync(person.Session, ct) is not { } theirs || await _server.PassAsync(kept.Session, ct) is not { } mine || !await _server.ConnectAsync(mine, theirs, ct))
+                throw new AccountException($"It is too long since you signed in here, so nothing was connected. Press Connect {trip.Provider} again.");
+            TrovolveLog.AccountConnected(_log, trip.Provider);
+        }
+        finally { await EndAsync(person.Session, ct); }
+    }
+
+    /// <summary>Ends a session not kept here; should that fail it ends by itself within days.</summary>
+    private async Task EndAsync(string session, CancellationToken ct)
+    {
+        try { await _server.EndSessionAsync(session, ct); }
+        catch (AccountException ex) { TrovolveLog.AccountFailed(_log, ex, "Ending a session not kept"); }
+    }
+
+    /// <summary>Whether signing in with this address stays in the account this device is signed in to, if it is to any.</summary>
+    private async Task<bool> IsThisAccountAsync(string email, CancellationToken ct)
+    {
+        if (Current() is not { } before || IsSame(before.Email, email)) return true;
+        // Its key ended there, this device is signed in to none.
+        return await _server.AccountAsync(before.Key, ct) is not { } account || account.SignIns.Any(s => IsSame(s.Email, email));
     }
 
     // Unless the person gave it up or began another meanwhile.
@@ -311,7 +370,7 @@ public sealed class AccountSignIn
     /// <summary>Signs in with an address, never over another account.</summary>
     private Task InTurnAsync(string address, Func<Task> signIn, CancellationToken ct) => InTurnAsync(async () =>
     {
-        if (Current() is { } before && !IsSame(before.Email, address)) throw new AccountException("Sign out first, then sign in with another email address.");
+        if (!await IsThisAccountAsync(address, ct)) throw new AccountException("Sign out first, then sign in with another email address.");
         await signIn();
     }, ct);
 
@@ -323,7 +382,6 @@ public sealed class AccountSignIn
         await _turn.WaitAsync(ct);
         try { await signIn(); }
         finally { _turn.Release(); }
-        TrovolveLog.AccountSignedIn(_log);
     }
 
     private async Task FinishAsync(AccountSession person, string unfinished, CancellationToken ct)
@@ -334,6 +392,7 @@ public sealed class AccountSignIn
             var id = Guid.Parse(await _self.SelfIdAsync(ct)).ToString("D");
             var key = await _server.AddDeviceAsync(pass, id, _device.Kind, await _self.SelfNameAsync(ct) ?? _device.Name, ct);
             Keep(new Kept(person.Email, key, person.Session));
+            TrovolveLog.AccountSignedIn(_log);
         }
         catch (Exception ex) when (ex is AccountException or IOException or UnauthorizedAccessException)
         {
@@ -353,7 +412,7 @@ public sealed class AccountSignIn
             return new(AccountAnswer.SignedOut, [], self, null);
         }
         var devices = await _server.PassAsync(kept.Session, ct) is { } pass ? await _server.DevicesAsync(pass, ct) : null;
-        return devices is null ? new(AccountAnswer.SignInAgain, [], self, account.HasPassword) : new(AccountAnswer.Done, devices, self, account.HasPassword);
+        return devices is null ? new(AccountAnswer.SignInAgain, [], self, account) : new(AccountAnswer.Done, devices, self, account);
     }
 
     /// <summary>Long enough, with a capital letter, a number, and a special character: neither a letter, a number nor a space.</summary>
@@ -423,7 +482,8 @@ public sealed class AccountSignIn
     /// <param name="Secret">What its answer opens nothing without.</param>
     /// <param name="State">How far it has got.</param>
     /// <param name="Back">The browser came back, as it may once.</param>
-    private sealed record Trip(string Ticket, AccountProvider Provider, string Secret, BrowserSignInState State, bool Back = false);
+    /// <param name="Connects">The address this device was signed in with, when the sign-in is to be connected to its account; null when it signs the device in.</param>
+    private sealed record Trip(string Ticket, AccountProvider Provider, string Secret, BrowserSignInState State, bool Back = false, string? Connects = null);
 
     /// <summary>What keeps this device signed in.</summary>
     /// <param name="Email">The account's email.</param>

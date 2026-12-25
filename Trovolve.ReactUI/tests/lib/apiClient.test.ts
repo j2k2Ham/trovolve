@@ -1219,6 +1219,17 @@ describe('the account', () => {
     expect(swr.mutate).toHaveBeenCalledWith(`${API}/account/devices`, undefined);
   });
 
+  it('connects Google or Apple in the browser, unless the person must sign in again first, and asks again for what opens the account', async () => {
+    const api = await load();
+    answering({ state: 'waiting', url: 'https://sign-in.example/x', problem: null });
+    expect(await api.connectInBrowser('apple')).toBe('https://sign-in.example/x');
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/browser/start`, init: { method: 'POST', body: '{"provider":"apple","connect":true}' } });
+    answering({ state: 'signInAgain', url: null, problem: null });
+    expect(await api.connectInBrowser('apple')).toBeNull();
+    await api.connectedByBrowser();
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account/devices`);
+  });
+
   it('has a password code emailed, sets the password with it, and signs in with it', async () => {
     const api = await load();
     answering({ available: true, email: null });

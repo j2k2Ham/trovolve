@@ -3,19 +3,20 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsWindow } from '../../components/SettingsWindow';
-import type { AccountAnswer, AccountDeviceDto, AccountDevicesDto, AccountDto } from '../../types';
+import type { AccountAnswer, AccountDeviceDto, AccountDevicesDto, AccountDto, AccountSignInDto } from '../../types';
 import { deferred } from '../deferred';
 
 // The account as the service keeps it, told to the page whenever it changes, as SWR would.
 const store = vi.hoisted(() => {
   const listeners = new Set<() => void>();
-  const at: { account: unknown; devices: unknown; browser: unknown; hasPassword: boolean } = { account: undefined, devices: {}, browser: undefined, hasPassword: false };
+  const at: { account: unknown; devices: unknown; browser: unknown; hasPassword: boolean; signIns: unknown[] } = { account: undefined, devices: {}, browser: undefined, hasPassword: false, signIns: [] };
   return { at, listeners, subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); } };
 });
 const api = vi.hoisted(() => ({
   useAccount: vi.fn(), useAccountDevices: vi.fn(), refreshAccount: vi.fn(), sendAccountCode: vi.fn(), signInToAccount: vi.fn(),
   sendPasswordCode: vi.fn(), signInWithPassword: vi.fn(), setAccountPassword: vi.fn(),
   startBrowserSignIn: vi.fn(), cancelBrowserSignIn: vi.fn(), signedInByBrowser: vi.fn(), useBrowserSignIn: vi.fn(),
+  connectInBrowser: vi.fn(), connectedByBrowser: vi.fn(),
   signOutOfAccount: vi.fn(), removeAccountDevice: vi.fn(), deleteAccount: vi.fn(), usePlan: vi.fn(() => ({})),
 }));
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
@@ -27,7 +28,9 @@ const onClose = vi.fn();
 const retry = vi.fn();
 
 const accountIs = (email: string | null) => { store.at.account = { available: true, email } satisfies AccountDto; store.listeners.forEach(l => l()); };
-const devicesAre = (state: AccountAnswer, ...devices: AccountDeviceDto[]) => { store.at.devices = { data: { state, hasPassword: state === 'signedOut' ? null : store.at.hasPassword, devices } satisfies AccountDevicesDto, mutate: retry }; store.listeners.forEach(l => l()); };
+const devicesAre = (state: AccountAnswer, ...devices: AccountDeviceDto[]) => { store.at.devices = { data: { state, hasPassword: state === 'signedOut' ? null : store.at.hasPassword, signIns: store.at.signIns as AccountSignInDto[], devices } satisfies AccountDevicesDto, mutate: retry }; store.listeners.forEach(l => l()); };
+const signIn = (email: string, ...ways: (keyof AccountSignInDto)[]): AccountSignInDto => ({ email, password: ways.includes('password'), google: ways.includes('google'), apple: ways.includes('apple') });
+const devices = () => within(screen.getByRole('list', { name: 'Signed in on' })).getAllByRole('listitem');
 const button = (name: string) => screen.getByRole('button', { name });
 const press = (name: string) => userEvent.click(button(name));
 const settings = () => render(<SettingsWindow settings={{ eraseAskTwice: true, distanceUnit: 'miles', phonesSeen: false, removeLocationWhenSharing: true }} onChange={vi.fn()} notify={notify} onClose={onClose} />);
@@ -40,7 +43,9 @@ beforeEach(() => {
   for (const signIn of [api.signInToAccount, api.signInWithPassword, api.setAccountPassword]) signIn.mockImplementation(async (email: string) => { accountIs(email); return store.at.account; });
   api.useBrowserSignIn.mockImplementation(() => ({ data: useSyncExternalStore(store.subscribe, () => store.at.browser) }));
   api.startBrowserSignIn.mockImplementation(async () => { store.at.browser = undefined; return 'https://sign-in.example/x'; });
+  api.cancelBrowserSignIn.mockResolvedValue(undefined);
   store.at.hasPassword = false;
+  store.at.signIns = [];
   store.at.account = { available: true, email: null };
   devicesAre('done', pc, phone);
 });
@@ -175,7 +180,7 @@ describe('Account in Settings', () => {
       await press('Continue with Google');
       api.signedInByBrowser.mockImplementation(async () => { devicesAre('done', pc); return store.at.account; });
       await browserIs('done');
-      expect(await screen.findByRole('listitem')).toHaveTextContent('Study PC');
+      await screen.findByText('Study PC');
       await press('Add a password…');
       expect(screen.queryByRole('button', { name: /^Continue with/ })).toBeNull();
     });
@@ -259,7 +264,7 @@ describe('Account in Settings', () => {
   it('lists the devices, and signs another out after a question that has Escape to itself', async () => {
     accountIs('jo@example.com');
     settings();
-    const [mine, other] = screen.getAllByRole('listitem');
+    const [mine, other] = devices();
     expect(mine).toHaveTextContent('Study PCComputer · This computer');
     expect(within(mine).queryByRole('button')).toBeNull();
     expect(other).toHaveTextContent(/Jo's iPhonePhone · Last used .*2026/);
@@ -275,7 +280,7 @@ describe('Account in Settings', () => {
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign out' }));
     expect(api.removeAccountDevice).toHaveBeenCalledWith('ph');
     expect(notify).toHaveBeenCalledWith("Signed out Jo's iPhone.", 'ok');
-    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(devices()).toHaveLength(1);
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -296,7 +301,7 @@ describe('Account in Settings', () => {
     expect(api.sendAccountCode).toHaveBeenCalledWith('jo@example.com');
     api.signInToAccount.mockImplementation(async () => { devicesAre('done', pc); return store.at.account; });
     await userEvent.type(screen.getByLabelText('Code'), '123456{Enter}');
-    expect(await screen.findByRole('listitem')).toHaveTextContent('Study PC');
+    expect(await screen.findByText('Study PC')).toBeInTheDocument();
   });
 
   it('says so while the devices are looked for, and why when they cannot be had', async () => {
@@ -308,6 +313,94 @@ describe('Account in Settings', () => {
     expect(screen.getByText('Trovolve could not reach your account.')).toBeInTheDocument();
     await press('Try again');
     expect(retry).toHaveBeenCalledOnce();
+  });
+
+  describe('connecting Google and Apple', () => {
+    const tab = () => ({ opener: window as unknown, location: { replace: vi.fn() }, close: vi.fn() });
+    const opening = (opened: ReturnType<typeof tab> | null) => vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window);
+    const browserIs = (state: 'done' | 'failed', problem: string | null = null) =>
+      act(async () => { store.at.browser = { state, url: null, problem }; store.listeners.forEach(l => l()); });
+    const row = (name: string) => within(screen.getByRole('list', { name: 'Google and Apple' })).getByText(name).closest('li')!;
+    const signedIn = (...signIns: AccountSignInDto[]) => { store.at.signIns = signIns; accountIs('jo@example.com'); devicesAre('done', pc); };
+    beforeEach(() => { store.at.browser = undefined; api.connectInBrowser.mockImplementation(async () => { store.at.browser = undefined; return 'https://sign-in.example/x'; }); });
+
+    it('says which are connected, with whichever address, and offers the others', async () => {
+      const opened = tab();
+      opening(opened);
+      signedIn(signIn('jo@example.com', 'apple'), signIn('jo2@example.com', 'apple'));
+      settings();
+      expect(row('Apple')).toHaveTextContent('Connected · jo@example.com, jo2@example.com');
+      expect(within(row('Apple')).queryByRole('button')).toBeNull();
+      expect(row('Google')).toHaveTextContent('Not connected');
+      await press('Connect Google');
+      expect(api.connectInBrowser).toHaveBeenCalledWith('google');
+      expect(opened.location.replace).toHaveBeenCalledWith('https://sign-in.example/x');
+      expect(screen.getByText(/Sign in with Google in the tab that opened/)).toBeInTheDocument();
+      await browserIs('done');
+      expect(notify).toHaveBeenCalledExactlyOnceWith('Google connected. It now opens this account too.', 'ok');
+      expect(api.connectedByBrowser).toHaveBeenCalledOnce();
+      expect(row('Google')).toBeInTheDocument();
+    });
+
+    it('says why nothing was connected, or could not begin, or be given up', async () => {
+      opening(null);
+      signedIn(signIn('jo@example.com'));
+      settings();
+      await press('Connect Apple');
+      await browserIs('failed', 'Apple did not sign you in, so nothing was connected. Try again.');
+      expect(notify).toHaveBeenCalledExactlyOnceWith('Apple did not sign you in, so nothing was connected. Try again.', 'error');
+      expect(api.connectedByBrowser).not.toHaveBeenCalled();
+
+      api.connectInBrowser.mockRejectedValueOnce(new Error('Trovolve could not reach your account.'));
+      await press('Connect Apple');
+      expect(notify).toHaveBeenLastCalledWith('Trovolve could not reach your account.', 'error');
+
+      await press('Connect Apple');
+      api.cancelBrowserSignIn.mockRejectedValueOnce(new Error('The program has stopped.'));
+      await press('Cancel');
+      await waitFor(() => expect(notify).toHaveBeenLastCalledWith('The program has stopped.', 'error'));
+      expect(row('Apple')).toBeInTheDocument();
+    });
+
+    it('asks for a code or the password first when the person signed in a while ago, never for Google or Apple', async () => {
+      const opened = tab();
+      opening(opened);
+      // The password goes with the other address, which this computer is not signed in with.
+      store.at.hasPassword = true;
+      signedIn(signIn('jo@example.com'), signIn('work@example.com', 'password'));
+      settings();
+      api.connectInBrowser.mockResolvedValueOnce(null);
+      await press('Connect Google');
+      expect(opened.close).toHaveBeenCalledOnce();
+      expect(screen.getByText(/Before Google is connected, sign in once more/)).toBeInTheDocument();
+      expect(screen.getByText(/Type the password of/)).toHaveTextContent('work@example.com');
+      expect(screen.queryByRole('button', { name: /^Continue with/ })).toBeNull();
+      await press('Cancel');
+
+      api.connectInBrowser.mockResolvedValueOnce(null);
+      await press('Connect Google');
+      // Signing in again forgets what was known of the account for a moment, as the page does.
+      api.signInWithPassword.mockImplementation(async (email: string) => { store.at.devices = {}; accountIs(email); return store.at.account; });
+      await userEvent.type(screen.getByLabelText('Password'), 'long enough');
+      await press('Connect Google');
+      expect(api.signInWithPassword).toHaveBeenCalledWith('work@example.com', 'long enough');
+      expect(await screen.findByText(/Sign in with Google in the tab that opened/)).toBeInTheDocument();
+      await press('Cancel');
+      expect(screen.queryByRole('list', { name: 'Google and Apple' })).toBeNull();
+    });
+
+    it('asks for a code where the account has no password, and for the password of the address signed in with where that has one', async () => {
+      opening(null);
+      signedIn(signIn('jo@example.com'));
+      settings();
+      api.connectInBrowser.mockResolvedValue(null);
+      await press('Connect Apple');
+      expect(screen.getByText(/We email a code to/)).toHaveTextContent('jo@example.com');
+      await press('Cancel');
+      act(() => { store.at.hasPassword = true; signedIn(signIn('work@example.com', 'password'), signIn('jo@example.com', 'password')); });
+      await press('Connect Apple');
+      expect(screen.getByText(/Type the password of/)).toHaveTextContent('jo@example.com');
+    });
   });
 
   it('says when this computer was signed out from another device', () => {
