@@ -1,6 +1,7 @@
 import React, { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { deleteAccount, refreshAccount, removeAccountDevice, sendAccountCode, sendPasswordCode, setAccountPassword, signInToAccount, signInWithPassword, signOutOfAccount, useAccount, useAccountDevices } from '../lib/apiClient';
-import type { AccountDeviceDto } from '../types';
+import { cancelBrowserSignIn, deleteAccount, refreshAccount, removeAccountDevice, sendAccountCode, sendPasswordCode, setAccountPassword, signedInByBrowser, signInToAccount, signInWithPassword, signOutOfAccount, startBrowserSignIn, useAccount, useAccountDevices, useBrowserSignIn } from '../lib/apiClient';
+import type { AccountDeviceDto, AccountProvider } from '../types';
+import { AppleLogo, GoogleLogo } from './AccountLogos';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { ToastKind } from './Toaster';
 
@@ -46,6 +47,33 @@ function PasswordField({ label, autoComplete, typed, rule }: PasswordFieldProps)
   );
 }
 
+const PROVIDERS = [{ provider: 'google', name: 'Google', Logo: GoogleLogo }, { provider: 'apple', name: 'Apple', Logo: AppleLogo }] as const;
+
+interface SigningInElsewhereProps {
+  /** With whom: Google or Apple. */
+  readonly name: string;
+  /** Their page. */
+  readonly url: string;
+  /** The person is back: signed in, or why not. */
+  onBack(problem: string | null): void;
+  onCancel(): void;
+}
+
+/** While the person signs in with Google or Apple in another tab. That tab may be closed there without a word, so this always offers it again. */
+function SigningInElsewhere({ name, url, onBack, onCancel }: SigningInElsewhereProps) {
+  const at = useBrowserSignIn().data;
+  const back = useEffectEvent(onBack);
+  const over = at !== undefined && at.state !== 'waiting';
+  const problem = at?.problem ?? null;
+  useEffect(() => { if (over) back(problem); }, [over, problem]);
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p role="status" className="text-[13px] text-t2">Sign in with {name} in the tab that opened, then come back here. If no tab opened, or you closed it, <a href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-t1 underline">open {name}&rsquo;s page</a>.</p>
+      <div><button type="button" onClick={onCancel} className="pill-quiet h-10 px-4 text-[14px]">Cancel</button></div>
+    </div>
+  );
+}
+
 interface SignInFormProps {
   /** The account's own address when signing in again, which cannot be another. */
   readonly known?: string;
@@ -61,12 +89,14 @@ interface SignInFormProps {
   notify(message: string, kind: ToastKind): void;
 }
 
-/** Signing in: the address, then its password, or the code that was sent to it, with a password to set where one was asked for. */
+/** Signing in: with Google or Apple in the browser, or the address, then its password, or the code that was sent to it, with a password to set where one was asked for. */
 function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify }: SignInFormProps) {
   const [way, setWay] = useState(first);
   const [email, setEmail] = useState(known ?? '');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Where the person went to sign in, and with whom, until they are back.
+  const [away, setAway] = useState<{ readonly name: string; readonly url: string }>();
   const code = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
   const setting = way === 'set';
@@ -83,6 +113,26 @@ function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify 
     await onSignedIn(account.email!, setting);
   });
 
+  const goTo = (provider: AccountProvider, name: string) => {
+    // Opened as the button is pressed, or the browser would take it for a pop-up; sent on once its address is known.
+    const tab = window.open('', '_blank');
+    return doing(async () => {
+      try {
+        const url = await startBrowserSignIn(provider);
+        if (tab) { tab.opener = null; tab.location.replace(url); }
+        setAway({ name, url });
+      } catch (e) {
+        tab?.close();
+        throw e;
+      }
+    });
+  };
+  const back = (problem: string | null) => {
+    setAway(undefined);
+    if (problem === null) void doing(async () => onSignedIn((await signedInByBrowser()).email!, false));
+    else notify(problem, 'error');
+  };
+
   const main = `${label === 'Delete account' ? 'pill-rose' : 'pill-brand'} h-10 px-5 text-[14px]`;
   const quiet = 'pill-quiet h-10 px-4 text-[14px]';
   const cancel = onCancel && <button type="button" onClick={onCancel} className={quiet}>Cancel</button>;
@@ -90,6 +140,18 @@ function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify 
   const addressField = known === undefined
     && <label className="flex flex-col gap-1 text-[13px] text-t2">Email address<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className={field} /></label>;
 
+  // Deleting asks for more than a browser that may already be signed in to Google or Apple by itself.
+  const browser = !setting && label !== 'Delete account' && (
+    <div role="group" aria-label="Other ways to sign in" className="mt-1 flex flex-wrap gap-2.5 border-t border-line pt-3.5">
+      {PROVIDERS.map(({ provider, name, Logo }) => (
+        <button key={provider} type="button" disabled={busy} onClick={() => void goTo(provider, name)} className={`${quiet} inline-flex items-center gap-2`}><Logo />Continue with {name}</button>
+      ))}
+    </div>
+  );
+
+  if (away) {
+    return <SigningInElsewhere {...away} onBack={back} onCancel={() => { setAway(undefined); void doing(cancelBrowserSignIn); }} />;
+  }
   if (way === 'password') {
     return (
       <form noValidate className="flex flex-col gap-2.5" onSubmit={e => { e.preventDefault(); void signIn(); }}>
@@ -102,6 +164,7 @@ function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify 
           {either && <button type="button" disabled={busy} onClick={() => setWay('code')} className={quiet}>Use an emailed code</button>}
           {cancel}
         </div>
+        {browser}
       </form>
     );
   }
@@ -115,6 +178,7 @@ function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify 
           {either && <button type="button" disabled={busy} onClick={() => setWay('password')} className={quiet}>{setting ? 'Back' : 'Use a password'}</button>}
           {cancel}
         </div>
+        {browser}
       </form>
     );
   }
@@ -190,7 +254,7 @@ function Devices({ email, onRemove, onSignedOut, notify }: { readonly email: str
   return <div className="flex flex-col gap-2"><h3 id={heading} className="text-[14px] font-medium">Signed in on</h3>{body}</div>;
 }
 
-/** Account, in Settings on a computer: signing in with an emailed code or a password, the devices signed in, signing out and deleting the account. Nothing where there are no accounts. */
+/** Account, in Settings on a computer: signing in with an emailed code, a password, Google or Apple, the devices signed in, signing out and deleting the account. Nothing where there are no accounts. */
 export function AccountSettings({ notify, onAsking }: Props) {
   const account = useAccount().data;
   const hasPassword = useAccountDevices(Boolean(account?.email)).data?.hasPassword ?? undefined;
@@ -269,7 +333,7 @@ export function AccountSettings({ notify, onAsking }: Props) {
       {body}
       {question?.about === 'signOut' && (
         <ConfirmDialog small tone="brand" busy={busy} title="Sign out on this computer?" confirmLabel="Sign out" onCancel={() => ask()} onConfirm={() => void carryOut(signOut)}>
-          <p>Your photos, backups and settings stay as they are. To sign in again, you need your password or a new code.</p>
+          <p>Your photos, backups and settings stay as they are. Sign in again whenever you like, as you did before.</p>
         </ConfirmDialog>
       )}
       {question?.about === 'remove' && (

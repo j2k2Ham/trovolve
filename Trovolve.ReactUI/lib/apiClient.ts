@@ -1,5 +1,5 @@
 import useSWR, { mutate } from 'swr';
-import type { AboutDocument, AboutDto, AccountAnswer, AccountDevicesDto, AccountDto, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
+import type { AboutDocument, AboutDto, AccountAnswer, AccountBrowserDto, AccountDevicesDto, AccountDto, AccountProvider, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
 
 import { API_BASE } from './apiBase';
 
@@ -408,10 +408,40 @@ export function setAccountPassword(email: string, code: string, password: string
 }
 
 async function signedIn(way: string, typed: Record<string, string>): Promise<AccountDto> {
-  const account = await json<AccountDto>(`${accountUrl}/${way}`, { method: 'POST', body: JSON.stringify(typed) });
+  return nowSignedIn(await json<AccountDto>(`${accountUrl}/${way}`, { method: 'POST', body: JSON.stringify(typed) }));
+}
+
+async function nowSignedIn(account: AccountDto): Promise<AccountDto> {
   // Whatever devices were listed before are forgotten, as they may be another account's.
   await Promise.all([mutate(accountUrl, account, { revalidate: false }), mutate(accountDevicesUrl, undefined)]);
   return account;
+}
+
+const accountBrowserUrl = `${accountUrl}/browser`;
+
+/**
+ * How far a sign-in in the browser has got, asked every second while it is under way: behind the tab the
+ * person signs in on too, so that it is done when they come back.
+ */
+export function useBrowserSignIn() {
+  return useSWR<AccountBrowserDto>(accountBrowserUrl, json, { refreshInterval: latest => (latest?.state === 'waiting' ? 1000 : 0), refreshWhenHidden: true });
+}
+
+/** Begins a sign-in with Google or Apple; answers with where to send the browser. */
+export async function startBrowserSignIn(provider: AccountProvider): Promise<string> {
+  const begun = await json<AccountBrowserDto>(`${accountBrowserUrl}/start`, { method: 'POST', body: JSON.stringify({ provider }) });
+  await mutate(accountBrowserUrl, begun, { revalidate: false });
+  return begun.url!;
+}
+
+/** Gives up the sign-in in the browser, so that it signs nothing in should the person finish it later. */
+export async function cancelBrowserSignIn() {
+  await json<AccountBrowserDto>(`${accountBrowserUrl}/cancel`, { method: 'POST' });
+}
+
+/** The account, once the browser has signed this device in. */
+export async function signedInByBrowser(): Promise<AccountDto> {
+  return nowSignedIn(await json<AccountDto>(accountUrl));
 }
 
 /** Signs this device out; answers whether the account's server was told. */

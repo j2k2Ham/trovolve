@@ -58,6 +58,39 @@ public sealed class AccountEndpointsTests
     }
 
     [Test]
+    public async Task Google_And_Apple_Sign_In_Through_The_Browser_Which_Ends_On_A_Page_Of_Ours(CancellationToken ct)
+    {
+        await Assert.That((await PostAsync("account/browser/start", ct, new { provider = "google" })).Text()).IsEqualTo("""{"state":"waiting","url":"https://sign-in.example/Google","problem":null}""");
+        await PostAsync("account/browser/start", ct, new { provider = "apple" });
+        await Assert.That((await GetAsync("account/browser", ct)).Text()).IsEqualTo("""{"state":"waiting","url":"https://sign-in.example/Apple","problem":null}""");
+        // Back to the port the page asks this program on.
+        await Assert.That(_server.Asked[0]).EndsWith($"back to {Http.Get("account").Url.Port}");
+
+        // The browser itself comes back, without the header only the page sends.
+        var back = await _api.SendAsync(Http.Get($"account/browser/back?ticket={_server.Ticket}&neon_auth_session_verifier=answer"), ct);
+        await Assert.That((back.StatusCode, back.Headers.GetValues("Content-Type").Single(), back.Headers.GetValues("Cache-Control").Single())).IsEqualTo((HttpStatusCode.OK, "text/html; charset=utf-8", "no-store"));
+        await Assert.That(back.Text()).Contains("<h1>You are signed in</h1><p>Trovolve is signed in as jo@example.com.</p>");
+        await Assert.That((await GetAsync("account/browser", ct)).Text()).IsEqualTo("""{"state":"done","url":null,"problem":null}""");
+        await Assert.That((await GetAsync("account", ct)).Text()).IsEqualTo("""{"available":true,"email":"jo@example.com"}""");
+    }
+
+    [Test]
+    public async Task A_Browser_That_Did_Not_Sign_In_Is_Told_Why_And_Nothing_It_Carries_Is_Run(CancellationToken ct)
+    {
+        _server.BrowserOpens = "<b>@example.com";
+        await PostAsync("account/sign-in", ct, new { email = "jo@example.com", code = "123456" });
+        await PostAsync("account/browser/start", ct, new { provider = "google" });
+        var other = (await _api.SendAsync(Http.Get($"account/browser/back?ticket={_server.Ticket}&neon_auth_session_verifier=answer"), ct)).Text();
+        await Assert.That(other).Contains("<h1>You are not signed in</h1><p>With Google you signed in as &lt;b&gt;@example.com, which is another Trovolve account.");
+        await Assert.That((await _api.SendAsync(Http.Get("account/browser/back?ticket=%3Cscript%3E&error=%3Cscript%3E"), ct)).Text()).Contains("That sign-in is over.").And.DoesNotContain("<script>");
+
+        await PostAsync("account/browser/start", ct, new { provider = "google" });
+        await Assert.That((await PostAsync("account/browser/cancel", ct)).Text()).IsEqualTo("""{"state":"failed","url":null,"problem":"That sign-in is over. Try again."}""");
+        foreach (var body in new object?[] { null, new { provider = "nobody" } })
+            await Assert.That((await PostAsync("account/browser/start", ct, body)).StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
     public async Task Deleting_Says_When_The_Person_Must_Sign_In_Again_First(CancellationToken ct)
     {
         await PostAsync("account/sign-in", ct, new { email = "jo@example.com", code = "123456" });
@@ -82,6 +115,7 @@ public sealed class AccountEndpointsTests
     {
         await Assert.That((await _api.SendAsync(Http.Get("account"), ct)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
         await Assert.That((await _api.SendAsync(Http.Get("account/devices"), ct)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await Assert.That((await _api.SendAsync(Http.Post("account/browser/start"), ct)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
         await Assert.That((await _api.SendAsync(Http.Post("account/delete"), ct)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
     }
 
@@ -93,6 +127,7 @@ public sealed class AccountEndpointsTests
         {
             await Assert.That((await api.SendAsync(Http.Get("account").FromClient(), ct)).Text()).IsEqualTo("""{"available":false,"email":null}""");
             await Assert.That((await api.SendAsync(Http.Post("account/code").FromClient(), ct)).StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+            await Assert.That((await api.SendAsync(Http.Get("account/browser/back"), ct)).StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         }
     }
 }

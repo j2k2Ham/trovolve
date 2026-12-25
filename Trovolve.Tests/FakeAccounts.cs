@@ -72,6 +72,26 @@ internal sealed class FakeAccountServer : IAccountServer
         return Task.CompletedTask;
     }
 
+    /// <summary>The account Google or Apple opens.</summary>
+    public string BrowserOpens { get; set; } = "jo@example.com";
+    /// <summary>The ticket of the last sign-in begun in the browser.</summary>
+    public string Ticket { get; private set; } = string.Empty;
+
+    /// <inheritdoc />
+    public Task<BrowserSignIn> StartBrowserAsync(AccountProvider provider, int port, string ticket, CancellationToken ct)
+    {
+        Ask($"browser to {provider} back to {port}", ct);
+        Ticket = ticket;
+        return Task.FromResult(new BrowserSignIn($"https://sign-in.example/{provider}", $"secret of {ticket}"));
+    }
+
+    /// <inheritdoc />
+    public Task<AccountSession> FinishBrowserAsync(string secret, string answer, CancellationToken ct)
+    {
+        Ask("browser back", ct);
+        return secret == $"secret of {Ticket}" && answer == "answer" ? Task.FromResult(Session(BrowserOpens)) : throw new AccountException("Not the answer.");
+    }
+
     private AccountSession Session(string email)
     {
         var session = $"session-{++_made}";

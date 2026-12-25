@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Web;
 using Trovolve.Api.Http;
 using Trovolve.Application.Accounts;
 using Trovolve.Contracts.Accounts;
@@ -7,7 +8,7 @@ using Trovolve.Domain.Services;
 
 namespace Trovolve.Api.Endpoints;
 
-/// <summary>The person's Trovolve account: signing in with an emailed code or a password, the devices signed in, signing out and deleting it.</summary>
+/// <summary>The person's Trovolve account: signing in with an emailed code, a password, Google or Apple, the devices signed in, signing out and deleting it.</summary>
 /// <param name="account">The account; null in a program that has none yet, as the phones' do.</param>
 internal sealed class AccountEndpoints(AccountSignIn? account)
 {
@@ -54,6 +55,56 @@ internal sealed class AccountEndpoints(AccountSignIn? account)
         await account.SetPasswordAsync(typed.Email, typed.Code, typed.Password, ct);
         return await StateAsync(req, ct);
     }, ct);
+
+    /// <summary>POST /api/account/browser/start: begins a sign-in with Google or Apple, and says where to send the browser.</summary>
+    public Task<ApiResponse> StartBrowserAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, async account =>
+    {
+        var asked = (await req.ReadJsonAsync<AccountBrowserRequest>(ApiJson.Reading, ct))?.Provider;
+        AccountProvider? provider = asked switch { "google" => AccountProvider.Google, "apple" => AccountProvider.Apple, _ => null };
+        if (provider is null) return await Answers.RefuseAsync(req, HttpStatusCode.BadRequest, "Trovolve signs in with Google or Apple.", ct);
+        // The browser comes back to the port the page itself reached this program on.
+        return await Answers.JsonAsync(req, Shown(await account.StartBrowserAsync(provider.Value, req.Url.Port, ct)), ct);
+    }, ct);
+
+    /// <summary>GET /api/account/browser: how far that sign-in has got.</summary>
+    public Task<ApiResponse> BrowserAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, account => Answers.JsonAsync(req, Shown(account.Browser), ct), ct);
+
+    /// <summary>POST /api/account/browser/cancel: gives it up.</summary>
+    public Task<ApiResponse> CancelBrowserAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, account =>
+    {
+        account.CancelBrowser();
+        return Answers.JsonAsync(req, Shown(account.Browser), ct);
+    }, ct);
+
+    /// <summary>
+    /// GET /api/account/browser/back: the browser, back from Google or Apple. It is a page's own address, so it cannot carry
+    /// the header the page sends: the ticket, which only the browser sent out has, stands in for it.
+    /// </summary>
+    public async Task<ApiResponse> BrowserBackAsync(ApiRequest req, CancellationToken ct)
+    {
+        if (_account is null) return req.CreateResponse(HttpStatusCode.NotFound);
+        var brought = HttpUtility.ParseQueryString(req.Url.Query);
+        try { return await PageAsync(req, "You are signed in", $"Trovolve is signed in as {await _account.ReturnedAsync(brought["ticket"], brought["neon_auth_session_verifier"], brought["error"], ct)}.", ct); }
+        catch (AccountException ex) { return await PageAsync(req, "You are not signed in", ex.Message, ct); }
+    }
+
+    /// <summary>The page the person's browser ends on.</summary>
+    private static async Task<ApiResponse> PageAsync(ApiRequest req, string heading, string words, CancellationToken ct)
+    {
+        var page = req.CreateResponse();
+        page.Headers.Add("Content-Type", "text/html; charset=utf-8");
+        page.Headers.Add("Cache-Control", "no-store");
+        page.Headers.Add("Referrer-Policy", "no-referrer");
+        page.Headers.Add("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+        await page.WriteStringAsync($$"""
+            <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{{heading}} · Trovolve</title>
+            <style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui,sans-serif;max-width:32em;margin:18vh auto 0;padding:0 1.5em;overflow-wrap:anywhere}h1{font-size:1.5em}</style></head>
+            <body><main><h1>{{heading}}</h1><p>{{HttpUtility.HtmlEncode(words)}}</p><p>You can close this tab and go back to Trovolve.</p></main></body></html>
+            """, ct);
+        return page;
+    }
+
+    private static AccountBrowserDto Shown(BrowserSignInState at) => new() { State = JsonNamingPolicy.CamelCase.ConvertName(at.Stage.ToString()), Url = at.Address, Problem = at.Problem };
 
     /// <summary>POST /api/account/sign-out: signs this device out.</summary>
     public Task<ApiResponse> SignOutAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, async account =>

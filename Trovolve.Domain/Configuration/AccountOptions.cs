@@ -18,6 +18,7 @@ public sealed class AccountOptions
     /// <summary>Whether both addresses are given, each HTTPS or this machine's own.</summary>
     public bool Ready => Safe(AuthUrl) && Safe(ServerUrl);
 
-    private static bool Safe(string address)
+    /// <summary>Whether an address is HTTPS, or this machine's own.</summary>
+    public static bool Safe(string address)
         => Uri.TryCreate(address, UriKind.Absolute, out var to) && (to.Scheme == Uri.UriSchemeHttps || (to.Scheme == Uri.UriSchemeHttp && to.IsLoopback));
 }

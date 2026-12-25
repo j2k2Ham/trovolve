@@ -138,6 +138,51 @@ test.describe('the account, in Settings on a computer', () => {
     for (const log of readdirSync(logs)) expect(readFileSync(join(logs, log), 'utf8')).not.toMatch(/([Ff]irst|Second) password|jo@example\.com/);
   });
 
+  test('signs in with Google or Apple in a tab of its own, after saying no once, and not to another account over this one', async ({ page, program, servers }) => {
+    await page.goto('/');
+    const window = await settings(page);
+    const away = async (name: string, says: string) => {
+      const [tab] = await Promise.all([page.waitForEvent('popup'), window.getByRole('button', { name: `Continue with ${name}` }).click()]);
+      await expect(window.getByRole('status')).toContainText(`Sign in with ${name} in the tab that opened`);
+      await tab.getByRole('link', { name: says, exact: true }).click();
+      return tab;
+    };
+
+    const refused = await away('Google', 'No');
+    await expect(refused.getByRole('heading', { name: 'You are not signed in' })).toBeVisible();
+    await expect(message(page, 'Google did not sign you in. Try again, or sign in another way.')).toBeVisible();
+
+    const [left] = await Promise.all([page.waitForEvent('popup'), window.getByRole('button', { name: 'Continue with Apple' }).click()]);
+    await expect(window.getByRole('link', { name: /open Apple.s page/ })).toBeVisible();
+    await accessible(page, 'Settings, signing in with Apple');
+    await window.getByRole('button', { name: 'Cancel' }).click();
+    await expect(window.getByRole('button', { name: 'Continue with Apple' })).toBeEnabled();
+    // Finished after it was given up, it signs nothing in.
+    await left.getByRole('link', { name: 'Yes, sign in' }).click();
+    await expect(left.getByText('That sign-in is over. Try again.')).toBeVisible();
+    expect(servers.devices.size).toBe(0);
+
+    const tab = await away('Google', 'Yes, sign in');
+    await expect(tab.getByRole('heading', { name: 'You are signed in' })).toBeVisible();
+    await accessible(tab, 'The page the browser ends on');
+    await expect(message(page, 'Signed in as jo@example.com.')).toBeVisible();
+    await expect(window.getByRole('listitem')).toHaveCount(1);
+    // The answer works once: the same page loaded again changes nothing.
+    await tab.reload();
+    await expect(tab.getByText('That sign-in is over. Try again.')).toBeVisible();
+
+    [servers.lasting, servers.browserOpens] = [false, 'sam@example.com'];
+    await page.reload();
+    await settings(page);
+    await window.getByRole('button', { name: 'Sign in again' }).click();
+    await away('Apple', 'Yes, sign in');
+    await expect(message(page, /With Apple you signed in as sam@example\.com, which is another Trovolve account/)).toBeVisible();
+    await expect(window.getByText('Signed in as jo@example.com')).toBeVisible();
+
+    const logs = join(program.data, 'logs');
+    for (const log of readdirSync(logs)) expect(readFileSync(join(logs, log), 'utf8')).not.toMatch(/@example\.com|session_challenge|verifier/);
+  });
+
   test('signed out from another device, it says so when Settings is opened', async ({ page, servers }) => {
     await page.goto('/');
     await signIn(page);

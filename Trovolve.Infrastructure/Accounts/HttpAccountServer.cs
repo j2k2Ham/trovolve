@@ -63,14 +63,38 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
         if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
     }
 
+    /// <inheritdoc />
+    public async Task<BrowserSignIn> StartBrowserAsync(AccountProvider provider, int port, string ticket, CancellationToken ct)
+    {
+        // Neon returns only to a web address it trusts, so our server's own page hands the browser on to this computer.
+        var back = $"{options.ServerUrl.TrimEnd('/')}/return?port={port}&ticket={ticket}";
+        var wanted = new BrowserWanted(provider == AccountProvider.Google ? "google" : "apple", back, DisableRedirect: true);
+        using var answer = await AuthAsync(HttpMethod.Post, "sign-in/social", null, Body(wanted, HttpAccountJson.Default.BrowserWanted), ct);
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+        var begun = await ReadAsync(answer, HttpAccountJson.Default.BrowserBegun, ct);
+        // The person's browser is sent there, so it is a web page or nothing.
+        if (!AccountOptions.Safe(begun.Url)) throw new AccountException(Later);
+        return new BrowserSignIn(begun.Url, string.Join("; ", Cookies(answer)));
+    }
+
+    /// <inheritdoc />
+    public async Task<AccountSession> FinishBrowserAsync(string secret, string answer, CancellationToken ct)
+    {
+        using var signedIn = await AuthAsync(HttpMethod.Get, $"get-session?neon_auth_session_verifier={Uri.EscapeDataString(answer)}", secret, null, ct);
+        return await SessionAsync(signedIn, ct);
+    }
+
+    /// <summary>The cookies an answer sets, each as "name=value".</summary>
+    private static IEnumerable<string> Cookies(HttpResponseMessage answer)
+        => answer.Headers.TryGetValues("Set-Cookie", out var set) ? set.Select(c => c.Split(';')[0]) : [];
+
     /// <summary>The session a sign-in answered with.</summary>
     private static async Task<AccountSession> SessionAsync(HttpResponseMessage answer, CancellationToken ct)
     {
         if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
         var person = await ReadAsync(answer, HttpAccountJson.Default.SignedInPerson, ct);
-        var cookies = answer.Headers.TryGetValues("Set-Cookie", out var set) ? set : [];
         // Its name, with what comes before it, is Neon's to choose, so the cookie is kept as "name=value".
-        var session = cookies.Select(c => c.Split(';')[0]).FirstOrDefault(c => c.Contains("session_token=", StringComparison.Ordinal));
+        var session = Cookies(answer).FirstOrDefault(c => c.Contains("session_token=", StringComparison.Ordinal));
         return session is null ? throw new AccountException(Later) : new AccountSession(person.User.Email, session);
     }
 
@@ -211,6 +235,8 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     internal sealed record PasswordTyped(string Email, string Password);
     internal sealed record PasswordChosen(string Email, string Otp, string Password);
     internal sealed record NewPerson(string Email, string Password, string Name);
+    internal sealed record BrowserWanted(string Provider, [property: JsonPropertyName("callbackURL")] string CallbackUrl, bool DisableRedirect);
+    internal sealed record BrowserBegun(string Url);
     internal sealed record Person(string Email);
     internal sealed record SignedInPerson(Person User);
     internal sealed record PassGiven(string Token);
@@ -230,6 +256,8 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
 [JsonSerializable(typeof(HttpAccountServer.PasswordTyped))]
 [JsonSerializable(typeof(HttpAccountServer.PasswordChosen))]
 [JsonSerializable(typeof(HttpAccountServer.NewPerson))]
+[JsonSerializable(typeof(HttpAccountServer.BrowserWanted))]
+[JsonSerializable(typeof(HttpAccountServer.BrowserBegun))]
 [JsonSerializable(typeof(AccountRead))]
 [JsonSerializable(typeof(HttpAccountServer.SignedInPerson))]
 [JsonSerializable(typeof(HttpAccountServer.PassGiven))]

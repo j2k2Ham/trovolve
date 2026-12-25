@@ -304,4 +304,105 @@ public sealed class AccountSignInTests
         (_secrets.Available, _server.Available) = (true, false);
         await Assert.That(Started().Available).IsFalse();
     }
+
+    [Test]
+    [Arguments(AccountProvider.Google)]
+    [Arguments(AccountProvider.Apple)]
+    public async Task The_Browser_Coming_Back_Signs_This_Device_In_Once(AccountProvider provider, CancellationToken ct)
+    {
+        var account = Started();
+        var begun = await account.StartBrowserAsync(provider, 7071, ct);
+        await Assert.That(begun).IsEqualTo(new BrowserSignInState(BrowserStage.Waiting, $"https://sign-in.example/{provider}"));
+        await Assert.That(account.Browser).IsEqualTo(begun);
+        await Assert.That(_server.Asked).IsEquivalentTo([$"browser to {provider} back to 7071"]);
+
+        await Assert.That(await account.ReturnedAsync(_server.Ticket, "answer", null, ct)).IsEqualTo("jo@example.com");
+        await Assert.That((account.Email, account.Browser)).IsEqualTo(("jo@example.com", new BrowserSignInState(BrowserStage.Done)));
+        // The same address loaded again, as by the Back button, asks nothing and changes nothing.
+        var asked = _server.Asked.Count;
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct)))!.Message).IsEqualTo("That sign-in is over. Try again.");
+        await Assert.That((_server.Asked.Count, account.Browser.Stage, account.Email)).IsEqualTo((asked, BrowserStage.Done, "jo@example.com"));
+    }
+
+    [Test]
+    public async Task A_Browser_Trovolve_Did_Not_Send_Out_Is_Not_Listened_To(CancellationToken ct)
+    {
+        var account = Started();
+        await Assert.That(account.Browser).IsEqualTo(new BrowserSignInState(BrowserStage.Failed, Problem: "That sign-in is over. Try again."));
+        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(null, "answer", null, ct));
+        await account.StartBrowserAsync(AccountProvider.Google, 7071, ct);
+        var first = _server.Ticket;
+        await Assert.That(first.Length).IsEqualTo(32);
+        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync("another", "answer", "access_denied", ct));
+        await Assert.That(account.Browser.Stage).IsEqualTo(BrowserStage.Waiting);
+
+        // Begun again, only the newest counts; given up, none does.
+        await account.StartBrowserAsync(AccountProvider.Google, 7071, ct);
+        await Assert.That(_server.Ticket).IsNotEqualTo(first);
+        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(first, "answer", null, ct));
+        account.CancelBrowser();
+        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct));
+        await Assert.That((account.Email, _server.Asked.Contains("browser back"))).IsEqualTo((null, false));
+    }
+
+    [Test]
+    [Arguments(null, "access_denied", "Google did not sign you in. Try again, or sign in another way.", "access_denied")]
+    [Arguments("", null, "Google did not sign you in. Try again, or sign in another way.", "nothing it knows")]
+    [Arguments(null, "", "Google did not sign you in. Try again, or sign in another way.", "nothing it knows")]
+    [Arguments(null, "jo@example.com", "Google did not sign you in. Try again, or sign in another way.", "nothing it knows")]
+    [Arguments(null, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Google did not sign you in. Try again, or sign in another way.", "nothing it knows")]
+    [Arguments(null, "account_not_linked", "Your email address has a Trovolve account that is not confirmed yet. Sign in with an emailed code once; after that, Google works too.", "account_not_linked")]
+    public async Task Back_With_No_Answer_It_Says_Why_And_Logs_Only_A_Word_Neon_Could_Have_Said(string? answer, string? refusal, string words, string logged, CancellationToken ct)
+    {
+        var account = Started();
+        await account.StartBrowserAsync(AccountProvider.Google, 7071, ct);
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, answer, refusal, ct)))!.Message).IsEqualTo(words);
+        await Assert.That((account.Browser, account.Email)).IsEqualTo((new BrowserSignInState(BrowserStage.Failed, Problem: words), null));
+        await Assert.That(_log.Lines.Single().Error!.Message).IsEqualTo($"The browser brought back {logged}.");
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("end session")]
+    public async Task Another_Account_Is_Not_Signed_In_Over_This_One_And_Its_Session_Is_Ended(string fails, CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        (_server.BrowserOpens, _server.Fails) = ("sam@example.com", fails);
+        await account.StartBrowserAsync(AccountProvider.Apple, 7071, ct);
+        var refused = await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct));
+        await Assert.That(refused!.Message).IsEqualTo("With Apple you signed in as sam@example.com, which is another Trovolve account. Choose the one for jo@example.com, or sign out here first.");
+        await Assert.That((account.Email, _server.Devices.Count, _server.Sessions.Count)).IsEqualTo(("jo@example.com", 1, fails.Length == 0 ? 1 : 2));
+        await Assert.That(_log.Lines.Any(l => l.ToString()!.Contains("example.com", StringComparison.OrdinalIgnoreCase))).IsFalse();
+
+        // The same account, however its address is written, signs in again.
+        (_server.BrowserOpens, _server.Fails) = ("JO@example.com", string.Empty);
+        await account.StartBrowserAsync(AccountProvider.Apple, 7071, ct);
+        await account.ReturnedAsync(_server.Ticket, "answer", null, ct);
+        await Assert.That(account.Browser.Stage).IsEqualTo(BrowserStage.Done);
+    }
+
+    [Test]
+    public async Task A_Browser_Sign_In_That_Cannot_Begin_Or_Be_Finished_Says_So(CancellationToken ct)
+    {
+        var account = Started();
+        _server.Fails = "browser to Google back to 7071";
+        await Assert.ThrowsAsync<AccountException>(() => account.StartBrowserAsync(AccountProvider.Google, 7071, ct));
+        await account.StartBrowserAsync(AccountProvider.Apple, 7071, ct);
+        _server.Fails = "add device";
+        var stopped = await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct));
+        await Assert.That(stopped!.Message).IsEqualTo("Apple signed you in, but Trovolve could not finish. Try again.");
+        await Assert.That((account.Browser.Problem, account.Email)).IsEqualTo((stopped.Message, null));
+    }
+
+    [Test]
+    public async Task Given_Up_As_The_Browser_Comes_Back_It_Stays_Given_Up_And_The_Answer_Is_Used_Whoever_Has_Gone(CancellationToken ct)
+    {
+        using var gone = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var account = Started();
+        await account.StartBrowserAsync(AccountProvider.Google, 7071, ct);
+        _server.Meanwhile = what => { if (what == "browser back") { account.CancelBrowser(); gone.Cancel(); } };
+        await account.ReturnedAsync(_server.Ticket, "answer", null, gone.Token);
+        await Assert.That((account.Email, account.Browser.Stage)).IsEqualTo(("jo@example.com", BrowserStage.Failed));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, gone.Token));
+    }
 }

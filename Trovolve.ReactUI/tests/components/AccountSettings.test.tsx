@@ -9,12 +9,13 @@ import { deferred } from '../deferred';
 // The account as the service keeps it, told to the page whenever it changes, as SWR would.
 const store = vi.hoisted(() => {
   const listeners = new Set<() => void>();
-  const at: { account: unknown; devices: unknown; hasPassword: boolean } = { account: undefined, devices: {}, hasPassword: false };
+  const at: { account: unknown; devices: unknown; browser: unknown; hasPassword: boolean } = { account: undefined, devices: {}, browser: undefined, hasPassword: false };
   return { at, listeners, subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); } };
 });
 const api = vi.hoisted(() => ({
   useAccount: vi.fn(), useAccountDevices: vi.fn(), refreshAccount: vi.fn(), sendAccountCode: vi.fn(), signInToAccount: vi.fn(),
   sendPasswordCode: vi.fn(), signInWithPassword: vi.fn(), setAccountPassword: vi.fn(),
+  startBrowserSignIn: vi.fn(), cancelBrowserSignIn: vi.fn(), signedInByBrowser: vi.fn(), useBrowserSignIn: vi.fn(),
   signOutOfAccount: vi.fn(), removeAccountDevice: vi.fn(), deleteAccount: vi.fn(), usePlan: vi.fn(() => ({})),
 }));
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
@@ -37,6 +38,8 @@ beforeEach(() => {
   api.useAccount.mockImplementation(() => ({ data: useSyncExternalStore(store.subscribe, () => store.at.account) }));
   api.useAccountDevices.mockImplementation(() => useSyncExternalStore(store.subscribe, () => store.at.devices));
   for (const signIn of [api.signInToAccount, api.signInWithPassword, api.setAccountPassword]) signIn.mockImplementation(async (email: string) => { accountIs(email); return store.at.account; });
+  api.useBrowserSignIn.mockImplementation(() => ({ data: useSyncExternalStore(store.subscribe, () => store.at.browser) }));
+  api.startBrowserSignIn.mockImplementation(async () => { store.at.browser = undefined; return 'https://sign-in.example/x'; });
   store.at.hasPassword = false;
   store.at.account = { available: true, email: null };
   devicesAre('done', pc, phone);
@@ -98,6 +101,84 @@ describe('Account in Settings', () => {
     await press('Sign in');
     expect(api.signInWithPassword).toHaveBeenCalledWith('jo@example.com', 'long enough');
     await waitFor(() => expect(notify).toHaveBeenCalledWith('Signed in as jo@example.com.', 'ok'));
+  });
+
+  describe('with Google or Apple, in the browser', () => {
+    const tab = () => ({ opener: window as unknown, location: { replace: vi.fn() }, close: vi.fn() });
+    const opening = (opened: ReturnType<typeof tab> | null) => vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window);
+    const browserIs = (state: 'waiting' | 'done' | 'failed', problem: string | null = null) =>
+      act(async () => { store.at.browser = { state, url: null, problem }; store.listeners.forEach(l => l()); });
+
+    it.each([['Google', 'google'], ['Apple', 'apple']])('signs in with %s in a tab of its own', async (name, provider) => {
+      const opened = tab();
+      const open = opening(opened);
+      settings();
+      await press(`Continue with ${name}`);
+      expect(open).toHaveBeenCalledExactlyOnceWith('', '_blank');
+      expect(api.startBrowserSignIn).toHaveBeenCalledWith(provider);
+      // The page it goes to has no way back to this one.
+      expect(opened.opener).toBeNull();
+      expect(opened.location.replace).toHaveBeenCalledWith('https://sign-in.example/x');
+      expect(screen.getByRole('status')).toHaveTextContent(`Sign in with ${name} in the tab that opened, then come back here.`);
+      await browserIs('waiting');
+      api.signedInByBrowser.mockImplementation(async () => { accountIs('jo@example.com'); return store.at.account; });
+      await browserIs('done');
+      await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith('Signed in as jo@example.com.', 'ok'));
+    });
+
+    it('offers the page itself where no tab could be opened, and can be given up', async () => {
+      opening(null);
+      settings();
+      await press('Use a password');
+      await press('Continue with Apple');
+      expect(screen.getByRole('link', { name: 'open Apple’s page' })).toHaveAttribute('href', 'https://sign-in.example/x');
+      await press('Cancel');
+      expect(api.cancelBrowserSignIn).toHaveBeenCalledOnce();
+      expect(screen.getByLabelText('Password')).toBeInTheDocument();
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('says why it could not begin, and puts the empty tab away', async () => {
+      const opened = tab();
+      opening(opened);
+      api.startBrowserSignIn.mockRejectedValue(new Error('Trovolve could not reach your account.'));
+      settings();
+      await press('Continue with Google');
+      expect(opened.close).toHaveBeenCalledOnce();
+      opening(null);
+      await press('Continue with Google');
+      expect(notify).toHaveBeenCalledTimes(2);
+      expect(notify).toHaveBeenLastCalledWith('Trovolve could not reach your account.', 'error');
+      expect(button('Continue with Google')).toBeEnabled();
+    });
+
+    it('says why the browser came back signed out, and offers every way again', async () => {
+      opening(tab());
+      settings();
+      await press('Continue with Google');
+      await browserIs('failed', 'Google did not sign you in. Try again, or sign in another way.');
+      expect(notify).toHaveBeenCalledExactlyOnceWith('Google did not sign you in. Try again, or sign in another way.', 'error');
+      expect(button('Email me a code')).toBeInTheDocument();
+    });
+
+    it('signs in again to see the devices, but deletes only with a code or the password, and sets a password with neither', async () => {
+      opening(tab());
+      accountIs('jo@example.com');
+      devicesAre('signInAgain');
+      api.deleteAccount.mockResolvedValue('signInAgain');
+      settings();
+      await press('Delete account…');
+      await press('Delete account');
+      expect(screen.queryByRole('button', { name: /^Continue with/ })).toBeNull();
+      await press('Cancel');
+      await press('Sign in again');
+      await press('Continue with Google');
+      api.signedInByBrowser.mockImplementation(async () => { devicesAre('done', pc); return store.at.account; });
+      await browserIs('done');
+      expect(await screen.findByRole('listitem')).toHaveTextContent('Study PC');
+      await press('Add a password…');
+      expect(screen.queryByRole('button', { name: /^Continue with/ })).toBeNull();
+    });
   });
 
   it.each(['Create an account', 'Forgot password'])('sets a password with an emailed code (%s)', async way => {

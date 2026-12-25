@@ -1196,6 +1196,29 @@ describe('the account', () => {
     expect(swr.mutate).toHaveBeenCalledWith(`${API}/account/devices`, undefined);
   });
 
+  it('sends the browser to Google or Apple, asks how it got on while it is away, and reads the account once it is back', async () => {
+    const api = await load();
+    const begun = { state: 'waiting', url: 'https://sign-in.example/x', problem: null };
+    answering(begun);
+    expect(await api.startBrowserSignIn('google')).toBe('https://sign-in.example/x');
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/browser/start`, init: { method: 'POST', body: '{"provider":"google"}' } });
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account/browser`, begun, { revalidate: false });
+
+    api.useBrowserSignIn();
+    const [key, , options] = swr.useSWR.mock.lastCall!;
+    expect([key, options.refreshWhenHidden]).toEqual([`${API}/account/browser`, true]);
+    expect([undefined, begun, { ...begun, state: 'done' }].map(latest => options.refreshInterval(latest))).toEqual([0, 1000, 0]);
+
+    await api.cancelBrowserSignIn();
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/browser/cancel`, init: { method: 'POST' } });
+    const account = { available: true, email: 'jo@example.com' };
+    answering(account);
+    expect(await api.signedInByBrowser()).toEqual(account);
+    expect(lastRequest().url).toBe(`${API}/account`);
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/account`, account, { revalidate: false });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/account/devices`, undefined);
+  });
+
   it('has a password code emailed, sets the password with it, and signs in with it', async () => {
     const api = await load();
     answering({ available: true, email: null });

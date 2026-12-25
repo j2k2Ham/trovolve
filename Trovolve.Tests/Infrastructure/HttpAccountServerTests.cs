@@ -77,6 +77,40 @@ public sealed class HttpAccountServerTests
     }
 
     [Test]
+    [Arguments(AccountProvider.Google, "google")]
+    [Arguments(AccountProvider.Apple, "apple")]
+    public async Task The_Browser_Is_Sent_Out_By_Way_Of_Our_Own_Page_And_Its_Answer_Opens_A_Session_With_The_Secret(AccountProvider provider, string name, CancellationToken ct)
+    {
+        _network.On(HttpMethod.Post, $"{Auth}/sign-in/social", _ =>
+        {
+            var begun = FakeNetwork.Json("""{"url":"https://sign-in.example/x","redirect":false}""");
+            foreach (var cookie in new[] { "n.session_challenge=a; Max-Age=600; HttpOnly", "n.session_challange=b; Path=/" }) begun.Headers.Add("Set-Cookie", cookie);
+            return begun;
+        }).On(HttpMethod.Get, $"{Auth}/get-session", _ => SignedIn("n.session_token=abc; Path=/"));
+        var begun = await Accounts().StartBrowserAsync(provider, 7071, "ticket", ct);
+        await Assert.That(begun).IsEqualTo(new BrowserSignIn("https://sign-in.example/x", "n.session_challenge=a; n.session_challange=b"));
+        await Assert.That(await Accounts().FinishBrowserAsync(begun.Secret, "a+b", ct)).IsEqualTo(new AccountSession("jo@example.com", "n.session_token=abc"));
+
+        await Assert.That(_network.Asked[0].Body.Replace("\\u0026", "&")).IsEqualTo($$"""{"provider":"{{name}}","callbackURL":"{{Server}}/return?port=7071&ticket=ticket","disableRedirect":true}""");
+        await Assert.That((_network.Asked[1].Url, _network.Asked[1].Headers["Cookie"])).IsEqualTo(($"{Auth}/get-session?neon_auth_session_verifier=a%2Bb", begun.Secret));
+    }
+
+    [Test]
+    public async Task A_Browser_Is_Sent_Nowhere_But_To_A_Safe_Page_And_An_Answer_Refused_Signs_Nothing_In(CancellationToken ct)
+    {
+        foreach (var (said, status) in new[] { ("""{"url":"javascript:alert(1)"}""", HttpStatusCode.OK), ("""{"code":"PROVIDER_NOT_SUPPORTED"}""", HttpStatusCode.BadRequest) })
+        {
+            _network.On($"{Auth}/sign-in/social", said, status);
+            await Assert.ThrowsAsync<AccountException>(() => Accounts().StartBrowserAsync(AccountProvider.Google, 7071, "ticket", ct));
+        }
+        foreach (var (said, status) in new[] { ("null", HttpStatusCode.OK), ("""{"code":"SESSION_CHALLENGE_COOKIE_NOT_FOUND"}""", HttpStatusCode.BadRequest) })
+        {
+            _network.On($"{Auth}/get-session", said, status);
+            await Assert.ThrowsAsync<AccountException>(() => Accounts().FinishBrowserAsync("s=1", "a", ct));
+        }
+    }
+
+    [Test]
     public async Task A_Password_Code_Neon_Will_Not_Send_Is_Said(CancellationToken ct)
     {
         _network.On($"{Auth}/sign-up/email", """{"success":true}""").On($"{Auth}/email-otp", "", HttpStatusCode.TooManyRequests);

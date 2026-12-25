@@ -1066,6 +1066,19 @@ export interface AccountDto {
 /** What came of asking something of the account: done, the person must sign in again first, or this device is no longer signed in. */
 export type AccountAnswer = 'done' | 'signInAgain' | 'signedOut';
 
+/** Whose accounts a person can sign in with in the browser. */
+export type AccountProvider = 'google' | 'apple';
+
+/** The latest sign-in in the browser. */
+export interface AccountBrowserDto {
+  /** The person is at Google or Apple, this device is signed in, or it ended without signing in. */
+  state: 'waiting' | 'done' | 'failed';
+  /** Where the browser goes to sign in; null once it is over. */
+  url: string | null;
+  /** Why it failed, for the person to read; null when it has not. */
+  problem: string | null;
+}
+
 /** A device signed in to the account. */
 export interface AccountDeviceDto {
   id: string;

@@ -22,6 +22,10 @@ export class AccountServers {
   fresh = true;
   /** The sign-in used for the list of devices still lasts, as it does for a week. */
   lasting = true;
+  /** The address Google and Apple say the person has. */
+  browserOpens = 'jo@example.com';
+  /** The answers brought back by a browser that are still unused, each with the secret it needs. */
+  private readonly answers = new Map<string, string>();
   private made = 0;
   private server!: Server;
 
@@ -30,6 +34,25 @@ export class AccountServers {
     this.server = createServer(async (req, res) => {
       let body = '';
       for await (const chunk of req) body += String(chunk);
+      const to = new URL(req.url!, `http://${req.headers.host}`);
+      if (to.pathname === '/google' || to.pathname === '/apple') { res.writeHead(200, { 'Content-Type': 'text/html' }).end(this.providersPage(to)); return; }
+      // Trovolve's own page, which hands the browser on to the program.
+      if (to.pathname === '/return') { res.writeHead(302, { Location: `http://127.0.0.1:${to.searchParams.get('port')}/api/account/browser/back${to.search}` }).end(); return; }
+      if (to.pathname === '/get-session') {
+        const answer = to.searchParams.get('neon_auth_session_verifier')!;
+        const right = this.answers.get(answer) === req.headers.cookie;
+        this.answers.delete(answer);
+        const { status, answer: said, cookie } = right ? this.signedIn(this.browserOpens) : { status: 400, answer: {}, cookie: undefined };
+        res.writeHead(status, { 'Content-Type': 'application/json', ...(cookie && { 'Set-Cookie': `session_token=${cookie}; Path=/` }) }).end(JSON.stringify(said));
+        return;
+      }
+      if (to.pathname === '/sign-in/social') {
+        const { provider, callbackURL } = JSON.parse(body) as Record<string, string>;
+        const secret = `session_challenge=c${++this.made}`;
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `${secret}; Path=/` })
+          .end(JSON.stringify({ url: `${to.origin}/${provider}?${new URLSearchParams({ back: callbackURL, secret })}`, redirect: false }));
+        return;
+      }
       const { status, answer, cookie } = this.answer(`${req.method} ${req.url}`, body ? JSON.parse(body) : {}, req.headers.authorization?.replace('Bearer ', '') ?? '');
       if (cookie) res.setHeader('Set-Cookie', `session_token=${cookie}; Path=/; HttpOnly`);
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(status === 204 ? undefined : JSON.stringify(answer));
@@ -77,6 +100,14 @@ export class AccountServers {
     if (!asked.startsWith('DELETE /devices/')) return { status: 404, answer: {} };
     this.remove(decodeURIComponent(asked.slice('DELETE /devices/'.length)));
     return { status: 204 };
+  }
+
+  /** Google's or Apple's page, where the person says yes or no. */
+  private providersPage(at: URL): string {
+    const answer = `a${++this.made}`;
+    this.answers.set(answer, at.searchParams.get('secret')!);
+    const back = at.searchParams.get('back')!;
+    return `<title>Sign in</title><a href="${back}&neon_auth_session_verifier=${answer}">Yes, sign in</a> <a href="${back}&error=access_denied">No</a>`;
   }
 
   private signedIn(email: string) {

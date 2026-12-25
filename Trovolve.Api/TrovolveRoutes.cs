@@ -15,7 +15,7 @@ public sealed class TrovolveRoutes
     /// </summary>
     public static readonly IReadOnlySet<string> NotUses = new HashSet<string>(StringComparer.Ordinal)
     {
-        "GET health", "GET about/icon", "GET library/access", "GET plan", "GET terms", "GET account", "GET removed", "GET notices/opened",
+        "GET health", "GET about/icon", "GET library/access", "GET plan", "GET terms", "GET account", "GET account/browser", "GET removed", "GET notices/opened",
         "GET scan/status", "GET scan/progress/{instanceId}", "GET scan/logs", "GET organize/progress",
         "GET backup", "GET compress", "GET pairing/state", "GET send/state", "GET receive/state",
         "GET photos/{id:guid}/thumbnail", "GET photos/{id:guid}/image", "GET photos/{id:guid}/video",
@@ -161,6 +161,10 @@ public sealed class TrovolveRoutes
             .Post("account/password/sign-in", (r, _, ct) => account.PasswordSignInAsync(r, ct))
             .Post("account/password/code", (r, _, ct) => account.PasswordCodeAsync(r, ct))
             .Post("account/password/set", (r, _, ct) => account.SetPasswordAsync(r, ct))
+            .Get("account/browser", (r, _, ct) => account.BrowserAsync(r, ct))
+            .Post("account/browser/start", (r, _, ct) => account.StartBrowserAsync(r, ct))
+            .Post("account/browser/cancel", (r, _, ct) => account.CancelBrowserAsync(r, ct))
+            .Get("account/browser/back", (r, _, ct) => account.BrowserBackAsync(r, ct))
             .Post("account/sign-out", (r, _, ct) => account.SignOutAsync(r, ct))
             .Get("account/devices", (r, _, ct) => account.DevicesAsync(r, ct))
             .Post("account/devices/{id}/remove", (r, v, ct) => account.RemoveAsync(r, v["id"], ct))

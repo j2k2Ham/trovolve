@@ -47,6 +47,24 @@ public sealed class AccountNewPasswordRequest
     [JsonPropertyName("password")] public string Password { get; init; } = string.Empty;
 }
 
+/// <summary>Begins a sign-in in the browser.</summary>
+public sealed class AccountBrowserRequest
+{
+    /// <summary>"google" or "apple".</summary>
+    [JsonPropertyName("provider")] public string Provider { get; init; } = string.Empty;
+}
+
+/// <summary>The latest sign-in in the browser.</summary>
+public sealed class AccountBrowserDto
+{
+    /// <summary>"waiting" while the person is at Google or Apple, "done" once this device is signed in, or "failed".</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = string.Empty;
+    /// <summary>Where the browser goes to sign in; null once it is over.</summary>
+    [JsonPropertyName("url")] public string? Url { get; init; }
+    /// <summary>Why it failed, for the person to read; null when it has not.</summary>
+    [JsonPropertyName("problem")] public string? Problem { get; init; }
+}
+
 /// <summary>This device signed out.</summary>
 public sealed class AccountSignedOutDto
 {

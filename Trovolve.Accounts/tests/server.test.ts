@@ -100,7 +100,7 @@ test("a notice that is not Neon's is refused", async () => {
 });
 
 test("a browser coming back from Google is handed on", async () => {
-  assert.equal((await server().answer(new Request("https://x/return?port=47999"))).status, 302);
+  assert.equal((await server().answer(new Request("https://x/return?port=47999&ticket=abcdefghijklmnop"))).status, 302);
 });
 
 test("a device is answered, with Neon's pass checked", async () => {

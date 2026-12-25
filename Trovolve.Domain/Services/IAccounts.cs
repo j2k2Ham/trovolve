@@ -21,6 +21,20 @@ public sealed record AccountDevice(string Id, string Kind, string Name, DateTime
 /// <param name="HasPassword">Whether it is signed in to with a password, and so is sent no sign-in codes.</param>
 public sealed record AccountRead(bool HasPassword);
 
+/// <summary>Whose accounts a person can sign in with, in place of a code or a password.</summary>
+public enum AccountProvider
+{
+    /// <summary>A Google Account.</summary>
+    Google,
+    /// <summary>An Apple Account.</summary>
+    Apple,
+}
+
+/// <summary>A sign-in the person finishes in their browser.</summary>
+/// <param name="Address">Where the browser goes.</param>
+/// <param name="Secret">What the answer it brings back opens nothing without; it stays on this device.</param>
+public sealed record BrowserSignIn(string Address, string Secret);
+
 /// <summary>A person just signed in.</summary>
 /// <param name="Email">The account's email, as the server writes it.</param>
 /// <param name="Session">What proves who they are for the next days: a secret.</param>
@@ -54,6 +68,15 @@ public interface IAccountServer
 
     /// <summary>Sets the account's password with the code emailed for it, which signs every device out.</summary>
     Task SetPasswordAsync(string email, string code, string password, CancellationToken ct);
+
+    /// <summary>
+    /// Begins a sign-in with Google or Apple, which ends with the browser at this computer's own
+    /// <c>/api/account/browser/back</c>, on the port and with the ticket given.
+    /// </summary>
+    Task<BrowserSignIn> StartBrowserAsync(AccountProvider provider, int port, string ticket, CancellationToken ct);
+
+    /// <summary>Signs in with the answer the browser brought back, which works once, and only with the secret of its own beginning.</summary>
+    Task<AccountSession> FinishBrowserAsync(string secret, string answer, CancellationToken ct);
 
     /// <summary>A pass for the person of this session; null once the session is over.</summary>
     Task<string?> PassAsync(string session, CancellationToken ct);
