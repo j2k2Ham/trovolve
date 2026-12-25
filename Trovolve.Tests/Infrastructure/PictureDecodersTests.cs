@@ -23,7 +23,7 @@ public sealed record DecoderCase(string Name, IPictureDecoder Decoder, bool Syst
 
 /// <summary>
 /// Every decoder measures pictures the same way: Magick.NET, which stands in where a system has none, everywhere; and
-/// the system's own where the tests run on it, Windows Imaging Component on Windows and ImageIO on a Mac.
+/// the system's own where the tests run on it, as the program puts it together: Windows' and a Mac's.
 /// </summary>
 public class PictureDecodersTests
 {
@@ -33,8 +33,8 @@ public class PictureDecodersTests
         yield return () => new DecoderCase("Magick.NET", new MagickPictureDecoder(), Systems: false);
         if (OperatingSystem.IsWindows())
         {
-            var wic = new WicPictureDecoder();
-            yield return () => new DecoderCase("Windows Imaging Component", wic, Systems: true);
+            var windows = new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder());
+            yield return () => new DecoderCase("Windows' own", windows, Systems: true);
         }
         if (OperatingSystem.IsMacOS())
         {
@@ -232,7 +232,7 @@ public class PictureDecodersTests
             // colours with a grey profile is its own affair.
             if (what != "grey") await Assert.That(Difference(Pixels(plain.ThumbnailJpeg), Pixels(read.ThumbnailJpeg))).IsLessThan(40).Because(what);
             var windows = decoder.Systems && OperatingSystem.IsWindows();
-            await Assert.That((read.ReadBy, read.Signature is null)).IsEqualTo((decoder.Decoder.Names[windows ? 1 : 0], windows)).Because(what);
+            await Assert.That((read.ReadBy, read.Signature is null)).IsEqualTo((windows ? "Windows, its own colours" : decoder.Decoder.Names[0], windows)).Because(what);
         }
     }
 
@@ -270,6 +270,17 @@ public class PictureDecodersTests
         // A JPEG's first bytes, then nothing a JPEG holds.
         var analyzing = await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => decoder.Analyzer.AnalyzeAsync(new MemoryStream([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5]), ct));
         await Assert.That(analyzing!.Message).IsNotEmpty();
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Decoders))]
+    public async Task A_Heic_With_No_Picture_Inside_Is_Unreadable(DecoderCase decoder, CancellationToken ct)
+    {
+        Skip.When(decoder.Systems && OperatingSystem.IsMacOS(), "ImageIO draws such a picture blank, and does not say that it could not be decoded.");
+        // A file sound in every part but the HEVC, so that on Windows its own decoder is asked, or found to be missing.
+        var file = new TestHeif { Size = (128, 64), Tile = (64, 64) }.Write();
+        var refused = await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => decoder.Analyzer.AnalyzeAsync(new MemoryStream(file), ct));
+        await Assert.That(refused!.Message).IsNotEmpty();
     }
 
     [Test]

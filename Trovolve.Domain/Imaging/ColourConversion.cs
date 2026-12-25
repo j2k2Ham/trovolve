@@ -24,6 +24,20 @@ public sealed class ColourConversion
     private readonly Vector128<float>[] _primaries = [];
     private readonly ColourTable? _table;
 
+    /// <summary>
+    /// The conversion from Display P3, an iPhone's colours, for a picture that names them without carrying their profile.
+    /// Its numbers are those of the profile Apple writes, so that both kinds of picture come out alike.
+    /// </summary>
+    public static ColourConversion DisplayP3 { get; } = new(
+        ToneCurve.Formula(3, [2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045]),
+        [Vector128.Create(0.515121f, 0.241196f, -0.001053f, 0), Vector128.Create(0.291977f, 0.692245f, 0.041885f, 0), Vector128.Create(0.157104f, 0.066574f, 0.784073f, 0)]);
+
+    private ColourConversion(ToneCurve curve, Vector128<float>[] primaries)
+    {
+        _curves = [curve, curve, curve];
+        _primaries = [.. primaries.Select(Standard)];
+    }
+
     private ColourConversion(ColourProfile profile)
     {
         _isGrey = profile.IsGrey;

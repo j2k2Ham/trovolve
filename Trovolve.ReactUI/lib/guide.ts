@@ -520,7 +520,7 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Photos from an iPhone cannot be read on Windows',
         text: [
-          'iPhones save photos as HEIC, which Windows reads with two free extensions from the Microsoft Store: **HEIF Image Extensions** and **HEVC Video Extensions**. Without them each HEIC photo is unreadable, and the scan’s log says which to install. Install them, then scan again: the photos are read at once. A Mac reads HEIC as it is.',
+          'iPhones save photos as HEIC, which Trovolve reads on Windows with **HEVC Video Extensions** from the Microsoft Store. A few HEIC pictures, such as some cameras’ own, need **HEIF Image Extensions** too. Without them such a photo is unreadable, and the scan’s log says which to install. Install it, then scan again: the photos are read at once. A Mac reads HEIC as it is.',
           'WebP and AVIF pictures need extensions of their own, **Webp Image Extensions** and **AV1 Video Extension**, which the log names the same way.',
         ],
       },

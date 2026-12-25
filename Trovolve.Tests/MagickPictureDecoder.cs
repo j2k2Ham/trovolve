@@ -3,7 +3,6 @@ using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Imaging;
-using Trovolve.Tests.LastingCheck;
 
 namespace Trovolve.Tests;
 
@@ -45,7 +44,7 @@ internal sealed class MagickPictureDecoder(ColorProfile? displayP3 = null, bool 
             var settings = new MagickReadSettings { FrameIndex = 0, FrameCount = 1, Format = Enum.Parse<MagickFormat>(format.ToString()) };
             using var image = new MagickImage(picture, settings);
             image.AutoOrient();
-            if (displayP3 is not null && format == PictureFormat.Heic && image.GetColorProfile() is null && HeicColour.Primaries(picture) == HeicColour.DisplayP3Primaries)
+            if (displayP3 is not null && format == PictureFormat.Heic && image.GetColorProfile() is null && HeifFile.Read(picture).Colour.Primaries == HeifColour.DisplayP3)
                 image.SetProfile(displayP3);
             var profile = trovolvesColours ? image.GetColorProfile()?.ToByteArray() : null;
             if (profile is null) _ = TryStandardize(image);

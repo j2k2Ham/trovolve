@@ -77,8 +77,8 @@ internal static class TrovolveServices
         return s.AddTrovolveApplication().AddTrovolveCore();
     }
 
-    // Windows Imaging Component on Windows, ImageIO on a Mac; anywhere else, where only the checks run, none.
+    // Trovolve's own reading of HEIC and Windows Imaging Component on Windows, ImageIO on a Mac; anywhere else, where only the checks run, none.
     [ExcludeFromCodeCoverage(Justification = "Chooses the decoder of the system the program runs on; each choice is reached only on that system, where the picture decoders' tests run it.")]
     private static IPictureDecoder ThisComputersDecoder()
-        => OperatingSystem.IsWindows() ? new WicPictureDecoder() : OperatingSystem.IsMacOS() ? new ImageIOPictureDecoder() : new UnavailablePictureDecoder();
+        => OperatingSystem.IsWindows() ? new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder()) : OperatingSystem.IsMacOS() ? new ImageIOPictureDecoder() : new UnavailablePictureDecoder();
 }

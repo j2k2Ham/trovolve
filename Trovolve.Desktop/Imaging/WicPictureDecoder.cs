@@ -11,6 +11,7 @@ namespace Trovolve.Desktop.Imaging;
 /// Decodes pictures with Windows Imaging Component, which Windows has built in for JPEG, PNG, GIF, BMP and TIFF, and
 /// which reads HEIC, WebP and AVIF once their free extensions are installed from the Microsoft Store. Where one is
 /// missing, the picture is unreadable, and the message says which to install (<see cref="WindowsExtensions"/>).
+/// An iPhone's HEIC comes here only when Trovolve's own reader leaves it (<see cref="WindowsPictureDecoder"/>).
 /// Colours in a profile of their own are turned to standard ones by Trovolve (<see cref="ColourConversion"/>), as Windows'
 /// own way sets a photo apart from its copies (docs/adr/0003).
 /// </summary>
@@ -26,9 +27,6 @@ public sealed class WicPictureDecoder : IPictureDecoder
         new("6fddc324-4e03-4bfe-b185-3d77768dc91c"), new("6fddc324-4e03-4bfe-b185-3d77768dc91f"),
         new("6fddc324-4e03-4bfe-b185-3d77768dc92c"), new("6fddc324-4e03-4bfe-b185-3d77768dc92d"),
     ];
-    private static readonly Guid VideoDecoders = new("d6c02d4b-6833-45b4-971a-05a4b04bab91");
-    private static readonly Guid Video = new("73646976-0000-0010-8000-00aa00389b71");
-    private static readonly Guid Hevc = new("43564548-0000-0010-8000-00aa00389b71");
     private const int ComponentNotFound = unchecked((int)0x88982F50);
     private const int UnsupportedOperation = unchecked((int)0x88982F81);
     private const int ComponentFailedToStart = unchecked((int)0x88982F8B);
@@ -36,9 +34,8 @@ public sealed class WicPictureDecoder : IPictureDecoder
     private const short UnsignedShort = 18;
 
     // Whether HEVC Video Extensions are installed, asked of Media Foundation once, when a HEIC first fails.
-    private static readonly Lazy<bool> HevcInstalled = new(AskForHevc);
+    private static readonly Lazy<bool> HevcInstalled = new(() => MediaFoundationHevcDecoder.IsInstalled);
 
-    // Neither is "Windows", as pictures were recorded when Windows converted every colour: those are read again.
     private const string TrovolvesColours = "Windows, Trovolve's colours", WindowsColours = "Windows, its own colours";
 
     /// <inheritdoc />
@@ -209,26 +206,6 @@ public sealed class WicPictureDecoder : IPictureDecoder
         try { return carried.GetProfileBytes(size, pinned.AddrOfPinnedObject(), out _) < 0 ? damaged : (carried, bytes); }
         finally { pinned.Free(); }
     }
-
-    // Whether Media Foundation has an HEVC decoder, which HEVC Video Extensions bring: Windows reads HEIC with it.
-    private static bool AskForHevc()
-    {
-        var wanted = new TypeInfo { Major = Video, Minor = Hevc };
-        if (MFTEnumEx(VideoDecoders, 0x3F, ref wanted, IntPtr.Zero, out var found, out var count) < 0) return false;
-        for (var i = 0; i < count; i++) Marshal.Release(Marshal.ReadIntPtr(found, i * IntPtr.Size));
-        Marshal.FreeCoTaskMem(found);
-        return count > 0;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct TypeInfo
-    {
-        public Guid Major;
-        public Guid Minor;
-    }
-
-    [DllImport("mfplat.dll", ExactSpelling = true)]
-    private static extern int MFTEnumEx(Guid category, int flags, ref TypeInfo input, IntPtr output, out IntPtr activates, out int count);
 
     [DllImport("ole32.dll", ExactSpelling = true)]
     private static extern int PropVariantClear(ref PropVariant value);

@@ -4,8 +4,8 @@ namespace Trovolve.Desktop.Imaging;
 
 /// <summary>
 /// What Windows needs from the Microsoft Store to read a kind of picture it cannot, said as the person would do it.
-/// HEIC, as iPhones save, needs two free extensions: HEIF Image Extensions, which reads the file, and HEVC Video
-/// Extensions, which decodes the picture inside it. WebP and AVIF have extensions of their own.
+/// HEIC, as iPhones save, needs HEVC Video Extensions, which decode the picture inside the file; one that Trovolve leaves to
+/// Windows to read needs HEIF Image Extensions too, which read the file. WebP and AVIF have extensions of their own.
 /// </summary>
 public static class WindowsExtensions
 {

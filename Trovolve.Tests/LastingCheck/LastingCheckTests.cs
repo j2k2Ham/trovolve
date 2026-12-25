@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using ImageMagick;
 using Trovolve.Desktop.Imaging;
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Imaging;
@@ -38,7 +39,7 @@ public class LastingCheckTests
         await Assert.That(set.Files).IsEquivalentTo(pictures.Select(p => p.File)).Because("the yardstick has to hold the set as published: make it again");
 
         // Linux has no decoder of its own: there Magick.NET is held to its own readings, which shows the yardstick still stands.
-        var (name, decoder) = OperatingSystem.IsWindows() ? ("WIC", new WicPictureDecoder())
+        var (name, decoder) = OperatingSystem.IsWindows() ? ("Windows' own decoder", new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder()))
             : OperatingSystem.IsMacOS() ? ("ImageIO", (IPictureDecoder)new ImageIOPictureDecoder())
             : ("Magick.NET", await MagickAsync(set, ct));
         var (readings, unread) = await ReadAsync(set, pictures, decoder, ct);
@@ -48,17 +49,14 @@ public class LastingCheckTests
             jpegInHardware: OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64,
             heicInSoftware: OperatingSystem.IsMacOS() && IsVirtualMac(),
             systemConvertsTables: OperatingSystem.IsMacOS());
-        // WIC's HEIC is only reported on until Trovolve reads HEIC itself there (issue 176); the rest is held to the bars.
-        var held = OperatingSystem.IsWindows() ? DecoderScore.Of($"{on}, but for HEIC", ButHeic(pictures), readings, unread) : score;
-        var report = held == score ? score.Report : $"{held.Report}\n\n{score.Report}";
-        await File.WriteAllTextAsync(Path.Combine(folder, "score.md"), report, ct);
-        Console.WriteLine(report);
+        await File.WriteAllTextAsync(Path.Combine(folder, "score.md"), score.Report, ct);
+        Console.WriteLine(score.Report);
 
         if (Environment.GetEnvironmentVariable(NeedsHeicVariable) is not null)
             // Whatever the reason, as a decoder that is there and fails says nothing of an extension.
             await Assert.That(pictures.Where(p => p.Format == PictureFormat.Heic && unread.ContainsKey(p.File)).Select(p => $"{p.File}: {unread[p.File]}")).IsEmpty()
                 .Because("this machine should read every HEIC, with HEVC Video Extensions, and one not read is held to nothing");
-        await Assert.That(held.Broken).IsEmpty().Because(string.Join('\n', held.Broken));
+        await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
     }
 
     [Test]
@@ -73,6 +71,37 @@ public class LastingCheckTests
         Console.WriteLine(score.Report);
         await Assert.That(unread).IsEmpty();
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+    }
+
+    [Test]
+    public async Task Heic_Read_By_Trovolve_Finds_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
+    {
+        // Windows' way of reading pictures, on a Mac: the HEVC in a HEIC decoded by the Mac, and all else done by Trovolve.
+        // Every HEVC decoder has to give the same samples, so this holds the reader to the yardstick where no Windows PC is.
+        Skip.Unless(OperatingSystem.IsMacOS(), "Only a Mac has the HEVC decoder this test uses. On Windows the program's own is held to the yardstick above.");
+        if (!OperatingSystem.IsMacOS()) return;
+        var (set, _) = await SetAsync(ct);
+        var pictures = Yardstick.Kept();
+        var (readings, unread) = await ReadAsync(set, pictures, new WindowsWay(new HeifReader(new MacHevcDecoder())), ct);
+        var score = DecoderScore.Of("Trovolve's own HEIF reader on a Mac", pictures, readings, unread);
+        Console.WriteLine(score.Report);
+        await Assert.That(unread).IsEmpty();
+        await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+    }
+
+    /// <summary>Reads HEIC with Trovolve's reader, and other pictures with Magick.NET and Trovolve's colours, as Windows' decoder does with WIC.</summary>
+    private sealed class WindowsWay(HeifReader reader) : IPictureDecoder
+    {
+        private readonly MagickPictureDecoder _others = new(trovolvesColours: true);
+
+        /// <inheritdoc />
+        public IReadOnlyList<string> Names => ["As Windows"];
+
+        /// <inheritdoc />
+        public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
+            => format == PictureFormat.Heic
+                ? Task.Run(() => reader.Read(picture, ct) ?? throw new UnreadableImageException("Left to the system."), ct)
+                : _others.DecodeAsync(picture, format, ct);
     }
 
     [Test, Explicit]
@@ -153,7 +182,7 @@ public class LastingCheckTests
     // The yardstick's decoder: libheif hands back no profile for a HEIC that only names its colours, so Magick.NET is given
     // the Display P3 profile the stand-in originals carry, and Trovolve's own conversion never checks itself.
     private static async Task<MagickPictureDecoder> MagickAsync(StandInSet set, CancellationToken ct)
-        => new(new ColorProfile(HeicColour.Profile(await set.ReadAsync("originals/IMG_3043.HEIC", ct))!));
+        => new(new ColorProfile(HeifFile.Read(await set.ReadAsync("originals/IMG_3043.HEIC", ct)).Colour.Profile!));
 
     // Whether macOS says it runs in a virtual machine, as GitHub's does. One that will not say is held to a real Mac's bars.
     private static bool IsVirtualMac()
