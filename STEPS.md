@@ -524,7 +524,7 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
       - Tried in the real program, before and after, on 68 public photos of which 36 were copies: 14 s to 7 s, with the same 13 groups, 43 removable copies and previews, byte for byte.
       - Checked: built with `-warnaserror`; service 1,413 tests at 100% (9,286 lines, 5,165 branches). The fast way against the plain one, byte for byte, at ten sizes: on this Mac's ARM, and on Intel's .NET through Rosetta, with AVX, without it, and with no SIMD at all.
       - Not checked: a real Intel processor or Windows; the end-to-end tests, as nothing a person sees changed; the phone apps, whose own analyzers do not reduce with `Pixels` yet (issues 182 and 183); GitHub's runs; the first scans of issue 62's budget, timed again on Jamie's Windows PC (20 minutes for Phone Pictures, 75 for the backup disk).
-      - Not confirmed by Jamie: identical files that cannot be read are each tried, as a decoder can fail once.
+      - Confirmed by Jamie (2026-12-24): identical files that cannot be read are each tried, as a decoder can fail once.
   - **A first scan of the 48,000-file disk** (issue 58, 2026-11-27; 47,980 files, 42,189 JPEG, no HEIC, over USB, each build alone on a scratch data folder):
     - `main` (Magick.NET) 50.0 minutes, 65.6 minutes of processor time; this branch (WIC, every picture whole) 63.9 minutes, 282.5 minutes of processor time.
     - The USB disk hides most of the cost: decoding whole pictures takes 4.3 times the processor time. On a fast internal disk it could be several times slower; not measured.
