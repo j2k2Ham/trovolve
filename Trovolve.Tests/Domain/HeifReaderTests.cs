@@ -506,6 +506,8 @@ public class HeifReaderTests
         yield return () => new("a tile's part longer than the tile", new TestHeif { LengthSize = 1, Coded = _ => [] }.Write() is var f ? [.. f[..^1], 200] : []);
         yield return () => new("a box shorter than its own name", Patched(good.Write(), "pitm", -8, 0, 0, 0, 7));
         yield return () => new("a box longer than what holds it", Patched(good.Write(), "ipco", -8, 0x7F, 0, 0, 0));
+        // It ends two bytes before the place its last item's kind would be.
+        yield return () => new("an end within the name of its last item", TestHeif.Box("meta", [0, 0, 0, 0], TestHeif.Box("pitm", [0, 0, 0, 0, 0, 1]), TestHeif.Box("iinf", [0, 0, 0, 0, 0, 1], TestHeif.Box("infe", [2, 0, 0, 0, 0, 1]))));
         yield return () => new("a primary picture that is not there", Patched(good.Write(), "pitm", 4, 0, 77));
         yield return () => new("a property that is not there", Patched(good.Write(), "ipma", 11, 0x7F));
         yield return () => new("places of nine bytes", Patched(good.Write(), "iloc", 4, 0x94));
