@@ -30,4 +30,8 @@
     <ProjectReference Include="..\Trovolve.Contracts\Trovolve.Contracts.csproj" />
     <ProjectReference Include="..\Trovolve.Desktop\Trovolve.Desktop.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Magick.NET's readings of the stand-in set, which the lasting check holds every system's decoder to. -->
+    <EmbeddedResource Include="LastingCheck\yardstick.jsonl.br" LogicalName="yardstick.jsonl.br" />
+  </ItemGroup>
 </Project>

@@ -27,6 +27,16 @@
 - A test that plays one end of a connection keeps that end open until the other side is done (`PairingTests.Holding`). A stream nothing refers to any more is closed by the garbage collector in a full run, and the other side's read fails with "forcibly closed".
 - A test that holds a file open to make it fail has only ever run on Windows; prefer `FailingDisk`.
 
+- A `MagickImage`'s `GetPixels()` is disposed like the image. Left to the garbage collector it kept about 70 MB for each picture read, and a run over the stand-in set reached 10 GB (2026-12-24).
+
+## The lasting check of the decoders
+
+`LastingCheckTests` holds the system's decoder to Magick.NET's stored readings of the stand-in set (ADR 0003). That test is skipped unless `TROVOLVE_STAND_IN` names a folder to keep the set in: about 1 GB, downloaded once and checked by checksum at every run. It takes about 2.5 minutes and 2 GB of memory on an M2, and writes `score.md` in that folder. `TROVOLVE_STAND_IN_NEEDS_HEIC` makes a Windows without HEVC Video Extensions a failure.
+
+- When the measures, the shared reducing (`Pixels`), Magick.NET or the set changes, make the yardstick again and commit `yardstick.jsonl.br`; it comes out the same, byte for byte, when nothing changed: `--treenode-filter "/*/*/LastingCheckTests/Make_The_Yardstick_Again"`.
+- When a verdict differs, `score.md` gives both decoders' measures. Never loosen a bar to pass: the bars are ADR 0003's, and Jamie's to change.
+- On a real Apple-silicon Mac one pair of made copies breaks the bar (STEPS.md, question 8); GitHub's Mac did not show it in issue 82.
+
 ## Helpers
 
 | Helper | Where | What it gives |
@@ -41,6 +51,7 @@
 | `FailingDisk` | `Tests/Application/ChangesTesting.cs` | The real `DiskFileSystem`, except that "move", "copy", "make", "remove folder", "delete", "erase", "read" or "create" fail for the paths named, on any OS |
 | `InMemoryFileSystem` | `Tests/InMemoryFileSystem.cs` | Photos in memory only; `PhotosNotOnDiskTests` runs Clean up and Organize on it end to end |
 | `MagickPictureDecoder` | `Tests/MagickPictureDecoder.cs` | Magick.NET as a picture decoder, in the tests only: `Analyzer` is the program's `PictureAnalyzer` with it, what every test measures pictures with |
+| `DecoderScore`, `StandInSet`, `Yardstick` | `Tests/LastingCheck/` | The lasting check of the system's decoder against Magick.NET (below) |
 | `FakePhotoLibrary` | `Tests/FakePhotoLibrary.cs` | An iPhone's library in memory, `Fetching` standing in for iCloud; `PhotosOnAPhoneTests` runs the iPhone stack through `InProcessApi`, with Magick.NET standing in for ImageIO |
 | `FakeMediaStore` | `Tests/FakeMediaStore.cs` | An Android phone's media store in memory; `PhotosOnAndroidTests` runs the Android stack |
 | `MediaSamples` | `Tests/MediaSamples.cs` | A JPEG with an Apple maker note, and a QuickTime movie with the phone's metadata |

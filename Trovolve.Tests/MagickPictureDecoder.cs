@@ -2,6 +2,7 @@ using ImageMagick;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Imaging;
+using Trovolve.Tests.LastingCheck;
 
 namespace Trovolve.Tests;
 
@@ -9,7 +10,11 @@ namespace Trovolve.Tests;
 /// Decodes pictures with Magick.NET, for the tests: it stands in for the system's decoder where there is none, as on
 /// Linux, where the checks measure coverage, and is the yardstick the system's decoders are held to. No program ships it.
 /// </summary>
-internal sealed class MagickPictureDecoder : IPictureDecoder
+/// <param name="displayP3">
+/// The profile a HEIC is read with that carries none and only names Display P3's primaries, as libheif does not say so;
+/// null leaves such a file's numbers as they are.
+/// </param>
+internal sealed class MagickPictureDecoder(ColorProfile? displayP3 = null) : IPictureDecoder
 {
     static MagickPictureDecoder()
     {
@@ -35,8 +40,12 @@ internal sealed class MagickPictureDecoder : IPictureDecoder
             var settings = new MagickReadSettings { FrameIndex = 0, FrameCount = 1, Format = Enum.Parse<MagickFormat>(format.ToString()) };
             using var image = new MagickImage(picture, settings);
             image.AutoOrient();
+            if (displayP3 is not null && format == PictureFormat.Heic && image.GetColorProfile() is null && HeicColour.Primaries(picture) == HeicColour.DisplayP3Primaries)
+                image.SetProfile(displayP3);
             _ = TryStandardize(image);
-            return new DecodedPicture((int)image.Width, (int)image.Height, image.GetPixels().ToByteArray(PixelMapping.RGB)!);
+            // Let go of here: left to the garbage collector, they keep the whole picture in memory it does not know of.
+            using var pixels = image.GetPixels();
+            return new DecodedPicture((int)image.Width, (int)image.Height, pixels.ToByteArray(PixelMapping.RGB)!);
         }
         catch (MagickException ex) { throw new UnreadableImageException(ex.Message, ex); }
     }, ct);

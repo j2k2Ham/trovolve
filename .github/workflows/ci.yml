@@ -200,3 +200,71 @@ jobs:
           } finally {
             Stop-Process -Id $started.Id -Force
           }
+
+  decoders:
+    # The lasting check (docs/adr/0003): each system's decoder reads the public stand-in set, about 1 GB, and is held to
+    # Magick.NET's readings of it. Apart from the tests above, which run without the set. On Linux, which has no decoder of
+    # its own, Magick.NET is held to its own readings.
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows Server has no HEVC extension, so its HEIC part is skipped and said so. Windows 11 has it, so there a
+        # missing one fails the check: without it nothing would hold HEIC on Windows to anything.
+        os: [ ubuntu-latest, macos-latest, windows-latest, windows-11-arm ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      TROVOLVE_STAND_IN: ${{ github.workspace }}/stand-in
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The whole history and its tags: a build is numbered by them (tools/version.mjs).
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      # By the archives' checksums and not the file that lists them, whose line ends are Windows' own there.
+      - name: Name the stand-in set
+        id: set
+        shell: bash
+        run: echo "key=$(grep -oE '[0-9a-f]{64}' Trovolve.Tests/LastingCheck/StandInSet.cs | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+
+      # One copy for every system, as they are the same files; the tests check each by its checksum, kept or not.
+      - name: Keep the stand-in set between runs
+        uses: actions/cache@v6
+        with:
+          path: stand-in/*.zip
+          key: stand-in-set-${{ steps.set.outputs.key }}
+          enableCrossOsArchive: true
+
+      - name: Build
+        run: dotnet build Trovolve.Tests/Trovolve.Tests.csproj --configuration Release -warnaserror
+
+      - name: Hold this system's decoder to Magick.NET
+        shell: bash
+        run: |
+          if [ "${{ matrix.os }}" = "windows-11-arm" ]; then export TROVOLVE_STAND_IN_NEEDS_HEIC=1; fi
+          dotnet run --project Trovolve.Tests/Trovolve.Tests.csproj --configuration Release --no-build -- --treenode-filter "/*/*/LastingCheckTests/*"
+
+      - name: Say what was found
+        if: always()
+        shell: bash
+        # Cut short of the megabyte a summary may hold; the whole of it is kept with the run. There is none when the set
+        # could not be had, which the step before has said.
+        run: if [ -f stand-in/score.md ]; then head -c 900000 stand-in/score.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Keep the whole score
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: decoder-score-${{ matrix.os }}
+          path: stand-in/score.md

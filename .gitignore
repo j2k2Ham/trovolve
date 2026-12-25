@@ -384,3 +384,5 @@ docs/registering-cloud-sign-in.md
 Trovolve.Tests/coverage/Trovolve.Tests-windows-net11.0-report.html
 Trovolve.Tests/coverage/Trovolve.Tests-windows-net11.0.tunit-report.json
 .neon
+# The stand-in set the lasting check of the decoders downloads, where it is kept in the repository's folder
+stand-in/

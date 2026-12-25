@@ -386,6 +386,14 @@ Every picture is decoded by the system's own decoder (Jamie, 2026-11-25): Window
 
 A decoder only turns a picture into pixels, whole, the right way up and in standard colours (sRGB) (`IPictureDecoder`); it never reduces a picture itself, as a decoder's own reduction (WIC's scaler, a JPEG decoded at a fraction of its size) would give the same picture different pixels on different systems. Everything after is the same on every computer (`PictureAnalyzer`): reducing it (`Pixels`, each pixel the average of what it covers, to `DecodedPicture.Fit`, several numbers at a time where the processor can and with the very same result where it cannot), its measures (`ImageFingerprint`), its previews and the pictures a browser cannot show, written as baseline JPEG by Trovolve itself (`JpegWriter`), and a JPEG's quality, read from its table (`JpegQuality`). The same tests hold each decoder to the same measures (`PictureDecodersTests`): Magick.NET, which the tests alone use, on any system, and the system's own on Windows and a Mac.
 
+**The lasting check** (`Trovolve.Tests/LastingCheck`, [ADR 0003](docs/adr/0003-how-each-platform-decodes.md)) holds the system's decoder to Magick.NET on about 60 photos taken for it and copies of them, 453 pictures in all, so that no change quietly loses duplicates: the same verdict on every pair (but for the few the ADR lets differ, each reported), two files of one capture within 0.40 grey levels unless Magick.NET itself reads them further apart, and sharpness within 10%. The photos are on the pre-release `decoder-stand-in-set` (about 1 GB), and Magick.NET's readings of them in the repository. It runs in `ci.yml`'s `decoders` job on Linux, macOS, Windows Server and Windows 11 on Arm, and anywhere `TROVOLVE_STAND_IN` names a folder to keep the photos in; the other tests run without them:
+
+```bash
+TROVOLVE_STAND_IN=~/stand-in dotnet run --project Trovolve.Tests -c Release -- --treenode-filter "/*/*/LastingCheckTests/*"
+```
+
+What it found is written to `score.md` in that folder. On Windows it only reports until Trovolve reads HEIC and converts colours itself there.
+
 **HEIC on Windows** needs two free extensions from the Microsoft Store: **HEIF Image Extensions**, which reads the file, and **HEVC Video Extensions**, which decodes the picture inside. Without them each HEIC picture is unreadable, and the scan's log says which to install ("Install HEVC Video Extensions from the Microsoft Store to read photos from an iPhone."); WebP and AVIF have extensions of their own, said the same way. A Mac reads them all as it is. Elsewhere (Linux, where only the checks run) the program has no decoder, and says so for every picture.
 
 ### Move to Recycle Bin
