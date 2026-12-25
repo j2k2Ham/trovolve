@@ -16,8 +16,9 @@ namespace Trovolve.Tests.LastingCheck;
 /// The lasting check (docs/adr/0003): the decoder of the system the tests run on reads the public stand-in set, and is held
 /// to Magick.NET's readings of it, so that no change quietly loses duplicates. That runs only where
 /// <see cref="StandInSet.FolderVariable"/> names a folder to keep the set in (about 1 GB, downloaded once), as the
-/// "decoders" job of ci.yml does.
+/// "decoders" job of ci.yml does. One test at a time, as each fills the memory with whole pictures.
 /// </summary>
+[NotInParallel(nameof(LastingCheckTests))]
 public class LastingCheckTests
 {
     /// <summary>The environment variable that makes a system unable to read HEIC fail the check, where it should be able to.</summary>
@@ -40,28 +41,35 @@ public class LastingCheckTests
         var (name, decoder) = OperatingSystem.IsWindows() ? ("WIC", new WicPictureDecoder())
             : OperatingSystem.IsMacOS() ? ("ImageIO", (IPictureDecoder)new ImageIOPictureDecoder())
             : ("Magick.NET", await MagickAsync(set, ct));
-        var analyzer = new PictureAnalyzer(decoder);
-        var readings = new ConcurrentDictionary<string, Reading>();
-        var unread = new ConcurrentDictionary<string, string>();
-        await Parallel.ForEachAsync(pictures, new ParallelOptions { MaxDegreeOfParallelism = AtOnce, CancellationToken = ct }, async (picture, stop) =>
-        {
-            var bytes = await set.ReadAsync(picture.File, stop);
-            if (Checksum(bytes) != picture.Sha256) throw new InvalidDataException($"{picture.File} is not the file the yardstick was read from.");
-            try { readings[picture.File] = Reading.Of(await analyzer.AnalyzeAsync(new MemoryStream(bytes), stop)); }
-            catch (UnreadableImageException ex) { unread[picture.File] = ex.Message; }
-        });
+        var (readings, unread) = await ReadAsync(set, pictures, decoder, ct);
 
-        var score = DecoderScore.Of($"{name} on {RuntimeInformation.OSDescription}, {RuntimeInformation.OSArchitecture}", pictures, readings, unread,
-            jpegInHardware: OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64);
-        await File.WriteAllTextAsync(Path.Combine(folder, "score.md"), score.Report, ct);
-        Console.WriteLine(score.Report);
+        var on = $"{name} on {RuntimeInformation.OSDescription}, {RuntimeInformation.OSArchitecture}";
+        var score = DecoderScore.Of(on, pictures, readings, unread, jpegInHardware: OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64);
+        // WIC's HEIC is only reported on until Trovolve reads HEIC itself there (issue 176); the rest is held to the bars.
+        var held = OperatingSystem.IsWindows() ? DecoderScore.Of($"{on}, but for HEIC", ButHeic(pictures), readings, unread) : score;
+        var report = held == score ? score.Report : $"{held.Report}\n\n{score.Report}";
+        await File.WriteAllTextAsync(Path.Combine(folder, "score.md"), report, ct);
+        Console.WriteLine(report);
 
         if (Environment.GetEnvironmentVariable(NeedsHeicVariable) is not null)
             // Whatever the reason, as a decoder that is there and fails says nothing of an extension.
             await Assert.That(pictures.Where(p => p.Format == PictureFormat.Heic && unread.ContainsKey(p.File)).Select(p => $"{p.File}: {unread[p.File]}")).IsEmpty()
                 .Because("this machine should read every HEIC, with HEVC Video Extensions, and one not read is held to nothing");
-        // WIC is only reported on until Trovolve converts its colours and reads HEIC itself (issues 175 and 176).
-        if (!OperatingSystem.IsWindows()) await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+        await Assert.That(held.Broken).IsEmpty().Because(string.Join('\n', held.Broken));
+    }
+
+    [Test]
+    public async Task Colours_Trovolve_Converts_Find_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
+    {
+        // Decoded by Magick.NET, so that the conversion alone is held to it, on every system: only Windows converts colours
+        // so. A HEIC needs no more than the same conversion, and is left out as the slowest to decode.
+        var (set, _) = await SetAsync(ct);
+        var pictures = ButHeic(Yardstick.Kept());
+        var (readings, unread) = await ReadAsync(set, pictures, new MagickPictureDecoder(trovolvesColours: true), ct);
+        var score = DecoderScore.Of("Magick.NET with Trovolve's colours, but for HEIC", pictures, readings, unread);
+        Console.WriteLine(score.Report);
+        await Assert.That(unread).IsEmpty();
+        await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
     }
 
     [Test, Explicit]
@@ -103,6 +111,30 @@ public class LastingCheckTests
         await Assert.That(alike).IsEquivalentTo(["nclx/1-13-6/IMG_E3057.HEIC"]);
 
         Reading Original(string twin) => kept[StandInSet.Originals + twin[(twin.LastIndexOf('/') + 1)..]];
+    }
+
+    private static List<StandInPicture> ButHeic(IEnumerable<StandInPicture> pictures) => [.. pictures.Where(p => p.Format != PictureFormat.Heic)];
+
+    // What a decoder reads of each picture, and why it does not read the rest.
+    private static async Task<(ConcurrentDictionary<string, Reading> Readings, ConcurrentDictionary<string, string> Unread)> ReadAsync(
+        StandInSet set, IReadOnlyList<StandInPicture> pictures, IPictureDecoder decoder, CancellationToken ct)
+    {
+        var analyzer = new PictureAnalyzer(decoder);
+        var readings = new ConcurrentDictionary<string, Reading>();
+        var unread = new ConcurrentDictionary<string, string>();
+        await Parallel.ForEachAsync(pictures, new ParallelOptions { MaxDegreeOfParallelism = AtOnce, CancellationToken = ct }, async (picture, stop) =>
+        {
+            var bytes = await set.ReadAsync(picture.File, stop);
+            if (Checksum(bytes) != picture.Sha256) throw new InvalidDataException($"{picture.File} is not the file the yardstick was read from.");
+            try
+            {
+                var analysis = await analyzer.AnalyzeAsync(new MemoryStream(bytes), stop);
+                if (analysis.Signature is null) unread[picture.File] = $"Read by {analysis.ReadBy}, and so matched only as an identical file.";
+                else readings[picture.File] = Reading.Of(analysis);
+            }
+            catch (UnreadableImageException ex) { unread[picture.File] = ex.Message; }
+        });
+        return (readings, unread);
     }
 
     // The set, fetched and checked, and the folder it is kept in; the test is skipped where no folder is named.

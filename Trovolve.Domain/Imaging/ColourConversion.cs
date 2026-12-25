@@ -1,0 +1,134 @@
+using System.Runtime.Intrinsics;
+
+namespace Trovolve.Domain.Imaging;
+
+/// <summary>
+/// Turns a picture's colours from the profile (ICC) it carries to standard ones (sRGB), where the system would do it
+/// unlike every other decoder, as Windows does (docs/adr/0003).
+/// </summary>
+public sealed class ColourConversion
+{
+    // The standard red, green and blue in each of the three parts of light (XYZ, as profiles tell it, under D50).
+    private static readonly Vector128<float> FromX = Vector128.Create(3.1338561f, -0.9787684f, 0.0719453f, 0);
+    private static readonly Vector128<float> FromY = Vector128.Create(-1.6168667f, 1.9161415f, -0.2289914f, 0);
+    private static readonly Vector128<float> FromZ = Vector128.Create(-0.4906146f, 0.0334540f, 1.4052427f, 0);
+
+    // The byte each amount of light is written as, finely enough that no byte is missed even in the dark, where the
+    // standard curve is steepest.
+    private const int Steps = 65536;
+    private static readonly byte[] Written = [.. Enumerable.Range(0, Steps).Select(i => (byte)Math.Round(255 * StandardCurve(i / (Steps - 1.0))))];
+
+    // How many levels apart white and black are at least, in a profile that is not damaged: a faded print's are further.
+    private const int LeastRange = 64;
+
+    private readonly bool _isGrey;
+    private readonly ToneCurve[] _curves = [];
+    private readonly Vector128<float>[] _primaries = [];
+    private readonly ColourTable? _table;
+
+    private ColourConversion(ColourProfile profile)
+    {
+        _isGrey = profile.IsGrey;
+        // A profile may have both; its tables say more, and every other reader takes them first.
+        if (profile.Has("A2B0"))
+        {
+            _table = new ColourTable(profile);
+        }
+        else if (_isGrey)
+        {
+            var curve = profile.Curve(profile.Find("kTRC"), out _);
+            _curves = [profile.IsLab ? ToneCurve.Lightness(curve) : curve];
+            _primaries = [Vector128.Create(1f, 1, 1, 0)];
+        }
+        else
+        {
+            string[] colours = ["r", "g", "b"];
+            _curves = [.. colours.Select(c => profile.Curve(profile.Find(c + "TRC"), out _))];
+            _primaries = [.. colours.Select(c => Primary(profile, profile.Find(c + "XYZ")))];
+        }
+        // A damaged profile can still read as one that makes every colour black, and then every picture carrying it
+        // would look like the others.
+        Span<byte> ends = stackalloc byte[6];
+        Convert([0, 0, 0, 255, 255, 255], ends);
+        if (Math.Min(ends[3], Math.Min(ends[4], ends[5])) - Math.Max(ends[0], Math.Max(ends[1], ends[2])) < LeastRange)
+            throw new InvalidDataException("The profile's white is hardly brighter than its black.");
+    }
+
+    /// <summary>The conversion from a profile's colours.</summary>
+    /// <param name="profile">The profile, as the picture carries it.</param>
+    /// <returns>
+    /// Nothing for a profile it cannot use: one that is damaged, or that is not of red, green and blue or of grey (CMYK,
+    /// a link between two devices, a list of named colours).
+    /// </returns>
+    public static ColourConversion? From(byte[] profile)
+    {
+        try
+        {
+            return new ColourConversion(new ColourProfile(profile));
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Converts a picture's pixels, as the numbers the profile gives them and no more: relative to its own white, and
+    /// whatever standard colours cannot show clipped, whichever way the profile asks for.
+    /// </summary>
+    /// <param name="from">Its own numbers: red, green and blue, a byte each.</param>
+    /// <param name="to">The standard ones, as many; it may be the same memory.</param>
+    /// <returns>False, with nothing written, when the profile is of a grey picture and this one has colours.</returns>
+    public bool TryConvert(ReadOnlySpan<byte> from, Span<byte> to)
+    {
+        if (_isGrey)
+            for (var i = 0; i < from.Length; i += 3)
+                if (from[i] != from[i + 1] || from[i] != from[i + 2]) return false;
+        Convert(from, to);
+        return true;
+    }
+
+    private void Convert(ReadOnlySpan<byte> from, Span<byte> to)
+    {
+        if (_table is not null)
+        {
+            // Of a grey picture the table takes the first number alone.
+            ColourTable.Place[] reds = _table.Places(0), greens = _table.Places(1), blues = _table.Places(2);
+            for (var i = 0; i < from.Length; i += 3)
+                Write(Standard(_table.At(reds[from[i]], greens[from[i + 1]], blues[from[i + 2]])), to.Slice(i, 3));
+        }
+        else if (_isGrey)
+        {
+            var grey = Light(0);
+            for (var i = 0; i < from.Length; i += 3) Write(grey[from[i]], to.Slice(i, 3));
+        }
+        else
+        {
+            // The light each level of each primary gives, so that a pixel is three look-ups and two sums.
+            Vector128<float>[] red = Light(0), green = Light(1), blue = Light(2);
+            for (var i = 0; i < from.Length; i += 3) Write(red[from[i]] + green[from[i + 1]] + blue[from[i + 2]], to.Slice(i, 3));
+        }
+    }
+
+    private Vector128<float>[] Light(int channel)
+        => [.. Enumerable.Range(0, 256).Select(level => _primaries[channel] * (float)_curves[channel].At(level / 255.0))];
+
+    // Clipped: a colour standard ones cannot show becomes the nearest edge of each of the three.
+    private static void Write(Vector128<float> light, Span<byte> to)
+    {
+        var step = Vector128.ConvertToInt32(Vector128.Min(Vector128.Max(light, Vector128<float>.Zero), Vector128<float>.One) * (Steps - 1) + Vector128.Create(0.5f));
+        to[2] = Written[step.GetElement(2)];
+        to[1] = Written[step.GetElement(1)];
+        to[0] = Written[step.GetElement(0)];
+    }
+
+    private static Vector128<float> Primary(ColourProfile profile, long at)
+        => profile.Text(at) == "XYZ "
+            ? Standard(Vector128.Create((float)profile.Fraction(at + 8), (float)profile.Fraction(at + 12), (float)profile.Fraction(at + 16), 0))
+            : throw new InvalidDataException("The profile has no colour where it says one is.");
+
+    private static Vector128<float> Standard(Vector128<float> light)
+        => FromX * light.GetElement(0) + FromY * light.GetElement(1) + FromZ * light.GetElement(2);
+
+    private static double StandardCurve(double light) => light <= 0.0031308 ? 12.92 * light : 1.055 * Math.Pow(light, 1 / 2.4) - 0.055;
+}

@@ -40,7 +40,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, made when fi
 
 | Folder | What is in it |
 |---|---|
-| `Trovolve.Domain` | Entities, value objects, store and service interfaces (`IPhotoFileSystem`), `PhotoStorageOptions`, and the rules that need nothing else: what counts as the same picture (`Matching/`), file names (`NameRules`, `PhotoNaming`), which files a scan takes in. No packages |
+| `Trovolve.Domain` | Entities, value objects, store and service interfaces (`IPhotoFileSystem`), `PhotoStorageOptions`, and the rules that need nothing else: what counts as the same picture (`Matching/`), turning a picture's colours to standard ones (`Imaging/`), file names (`NameRules`, `PhotoNaming`), which files a scan takes in. No packages |
 | `Trovolve.Application` | Scanning and grouping (`Scanning/`), Organize (`Organizing/`), changes made and undone whole (`Changes/`), removing and erasing (`Removal/`), sending from a phone to a computer and its protocol (`Transfer/`), the hidden vault (`Vault/`), backing up to cloud storage and servers (`Locations/`); registered by `AddTrovolveApplication` |
 | `Trovolve.Infrastructure` | What every host runs: LiteDB stores, hashing, metadata, place names, the computer's disks, a phone's photos as folders (`Library/`), finding phones (`Transfer/`), the cloud services and servers a phone backs up to (`Locations/`); registered by `AddTrovolveCore`, with the phones' composition (`AddTrovolvePhone`, `AddTrovolveAndroid`) |
 | `Trovolve.Desktop` | What only a computer has: Windows' own picture decoder (`WicPictureDecoder`), the folder browser, `ShellSystemViewer`, the Recycle Bin |
@@ -49,7 +49,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, made when fi
 | `Trovolve.iOS`, `Trovolve.Android` | The phone apps: the page in a web view, with the thin layer over each phone's frameworks. Not in `Trovolve.sln` |
 | `Trovolve.Contracts` | JSON DTOs sent to the page; `Trovolve.ReactUI/types.ts` mirrors them by hand |
 | `Trovolve.ReactUI` | The page: Next.js 16, React 19, SWR, Tailwind 3 |
-| `Trovolve.Tests`, `e2e`, `Trovolve.Benchmarks` | TUnit tests of all but the page; Playwright tests of the whole program; BenchmarkDotNet runs of matching |
+| `Trovolve.Tests`, `e2e`, `Trovolve.Benchmarks` | TUnit tests of all but the page; Playwright tests of the whole program; BenchmarkDotNet runs of matching and of converting colours |
 | `tools/`, `version.json`, `product.json`, `notices/`, `site/pages/`, `branding/` | Versions, notices, the web site, who makes Trovolve, the one icon |
 | `docs/` | Jamie's design handoffs (redesign, mobile, growth), tracked and committed (Jamie, 2026-11-20). Change them only when asked. `docs/registering-cloud-sign-in.md` is Jamie's own and ignored by git |
 

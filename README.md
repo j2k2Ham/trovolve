@@ -16,7 +16,7 @@ Cross-platform photo duplicate & near-duplicate detection.
 | `Trovolve.Contracts` | The JSON shapes the service sends to the UI |
 | `Trovolve.ReactUI` | Next.js (React) web client |
 | `Trovolve.Tests` | Automated tests of everything above the UI |
-| `Trovolve.Benchmarks` | A benchmark of the duplicate analysis, run by hand |
+| `Trovolve.Benchmarks` | Benchmarks of the duplicate analysis and of converting a picture's colours, run by hand |
 
 Beside them:
 
@@ -285,7 +285,7 @@ No two systems' decoders give a photo exactly the same colours, so two pictures 
 1. **Edges:** the steps in brightness between neighbouring cells. Over 2.0 the two are unrelated.
 2. **Brightness:** the cells themselves. Up to 0.5 the two are one capture when their capture times agree or only one records a time, and up to 0.2 when neither does; otherwise they are similar shots. This is the difference a group's members carry.
 
-Even so, the same file through two decoders is too far apart to be compared. So each record names how its picture was read: the decoder (`ReadBy`) and the version of the scan's measures (`AnalysisVersion`). A decoder has one name for every format its main way reads, so that a HEIC and its JPEG can be compared ("Windows", "Android", or "ImageIO" with the chip's family on a Mac, iPhone or iPad), and a name of its own for any other way it falls back on. Two pictures are compared by their pixels only when both were read the same way; otherwise only exact copies are matched, by checksum. A record of an earlier version, or under a name its decoder no longer reads by, is out of date, and the next scan reads its file again.
+Even so, the same file through two decoders is too far apart to be compared. So each record names how its picture was read: the decoder (`ReadBy`) and the version of the scan's measures (`AnalysisVersion`). A decoder has one name for every format its main way reads, so that a HEIC and its JPEG can be compared ("Windows, Trovolve's colours", "Android", or "ImageIO" with the chip's family on a Mac, iPhone or iPad), and a name of its own for any other way it falls back on. Two pictures are compared by their pixels only when both were read the same way; otherwise only exact copies are matched, by checksum. A record of an earlier version, or under a name its decoder no longer reads by, is out of date, and the next scan reads its file again.
 
 Three kinds of picture the measures alone would wrongly call copies are only similar shots, so **Delete all duplicates** never takes one (Jamie, 2026-12-24):
 
@@ -384,7 +384,11 @@ Trovolve is free, with two limits: the free plan removes **10 photos and videos 
 
 Every picture is decoded by the system's own decoder (Jamie, 2026-11-25): Windows Imaging Component on Windows (`WicPictureDecoder`), ImageIO on a Mac (`ImageIOPictureDecoder`), and on a phone its own. No decoder of anyone else's ships with Trovolve, so nothing under the LGPL does, and the licensing of HEVC, which HEIC pictures need, stays with Microsoft and Apple. Each picture is read as the one format its first bytes say (`PictureSignature`: JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC/HEIF, AVIF), so a file named .jpg that holds SVG, PostScript or a script is refused before any decoder sees it, and counted as unreadable. A picture wider or taller than 32,768 pixels is refused too.
 
-A decoder only turns a picture into pixels, whole, the right way up and in standard colours (sRGB) (`IPictureDecoder`); it never reduces a picture itself, as a decoder's own reduction (WIC's scaler, a JPEG decoded at a fraction of its size) would give the same picture different pixels on different systems. Everything after is the same on every computer (`PictureAnalyzer`): reducing it (`Pixels`, each pixel the average of what it covers, to `DecodedPicture.Fit`, several numbers at a time where the processor can and with the very same result where it cannot), its measures (`ImageFingerprint`), its previews and the pictures a browser cannot show, written as baseline JPEG by Trovolve itself (`JpegWriter`), and a JPEG's quality, read from its table (`JpegQuality`). The same tests hold each decoder to the same measures (`PictureDecodersTests`): Magick.NET, which the tests alone use, on any system, and the system's own on Windows and a Mac.
+A decoder only turns a picture into pixels, whole, the right way up and in standard colours (sRGB) (`IPictureDecoder`); it never reduces a picture itself, as a decoder's own reduction (WIC's scaler, a JPEG decoded at a fraction of its size) would give the same picture different pixels on different systems. Everything after is the same on every computer (`PictureAnalyzer`): reducing it (`Pixels`, each pixel the average of what it covers, to `DecodedPicture.Fit`, several numbers at a time where the processor can and with the very same result where it cannot), its measures (`ImageFingerprint`), its previews and the pictures a browser cannot show, written as baseline JPEG by Trovolve itself (`JpegWriter`), and a JPEG's quality, read from its table (`JpegQuality`).
+
+On Windows, colours in a profile of their own (ICC: Display P3, Adobe RGB, Apple's sharing profiles) are turned to standard ones by Trovolve (`ColourConversion`, in Domain), as Windows' own way sets a photo apart from its copies: profiles of primaries and curves, and of tables, for colour and grey pictures. What it cannot read (a printer's CMYK, a damaged profile) is left to Windows, under a name of its own ("Windows, its own colours"), and such a picture is matched only as an identical file.
+
+The same tests hold each decoder to the same measures (`PictureDecodersTests`): Magick.NET, which the tests alone use, on any system, and the system's own on Windows and a Mac.
 
 **The lasting check** (`Trovolve.Tests/LastingCheck`, [ADR 0003](docs/adr/0003-how-each-platform-decodes.md)) holds the system's decoder to Magick.NET on about 60 photos taken for it and copies of them, 453 pictures in all, so that no change quietly loses duplicates: the same verdict on every pair (but for the few the ADR lets differ, each reported), two files of one capture within 0.40 grey levels unless Magick.NET itself reads them further apart, and sharpness within 10%. The photos are on the pre-release `decoder-stand-in-set` (about 1 GB), and Magick.NET's readings of them in the repository. It runs in `ci.yml`'s `decoders` job on Linux, macOS, Windows Server and Windows 11 on Arm, and anywhere `TROVOLVE_STAND_IN` names a folder to keep the photos in; the other tests run without them:
 
@@ -392,7 +396,7 @@ A decoder only turns a picture into pixels, whole, the right way up and in stand
 TROVOLVE_STAND_IN=~/stand-in dotnet run --project Trovolve.Tests -c Release -- --treenode-filter "/*/*/LastingCheckTests/*"
 ```
 
-What it found is written to `score.md` in that folder. On Windows it only reports until Trovolve reads HEIC and converts colours itself there.
+What it found is written to `score.md` in that folder. On Windows HEIC is only reported on until Trovolve reads it itself there; every other picture is held to the bars. A second check holds Trovolve's own conversion of colours to Magick.NET's on every system.
 
 **HEIC on Windows** needs two free extensions from the Microsoft Store: **HEIF Image Extensions**, which reads the file, and **HEVC Video Extensions**, which decodes the picture inside. Without them each HEIC picture is unreadable, and the scan's log says which to install ("Install HEVC Video Extensions from the Microsoft Store to read photos from an iPhone."); WebP and AVIF have extensions of their own, said the same way. A Mac reads them all as it is. Elsewhere (Linux, where only the checks run) the program has no decoder, and says so for every picture.
 

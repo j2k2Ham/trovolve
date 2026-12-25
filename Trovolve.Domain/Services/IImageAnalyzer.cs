@@ -6,7 +6,7 @@ namespace Trovolve.Domain.Services;
 /// <param name="Format">The format as the decoder names it ("JPEG", "HEIC").</param>
 /// <param name="EncodedQuality">Encoder quality (1-100) when the format records one (JPEG).</param>
 /// <param name="PerceptualHash">The 64-bit hash of <see cref="ImageFingerprint.PerceptualHash"/>.</param>
-/// <param name="Signature">The picture reduced to a grid of <see cref="ImageFingerprint.SignatureEdge"/> by <see cref="ImageFingerprint.SignatureEdge"/> colours.</param>
+/// <param name="Signature">The picture reduced to a grid of <see cref="ImageFingerprint.SignatureEdge"/> by <see cref="ImageFingerprint.SignatureEdge"/> colours; null for one not to be compared by its pixels (<see cref="DecodedPicture.MatchesByPixels"/>).</param>
 /// <param name="ThumbnailJpeg">A JPEG preview no larger than <see cref="ImageFingerprint.ThumbnailEdge"/> on its long side.</param>
 /// <param name="ReadBy">The name of the way it was read, one of <see cref="IImageAnalyzer.DecoderNames"/>.</param>
 /// <param name="Sharpness">How sharp the picture is (<see cref="ImageFingerprint.Sharpness"/>); null where the decoder did not measure it.</param>
@@ -17,7 +17,7 @@ public sealed record ImageAnalysis(
     string Format,
     int? EncodedQuality,
     ulong PerceptualHash,
-    byte[] Signature,
+    byte[]? Signature,
     byte[] ThumbnailJpeg,
     string ReadBy,
     double? Sharpness = null,

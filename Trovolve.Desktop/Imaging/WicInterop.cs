@@ -134,7 +134,7 @@ internal interface IWICColorContext
     [PreserveSig] int InitializeFromMemory();
     [PreserveSig] int InitializeFromExifColorSpace(int value);
     [PreserveSig] int GetContextType(out int type);
-    [PreserveSig] int GetProfileBytes();
+    [PreserveSig] int GetProfileBytes(int size, IntPtr buffer, out int actual);
     [PreserveSig] int GetExifColorSpace(out int value);
 }
 

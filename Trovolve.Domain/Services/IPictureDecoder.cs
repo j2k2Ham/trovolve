@@ -17,6 +17,12 @@ public sealed record DecodedPicture(int Width, int Height, byte[] Rgb)
     /// </summary>
     public string? ReadBy { get; init; }
 
+    /// <summary>
+    /// Whether its pixels tell which other pictures are the same one. False where they were read in a way that sets a picture
+    /// apart even from its own copies: such a picture is only ever matched as an identical file.
+    /// </summary>
+    public bool MatchesByPixels { get; init; } = true;
+
     /// <summary>The widest or tallest picture decoded, in pixels: wider than any phone's panorama. A larger one is unreadable.</summary>
     public const int MaxEdge = 32_768;
 

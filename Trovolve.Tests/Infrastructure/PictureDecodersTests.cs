@@ -102,8 +102,8 @@ public class PictureDecodersTests
         var analysis = await decoder.Analyzer.AnalyzeAsync(Encode(picture, MagickFormat.Jpeg, 85), ct);
 
         await Assert.That((analysis.Width, analysis.Height, analysis.Format, analysis.EncodedQuality)).IsEqualTo((1200, 900, "JPEG", 85));
-        await Assert.That(analysis.Signature.Length).IsEqualTo(ImageFingerprint.SignatureEdge * ImageFingerprint.SignatureEdge * 3);
-        await Assert.That(ImageFingerprint.PerceptualHash(analysis.Signature)).IsEqualTo(analysis.PerceptualHash);
+        await Assert.That(analysis.Signature!.Length).IsEqualTo(ImageFingerprint.SignatureEdge * ImageFingerprint.SignatureEdge * 3);
+        await Assert.That(ImageFingerprint.PerceptualHash(analysis.Signature!)).IsEqualTo(analysis.PerceptualHash);
         using var thumbnail = new MagickImage(analysis.ThumbnailJpeg);
         await Assert.That((thumbnail.Format, thumbnail.Width, thumbnail.Height)).IsEqualTo((MagickFormat.Jpeg, 320u, 240u));
     }
@@ -130,7 +130,7 @@ public class PictureDecodersTests
         var copy = await decoder.Analyzer.AnalyzeAsync(Encode(small, MagickFormat.Jpeg, 80), ct);
 
         await Assert.That(PhotoMatcher.HashDistance(original.PerceptualHash, copy.PerceptualHash)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.CandidateBits);
-        await Assert.That(PhotoMatcher.LumaDifference(original.Signature, copy.Signature)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference);
+        await Assert.That(PhotoMatcher.LumaDifference(original.Signature!, copy.Signature!)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference);
     }
 
     [Test]
@@ -160,7 +160,7 @@ public class PictureDecodersTests
             var tagged = await decoder.Analyzer.AnalyzeAsync(Oriented(upright, orientation), ct);
             await Assert.That((tagged.Width, tagged.Height)).IsEqualTo((800, 600)).Because($"orientation {orientation}");
             await Assert.That(PhotoMatcher.HashDistance(expected.PerceptualHash, tagged.PerceptualHash)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.CandidateBits).Because($"orientation {orientation}");
-            await Assert.That(Difference(expected.Signature, tagged.Signature)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference).Because($"orientation {orientation}");
+            await Assert.That(Difference(expected.Signature!, tagged.Signature!)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference).Because($"orientation {orientation}");
             using var thumbnail = new MagickImage(tagged.ThumbnailJpeg);
             await Assert.That((thumbnail.Width, thumbnail.Height)).IsEqualTo((320u, 240u));
         }
@@ -181,9 +181,9 @@ public class PictureDecodersTests
 
         using var unconverted = new MagickImage(rawNumbers, new PixelReadSettings(800, 600, StorageType.Char, PixelMapping.RGB));
         var misread = await decoder.Analyzer.AnalyzeAsync(Encode(unconverted, MagickFormat.Png), ct);
-        await Assert.That(Difference(standard.Signature, analysed.Signature)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference)
-            .Because($"converted {Difference(standard.Signature, analysed.Signature)}, misread {Difference(standard.Signature, misread.Signature)}, same {PhotoMatcher.SameDifference}");
-        await Assert.That(Difference(standard.Signature, misread.Signature) > PhotoMatcher.SimilarDifference).IsTrue().Because("the two colour spaces should differ visibly when the profile is ignored");
+        await Assert.That(Difference(standard.Signature!, analysed.Signature!)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference)
+            .Because($"converted {Difference(standard.Signature!, analysed.Signature!)}, misread {Difference(standard.Signature!, misread.Signature!)}, same {PhotoMatcher.SameDifference}");
+        await Assert.That(Difference(standard.Signature!, misread.Signature!) > PhotoMatcher.SimilarDifference).IsTrue().Because("the two colour spaces should differ visibly when the profile is ignored");
     }
 
     [Test]
@@ -200,9 +200,44 @@ public class PictureDecodersTests
         tagged.SetProfile(new ColorProfile(unusable));
         var analysed = await decoder.Analyzer.AnalyzeAsync(Encode(tagged, MagickFormat.Jpeg), ct);
 
-        await Assert.That(Difference(plain.Signature, analysed.Signature)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference);
+        // By their previews, as on Windows such a picture is not to be compared by its pixels (below).
+        await Assert.That(Difference(Pixels(plain.ThumbnailJpeg), Pixels(analysed.ThumbnailJpeg))).IsLessThanOrEqualTo(PhotoMatcher.SameDifference);
         await Assert.That(PhotoMatcher.HashDistance(plain.PerceptualHash, analysed.PerceptualHash)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.CandidateBits);
     }
+
+    private static byte[] Pixels(byte[] jpeg)
+    {
+        using var image = new MagickImage(jpeg);
+        return image.GetPixels().ToByteArray(PixelMapping.RGB)!;
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Decoders))]
+    public async Task Colours_Trovolve_Cannot_Convert_Are_Left_To_Windows_Under_A_Name_Of_Their_Own_And_Never_Compared(DecoderCase decoder, CancellationToken ct)
+    {
+        using var picture = Picture(7, 400, 300);
+        var plain = await decoder.Analyzer.AnalyzeAsync(Encode(picture, MagickFormat.Jpeg), ct);
+        // In the four inks of a printer; with a table cut short; and with a profile for greys on a picture that has colours.
+        using var printed = picture.Clone();
+        printed.TransformColorSpace(ColorProfiles.SRGB, ColorProfiles.CoatedFOGRA39);
+        using var cutShort = picture.Clone();
+        cutShort.SetProfile(new ColorProfile(TestProfiles.Holding([("A2B0", new byte[40])])));
+        var file = Encode(picture, MagickFormat.Jpeg).ToArray();
+        foreach (var (what, bytes) in new[] { ("CMYK", Encode(printed, MagickFormat.Jpeg).ToArray()), ("cut short", Encode(cutShort, MagickFormat.Jpeg).ToArray()),
+            ("grey", WithProfile(file, TestProfiles.Holding([("kTRC", TestProfiles.Power(2.2))], colours: "GRAY"))) })
+        {
+            var read = await decoder.Analyzer.AnalyzeAsync(new MemoryStream(bytes), ct);
+            // Shown much as it is, whoever converts it: inks cannot show every colour, so not exactly. What each makes of
+            // colours with a grey profile is its own affair.
+            if (what != "grey") await Assert.That(Difference(Pixels(plain.ThumbnailJpeg), Pixels(read.ThumbnailJpeg))).IsLessThan(40).Because(what);
+            var windows = decoder.Systems && OperatingSystem.IsWindows();
+            await Assert.That((read.ReadBy, read.Signature is null)).IsEqualTo((decoder.Decoder.Names[windows ? 1 : 0], windows)).Because(what);
+        }
+    }
+
+    // A JPEG with a profile put in as cameras do: Magick refuses to write one that does not suit the picture.
+    private static byte[] WithProfile(byte[] jpeg, byte[] profile)
+        => [.. jpeg[..2], 0xFF, 0xE2, (byte)((profile.Length + 16) >> 8), (byte)(profile.Length + 16), .. "ICC_PROFILE\0"u8, 1, 1, .. profile, .. jpeg[2..]];
 
     [Test]
     [MethodDataSource(nameof(Decoders))]
@@ -259,6 +294,34 @@ public class PictureDecodersTests
     }
 
     [Test]
+    [MethodDataSource(nameof(Decoders))]
+    public async Task Windows_Reads_Colours_Of_Every_Kind_As_Magick_Does(DecoderCase decoder, CancellationToken ct)
+    {
+        // A Mac converts colours its own way (docs/adr/0003), and is held to Magick by the lasting check alone.
+        if (decoder.Systems && !OperatingSystem.IsWindows()) return;
+        using var picture = Picture(13, 800, 600);
+        using var grey = picture.Clone();
+        grey.ColorSpace = ColorSpace.Gray;
+        var colours = Encode(picture, MagickFormat.Jpeg).ToArray();
+        var greys = Encode(grey, MagickFormat.Jpeg).ToArray();
+        using var named = picture.Clone();
+        named.Settings.SetDefine("png:exclude-chunks", "gAMA,cHRM,sRGB,iCCP");
+        var png = Encode(named, MagickFormat.Png).ToArray();
+        // A PNG that says its colours by a number rather than a profile, after its first part, of 33 bytes with the signature.
+        byte[] byNumber = [.. png[..33], .. PngChunk("gAMA", BigEndian(55_556)), .. png[33..]];
+        var table = TestProfiles.Holding([("A2B0", TestProfiles.OldTable(false, 3, 9, c => [0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2], (128 + 60 * (c[0] - c[1])) / 255, (128 + 60 * (c[1] - c[2])) / 255], x => x, x => x))], through: "Lab ");
+        foreach (var (what, bytes) in new[] { ("none", colours), ("Adobe RGB", WithProfile(colours, ColorProfiles.AdobeRGB1998.ToByteArray()!)), ("a table", WithProfile(colours, table)),
+            ("a grey picture", greys), ("a grey curve", WithProfile(greys, TestProfiles.Holding([("kTRC", TestProfiles.Power(1.8))], colours: "GRAY"))),
+            ("a PNG's number", byNumber) })
+        {
+            var magick = await MagickPictureDecoder.Analyzer.AnalyzeAsync(new MemoryStream(bytes), ct);
+            var read = await decoder.Analyzer.AnalyzeAsync(new MemoryStream(bytes), ct);
+            await Assert.That(read.ReadBy).IsEqualTo(decoder.Decoder.Names[0]).Because(what);
+            await Assert.That(Difference(magick.Signature!, read.Signature!)).IsLessThanOrEqualTo(PhotoMatcher.SameDifference).Because(what);
+        }
+    }
+
+    [Test]
     // Linux, with no decoder of its own, holds Magick to itself: a test with nothing to run on fails.
     [MethodDataSource(nameof(Decoders))]
     public async Task The_Systems_Own_Decoder_Measures_A_Picture_As_Magick_Does(DecoderCase decoder, CancellationToken ct)
@@ -271,35 +334,34 @@ public class PictureDecodersTests
             var system = await decoder.Analyzer.AnalyzeAsync(new MemoryStream(file), ct);
             await Assert.That((system.Width, system.Height, system.Format, system.EncodedQuality)).IsEqualTo((magick.Width, magick.Height, magick.Format, magick.EncodedQuality));
             await Assert.That(PhotoMatcher.HashDistance(magick.PerceptualHash, system.PerceptualHash)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.CandidateBits).Because($"orientation {orientation}");
-            await Assert.That(Difference(magick.Signature, system.Signature)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference).Because($"orientation {orientation}");
+            await Assert.That(Difference(magick.Signature!, system.Signature!)).IsGreaterThanOrEqualTo(0).And.IsLessThanOrEqualTo(PhotoMatcher.SameDifference).Because($"orientation {orientation}");
             await Assert.That(Math.Abs(system.Sharpness!.Value - magick.Sharpness!.Value) / magick.Sharpness.Value).IsLessThan(0.25).Because($"orientation {orientation}");
         }
+    }
+
+    private static byte[] BigEndian(uint n) => [(byte)(n >> 24), (byte)(n >> 16), (byte)(n >> 8), (byte)n];
+
+    // One part of a PNG, with its length and checksum.
+    private static byte[] PngChunk(string type, byte[] data)
+    {
+        byte[] typed = [.. System.Text.Encoding.ASCII.GetBytes(type), .. data];
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in typed)
+        {
+            crc ^= b;
+            for (var k = 0; k < 8; k++) crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+        }
+        return [.. BigEndian((uint)data.Length), .. typed, .. BigEndian(crc ^ 0xFFFFFFFFu)];
     }
 
     // A grey PNG of the size given, written by hand: Magick, whose limits a test sets for the whole program, never makes it.
     private static byte[] GrayPng(int width, int height)
     {
-        static byte[] BigEndian(uint n) => [(byte)(n >> 24), (byte)(n >> 16), (byte)(n >> 8), (byte)n];
-        static uint Crc(IEnumerable<byte> bytes)
-        {
-            var crc = 0xFFFFFFFFu;
-            foreach (var b in bytes)
-            {
-                crc ^= b;
-                for (var k = 0; k < 8; k++) crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
-            }
-            return crc ^ 0xFFFFFFFFu;
-        }
-        static byte[] Chunk(string type, byte[] data)
-        {
-            byte[] typed = [.. System.Text.Encoding.ASCII.GetBytes(type), .. data];
-            return [.. BigEndian((uint)data.Length), .. typed, .. BigEndian(Crc(typed))];
-        }
         using var packed = new MemoryStream();
         using (var zlib = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
             for (var row = 0; row < height; row++) zlib.Write(new byte[width + 1]);
         return [0x89, .. "PNG"u8, 0x0D, 0x0A, 0x1A, 0x0A,
-            .. Chunk("IHDR", [.. BigEndian((uint)width), .. BigEndian((uint)height), 8, 0, 0, 0, 0]), .. Chunk("IDAT", packed.ToArray()), .. Chunk("IEND", [])];
+            .. PngChunk("IHDR", [.. BigEndian((uint)width), .. BigEndian((uint)height), 8, 0, 0, 0, 0]), .. PngChunk("IDAT", packed.ToArray()), .. PngChunk("IEND", [])];
     }
 }
 

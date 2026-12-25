@@ -1,4 +1,5 @@
 using ImageMagick;
+using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Imaging;
@@ -14,7 +15,11 @@ namespace Trovolve.Tests;
 /// The profile a HEIC is read with that carries none and only names Display P3's primaries, as libheif does not say so;
 /// null leaves such a file's numbers as they are.
 /// </param>
-internal sealed class MagickPictureDecoder(ColorProfile? displayP3 = null) : IPictureDecoder
+/// <param name="trovolvesColours">
+/// Whether Trovolve converts the colours in place of Magick.NET (<see cref="ColourConversion"/>), as it does on Windows: what
+/// holds the conversion to the yardstick on every system.
+/// </param>
+internal sealed class MagickPictureDecoder(ColorProfile? displayP3 = null, bool trovolvesColours = false) : IPictureDecoder
 {
     static MagickPictureDecoder()
     {
@@ -42,10 +47,13 @@ internal sealed class MagickPictureDecoder(ColorProfile? displayP3 = null) : IPi
             image.AutoOrient();
             if (displayP3 is not null && format == PictureFormat.Heic && image.GetColorProfile() is null && HeicColour.Primaries(picture) == HeicColour.DisplayP3Primaries)
                 image.SetProfile(displayP3);
-            _ = TryStandardize(image);
+            var profile = trovolvesColours ? image.GetColorProfile()?.ToByteArray() : null;
+            if (profile is null) _ = TryStandardize(image);
             // Let go of here: left to the garbage collector, they keep the whole picture in memory it does not know of.
             using var pixels = image.GetPixels();
-            return new DecodedPicture((int)image.Width, (int)image.Height, pixels.ToByteArray(PixelMapping.RGB)!);
+            var rgb = pixels.ToByteArray(PixelMapping.RGB)!;
+            if (profile is not null && ColourConversion.From(profile)?.TryConvert(rgb, rgb) != true) throw new UnreadableImageException("Its colour profile cannot be used.");
+            return new DecodedPicture((int)image.Width, (int)image.Height, rgb);
         }
         catch (MagickException ex) { throw new UnreadableImageException(ex.Message, ex); }
     }, ct);
