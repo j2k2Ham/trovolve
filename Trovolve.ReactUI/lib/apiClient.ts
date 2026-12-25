@@ -427,21 +427,20 @@ export function useBrowserSignIn() {
   return useSWR<AccountBrowserDto>(accountBrowserUrl, json, { refreshInterval: latest => (latest?.state === 'waiting' ? 1000 : 0), refreshWhenHidden: true });
 }
 
-/** Begins a sign-in with Google or Apple; answers with where to send the browser. */
-export async function startBrowserSignIn(provider: AccountProvider): Promise<string> {
-  const begun = await json<AccountBrowserDto>(`${accountBrowserUrl}/start`, { method: 'POST', body: JSON.stringify({ provider }) });
-  await mutate(accountBrowserUrl, begun, { revalidate: false });
-  return begun.url!;
+/** Begins a sign-in with Google or Apple; answers with where to send the browser, which a phone goes to by itself. */
+export function startBrowserSignIn(provider: AccountProvider): Promise<AccountBrowserDto> {
+  return beginInBrowser({ provider });
 }
 
-/**
- * Begins connecting a Google or Apple Account to the account signed in to; answers with where to send the browser, or null
- * when the person must sign in here again first.
- */
-export async function connectInBrowser(provider: AccountProvider): Promise<string | null> {
-  const begun = await json<AccountBrowserDto>(`${accountBrowserUrl}/start`, { method: 'POST', body: JSON.stringify({ provider, connect: true }) });
+/** Begins connecting a Google or Apple Account to the account signed in to, unless the person must sign in here again first. */
+export function connectInBrowser(provider: AccountProvider): Promise<AccountBrowserDto> {
+  return beginInBrowser({ provider, connect: true });
+}
+
+async function beginInBrowser(wanted: { provider: AccountProvider; connect?: true }): Promise<AccountBrowserDto> {
+  const begun = await json<AccountBrowserDto>(`${accountBrowserUrl}/start`, { method: 'POST', body: JSON.stringify(wanted) });
   await mutate(accountBrowserUrl, begun, { revalidate: false });
-  return begun.url;
+  return begun;
 }
 
 /** Asks again for what opens the account and where it is signed in, once the browser has connected another sign-in. */
@@ -457,6 +456,16 @@ export async function cancelBrowserSignIn() {
 /** The account, once the browser has signed this device in. */
 export async function signedInByBrowser(): Promise<AccountDto> {
   return nowSignedIn(await json<AccountDto>(accountUrl));
+}
+
+/** Signs a phone or tablet out of an account that has no room for this device, which is signed in instead; answers with the account. */
+export async function makeAccountRoom(id: string): Promise<AccountDto> {
+  return nowSignedIn(await json<AccountDto>(`${accountUrl}/room`, { method: 'POST', body: JSON.stringify({ id }) }));
+}
+
+/** Leaves the account with no room for this device as it is, and this device signed out. */
+export async function leaveFullAccount() {
+  await nowSignedIn(await json<AccountDto>(`${accountUrl}/room/leave`, { method: 'POST' }));
 }
 
 /** Signs this device out; answers whether the account's server was told. */

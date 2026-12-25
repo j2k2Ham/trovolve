@@ -1061,6 +1061,8 @@ export interface AccountDto {
   available: boolean;
   /** The email this device is signed in with; null when it is not. */
   email: string | null;
+  /** The phones and tablets the account is signed in on already, while the person must choose one to sign out before this device is signed in. */
+  full?: AccountDeviceDto[];
 }
 
 /** What came of asking something of the account: done, the person must sign in again first, or this device is no longer signed in. */
@@ -1071,9 +1073,9 @@ export type AccountProvider = 'google' | 'apple';
 
 /** The latest sign-in in the browser. */
 export interface AccountBrowserDto {
-  /** The person is at Google or Apple, it is done, it ended without signing in, or it was not begun as the person must sign in here again before connecting. */
-  state: 'waiting' | 'done' | 'failed' | 'signInAgain';
-  /** Where the browser goes to sign in; null once it is over. */
+  /** The person is at Google or Apple, it is done, it ended without signing in, the person closed the phone's sign-in page, or it was not begun as the person must sign in here again before connecting. */
+  state: 'waiting' | 'done' | 'failed' | 'closed' | 'signInAgain';
+  /** Where the browser goes to sign in; null once it is over, and on a phone, which opens the page itself. */
   url: string | null;
   /** Why it failed, for the person to read; null when it has not. */
   problem: string | null;

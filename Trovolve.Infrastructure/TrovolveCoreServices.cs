@@ -62,7 +62,7 @@ public static class TrovolveCoreServices
         // so this client keeps none; a request is given up after 20 seconds.
         s.AddOptions<AccountOptions>();
         s.AddSingleton<IAccountServer>(sp => new HttpAccountServer(
-            new HttpClient(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) }, sp.GetRequiredService<IOptions<AccountOptions>>().Value));
+            new HttpClient(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) }, sp.GetRequiredService<IOptions<AccountOptions>>().Value));
         s.AddSingleton<IImageHashingService, Sha256ImageHashingService>();
         s.AddSingleton<IThumbnailStore>(sp =>
             new FileSystemThumbnailStore(sp.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.ResolveThumbnailPath()));

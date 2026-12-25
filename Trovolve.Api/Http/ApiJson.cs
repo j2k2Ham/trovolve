@@ -126,6 +126,7 @@ internal sealed record RemovedAnswer(
 [JsonSerializable(typeof(Trovolve.Contracts.About.TimingsDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.About.MapDetailDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountDto))]
+[JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountRoomRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountCodeRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountSignInRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountPasswordRequest))]

@@ -18,6 +18,10 @@ public sealed class AccountSignInTests
     /// <summary>The account as a program just started has it.</summary>
     private AccountSignIn Started() => new(_server, _secrets, _self, new AccountDeviceKind("computer", "DESKTOP-1"), _log);
 
+    /// <summary>What the browser's address brings back.</summary>
+    private static string Back(string? ticket, string? answer, string? refusal)
+        => "?" + string.Join('&', new[] { ("ticket", ticket), ("neon_auth_session_verifier", answer), ("error", refusal) }.Where(p => p.Item2 is not null).Select(p => $"{p.Item1}={Uri.EscapeDataString(p.Item2!)}"));
+
     private async Task<AccountSignIn> SignedInAsync(CancellationToken ct)
     {
         var account = Started();
@@ -317,11 +321,11 @@ public sealed class AccountSignInTests
         await Assert.That(account.Browser).IsEqualTo(begun);
         await Assert.That(_server.Asked).IsEquivalentTo([$"browser to {provider} back to 7071"]);
 
-        await Assert.That(await account.ReturnedAsync(_server.Ticket, "answer", null, ct)).IsEqualTo(new BrowserReturned("jo@example.com", provider, false));
+        await Assert.That(await account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct)).IsEqualTo(new BrowserReturned("jo@example.com", provider, false));
         await Assert.That((account.Email, account.Browser)).IsEqualTo(("jo@example.com", new BrowserSignInState(BrowserStage.Done)));
         // The same address loaded again, as by the Back button, asks nothing and changes nothing.
         var asked = _server.Asked.Count;
-        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct)))!.Message).IsEqualTo("That sign-in is over. Try again.");
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct)))!.Message).IsEqualTo("That sign-in is over. Try again.");
         await Assert.That((_server.Asked.Count, account.Browser.Stage, account.Email)).IsEqualTo((asked, BrowserStage.Done, "jo@example.com"));
     }
 
@@ -330,19 +334,19 @@ public sealed class AccountSignInTests
     {
         var account = Started();
         await Assert.That(account.Browser).IsEqualTo(new BrowserSignInState(BrowserStage.Failed, Problem: "That sign-in is over. Try again."));
-        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(null, "answer", null, ct));
+        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back(null, "answer", null), ct));
         await account.StartBrowserAsync(AccountProvider.Google, 7071, ct);
         var first = _server.Ticket;
         await Assert.That(first.Length).IsEqualTo(32);
-        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync("another", "answer", "access_denied", ct));
+        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back("another", "answer", "access_denied"), ct));
         await Assert.That(account.Browser.Stage).IsEqualTo(BrowserStage.Waiting);
 
         // Begun again, only the newest counts; given up, none does.
         await account.StartBrowserAsync(AccountProvider.Google, 7071, ct);
         await Assert.That(_server.Ticket).IsNotEqualTo(first);
-        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(first, "answer", null, ct));
+        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back(first, "answer", null), ct));
         account.CancelBrowser();
-        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct));
+        await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct));
         await Assert.That((account.Email, _server.Asked.Contains("browser back"))).IsEqualTo((null, false));
     }
 
@@ -357,7 +361,7 @@ public sealed class AccountSignInTests
     {
         var account = Started();
         await account.StartBrowserAsync(AccountProvider.Google, 7071, ct);
-        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, answer, refusal, ct)))!.Message).IsEqualTo(words);
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back(_server.Ticket, answer, refusal), ct)))!.Message).IsEqualTo(words);
         await Assert.That((account.Browser, account.Email)).IsEqualTo((new BrowserSignInState(BrowserStage.Failed, Problem: words), null));
         await Assert.That(_log.Lines.Single().Error!.Message).IsEqualTo($"The browser brought back {logged}.");
     }
@@ -370,7 +374,7 @@ public sealed class AccountSignInTests
         var account = await SignedInAsync(ct);
         (_server.BrowserOpens, _server.Fails) = ("sam@example.com", fails);
         await account.StartBrowserAsync(AccountProvider.Apple, 7071, ct);
-        var refused = await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct));
+        var refused = await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct));
         await Assert.That(refused!.Message).IsEqualTo("With Apple you signed in as sam@example.com, which is another Trovolve account. Choose the one for jo@example.com, or sign out here first.");
         await Assert.That((account.Email, _server.Devices.Count, _server.Sessions.Count)).IsEqualTo(("jo@example.com", 1, fails.Length == 0 ? 1 : 2));
         await Assert.That(_log.Lines.Any(l => l.ToString()!.Contains("example.com", StringComparison.OrdinalIgnoreCase))).IsFalse();
@@ -378,7 +382,7 @@ public sealed class AccountSignInTests
         // The same account, however its address is written, signs in again.
         (_server.BrowserOpens, _server.Fails) = ("JO@example.com", string.Empty);
         await account.StartBrowserAsync(AccountProvider.Apple, 7071, ct);
-        await account.ReturnedAsync(_server.Ticket, "answer", null, ct);
+        await account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct);
         await Assert.That(account.Browser.Stage).IsEqualTo(BrowserStage.Done);
     }
 
@@ -390,7 +394,7 @@ public sealed class AccountSignInTests
         await Assert.ThrowsAsync<AccountException>(() => account.StartBrowserAsync(AccountProvider.Google, 7071, ct));
         await account.StartBrowserAsync(AccountProvider.Apple, 7071, ct);
         _server.Fails = "add device";
-        var stopped = await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct));
+        var stopped = await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct));
         await Assert.That(stopped!.Message).IsEqualTo("Apple signed you in, but Trovolve could not finish. Try again.");
         await Assert.That((account.Browser.Problem, account.Email)).IsEqualTo((stopped.Message, null));
     }
@@ -402,9 +406,9 @@ public sealed class AccountSignInTests
         var account = Started();
         await account.StartBrowserAsync(AccountProvider.Google, 7071, ct);
         _server.Meanwhile = what => { if (what == "browser back") { account.CancelBrowser(); gone.Cancel(); } };
-        await account.ReturnedAsync(_server.Ticket, "answer", null, gone.Token);
+        await account.ReturnedAsync(Back(_server.Ticket, "answer", null), gone.Token);
         await Assert.That((account.Email, account.Browser.Stage)).IsEqualTo(("jo@example.com", BrowserStage.Failed));
-        await Assert.ThrowsAsync<OperationCanceledException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, gone.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => account.ReturnedAsync(Back(_server.Ticket, "answer", null), gone.Token));
     }
 
     /// <summary>The address another sign-in has, connected here by the browser.</summary>
@@ -413,7 +417,7 @@ public sealed class AccountSignInTests
         var account = await SignedInAsync(ct);
         _server.BrowserOpens = "jo.other@example.com";
         await account.StartConnectingAsync(AccountProvider.Google, 7071, ct);
-        await account.ReturnedAsync(_server.Ticket, "answer", null, ct);
+        await account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct);
         return account;
     }
 
@@ -425,7 +429,7 @@ public sealed class AccountSignInTests
         _server.Asked.Clear();
         await Assert.That(await account.StartConnectingAsync(AccountProvider.Google, 7071, ct)).IsEqualTo(new BrowserSignInState(BrowserStage.Waiting, "https://sign-in.example/Google"));
         var kept = _secrets.Kept;
-        await Assert.That(await account.ReturnedAsync(_server.Ticket, "answer", null, ct)).IsEqualTo(new BrowserReturned("jo.other@example.com", AccountProvider.Google, true));
+        await Assert.That(await account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct)).IsEqualTo(new BrowserReturned("jo.other@example.com", AccountProvider.Google, true));
 
         // Each sign-in proves itself, and the other's session ends, as it is not kept here.
         await Assert.That(_server.Asked).IsEquivalentTo(
@@ -440,7 +444,7 @@ public sealed class AccountSignInTests
     {
         var account = await ConnectedAsync(ct);
         await account.StartBrowserAsync(AccountProvider.Google, 7071, ct);
-        await account.ReturnedAsync(_server.Ticket, "answer", null, ct);
+        await account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct);
         await Assert.That(account.Email).IsEqualTo("jo.other@example.com");
         await account.SignInAsync("JO@example.com", "123456", ct);
         await Assert.That(account.Email).IsEqualTo("jo@example.com");
@@ -475,7 +479,7 @@ public sealed class AccountSignInTests
         if (gone == "stale") _server.Fresh = false;
         if (gone == "mine") _server.Sessions.Clear();
         if (gone == "theirs") _server.Meanwhile = what => { if (what == "pass") _server.Sessions.Clear(); };
-        var stopped = await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct));
+        var stopped = await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct));
         await Assert.That(stopped!.Message).IsEqualTo("It is too long since you signed in here, so nothing was connected. Press Connect Google again.");
         await Assert.That((account.Browser.Problem, _server.Connected.Count, account.Email, _server.Asked[^1])).IsEqualTo((stopped.Message, 0, "jo@example.com", "end session"));
     }
@@ -489,7 +493,7 @@ public sealed class AccountSignInTests
         await account.StartConnectingAsync(AccountProvider.Google, 7071, ct);
         await account.SignOutAsync(ct);
         if (now is not null) await account.SignInAsync(now, "123456", ct);
-        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, "answer", null, ct)))!.Message).IsEqualTo("That sign-in is over. Try again.");
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back(_server.Ticket, "answer", null), ct)))!.Message).IsEqualTo("That sign-in is over. Try again.");
         await Assert.That((account.Email, _server.Connected.Count)).IsEqualTo((now, 0));
     }
 
@@ -500,6 +504,6 @@ public sealed class AccountSignInTests
     {
         var account = await SignedInAsync(ct);
         await account.StartConnectingAsync(AccountProvider.Google, 7071, ct);
-        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(_server.Ticket, null, refusal, ct)))!.Message).IsEqualTo(words);
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.ReturnedAsync(Back(_server.Ticket, null, refusal), ct)))!.Message).IsEqualTo(words);
     }
 }

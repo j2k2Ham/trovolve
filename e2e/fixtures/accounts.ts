@@ -32,15 +32,22 @@ export class AccountServers {
   private made = 0;
   private server!: Server;
 
-  /** Starts answering; gives the address of both. */
-  async start(): Promise<string> {
+  /** The account is signed in on as many phones and tablets as it may be: another waits until one of them is signed out. */
+  full = false;
+
+  /** Starts answering, on a port of its own unless one is given; gives the address of both. */
+  async start(port = 0): Promise<string> {
     this.server = createServer(async (req, res) => {
       let body = '';
       for await (const chunk of req) body += String(chunk);
       const to = new URL(req.url!, `http://${req.headers.host}`);
       if (to.pathname === '/google' || to.pathname === '/apple') { res.writeHead(200, { 'Content-Type': 'text/html' }).end(this.providersPage(to)); return; }
-      // Trovolve's own page, which hands the browser on to the program.
-      if (to.pathname === '/return') { res.writeHead(302, { Location: `http://127.0.0.1:${to.searchParams.get('port')}/api/account/browser/back${to.search}` }).end(); return; }
+      // Trovolve's own page, which hands the browser on to the program, or to the phone's app.
+      if (to.pathname === '/return') {
+        const program = to.searchParams.get('port');
+        res.writeHead(302, { Location: (program ? `http://127.0.0.1:${program}/api/account/browser/back` : 'com.lostcreekforge.trovolve.auth:/account') + to.search }).end();
+        return;
+      }
       if (to.pathname === '/get-session') {
         const answer = to.searchParams.get('neon_auth_session_verifier')!;
         const right = this.answers.get(answer) === req.headers.cookie;
@@ -61,7 +68,7 @@ export class AccountServers {
       if (cookie) res.setHeader('Set-Cookie', `session_token=${cookie}; Path=/; HttpOnly`);
       res.writeHead(status, { 'Content-Type': 'application/json' }).end(status === 204 ? undefined : JSON.stringify(answer));
     });
-    await new Promise<void>(up => this.server.listen(0, '127.0.0.1', up));
+    await new Promise<void>(up => this.server.listen(port, '127.0.0.1', up));
     return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
   }
 
@@ -99,6 +106,7 @@ export class AccountServers {
         this.devices.clear();
         return { status: 204 };
       case 'POST /devices': {
+        if (this.full) return { status: 409, answer: { error: 'too_many_devices', devices: [...this.devices.values()].filter(d => d.kind !== 'computer') } };
         this.remove(body.id);
         const key = `key-${++this.made}`;
         this.devices.set(key, { id: body.id, kind: body.kind, name: body.name, seenAt: new Date().toISOString() });
@@ -107,6 +115,7 @@ export class AccountServers {
     }
     if (!asked.startsWith('DELETE /devices/')) return { status: 404, answer: {} };
     this.remove(decodeURIComponent(asked.slice('DELETE /devices/'.length)));
+    this.full = false;
     return { status: 204 };
   }
 

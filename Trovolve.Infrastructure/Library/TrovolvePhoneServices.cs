@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Trovolve.Domain.Configuration;
+using Trovolve.Application.Accounts;
 using Trovolve.Application.Organizing;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Removal;
@@ -18,6 +19,11 @@ using Trovolve.Infrastructure.Vault;
 using Trovolve.Application;
 
 namespace Trovolve.Infrastructure.Library;
+
+/// <summary>What a phone needs for its person's Trovolve account.</summary>
+/// <param name="Secrets">Where the phone's sign-in is kept: the Keychain, or a file the Android Keystore seals.</param>
+/// <param name="Servers">The servers the app was built with; with none, there is no account to sign in to.</param>
+public sealed record PhoneAccount(IAccountSecrets Secrets, AccountOptions Servers);
 
 /// <summary>The services Trovolve runs on a phone, for the phone apps to add to theirs.</summary>
 public static class TrovolvePhoneServices
@@ -56,14 +62,16 @@ public static class TrovolvePhoneServices
     /// <param name="listener">Waits for computers to connect; the phone's own network by default.</param>
     /// <param name="cloudApps">Trovolve's registrations with the cloud services; none until it is registered with them.</param>
     /// <param name="network">Sends the locations' requests; the phone's own network by default.</param>
+    /// <param name="account">What the person's Trovolve account needs; none by default.</param>
     public static IServiceCollection AddTrovolvePhone(this IServiceCollection s, IPhotoLibrary library, IPhotoAccess access, IImageAnalyzer analyzer,
         string dataFolder, string cacheFolder, ITransferAdvertiser advertiser, IAppStore appStore,
         ICodeScanner scanner, IComputerFinder computers, IDeviceStatus device, INotifier notifier, IShareSheet share, IVaultKeyStore vaultKeys, IUnlocker unlocker, IWidgets widgets,
         ILocationSecrets locationSecrets, IWebSignIn signIn, string name, string root = LibraryRoot, ITransferListener? listener = null, CloudAppOptions? cloudApps = null,
-        HttpMessageHandler? network = null)
+        HttpMessageHandler? network = null, PhoneAccount? account = null)
     {
         var photos = new PhotoLibraryFileSystem(library, root);
         s.AddSingleton(photos);
+        s.AddAccount(account, device, name);
         s.AddLocations(locationSecrets, signIn, cloudApps, network);
         return s.AddPhone(photos, photos, root, access, analyzer, dataFolder, cacheFolder, advertiser, appStore, scanner, computers, device, notifier, share, vaultKeys, unlocker, widgets, name, listener);
     }
@@ -93,17 +101,29 @@ public static class TrovolvePhoneServices
     /// <param name="cloudApps">Trovolve's registrations with the cloud services; none until it is registered with them.</param>
     /// <param name="network">Sends the locations' requests; the phone's own network by default.</param>
     /// <param name="vaultFolder">Where the hidden vault's files are kept; a folder inside <paramref name="dataFolder"/> by default. Android's own backup of the app stops for good once it grows past 25 MB, so the app keeps them where that backup does not go.</param>
+    /// <param name="account">What the person's Trovolve account needs; none by default.</param>
     public static IServiceCollection AddTrovolveAndroid(this IServiceCollection s, IMediaStore store, IPhotoAccess access, IImageAnalyzer analyzer,
         string dataFolder, string cacheFolder, ITransferAdvertiser advertiser, IAppStore appStore,
         ICodeScanner scanner, IComputerFinder computers, IDeviceStatus device, INotifier notifier, IShareSheet share, IVaultKeyStore vaultKeys, IUnlocker unlocker, IWidgets widgets,
         ILocationSecrets locationSecrets, IWebSignIn signIn, string name, string root = StorageRoot, ITransferListener? listener = null, CloudAppOptions? cloudApps = null,
-        HttpMessageHandler? network = null, string? vaultFolder = null)
+        HttpMessageHandler? network = null, string? vaultFolder = null, PhoneAccount? account = null)
     {
         var photos = new MediaFileSystem(store, root);
         s.AddSingleton(photos);
+        s.AddAccount(account, device, name);
         s.AddLocations(locationSecrets, signIn, cloudApps, network);
         return s.AddPhone(photos, photos, root, access, analyzer, dataFolder, cacheFolder, advertiser, appStore, scanner, computers, device, notifier, share, vaultKeys, unlocker, widgets, name, listener,
             vaultFolder);
+    }
+
+    // The person's Trovolve account: signed in with on the same system page as the cloud services, and kept by the phone.
+    private static void AddAccount(this IServiceCollection s, PhoneAccount? account, IDeviceStatus device, string name)
+    {
+        if (account is null) return;
+        s.AddSingleton(account.Secrets);
+        s.AddSingleton(Options.Create(account.Servers));
+        s.AddSingleton(_ => new AccountDeviceKind(device.Kind is "iPad" or "Android tablet" ? "tablet" : "phone", name));
+        s.AddSingleton<AccountSignIn>();
     }
 
     // Signing in to the cloud services and reaching each location's folder, over one client for every request.

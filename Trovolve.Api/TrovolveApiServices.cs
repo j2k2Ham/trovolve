@@ -78,7 +78,7 @@ public static class TrovolveApiServices
         s.AddSingleton(sp => new VaultEndpoints(sp.GetService<HiddenVault>()));
         // Only a phone backs up to locations.
         s.AddSingleton(sp => new LocationEndpoints(sp.GetService<BackupLocations>()));
-        // Only a computer signs in to an account so far.
+        // A program without what an account needs has none.
         s.AddSingleton(sp => new AccountEndpoints(sp.GetService<AccountSignIn>()));
         // Only a phone has Trips.
         s.AddSingleton(sp => new TripEndpoints(sp.GetService<Trips>(), sp.GetService<PhoneBackup>(), sp.GetRequiredService<PhotoDtoMapper>()));

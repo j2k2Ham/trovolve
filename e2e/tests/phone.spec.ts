@@ -200,7 +200,7 @@ test.describe('on a phone', () => {
     const notifications = settings.getByRole('region', { name: 'Notifications' });
     await expect(notifications.getByRole('checkbox', { name: 'Low storage by push' })).toBeChecked();
     await expect(notifications.getByRole('checkbox', { name: 'Plan renewal by email, coming with a Trovolve account' })).toBeDisabled();
-    await expect(settings.getByText('Email and text reminders come with a Trovolve account.')).toBeVisible();
+    await expect(settings.getByText('Email and text reminders are not available yet.')).toBeVisible();
     await notifications.getByRole('checkbox', { name: 'Swipe to clean by push' }).click();
     await expect(notifications.getByRole('checkbox', { name: 'Swipe to clean by push' })).toBeChecked();
     await notifications.getByLabel('Reminder time').fill('08:30');
@@ -771,7 +771,7 @@ test.describe('on a phone', () => {
     await settings.getByRole('button', { name: 'Help' }).click();
     const help = page.getByRole('dialog', { name: 'Help' });
     const topics = help.getByRole('navigation', { name: 'Topics' }).getByRole('button');
-    await expect(topics).toHaveCount(10);
+    await expect(topics).toHaveCount(11);
     await expect(help.getByRole('article')).toHaveAccessibleName('Getting started');
     await expect(help.getByRole('article')).toContainText('The first launch');
     // An iPhone's words: albums, Trovolve Removed and Recently Deleted; nothing of a computer's screens.
@@ -780,7 +780,7 @@ test.describe('on a phone', () => {
     await expect(help.getByRole('article')).toContainText('Recently Deleted');
     await expect(help.getByRole('article')).not.toContainText('_Trovolve_Removed');
     await help.getByRole('textbox', { name: 'Search the guide' }).fill('cancel subscription');
-    await expect(topics).toHaveCount(1);
+    await expect(topics).toHaveCount(2);
     await expect(help.getByRole('article')).toHaveAccessibleName('The free plan and Pro');
     await expect(help.getByRole('article')).toContainText('Manage in App Store');
   });

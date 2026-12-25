@@ -1,3 +1,4 @@
+using System.Reflection;
 using CoreFoundation;
 using Microsoft.Extensions.DependencyInjection;
 using Network;
@@ -10,6 +11,7 @@ using Trovolve.Application.Plans;
 using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Application.Transfer;
 using Trovolve.Application.Usage;
+using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Infrastructure.Library;
@@ -29,7 +31,8 @@ public static class PhoneApp
     private static readonly Lazy<ServiceProvider> Built = new(() => new ServiceCollection()
         .AddTrovolvePhone(new PhotoKitLibrary(DataFolder), new PhotoKitAccess(), new ImageIOAnalyzer(), DataFolder, Folder(NSSearchPathDirectory.CachesDirectory), new BonjourAdvertiser(), new StoreKitStore(),
             new CameraCodeScanner(), new BonjourComputerFinder(), new IosDevice(), IosNotifier.Shared, new IosShareSheet(), new KeychainVaultKeys(), new DeviceUnlocker(),
-            new IosWidgets(), new KeychainLocationSecrets(), new WebSignIn(), UIDevice.CurrentDevice.Name)
+            new IosWidgets(), new KeychainLocationSecrets(), new WebSignIn(), UIDevice.CurrentDevice.Name,
+            account: new(new KeychainAccountSecrets(), AccountOptions.BuiltIn(typeof(PhoneApp).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())))
         .AddTrovolveApi()
         .AddSingleton(ProgramInfo.From(typeof(PhoneApp).Assembly, "iphone"))
         .AddSingleton(Dev)

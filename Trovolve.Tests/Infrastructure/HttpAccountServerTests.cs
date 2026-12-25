@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Services;
 using Trovolve.Infrastructure.Accounts;
@@ -136,7 +137,8 @@ public sealed class HttpAccountServerTests
             .On(HttpMethod.Delete, $"{Server}/", _ => FakeNetwork.Status(HttpStatusCode.NoContent))
             .On(HttpMethod.Get, $"{Server}/account", _ => FakeNetwork.Json("""{"email":"jo@example.com","hasPassword":true,"signIns":[{"email":"jo@example.com","password":true,"google":false,"apple":true}]}"""));
         var accounts = Accounts();
-        await Assert.That(await accounts.AddDeviceAsync("pass", "id", "computer", "PC", ct)).IsEqualTo("k");
+        var added = await accounts.AddDeviceAsync("pass", "id", "computer", "PC", ct);
+        await Assert.That((added.Key, added.Full.Count)).IsEqualTo(("k", 0));
         await Assert.That((await accounts.DevicesAsync("pass", ct))!.Single()).IsEqualTo(new AccountDevice("i", "phone", "Jo's iPhone", new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero)));
         await Assert.That(await accounts.RemoveDeviceAsync("pass", "a/b", ct)).IsTrue();
         await Assert.That(await accounts.DeleteAccountAsync("pass", ct)).IsTrue();
@@ -146,6 +148,32 @@ public sealed class HttpAccountServerTests
         await Assert.That(_network.Asked.Select(a => $"{a.Method} {a.Url[Server.Length..]} {a.Headers["Authorization"]}")).IsEquivalentTo(
             ["POST /devices Bearer pass", "GET /devices Bearer pass", "DELETE /devices/a%2Fb Bearer pass", "DELETE /account Bearer pass", "GET /account Bearer key", "DELETE /device Bearer key"], CollectionOrdering.Matching);
         await Assert.That(_network.Asked[0].Body).IsEqualTo("""{"id":"id","kind":"computer","name":"PC"}""");
+    }
+
+    [Test]
+    public async Task An_Account_With_No_Room_Says_Which_Phones_And_Tablets_It_Is_Signed_In_On(CancellationToken ct)
+    {
+        _network.On($"{Server}/devices", """{"error":"too_many_devices","devices":[{"id":"i","kind":"tablet","name":"Jo's iPad","seenAt":"2026-12-24T10:00:00.000Z"}]}""", HttpStatusCode.Conflict);
+        var added = await Accounts().AddDeviceAsync("pass", "id", "phone", "iPhone", ct);
+        await Assert.That((added.Key, added.Full.Single())).IsEqualTo((null, new AccountDevice("i", "tablet", "Jo's iPad", new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero))));
+    }
+
+    [Test]
+    public async Task On_A_Phone_The_Page_Comes_Back_To_The_App_And_Not_To_A_Port(CancellationToken ct)
+    {
+        _network.On($"{Auth}/sign-in/social", """{"url":"https://sign-in.example/x"}""");
+        await Accounts().StartBrowserAsync(AccountProvider.Google, null, "ticket", ct);
+        await Assert.That(_network.Asked[0].Body).Contains($"\"callbackURL\":\"{Server}/return?ticket=ticket\"");
+    }
+
+    [Test]
+    public async Task A_Phone_Has_The_Servers_It_Was_Built_With_And_Without_Them_None(CancellationToken ct)
+    {
+        AssemblyMetadataAttribute[] said = [new("Accounts:AuthUrl", Auth), new("Accounts:ServerUrl", Server), new("Other", "x")];
+        var built = AccountOptions.BuiltIn(said);
+        await Assert.That((built.AuthUrl, built.ServerUrl, built.Ready)).IsEqualTo((Auth, Server, true));
+        foreach (var none in new AssemblyMetadataAttribute[][] { [], [new("Accounts:AuthUrl", null), new("Accounts:ServerUrl", "")] })
+            await Assert.That(AccountOptions.BuiltIn(none).Ready).IsFalse();
     }
 
     [Test]

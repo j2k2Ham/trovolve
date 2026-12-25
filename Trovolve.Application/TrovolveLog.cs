@@ -94,6 +94,10 @@ internal static partial class TrovolveLog
     [LoggerMessage(EventId = 1700, Level = LogLevel.Information, Message = "Signed in to a Trovolve account")]
     public static partial void AccountSignedIn(ILogger log);
 
+    /// <summary>Somebody signed in, but the account had no room for this device.</summary>
+    [LoggerMessage(EventId = 1705, Level = LogLevel.Information, Message = "Not signed in yet: the Trovolve account is signed in on {Count} phones and tablets, as many as it may be")]
+    public static partial void AccountFull(ILogger log, int count);
+
     /// <summary>Another sign-in was connected to the account.</summary>
     [LoggerMessage(EventId = 1704, Level = LogLevel.Information, Message = "Connected {Provider} to the Trovolve account")]
     public static partial void AccountConnected(ILogger log, Domain.Services.AccountProvider provider);

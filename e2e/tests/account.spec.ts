@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { AccountServers, CODE } from '../fixtures/accounts';
 import { expect, message, test as base } from '../fixtures/app';
-import { accessible, menu, question } from '../fixtures/screens';
+import { Phone } from '../fixtures/phone';
+import { accessible, menu, phoneSettings, question } from '../fixtures/screens';
 
 // The program beside servers of the test's own: they are up before it starts, as their address is in its settings.
 const test = base.extend<{ servers: AccountServers }>({
@@ -164,8 +165,9 @@ test.describe('the account, in Settings on a computer', () => {
 
     const tab = await away('Google', 'Yes, sign in');
     await expect(tab.getByRole('heading', { name: 'You are signed in' })).toBeVisible();
-    await accessible(tab, 'The page the browser ends on');
+    // The message goes after a few seconds, so it is looked for first.
     await expect(message(page, 'Signed in as jo@example.com.')).toBeVisible();
+    await accessible(tab, 'The page the browser ends on');
     await expect(window.getByRole('list', { name: 'Signed in on' }).getByRole('listitem')).toHaveCount(1);
     // The answer works once: the same page loaded again changes nothing.
     await tab.reload();
@@ -247,5 +249,64 @@ test.describe('the account, in Settings on a computer', () => {
     await expect(message(page, 'Your Trovolve account was deleted.')).toBeVisible();
     await expect(window.getByLabel('Email address')).toBeVisible();
     expect(servers.devices.size).toBe(0);
+  });
+});
+
+test.describe('the account, on a phone or tablet', () => {
+  test.skip(process.platform !== 'win32', 'The sign-in is sealed by Windows here.');
+
+  test('signs in with a code once another device is signed out to make room, and with Google on the page the phone opens @phone', async ({ page, program, servers, context }) => {
+    await new Phone().attach(page);
+    // A phone opens the page itself, so its own page is given no address; here the test goes to it.
+    let google = '';
+    await page.route('**/api/account/browser/start', async route => {
+      const answer = await route.fetch();
+      const begun = await answer.json() as { url: string };
+      google = begun.url;
+      await route.fulfill({ response: answer, json: { ...begun, url: null } });
+    });
+    for (const device of [PHONE, { ...PHONE, id: 'pad', kind: 'tablet', name: "Jo's iPad" }]) servers.devices.set(device.id, device);
+    servers.full = true;
+    await page.goto('/');
+    const row = (await phoneSettings(page)).getByRole('button', { name: /^Trovolve account/ });
+    await expect(row).toHaveText('Trovolve account Not signed in');
+    await row.click();
+    const screen = page.getByRole('dialog', { name: 'Account' });
+    await accessible(page, 'Account, signed out', '[role="dialog"][aria-label="Account"]');
+    await screen.getByLabel('Email address').fill('jo@example.com');
+    await screen.getByRole('button', { name: 'Email me a code' }).click();
+    await accessible(page, 'Account, the code', '[role="dialog"][aria-label="Account"]');
+    await screen.getByLabel('Code').fill(CODE);
+    await screen.getByRole('button', { name: 'Sign in' }).click();
+
+    await expect(screen.getByText(/Your account is signed in on 2 phones and tablets, the most it can be\./)).toBeVisible();
+    await accessible(page, 'Account, no room', '[role="dialog"][aria-label="Account"]');
+    await screen.getByRole('button', { name: 'Cancel' }).click();
+    await expect(screen.getByLabel('Email address')).toBeVisible();
+    expect(servers.devices.size).toBe(2);
+
+    await screen.getByRole('button', { name: 'Continue with Google' }).click();
+    await expect(screen.getByRole('status')).toHaveText('Sign in with Google on the page that opened.');
+    const sheet = await context.newPage();
+    await sheet.goto(google);
+    await sheet.getByRole('link', { name: 'Yes, sign in' }).click();
+    await sheet.close();
+    await screen.getByRole('button', { name: "Sign out Jo's iPad" }).click();
+    await expect(message(page, "Signed out Jo's iPad. Signed in as jo@example.com.")).toBeVisible();
+    await expect(screen.getByRole('list', { name: 'Signed in on' }).getByRole('listitem')).toHaveCount(2);
+    expect(servers.devices.has('pad')).toBe(false);
+    await accessible(page, 'Account, signed in', '[role="dialog"][aria-label="Account"]');
+
+    await screen.getByRole('button', { name: 'Sign out…' }).click();
+    const asked = page.getByRole('dialog', { name: /^Sign out on this (iPhone|iPad)\?$/ });
+    // Measured once the sheet has faded in.
+    await asked.evaluate(e => Promise.allSettled(e.parentElement!.getAnimations({ subtree: true }).map(a => a.finished)));
+    await accessible(page, 'The question before signing out', '[role="dialog"][aria-label^="Sign out"]');
+    await asked.getByRole('button', { name: 'Sign out' }).click();
+    await expect(message(page, 'Signed out.')).toBeVisible();
+    await screen.getByRole('button', { name: 'Back' }).click();
+    await expect(row).toHaveText('Trovolve account Not signed in');
+    const logs = join(program.data, 'logs');
+    for (const log of readdirSync(logs)) expect(readFileSync(join(logs, log), 'utf8')).not.toMatch(/@example\.com|session_challenge|verifier/);
   });
 });

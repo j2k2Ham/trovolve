@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Web;
 using Microsoft.Extensions.Logging;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
@@ -35,6 +36,8 @@ public enum BrowserStage
     Done,
     /// <summary>It ended without signing in.</summary>
     Failed,
+    /// <summary>The person closed the phone's sign-in page.</summary>
+    Closed,
     /// <summary>It was not begun: the person must sign in here again before another sign-in is connected.</summary>
     SignInAgain,
 }
@@ -47,7 +50,7 @@ public sealed record BrowserReturned(string Email, AccountProvider Provider, boo
 
 /// <summary>The latest sign-in in the browser.</summary>
 /// <param name="Stage">How far it has got.</param>
-/// <param name="Address">Where the browser is sent; null once it is over.</param>
+/// <param name="Address">Where the browser is sent; null once it is over, and where the device opens the page itself.</param>
 /// <param name="Problem">Why it failed, for the person to read; null when it has not.</param>
 public sealed record BrowserSignInState(BrowserStage Stage, string? Address = null, string? Problem = null);
 
@@ -71,12 +74,15 @@ public sealed class AccountSignIn
     private readonly IPairingStore _self;
     private readonly AccountDeviceKind _device;
     private readonly ILogger<AccountSignIn> _log;
+    private readonly IWebSignIn? _sheet;
     // One thing at a time, so that a device just signed in anew is not taken for signed out by a question asked with its last key.
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly Lock _reading = new();
     private readonly Lock _travelling = new();
     // The one sign-in in the browser that may still come back: beginning another, or giving up, ends the one before.
     private Trip? _trip;
+    // Somebody who proved who they are, while the account has no room for this device; only until Trovolve stops.
+    private Crowded? _crowded;
     // Read from the system once: a Mac may ask the person each time.
     private bool _read;
     private Kept? _kept;
@@ -87,20 +93,54 @@ public sealed class AccountSignIn
     /// <param name="self">This device's own id, and the name its person gave it.</param>
     /// <param name="device">What this device is.</param>
     /// <param name="log">The program's log, which is never given an email address.</param>
-    public AccountSignIn(IAccountServer server, IAccountSecrets secrets, IPairingStore self, AccountDeviceKind device, ILogger<AccountSignIn> log)
+    /// <param name="sheet">The phone's own page for signing in on a website; null on a computer, where the person's browser is sent and comes back by itself.</param>
+    public AccountSignIn(IAccountServer server, IAccountSecrets secrets, IPairingStore self, AccountDeviceKind device, ILogger<AccountSignIn> log, IWebSignIn? sheet = null)
     {
         _server = server;
         _secrets = secrets;
         _self = self;
         _device = device;
         _log = log;
+        _sheet = sheet;
     }
+
+    /// <summary>What a cloud service or our server hands a phone's browser back to: the app's own scheme.</summary>
+    private const string AppScheme = "com.lostcreekforge.trovolve.auth";
 
     /// <summary>Whether this build has accounts, and this device a safe place for a sign-in.</summary>
     public bool Available => _server.Available && _secrets.Available;
 
     /// <summary>The email this device is signed in with; null when it is not. Answered from this device alone.</summary>
     public string? Email => Current()?.Email;
+
+    /// <summary>
+    /// The phones and tablets the account is signed in on already, when somebody signed in here but there is no room for this
+    /// device; null when nobody waits.
+    /// </summary>
+    public IReadOnlyList<AccountDevice>? Full => _crowded?.Devices;
+
+    /// <summary>Signs one of those out, and this device in.</summary>
+    /// <exception cref="AccountException">It could not be, and why.</exception>
+    public Task MakeRoomAsync(string id, CancellationToken ct) => InTurnAsync(async () =>
+    {
+        const string unfinished = "Trovolve could not finish signing in. Sign in again.";
+        if (_crowded is not { } crowded) throw new AccountException(Over);
+        if (await _server.PassAsync(crowded.Person.Session, ct) is not { } pass || !await _server.RemoveDeviceAsync(pass, id, ct))
+        {
+            _crowded = null;
+            throw new AccountException(unfinished);
+        }
+        // The other is signed out by now: this one is signed in whoever has stopped waiting.
+        await FinishAsync(crowded.Person, unfinished, CancellationToken.None);
+    }, ct);
+
+    /// <summary>Leaves the account as it is, and this device signed out.</summary>
+    public Task LeaveFullAsync(CancellationToken ct) => InTurnAsync(async () =>
+    {
+        if (_crowded is not { } crowded) return;
+        _crowded = null;
+        await EndAsync(crowded.Person.Session, ct);
+    }, ct);
 
     /// <summary>Has a sign-in code emailed.</summary>
     /// <exception cref="AccountException">It could not be, and why.</exception>
@@ -165,15 +205,50 @@ public sealed class AccountSignIn
 
     private const string Over = "That sign-in is over. Try again.";
 
-    /// <summary>Begins a sign-in with Google or Apple, which the person finishes in their browser and which comes back to this computer's <paramref name="port"/>.</summary>
+    /// <summary>
+    /// Begins a sign-in with Google or Apple, which the person finishes in their browser and which comes back to this
+    /// computer's <paramref name="port"/>, or on the phone's own page for it, which comes back to the app.
+    /// </summary>
     /// <exception cref="AccountException">It could not begin, and why.</exception>
-    public async Task<BrowserSignInState> StartBrowserAsync(AccountProvider provider, int port, CancellationToken ct)
+    public Task<BrowserSignInState> StartBrowserAsync(AccountProvider provider, int port, CancellationToken ct) => BeginAsync(provider, port, null, ct);
+
+    private async Task<BrowserSignInState> BeginAsync(AccountProvider provider, int port, string? connects, CancellationToken ct)
     {
         var ticket = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(24));
-        var begun = await _server.StartBrowserAsync(provider, port, ticket, ct);
-        var state = new BrowserSignInState(BrowserStage.Waiting, begun.Address);
-        lock (_travelling) _trip = new Trip(ticket, provider, begun.Secret, state);
-        return state;
+        var begun = await _server.StartBrowserAsync(provider, _sheet is null ? port : null, ticket, ct);
+        var trip = new Trip(ticket, provider, begun.Secret, new(BrowserStage.Waiting, _sheet is null ? begun.Address : null), new CancellationTokenSource(), Connects: connects);
+        Replace(trip);
+        if (_sheet is not null) Travelling = TravelAsync(_sheet, trip, new Uri(begun.Address));
+        return trip.State;
+    }
+
+    /// <summary>The sign-in on the phone's own page, done once it is over; how it ended is <see cref="Browser"/>'s to say.</summary>
+    public Task Travelling { get; private set; } = Task.CompletedTask;
+
+    private async Task TravelAsync(IWebSignIn sheet, Trip trip, Uri address)
+    {
+        try
+        {
+            var back = await sheet.SignInAsync(address, AppScheme, trip.Closing.Token);
+            // The answer works once and is used now, whoever has stopped waiting.
+            await ReturnedAsync(back.Query, CancellationToken.None);
+        }
+        catch (OperationCanceledException) { End(trip, new(BrowserStage.Closed)); }
+        // Already said, unless it came back with another sign-in's ticket.
+        catch (AccountException ex) { End(trip, new(BrowserStage.Failed, Problem: ex.Message)); }
+        catch (IOException ex)
+        {
+            TrovolveLog.AccountFailed(_log, ex, $"Opening the page to sign in with {trip.Provider}");
+            End(trip, new(BrowserStage.Failed, Problem: $"The page to sign in with {trip.Provider} could not be opened. Try again, or sign in another way."));
+        }
+    }
+
+    // The one before, if any, ends here, and its page is put away.
+    private void Replace(Trip? trip)
+    {
+        Trip? before;
+        lock (_travelling) (before, _trip) = (_trip, trip);
+        before?.Closing.Cancel();
     }
 
     /// <summary>
@@ -188,28 +263,26 @@ public sealed class AccountSignIn
         {
             if (Current() is not { } kept) throw new AccountException($"Sign in here first, then connect {provider}.");
             if (await _server.PassAsync(kept.Session, ct) is not { } pass || !await _server.IsFreshAsync(pass, ct)) return new(BrowserStage.SignInAgain);
-            var begun = await StartBrowserAsync(provider, port, ct);
-            lock (_travelling) _trip = _trip! with { Connects = kept.Email };
-            return begun;
+            return await BeginAsync(provider, port, kept.Email, ct);
         }
         finally { _turn.Release(); }
     }
 
     /// <summary>Gives up the sign-in in the browser: should the browser come back later, it signs nothing in.</summary>
-    public void CancelBrowser()
-    {
-        lock (_travelling) _trip = null;
-    }
+    public void CancelBrowser() => Replace(null);
 
     /// <summary>The browser came back: signs this device in, or in again to the same account, or connects the sign-in it brought to it.</summary>
-    /// <param name="ticket">The mark of the sign-in it was sent out with, without which it is no browser of ours.</param>
-    /// <param name="answer">What it brought back; null when Google or Apple gave none.</param>
-    /// <param name="refusal">Neon's word for why there is no answer.</param>
+    /// <param name="query">
+    /// What its address brought: the mark of the sign-in it was sent out with, without which it is no browser of ours, and
+    /// either an answer or Neon's word for why Google or Apple gave none.
+    /// </param>
     /// <param name="ct">Stops it only before the answer is used.</param>
     /// <exception cref="AccountException">This device was not signed in, and why.</exception>
-    public async Task<BrowserReturned> ReturnedAsync(string? ticket, string? answer, string? refusal, CancellationToken ct)
+    public async Task<BrowserReturned> ReturnedAsync(string query, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        var brought = HttpUtility.ParseQueryString(query);
+        var (ticket, answer, refusal) = (brought["ticket"], brought["neon_auth_session_verifier"], brought["error"]);
         Trip trip;
         lock (_travelling)
         {
@@ -389,9 +462,18 @@ public sealed class AccountSignIn
         try
         {
             var pass = await _server.PassAsync(person.Session, ct) ?? throw new AccountException("The new session gave no pass.");
-            var id = Guid.Parse(await _self.SelfIdAsync(ct)).ToString("D");
-            var key = await _server.AddDeviceAsync(pass, id, _device.Kind, await _self.SelfNameAsync(ct) ?? _device.Name, ct);
-            Keep(new Kept(person.Email, key, person.Session));
+            var id = await SelfAsync(ct);
+            var added = await _server.AddDeviceAsync(pass, id, _device.Kind, await _self.SelfNameAsync(ct) ?? _device.Name, ct);
+            if (added.Key is not { } key)
+            {
+                // Not among the account's devices, so whatever sign-in this one had is over too.
+                if (Current() is not null) Forget();
+                _crowded = new(person, added.Full);
+                TrovolveLog.AccountFull(_log, added.Full.Count);
+                return;
+            }
+            Keep(new Kept(person.Email, key, person.Session, id));
+            _crowded = null;
             TrovolveLog.AccountSignedIn(_log);
         }
         catch (Exception ex) when (ex is AccountException or IOException or UnauthorizedAccessException)
@@ -401,9 +483,12 @@ public sealed class AccountSignIn
         }
     }
 
+    /// <summary>This device's id in the account: the one it signed in with, as an iPhone's Keychain outlives the app and Trovolve's own data does not.</summary>
+    private async Task<string> SelfAsync(CancellationToken ct) => Current()?.Device ?? Guid.Parse(await _self.SelfIdAsync(ct)).ToString("D");
+
     private async Task<AccountDevices> ListAsync(CancellationToken ct)
     {
-        var self = Guid.Parse(await _self.SelfIdAsync(ct)).ToString("D");
+        var self = await SelfAsync(ct);
         if (Current() is not { } kept) return new(AccountAnswer.SignedOut, [], self, null);
         if (await _server.AccountAsync(kept.Key, ct) is not { } account)
         {
@@ -481,15 +566,22 @@ public sealed class AccountSignIn
     /// <param name="Provider">Where the person signs in.</param>
     /// <param name="Secret">What its answer opens nothing without.</param>
     /// <param name="State">How far it has got.</param>
+    /// <param name="Closing">Puts the phone's own page away.</param>
     /// <param name="Back">The browser came back, as it may once.</param>
     /// <param name="Connects">The address this device was signed in with, when the sign-in is to be connected to its account; null when it signs the device in.</param>
-    private sealed record Trip(string Ticket, AccountProvider Provider, string Secret, BrowserSignInState State, bool Back = false, string? Connects = null);
+    private sealed record Trip(string Ticket, AccountProvider Provider, string Secret, BrowserSignInState State, CancellationTokenSource Closing, bool Back = false, string? Connects = null);
 
     /// <summary>What keeps this device signed in.</summary>
     /// <param name="Email">The account's email.</param>
     /// <param name="Key">The device's own key.</param>
     /// <param name="Session">The person's session, which outlives its use by some days.</param>
-    internal sealed record Kept(string Email, string Key, string Session);
+    /// <param name="Device">The id it signed in with; null in one kept before it was written down.</param>
+    internal sealed record Kept(string Email, string Key, string Session, string? Device = null);
+
+    /// <summary>Somebody signed in, on a device their account has no room for.</summary>
+    /// <param name="Person">Who.</param>
+    /// <param name="Devices">The phones and tablets it is signed in on.</param>
+    private sealed record Crowded(AccountSession Person, IReadOnlyList<AccountDevice> Devices);
 }
 
 /// <summary>The kept sign-in's JSON, written by code made when Trovolve is built, so that a phone's trimmed app keeps it.</summary>

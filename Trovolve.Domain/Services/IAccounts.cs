@@ -48,6 +48,11 @@ public sealed record BrowserSignIn(string Address, string Secret);
 /// <param name="Session">What proves who they are for the next days: a secret.</param>
 public sealed record AccountSession(string Email, string Session);
 
+/// <summary>What came of signing a device in: its key, or the phones and tablets the account is signed in on already when it may have no more.</summary>
+/// <param name="Key">The device's own key; null when there was no room for it.</param>
+/// <param name="Full">The phones and tablets signed in, one of which must go first; empty when there was room.</param>
+public sealed record DeviceAdded(string? Key, IReadOnlyList<AccountDevice> Full);
+
 /// <summary>
 /// The servers that keep accounts, asked by the device's own service and never by the page. A session proves who the
 /// person is; from it comes a pass, good for some minutes, that signs devices in and out; a device's key lasts until it
@@ -79,9 +84,9 @@ public interface IAccountServer
 
     /// <summary>
     /// Begins a sign-in with Google or Apple, which ends with the browser at this computer's own
-    /// <c>/api/account/browser/back</c>, on the port and with the ticket given.
+    /// <c>/api/account/browser/back</c>, on the port and with the ticket given; with no port, at the phone's app.
     /// </summary>
-    Task<BrowserSignIn> StartBrowserAsync(AccountProvider provider, int port, string ticket, CancellationToken ct);
+    Task<BrowserSignIn> StartBrowserAsync(AccountProvider provider, int? port, string ticket, CancellationToken ct);
 
     /// <summary>Signs in with the answer the browser brought back, which works once, and only with the secret of its own beginning.</summary>
     Task<AccountSession> FinishBrowserAsync(string secret, string answer, CancellationToken ct);
@@ -92,8 +97,8 @@ public interface IAccountServer
     /// <summary>Ends a session.</summary>
     Task EndSessionAsync(string session, CancellationToken ct);
 
-    /// <summary>Signs a device in, and gives its key.</summary>
-    Task<string> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct);
+    /// <summary>Signs a device in, and gives its key, unless the account is signed in on as many phones and tablets as it may be.</summary>
+    Task<DeviceAdded> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct);
 
     /// <summary>The devices signed in, latest first; null when the pass opens nothing any more.</summary>
     Task<IReadOnlyList<AccountDevice>?> DevicesAsync(string pass, CancellationToken ct);

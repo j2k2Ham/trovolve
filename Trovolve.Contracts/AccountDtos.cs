@@ -9,6 +9,15 @@ public sealed class AccountDto
     [JsonPropertyName("available")] public bool Available { get; init; }
     /// <summary>The email this device is signed in with; null when it is not.</summary>
     [JsonPropertyName("email")] public string? Email { get; init; }
+    /// <summary>The phones and tablets the account is signed in on already, when the person proved who they are but one must be signed out before this device is signed in; left out otherwise.</summary>
+    [JsonPropertyName("full"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<AccountDeviceDto>? Full { get; init; }
+}
+
+/// <summary>Signs a phone or tablet out of a full account, to sign this device in instead.</summary>
+public sealed class AccountRoomRequest
+{
+    /// <summary>The id of the one to sign out.</summary>
+    [JsonPropertyName("id")] public string Id { get; init; } = string.Empty;
 }
 
 /// <summary>Asks for a sign-in code.</summary>
@@ -59,9 +68,9 @@ public sealed class AccountBrowserRequest
 /// <summary>The latest sign-in in the browser.</summary>
 public sealed class AccountBrowserDto
 {
-    /// <summary>"waiting" while the person is at Google or Apple, "done" once this device is signed in or the sign-in connected, "failed", or "signInAgain" when the person must sign in here again before connecting one.</summary>
+    /// <summary>"waiting" while the person is at Google or Apple, "done" once this device is signed in or the sign-in connected, "failed", "closed" when the person closed the phone's sign-in page, or "signInAgain" when the person must sign in here again before connecting one.</summary>
     [JsonPropertyName("state")] public string State { get; init; } = string.Empty;
-    /// <summary>Where the browser goes to sign in; null once it is over.</summary>
+    /// <summary>Where the browser goes to sign in; null once it is over, and on a phone, which opens the page itself.</summary>
     [JsonPropertyName("url")] public string? Url { get; init; }
     /// <summary>Why it failed, for the person to read; null when it has not.</summary>
     [JsonPropertyName("problem")] public string? Problem { get; init; }

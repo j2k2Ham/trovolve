@@ -161,6 +161,8 @@ public sealed class TrovolveRoutes
             .Post("account/password/sign-in", (r, _, ct) => account.PasswordSignInAsync(r, ct))
             .Post("account/password/code", (r, _, ct) => account.PasswordCodeAsync(r, ct))
             .Post("account/password/set", (r, _, ct) => account.SetPasswordAsync(r, ct))
+            .Post("account/room", (r, _, ct) => account.MakeRoomAsync(r, ct))
+            .Post("account/room/leave", (r, _, ct) => account.LeaveFullAsync(r, ct))
             .Get("account/browser", (r, _, ct) => account.BrowserAsync(r, ct))
             .Post("account/browser/start", (r, _, ct) => account.StartBrowserAsync(r, ct))
             .Post("account/browser/cancel", (r, _, ct) => account.CancelBrowserAsync(r, ct))

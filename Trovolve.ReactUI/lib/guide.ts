@@ -1413,9 +1413,10 @@ export const GUIDE: GuideTopic[] = [
       {
         tips: [
           'Your plan, at the top, opens **Subscription**.',
+          '**Trovolve account** says who is signed in, or **Not signed in**, and opens **Account**. If it is not there, your version of Trovolve has no accounts yet.',
           '**Locations**: your computer (paired, with its backup folder, or **Not paired yet**: tap it to connect one), Google Drive, OneDrive and Dropbox, each with a switch, and **Connect to server…** to add a server of your own. Tap one for its own page. With Pro, **Safe to delete**: **Checked on** any location, or on 2.',
           '**Theme**: **Auto** follows the phone’s own light or dark setting; **Dark** or **Light** keeps one. **Distances**: miles or kilometers, for Organize and for how far from home trips begin. **Trips**: **Home**, your town and how far from it trips begin.',
-          '**Notifications**: what Trovolve can remind you of, each with a box for **Push** (a notification on this device, which comes even while Trovolve is closed), and for **Email** and **Text**, which come later with a Trovolve account. **Trial ending**, 2 days before a free trial ends; **Plan renewal**, 5 days before the monthly plan renews and 10 before a yearly one; **Swipe to clean**, each day at the **Reminder time** you choose, unless you swiped that day; **Low storage**, when less than a tenth of the storage is free, at most once a week. The first one you turn on, the phone asks whether Trovolve may send notifications.',
+          '**Notifications**: what Trovolve can remind you of, each with a box for **Push** (a notification on this device, which comes even while Trovolve is closed), and for **Email** and **Text**, which are not available yet. **Trial ending**, 2 days before a free trial ends; **Plan renewal**, 5 days before the monthly plan renews and 10 before a yearly one; **Swipe to clean**, each day at the **Reminder time** you choose, unless you swiped that day; **Low storage**, when less than a tenth of the storage is free, at most once a week. The first one you turn on, the phone asks whether Trovolve may send notifications.',
           '**Photo access** says what Trovolve may see, and opens the phone’s own settings for Trovolve to change it. **Scan again** reads your library again.',
           '**Trovolve Removed**, while anything still waits there from before, says how much, and **Move to …** sends it to where the phone keeps deleted photos for 30 days.',
           '**Recently moved** lists what can still be undone.',
@@ -1434,6 +1435,47 @@ export const GUIDE: GuideTopic[] = [
         only: ANDROID,
         tips: [
           '**Photo access** says **All photos and videos**, **Some chosen** or **None**.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'phone-account',
+    only: PHONES,
+    title: 'Your Trovolve account',
+    summary: 'Signing in with an emailed code, a password, Google or Apple, the devices signed in, signing out, and deleting the account.',
+    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'too many devices', 'three devices', 'delete account'],
+    sections: [
+      {
+        text: [
+          'The free plan needs no account. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Trovolve account**, your version of Trovolve has none yet.',
+        ],
+        tips: [
+          '**To sign in**, open **Settings**, tap **Trovolve account**, type your email address and tap **Email me a code**. Type the code from the email and tap **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If you have no account, this makes one. You must be at least 13.',
+          '**To sign in with a password**, tap **Use a password**, type your email address and password, and tap **Sign in**. **Create an account** and **Forgot password** both email you a code, with which you set a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?.',
+        ],
+      },
+      {
+        only: IOS,
+        tips: [
+          '**To sign in with Google or Apple**, tap **Continue with Google** or **Continue with Apple**. iOS asks whether Trovolve may use the web site to sign in: tap **Continue**. Their page opens over Trovolve, and closes by itself once you have signed in; close it yourself to give up. We never see your Google or Apple password. If you already have an account with the same email address, this opens that one.',
+        ],
+      },
+      {
+        only: ANDROID,
+        tips: [
+          '**To sign in with Google or Apple**, tap **Continue with Google** or **Continue with Apple**. Their page opens over Trovolve, and closes by itself once you have signed in; close it yourself to give up. We never see your Google or Apple password. If you already have an account with the same email address, this opens that one.',
+        ],
+      },
+      {
+        tips: [
+          '**Choose what to sign out** shows when your account is already signed in on as many phones and tablets as it can be. Tap **Sign out** beside one of them, and this device is signed in in its place. Nothing on the other device is deleted. Computers do not count.',
+          '**Google and Apple**, once you are signed in, shows whether each opens your account. **Connect Google** and **Connect Apple** let yours open it even when its email address is another. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. If that Google or Apple sign-in already opens a Trovolve account of its own, that one becomes part of this one, and the devices signed in to it are signed out. What is connected stays connected until the account is deleted.',
+          '**Add a password…** and **Change password…** set a password with a code we email you. Setting one signs every other device out. Once your account has a password it is sent no more sign-in codes, and the password can be changed but not taken off again. Google and Apple still work.',
+          '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted.',
+          'You stay signed in when Trovolve closes. A week after you signed in, Trovolve asks you to sign in again before it shows your devices.',
+          '**Sign out…** signs this device out. Your photos, backups and settings stay as they are.',
+          '**Delete account…** deletes the account for good and signs every device out. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. Your photos and backups are not touched. A subscription is not cancelled: cancel it in the store you bought it from.',
         ],
       },
     ],

@@ -58,7 +58,7 @@ Choose **Forgot password** where you sign in. We email you a code, with which yo
 
 ### How many devices can I use?
 
-Your account can be signed in on {{devicesPerAccount}} phones and tablets at once. Computers do not count. To use another phone or tablet, sign out on one of them, or remove it in Settings, under Account.
+Your account can be signed in on {{devicesPerAccount}} phones and tablets at once. Computers do not count. To use another phone or tablet, sign in on it: {{name}} shows the ones signed in and lets you choose which to sign out. You can also sign out on one of them, or remove it in Settings, under Account.
 
 ### What happens if I sign out?
 

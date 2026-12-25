@@ -42,4 +42,5 @@
   - Grants photo access, then rewrites the TCC row to 2/2/2, because simctl's grant reads as never asked on Xcode 26.
   - Launches the app with `TROVOLVE_SELF_CHECK=1` and waits for `self-check.json` to say `"finished":true`.
   - Fails when the widget extension crashed (`TrovolveWidgets-*.ips`), and says how many times it started: being registered with iOS is not enough.
+  - Runs the account's stand-in servers (`node e2e/accounts-server.mjs`) beside the simulator, which shares the Mac's network.
   - Its TestFlight job is skipped until the Apple account's secrets are set.

@@ -126,6 +126,17 @@ public sealed class AccountEndpointsTests
     }
 
     [Test]
+    public async Task Room_Is_Made_Only_For_Somebody_Who_Waits_For_It(CancellationToken ct)
+    {
+        foreach (var body in new object?[] { null, new { id = "phone-id" } })
+        {
+            var refused = await PostAsync("account/room", ct, body);
+            await Assert.That((refused.StatusCode, refused.Text())).IsEqualTo((HttpStatusCode.Conflict, "That sign-in is over. Try again."));
+        }
+        await Assert.That((await PostAsync("account/room/leave", ct)).Text()).IsEqualTo("""{"available":true,"email":null}""");
+    }
+
+    [Test]
     public async Task Only_The_Page_Is_Answered(CancellationToken ct)
     {
         await Assert.That((await _api.SendAsync(Http.Get("account"), ct)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);

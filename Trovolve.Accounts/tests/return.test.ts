@@ -17,10 +17,16 @@ test("a sign-in that did not work says why, and nothing else is carried", () => 
   assert.equal(from(`port=47999&ticket=${TICKET}&error=access_denied&next=https://evil`).headers.get("location"), `http://127.0.0.1:47999/api/account/browser/back?ticket=${TICKET}&error=access_denied`);
 });
 
+test("with no port, a phone hands the browser back to its own app", () => {
+  const app = "com.lostcreekforge.trovolve.auth:/account";
+  assert.equal(from(`ticket=${TICKET}&neon_auth_session_verifier=a%2Bb`).headers.get("location"), `${app}?ticket=${TICKET}&neon_auth_session_verifier=a%2Bb`);
+  assert.equal(from(`ticket=${TICKET}&error=access_denied&next=https://evil`).headers.get("location"), `${app}?ticket=${TICKET}&error=access_denied`);
+  assert.equal(from("ticket=short").status, 400);
+});
+
 test("only a port of this computer is taken", () => {
   for (const port of ["", "80", "1023", "65536", "123456", "47999@evil.com", "47999/x", "abcd"])
     assert.equal(from(`ticket=${TICKET}&port=${encodeURIComponent(port)}`).status, 400, port);
-  assert.equal(from(`ticket=${TICKET}`).status, 400);
 });
 
 test("only a ticket such as the program makes is carried", () => {

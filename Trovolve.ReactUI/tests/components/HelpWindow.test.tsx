@@ -44,7 +44,7 @@ describe('the guide itself', () => {
   });
 
   it("has a topic for each part of Trovolve on an iPhone or iPad and on Android, with no button to a computer's screens", () => {
-    const titles = ['Getting started', 'Library', 'Clean up', 'Organize', 'Backing up to your computer', 'Cloud storage and your own locations', 'Deleted photos', 'The free plan and Pro', 'Settings', 'If something looks wrong'];
+    const titles = ['Getting started', 'Library', 'Clean up', 'Organize', 'Backing up to your computer', 'Cloud storage and your own locations', 'Deleted photos', 'The free plan and Pro', 'Settings', 'Your Trovolve account', 'If something looks wrong'];
     for (const platform of ['ios', 'android'] as const) {
       const phone = guideFor(platform);
       expect(phone.map(t => t.title)).toEqual(titles);
@@ -106,9 +106,11 @@ describe('the guide itself', () => {
     expect(ids('email support', 'computer')).toEqual(['menu']);
 
     for (const platform of ['ios', 'android'] as const) {
+      for (const words of ['login', 'forgot password']) expect(ids(words, platform)).toEqual(['phone-account']);
+      for (const words of ['delete account', 'too many devices']) expect(ids(words, platform)).toContain('phone-account');
       expect(ids('recover', platform)).toEqual(['library', 'phone-removed']);
       expect(ids('transfer', platform)).toEqual(['backup']);
-      expect(ids('cancel subscription', platform)).toEqual(['phone-plan']);
+      expect(ids('cancel subscription', platform)).toEqual(['phone-plan', 'phone-account']);
       expect(ids('report a problem', platform)).toEqual(['phone-settings']);
       expect(ids('email support', platform)).toEqual(['phone-settings']);
       expect(ids('dupes', platform)).toEqual(['phone-cleanup']);
@@ -245,7 +247,7 @@ describe('the help window', () => {
   it("on a phone shows the phone's own topics, in its words, with no button to a computer's screens", async () => {
     open('android');
     expect(topics().map(t => t.firstElementChild!.textContent)).toEqual(guideFor('android').map(t => t.title));
-    expect(page()).toHaveTextContent('1 of 10');
+    expect(page()).toHaveTextContent('1 of 11');
     expect(page()).toHaveTextContent('The first launch');
     await userEvent.click(topic('Deleted photos'));
     expect(page()).toHaveTextContent('Pictures/Trovolve Removed');

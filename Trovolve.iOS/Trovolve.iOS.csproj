@@ -68,6 +68,12 @@
     <!-- Shown under About: what this app ships that others made (node tools/notices.mjs writes it). -->
     <EmbeddedResource Include="..\notices\iphone.txt" LogicalName="Trovolve.ThirdPartyNotices.txt" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The servers people's accounts are on (AccountOptions.BuiltIn): named only by a build made to try accounts, as in
+         -p:TrovolveAccountsAuthUrl=… -p:TrovolveAccountsServerUrl=…; without them the app shows no account. -->
+    <AssemblyMetadata Include="Accounts:AuthUrl" Value="$(TrovolveAccountsAuthUrl)" Condition="'$(TrovolveAccountsAuthUrl)' != ''" />
+    <AssemblyMetadata Include="Accounts:ServerUrl" Value="$(TrovolveAccountsServerUrl)" Condition="'$(TrovolveAccountsServerUrl)' != ''" />
+  </ItemGroup>
   <!-- StoreKit 2 is Swift alone: Trovolve's own small bridge to it (Native/StoreKitBridge.swift) is built here into a
        static library for the phone or the simulator being built for, and linked into the app with the Swift libraries
        it needs. StoreKitStore calls it. -->

@@ -64,10 +64,10 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     }
 
     /// <inheritdoc />
-    public async Task<BrowserSignIn> StartBrowserAsync(AccountProvider provider, int port, string ticket, CancellationToken ct)
+    public async Task<BrowserSignIn> StartBrowserAsync(AccountProvider provider, int? port, string ticket, CancellationToken ct)
     {
-        // Neon returns only to a web address it trusts, so our server's own page hands the browser on to this computer.
-        var back = $"{options.ServerUrl.TrimEnd('/')}/return?port={port}&ticket={ticket}";
+        // Neon returns only to a web address it trusts, so our server's own page hands the browser on to this computer, or to the phone's app.
+        var back = $"{options.ServerUrl.TrimEnd('/')}/return?{(port is null ? "" : $"port={port}&")}ticket={ticket}";
         var wanted = new BrowserWanted(provider == AccountProvider.Google ? "google" : "apple", back, DisableRedirect: true);
         using var answer = await AuthAsync(HttpMethod.Post, "sign-in/social", null, Body(wanted, HttpAccountJson.Default.BrowserWanted), ct);
         if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
@@ -115,11 +115,13 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     }
 
     /// <inheritdoc />
-    public async Task<string> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct)
+    public async Task<DeviceAdded> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct)
     {
         using var answer = await ServerAsync(HttpMethod.Post, "devices", pass, Body(new NewDevice(id, kind, name), HttpAccountJson.Default.NewDevice), ct);
+        // The one refusal that comes with a list: the phones and tablets signed in already.
+        if (answer.StatusCode == HttpStatusCode.Conflict) return new(null, (await ReadAsync(answer, HttpAccountJson.Default.DeviceList, ct)).Devices);
         if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
-        return (await ReadAsync(answer, HttpAccountJson.Default.KeyGiven, ct)).Key;
+        return new((await ReadAsync(answer, HttpAccountJson.Default.KeyGiven, ct)).Key, []);
     }
 
     /// <inheritdoc />

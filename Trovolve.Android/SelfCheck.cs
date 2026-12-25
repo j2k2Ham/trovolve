@@ -152,6 +152,18 @@ public static class SelfCheck
               if (offering.stage !== 'waiting' || stopped.stage !== 'idle') throw new Error(JSON.stringify({ offering, stopped }));
               return { offering: offering.stage, total: offering.total, phone: offering.phone, stopped: stopped.stage };
             });
+            await step('the account is signed in to with a code, its sign-in kept by the phone, and signed out of', async () => {
+              // Only a build that names the account's servers has any: on GitHub the end-to-end tests' stand-ins.
+              if (!(await (await ask('account')).json()).available) return 'no accounts in this build';
+              await post('account/code', { email: 'jo@example.com' });
+              const signedIn = await (await post('account/sign-in', { email: 'jo@example.com', code: '246810' })).json();
+              const listed = await (await ask('account/devices')).json();
+              const out = await (await post('account/sign-out')).json();
+              const after = await (await ask('account')).json();
+              if (signedIn.email !== 'jo@example.com' || listed.state !== 'done' || !listed.devices.some(d => d.thisOne && d.kind === 'phone') || !out.told || after.email)
+                throw new Error(JSON.stringify({ signedIn, listed, out, after }));
+              return listed.devices.length;
+            });
             report.photos = status.totalPhotos;
             report.passed = true;
           } catch { }

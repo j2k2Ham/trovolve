@@ -1200,7 +1200,7 @@ describe('the account', () => {
     const api = await load();
     const begun = { state: 'waiting', url: 'https://sign-in.example/x', problem: null };
     answering(begun);
-    expect(await api.startBrowserSignIn('google')).toBe('https://sign-in.example/x');
+    expect(await api.startBrowserSignIn('google')).toEqual(begun);
     expect(lastRequest()).toMatchObject({ url: `${API}/account/browser/start`, init: { method: 'POST', body: '{"provider":"google"}' } });
     expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account/browser`, begun, { revalidate: false });
 
@@ -1219,13 +1219,27 @@ describe('the account', () => {
     expect(swr.mutate).toHaveBeenCalledWith(`${API}/account/devices`, undefined);
   });
 
+  it('makes room in a full account by signing another device out, or leaves it, and keeps what the service says', async () => {
+    const api = await load();
+    const account = { available: true, email: 'jo@example.com' };
+    answering(account);
+    expect(await api.makeAccountRoom('pad')).toEqual(account);
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/room`, init: { method: 'POST', body: '{"id":"pad"}' } });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/account`, account, { revalidate: false });
+    const left = { available: true, email: null };
+    answering(left);
+    await api.leaveFullAccount();
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/room/leave`, init: { method: 'POST' } });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/account`, left, { revalidate: false });
+  });
+
   it('connects Google or Apple in the browser, unless the person must sign in again first, and asks again for what opens the account', async () => {
     const api = await load();
     answering({ state: 'waiting', url: 'https://sign-in.example/x', problem: null });
-    expect(await api.connectInBrowser('apple')).toBe('https://sign-in.example/x');
+    expect((await api.connectInBrowser('apple')).url).toBe('https://sign-in.example/x');
     expect(lastRequest()).toMatchObject({ url: `${API}/account/browser/start`, init: { method: 'POST', body: '{"provider":"apple","connect":true}' } });
     answering({ state: 'signInAgain', url: null, problem: null });
-    expect(await api.connectInBrowser('apple')).toBeNull();
+    expect((await api.connectInBrowser('apple')).state).toBe('signInAgain');
     await api.connectedByBrowser();
     expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account/devices`);
   });

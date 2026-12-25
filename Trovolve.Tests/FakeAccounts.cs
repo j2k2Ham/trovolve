@@ -19,6 +19,10 @@ internal sealed class FakeAccountServer : IAccountServer
     public string? Password { get; set; }
     /// <summary>The person signed in lately enough to delete the account.</summary>
     public bool Fresh { get; set; } = true;
+    /// <summary>Passes open nothing any more.</summary>
+    public bool Stale { get; set; }
+    /// <summary>The most phones and tablets signed in at once.</summary>
+    public int Most { get; set; } = 3;
     /// <summary>The request that fails, by its name here; none when empty.</summary>
     public string Fails { get; set; } = string.Empty;
     /// <summary>Run as a request is asked, for a test that acts in the middle of one.</summary>
@@ -96,9 +100,9 @@ internal sealed class FakeAccountServer : IAccountServer
     public string Ticket { get; private set; } = string.Empty;
 
     /// <inheritdoc />
-    public Task<BrowserSignIn> StartBrowserAsync(AccountProvider provider, int port, string ticket, CancellationToken ct)
+    public Task<BrowserSignIn> StartBrowserAsync(AccountProvider provider, int? port, string ticket, CancellationToken ct)
     {
-        Ask($"browser to {provider} back to {port}", ct);
+        Ask($"browser to {provider} back to {port?.ToString() ?? "the app"}", ct);
         Ticket = ticket;
         return Task.FromResult(new BrowserSignIn($"https://sign-in.example/{provider}", $"secret of {ticket}"));
     }
@@ -133,13 +137,15 @@ internal sealed class FakeAccountServer : IAccountServer
     }
 
     /// <inheritdoc />
-    public Task<string> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct)
+    public Task<DeviceAdded> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct)
     {
         Ask("add device", ct);
+        var others = Devices.Values.Where(d => d.Kind != "computer" && d.Id != id).ToList();
+        if (kind != "computer" && others.Count >= Most) return Task.FromResult(new DeviceAdded(null, others));
         foreach (var old in Devices.Where(d => d.Value.Id == id).Select(d => d.Key).ToList()) Devices.Remove(old);
         var key = $"key-{++_made}";
         Devices[key] = new AccountDevice(id, kind, name, TestClock.Day);
-        return Task.FromResult(key);
+        return Task.FromResult(new DeviceAdded(key, []));
     }
 
     /// <inheritdoc />
@@ -153,6 +159,7 @@ internal sealed class FakeAccountServer : IAccountServer
     public Task<bool> RemoveDeviceAsync(string pass, string id, CancellationToken ct)
     {
         Ask("remove", ct);
+        if (Stale) return Task.FromResult(false);
         foreach (var key in Devices.Where(d => d.Value.Id == id).Select(d => d.Key).ToList()) Devices.Remove(key);
         return Task.FromResult(true);
     }

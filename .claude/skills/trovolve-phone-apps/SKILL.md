@@ -21,6 +21,7 @@ Both apps are the same page in a web view, with its `/api` requests answered ins
 | Its self-check | `SelfCheck` (script in `SelfCheck.cs`) | `SelfCheck` (started with the extra `selfcheck`) |
 
 - **Both apps need the page built first:** `NEXT_PUBLIC_API_BASE=/api npm run build` in a copy of `Trovolve.ReactUI` without `.env.local`, then `-p:TrovolvePage=<its out folder>`.
+- **Accounts** show only in a build told where their servers are: `-p:TrovolveAccountsAuthUrl=… -p:TrovolveAccountsServerUrl=…` (README, *Accounts*). Development's are in `Trovolve.Accounts/.env.local`, and never go in a tracked file, as the repository is public. The workflows build with a stand-in's (`e2e/accounts-server.mjs`), which the self-check signs in to.
 - **The workflows run on a push.** Ask Jamie before pushing unless they have said pushes for checks are fine for the work in hand.
 - **Reading a run:** every step of the self-check is an annotation on it:
 
