@@ -710,10 +710,10 @@ public sealed class ScanExecutionServiceTests : IDisposable
     {
         /// <summary>What a file holds that the analyzer cannot decode.</summary>
         public const string Undecodable = "not an image";
-        private int _calls;
+        private int _calls, _decodable;
         /// <summary>How long it takes over each picture.</summary>
         public TimeSpan Takes { get; set; }
-        /// <summary>How many pictures it fails to decode before it decodes any.</summary>
+        /// <summary>How many pictures it could decode it fails to, before it decodes any.</summary>
         public int FailsFirst { get; set; }
         /// <inheritdoc />
         public bool LabelsPictures { get; set; }
@@ -731,11 +731,12 @@ public sealed class ScanExecutionServiceTests : IDisposable
         /// <inheritdoc />
         public async Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct)
         {
-            var call = Interlocked.Increment(ref _calls);
+            Interlocked.Increment(ref _calls);
             await Task.Delay(Takes, ct);
             using var reader = new StreamReader(imageStream, leaveOpen: true);
             var content = await reader.ReadToEndAsync(ct);
-            if (content == Undecodable || call <= FailsFirst) throw new UnreadableImageException("no decode delegate");
+            // Those it never decodes are not counted, as they may come first: each system lists a folder in its own order.
+            if (content == Undecodable || Interlocked.Increment(ref _decodable) <= FailsFirst) throw new UnreadableImageException("no decode delegate");
             return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0], Sharpness: 250.5, Labels);
         }
 

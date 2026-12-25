@@ -13,10 +13,8 @@ public sealed class ColourConversion
     private static readonly Vector128<float> FromY = Vector128.Create(-1.6168667f, 1.9161415f, -0.2289914f, 0);
     private static readonly Vector128<float> FromZ = Vector128.Create(-0.4906146f, 0.0334540f, 1.4052427f, 0);
 
-    // The byte each amount of light is written as, finely enough that no byte is missed even in the dark, where the
-    // standard curve is steepest.
-    private const int Steps = 65536;
-    private static readonly byte[] Written = [.. Enumerable.Range(0, Steps).Select(i => (byte)Math.Round(255 * StandardCurve(i / (Steps - 1.0))))];
+    // The byte each amount of light is written as.
+    private static readonly byte[] Written = [.. Enumerable.Range(0, ToneCurve.Steps).Select(i => (byte)Math.Round(255 * StandardCurve(i / (ToneCurve.Steps - 1.0))))];
 
     // How many levels apart white and black are at least, in a profile that is not damaged: a faded print's are further.
     private const int LeastRange = 64;
@@ -116,7 +114,7 @@ public sealed class ColourConversion
     // Clipped: a colour standard ones cannot show becomes the nearest edge of each of the three.
     private static void Write(Vector128<float> light, Span<byte> to)
     {
-        var step = Vector128.ConvertToInt32(Vector128.Min(Vector128.Max(light, Vector128<float>.Zero), Vector128<float>.One) * (Steps - 1) + Vector128.Create(0.5f));
+        var step = ToneCurve.Step(light);
         to[2] = Written[step.GetElement(2)];
         to[1] = Written[step.GetElement(1)];
         to[0] = Written[step.GetElement(0)];

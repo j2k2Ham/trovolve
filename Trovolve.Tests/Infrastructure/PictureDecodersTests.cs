@@ -208,7 +208,8 @@ public class PictureDecodersTests
     private static byte[] Pixels(byte[] jpeg)
     {
         using var image = new MagickImage(jpeg);
-        return image.GetPixels().ToByteArray(PixelMapping.RGB)!;
+        using var pixels = image.GetPixels();
+        return pixels.ToByteArray(PixelMapping.RGB)!;
     }
 
     [Test]
@@ -217,14 +218,15 @@ public class PictureDecodersTests
     {
         using var picture = Picture(7, 400, 300);
         var plain = await decoder.Analyzer.AnalyzeAsync(Encode(picture, MagickFormat.Jpeg), ct);
-        // In the four inks of a printer; with a table cut short; and with a profile for greys on a picture that has colours.
+        // In the four inks of a printer; with a table cut short; with half its profile missing from the file; and with a
+        // profile for greys on a picture that has colours.
         using var printed = picture.Clone();
         printed.TransformColorSpace(ColorProfiles.SRGB, ColorProfiles.CoatedFOGRA39);
         using var cutShort = picture.Clone();
         cutShort.SetProfile(new ColorProfile(TestProfiles.Holding([("A2B0", new byte[40])])));
         var file = Encode(picture, MagickFormat.Jpeg).ToArray();
         foreach (var (what, bytes) in new[] { ("CMYK", Encode(printed, MagickFormat.Jpeg).ToArray()), ("cut short", Encode(cutShort, MagickFormat.Jpeg).ToArray()),
-            ("grey", WithProfile(file, TestProfiles.Holding([("kTRC", TestProfiles.Power(2.2))], colours: "GRAY"))) })
+            ("half missing", WithProfile(file, ColorProfiles.AdobeRGB1998.ToByteArray()![..280], parts: 2)), ("grey", WithProfile(file, TestProfiles.Holding([("kTRC", TestProfiles.Power(2.2))], colours: "GRAY"))) })
         {
             var read = await decoder.Analyzer.AnalyzeAsync(new MemoryStream(bytes), ct);
             // Shown much as it is, whoever converts it: inks cannot show every colour, so not exactly. What each makes of
@@ -236,8 +238,8 @@ public class PictureDecodersTests
     }
 
     // A JPEG with a profile put in as cameras do: Magick refuses to write one that does not suit the picture.
-    private static byte[] WithProfile(byte[] jpeg, byte[] profile)
-        => [.. jpeg[..2], 0xFF, 0xE2, (byte)((profile.Length + 16) >> 8), (byte)(profile.Length + 16), .. "ICC_PROFILE\0"u8, 1, 1, .. profile, .. jpeg[2..]];
+    private static byte[] WithProfile(byte[] jpeg, byte[] profile, byte parts = 1)
+        => [.. jpeg[..2], 0xFF, 0xE2, (byte)((profile.Length + 16) >> 8), (byte)(profile.Length + 16), .. "ICC_PROFILE\0"u8, 1, parts, .. profile, .. jpeg[2..]];
 
     [Test]
     [MethodDataSource(nameof(Decoders))]
@@ -297,8 +299,7 @@ public class PictureDecodersTests
     [MethodDataSource(nameof(Decoders))]
     public async Task Windows_Reads_Colours_Of_Every_Kind_As_Magick_Does(DecoderCase decoder, CancellationToken ct)
     {
-        // A Mac converts colours its own way (docs/adr/0003), and is held to Magick by the lasting check alone.
-        if (decoder.Systems && !OperatingSystem.IsWindows()) return;
+        Skip.When(decoder.Systems && !OperatingSystem.IsWindows(), "A Mac converts colours its own way (docs/adr/0003), and is held to Magick by the lasting check alone.");
         using var picture = Picture(13, 800, 600);
         using var grey = picture.Clone();
         grey.ColorSpace = ColorSpace.Gray;

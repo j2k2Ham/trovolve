@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.Intrinsics;
 using System.Text;
 
 namespace Trovolve.Domain.Imaging;
@@ -137,6 +138,9 @@ internal sealed class ToneCurve
     /// <summary>The curve that changes nothing.</summary>
     public static ToneCurve Straight { get; } = new(x => x);
 
+    // Worked out once, as most tables end in three of them.
+    private static readonly float[] StraightSampled = Straight.Sample();
+
     /// <summary>A value raised to a power.</summary>
     public static ToneCurve Power(double gamma) => new(x => Raised(x, gamma));
 
@@ -163,21 +167,31 @@ internal sealed class ToneCurve
     });
 
     /// <summary>A curve of lightness, as the eye judges it, made into one of light.</summary>
-    public static ToneCurve Lightness(ToneCurve curve) => new(x =>
-    {
-        var f = (100 * curve.At(x) + 16) / 116;
-        return f > 6 / 29.0 ? f * f * f : (f - 16 / 116.0) * (108 / 841.0);
-    });
+    public static ToneCurve Lightness(ToneCurve curve) => new(x => Light((float)(100 * curve.At(x) + 16) / 116));
+
+    /// <summary>The light of a value of Lab's own curve, which is lightness and 16 over 116, moved by the hues.</summary>
+    public static float Light(float f) => f > 6 / 29f ? f * f * f : (f - 16 / 116f) * (108 / 841f);
 
     /// <summary>What a value becomes. Never outside 0 to 1, whatever the profile's numbers.</summary>
     public double At(double x) => Math.Clamp(_at(x), 0, 1);
 
-    /// <summary>What evenly spaced values become.</summary>
-    /// <param name="steps">How many, from 0 to 1.</param>
-    public float[] Sampled(int steps)
+    /// <summary>
+    /// How finely what a curve gives is kept beforehand, so that a pixel looks its values up instead of working them out:
+    /// enough that no byte is missed even in the dark, where the standard curve is steepest.
+    /// </summary>
+    public const int Steps = 65536;
+
+    /// <summary>Which of the <see cref="Steps"/> each of a colour's numbers is nearest, those outside 0 to 1 brought to its ends.</summary>
+    public static Vector128<int> Step(Vector128<float> colour)
+        => Vector128.ConvertToInt32(Vector128.Min(Vector128.Max(colour, Vector128<float>.Zero), Vector128<float>.One) * (Steps - 1) + Vector128.Create(0.5f));
+
+    /// <summary>What it gives at each of the <see cref="Steps"/>.</summary>
+    public float[] Sampled() => this == Straight ? StraightSampled : Sample();
+
+    private float[] Sample()
     {
-        var values = new float[steps];
-        for (var i = 0; i < steps; i++) values[i] = (float)At(i / (steps - 1.0));
+        var values = new float[Steps];
+        for (var i = 0; i < Steps; i++) values[i] = (float)At(i / (Steps - 1.0));
         return values;
     }
 

@@ -8,9 +8,6 @@ namespace Trovolve.Domain.Imaging;
 /// </summary>
 internal sealed class ColourTable
 {
-    // How finely the curves after the grid are kept, so that a pixel looks its values up instead of working them out.
-    private const int Steps = 65536;
-
     // The largest amount of light a table can hold: its 1.
     private const float MostLight = 1 + 32767f / 32768;
 
@@ -52,12 +49,12 @@ internal sealed class ColourTable
             at += (long)inputs * before * size;
             _points = Points(profile, at, [.. Enumerable.Repeat(grid, inputs)], wide);
             at += (long)_points.Length * 3 * size;
-            _last = [.. Enumerable.Range(0, 3).Select(c => ToneCurve.Through(profile.Values(at + (long)c * after * size, after, wide)).Sampled(Steps))];
+            _last = [.. Enumerable.Range(0, 3).Select(c => ToneCurve.Through(profile.Values(at + (long)c * after * size, after, wide)).Sampled())];
         }
         else if (form == "mAB ")
         {
-            _last = Curves(profile, at, 12, 3)?.Select(c => c.Sampled(Steps)).ToArray() ?? throw new InvalidDataException("The profile's table has no last curves.");
-            _middle = Curves(profile, at, 20, 3)?.Select(c => c.Sampled(Steps)).ToArray();
+            _last = Curves(profile, at, 12, 3)?.Select(c => c.Sampled()).ToArray() ?? throw new InvalidDataException("The profile's table has no last curves.");
+            _middle = Curves(profile, at, 20, 3)?.Select(c => c.Sampled()).ToArray();
             if (profile.Number(at + 16) is > 0 and var matrix)
                 _matrix = [.. Enumerable.Range(0, 4).Select(column => Vector128.Create(Number(0, column), Number(1, column), Number(2, column), 0))];
             if (profile.Number(at + 24) is > 0 and var table)
@@ -119,7 +116,7 @@ internal sealed class ColourTable
 
     private static Vector128<float> Through(float[][] curves, Vector128<float> colour)
     {
-        var step = Vector128.ConvertToInt32(Vector128.Min(Vector128.Max(colour, Vector128<float>.Zero), Vector128<float>.One) * (Steps - 1) + Vector128.Create(0.5f));
+        var step = ToneCurve.Step(colour);
         return Vector128.Create(curves[0][step.GetElement(0)], curves[1][step.GetElement(1)], curves[2][step.GetElement(2)], 0);
     }
 
@@ -127,8 +124,7 @@ internal sealed class ColourTable
     private static Vector128<float> Light(Vector128<float> hues)
     {
         var y = (hues.GetElement(0) + 16) / 116;
-        return Vector128.Create(0.9642f * Of(y + hues.GetElement(1) / 500), Of(y), 0.8249f * Of(y - hues.GetElement(2) / 200), 0);
-        static float Of(float f) => f > 6 / 29f ? f * f * f : (f - 16 / 116f) * (108 / 841f);
+        return Vector128.Create(0.9642f * ToneCurve.Light(y + hues.GetElement(1) / 500), ToneCurve.Light(y), 0.8249f * ToneCurve.Light(y - hues.GetElement(2) / 200), 0);
     }
 
     private Vector128<float>[] Points(ColourProfile profile, long at, int[] grid, bool wide)

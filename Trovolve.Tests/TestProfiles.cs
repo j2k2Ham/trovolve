@@ -69,7 +69,7 @@ internal static class TestProfiles
             .. Points(inputs, grid).SelectMany(at).SelectMany(Value),
             .. Enumerable.Range(0, 3).SelectMany(_ => curves.SelectMany(x => Value(after(x)))),
         ];
-        byte[] Value(double v) => wide ? Short(v * 65535) : [(byte)Math.Round(Math.Clamp(v, 0, 1) * 255)];
+        byte[] Value(double v) => TestProfiles.Value(wide, v);
     }
 
     /// <summary>A table in the newer form (<c>mAB</c>), any part of which may be left out.</summary>
@@ -98,7 +98,7 @@ internal static class TestProfiles
     /// <param name="at">What it gives at a point, each number from 0 to 1.</param>
     public static byte[] Table(bool wide, int[] grid, Func<double[], double[]> at)
         => [.. grid.Select(n => (byte)n), .. new byte[16 - grid.Length], (byte)(wide ? 2 : 1), 0, 0, 0,
-            .. Points(grid).SelectMany(at).SelectMany(v => wide ? Short(v * 65535) : [(byte)Math.Round(Math.Clamp(v, 0, 1) * 255)])];
+            .. Points(grid).SelectMany(at).SelectMany(v => Value(wide, v))];
 
     private static IEnumerable<double[]> Points(int inputs, int grid) => Points([.. Enumerable.Repeat(grid, inputs)]);
 
@@ -114,6 +114,9 @@ internal static class TestProfiles
     private static byte[] Name(string name) => [.. Encoding.ASCII.GetBytes(name), 0, 0, 0, 0];
 
     private static byte[] Fractions(params double[] values) => [.. values.SelectMany(v => Long((int)Math.Round(v * 65536)))];
+
+    // A number from 0 to 1, in one byte or two.
+    private static byte[] Value(bool wide, double v) => wide ? Short(v * 65535) : [(byte)Math.Round(Math.Clamp(v, 0, 1) * 255)];
 
     private static byte[] Short(double value)
     {

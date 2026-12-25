@@ -30,6 +30,7 @@ public sealed class WicPictureDecoder : IPictureDecoder
     private static readonly Guid Video = new("73646976-0000-0010-8000-00aa00389b71");
     private static readonly Guid Hevc = new("43564548-0000-0010-8000-00aa00389b71");
     private const int ComponentNotFound = unchecked((int)0x88982F50);
+    private const int UnsupportedOperation = unchecked((int)0x88982F81);
     private const int ComponentFailedToStart = unchecked((int)0x88982F8B);
     private const int ProfileContext = 1, Srgb = 1;
     private const short UnsignedShort = 18;
@@ -101,8 +102,8 @@ public sealed class WicPictureDecoder : IPictureDecoder
             // Decoded whole and never reduced here: WIC's scaler, and a JPEG decoded at a fraction of its size, would give
             // the picture pixels of their own (PictureAnalyzer reduces every picture one way).
             Check(frame.GetPixelFormat(out var stored));
-            var profile = Profile(factory, frame, Keep);
-            // Three of the four inks' colours are nobody's until their profile is applied, which only Windows does.
+            var profile = format == PictureFormat.Png && !PngProfile.IsCarried(picture) ? null : Profile(factory, frame, Keep);
+            // A picture in inks has no red, green and blue until its profile is applied, which only Windows does.
             var conversion = profile is null || Inks.Contains(stored) ? null : ColourConversion.From(profile.Value.Bytes);
             byte[] rgb;
             if (!Inks.Contains(stored) && (profile is null || conversion is not null))
@@ -116,14 +117,14 @@ public sealed class WicPictureDecoder : IPictureDecoder
 
             IWICBitmapSource? ByWindows()
             {
-                if (profile is null || factory.CreateColorContext(out var standard) < 0) return null;
+                if (profile?.Context is not { } carried || factory.CreateColorContext(out var standard) < 0) return null;
                 Keep(standard);
                 if (standard.InitializeFromExifColorSpace(Srgb) < 0 || factory.CreateColorTransformer(out var transform) < 0) return null;
                 Keep(transform);
                 // The transform takes inks as the picture stores them, and everything else in one of the forms it knows.
                 var from = Inks.Contains(stored) ? (IWICBitmapSource)frame : Converted((IWICBitmapSource)frame, Bgr24);
                 var bgr24 = Bgr24;
-                return transform.Initialize(from, profile.Value.Context, standard, ref bgr24) < 0 ? null : (IWICBitmapSource)transform;
+                return transform.Initialize(from, carried, standard, ref bgr24) < 0 ? null : (IWICBitmapSource)transform;
             }
 
             // The picture's pixels the right way up: red, green and blue.
@@ -184,21 +185,28 @@ public sealed class WicPictureDecoder : IPictureDecoder
 
     // The colour profile the picture carries, as Windows holds it and as its bytes; null when it carries none. A camera's
     // note that its colours are Adobe RGB, with no profile, is not one: every decoder reads such a picture as its numbers.
-    private static (IWICColorContext Context, byte[] Bytes)? Profile(IWICImagingFactory factory, IWICBitmapFrameDecode frame, Func<object, object> keep)
+    // One Windows cannot hand over is a damaged one, of no bytes: taken for none, the picture would be compared by colours
+    // it does not have.
+    private static (IWICColorContext? Context, byte[] Bytes)? Profile(IWICImagingFactory factory, IWICBitmapFrameDecode frame, Func<object, object> keep)
     {
-        if (frame.GetColorContexts(0, null, out var count) < 0 || count == 0) return null;
+        (IWICColorContext?, byte[]) damaged = (null, []);
+        var asked = frame.GetColorContexts(0, null, out var count);
+        // A format that has no profiles says it has none, or that it cannot be asked.
+        if (asked == UnsupportedOperation || (asked >= 0 && count == 0)) return null;
+        if (asked < 0) return damaged;
         var contexts = new IWICColorContext[count];
         for (var i = 0; i < count; i++)
         {
-            if (factory.CreateColorContext(out var context) < 0) return null;
+            if (factory.CreateColorContext(out var context) < 0) return damaged;
             contexts[i] = (IWICColorContext)keep(context);
         }
-        if (frame.GetColorContexts(count, contexts, out _) < 0) return null;
+        if (frame.GetColorContexts(count, contexts, out _) < 0) return damaged;
         var carried = contexts.FirstOrDefault(c => c.GetContextType(out var type) >= 0 && type == ProfileContext);
-        if (carried is null || carried.GetProfileBytes(0, IntPtr.Zero, out var size) < 0) return null;
+        if (carried is null) return null;
+        if (carried.GetProfileBytes(0, IntPtr.Zero, out var size) < 0) return damaged;
         var bytes = new byte[size];
         var pinned = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-        try { return carried.GetProfileBytes(size, pinned.AddrOfPinnedObject(), out _) < 0 ? null : (carried, bytes); }
+        try { return carried.GetProfileBytes(size, pinned.AddrOfPinnedObject(), out _) < 0 ? damaged : (carried, bytes); }
         finally { pinned.Free(); }
     }
 

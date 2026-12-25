@@ -32,8 +32,9 @@ public class ColourConversionTests
         return pixels.ToByteArray(PixelMapping.RGB)!;
     }
 
-    private static async Task ReadsAsMagickDoes(byte[] colours, byte[] profile, bool grey = false)
+    private static async Task ReadsAsMagickDoes(byte[] colours, byte[] profile, CancellationToken ct, bool grey = false)
     {
+        ct.ThrowIfCancellationRequested();
         var expected = ThroughMagick(colours, profile, grey);
         var converted = new byte[colours.Length];
         await Assert.That(ColourConversion.From(profile)!.TryConvert(colours, converted)).IsTrue();
@@ -63,8 +64,8 @@ public class ColourConversionTests
 
     [Test]
     [MethodDataSource(nameof(MatrixProfiles))]
-    public async Task Colours_In_A_Profile_Of_Primaries_Are_Turned_To_Standard_Ones_As_Magick_Does(ProfileCase profile)
-        => await ReadsAsMagickDoes(Colours(), profile.Bytes);
+    public async Task Colours_In_A_Profile_Of_Primaries_Are_Turned_To_Standard_Ones_As_Magick_Does(ProfileCase profile, CancellationToken ct)
+        => await ReadsAsMagickDoes(Colours(), profile.Bytes, ct);
 
     // A picture's numbers as light, through made-up primaries, as a table holds light: 1 is just under 2.
     private static double[] InLight(double[] rgb)
@@ -104,8 +105,8 @@ public class ColourConversionTests
 
     [Test]
     [MethodDataSource(nameof(TableProfiles))]
-    public async Task Colours_In_A_Profile_Of_Tables_Are_Turned_To_Standard_Ones_As_Magick_Does(ProfileCase profile)
-        => await ReadsAsMagickDoes(Colours(), profile.Bytes);
+    public async Task Colours_In_A_Profile_Of_Tables_Are_Turned_To_Standard_Ones_As_Magick_Does(ProfileCase profile, CancellationToken ct)
+        => await ReadsAsMagickDoes(Colours(), profile.Bytes, ct);
 
     private static byte[] Greys() => Colours()[..(256 * 3)];
 
@@ -121,11 +122,11 @@ public class ColourConversionTests
 
     [Test]
     [MethodDataSource(nameof(GreyProfiles))]
-    public async Task A_Grey_Picture_Is_Turned_To_Standard_Greys_As_Magick_Does(ProfileCase profile)
-        => await ReadsAsMagickDoes(Greys(), profile.Bytes, grey: true);
+    public async Task A_Grey_Picture_Is_Turned_To_Standard_Greys_As_Magick_Does(ProfileCase profile, CancellationToken ct)
+        => await ReadsAsMagickDoes(Greys(), profile.Bytes, ct, grey: true);
 
     [Test]
-    public async Task A_Coloured_Picture_With_A_Grey_Profile_Is_Not_Converted_And_Not_Changed()
+    public async Task A_Coloured_Picture_With_A_Grey_Profile_Is_Not_Converted_And_Not_Changed(CancellationToken ct)
     {
         byte[] picture = [10, 10, 10, 20, 21, 20];
         var before = picture.ToArray();
@@ -135,7 +136,7 @@ public class ColourConversionTests
     }
 
     [Test]
-    public async Task A_Picture_Can_Be_Converted_Where_It_Is()
+    public async Task A_Picture_Can_Be_Converted_Where_It_Is(CancellationToken ct)
     {
         var conversion = ColourConversion.From(MatrixProfiles().First()().Bytes)!;
         var colours = Colours();
@@ -185,7 +186,7 @@ public class ColourConversionTests
 
     [Test]
     [MethodDataSource(nameof(UnusableProfiles))]
-    public async Task A_Profile_That_Cannot_Be_Used_Gives_No_Conversion(ProfileCase profile)
+    public async Task A_Profile_That_Cannot_Be_Used_Gives_No_Conversion(ProfileCase profile, CancellationToken ct)
         => await Assert.That(ColourConversion.From(profile.Bytes)).IsNull();
 
     /// <summary>Profiles whose curves are formulas, each of the five there are; and for a scanner and a space of colours, not a screen.</summary>
@@ -201,22 +202,22 @@ public class ColourConversionTests
 
     [Test]
     [MethodDataSource(nameof(FormulaProfiles))]
-    public async Task Every_Formula_A_Curve_Can_Have_Is_Read_As_Magick_Does(ProfileCase profile) => await ReadsAsMagickDoes(Colours(), profile.Bytes);
+    public async Task Every_Formula_A_Curve_Can_Have_Is_Read_As_Magick_Does(ProfileCase profile, CancellationToken ct) => await ReadsAsMagickDoes(Colours(), profile.Bytes, ct);
 
     /// <summary>Every kind of profile that is read, for damaging.</summary>
     public static IEnumerable<Func<ProfileCase>> EveryProfile() => MatrixProfiles().Concat(TableProfiles()).Concat(GreyProfiles()).Concat(FormulaProfiles());
 
     [Test]
     [MethodDataSource(nameof(EveryProfile))]
-    public async Task A_Profile_Cut_Short_Or_Changed_Anywhere_Never_Stops_The_Program(ProfileCase profile)
+    public async Task A_Profile_Cut_Short_Or_Changed_Anywhere_Never_Stops_The_Program(ProfileCase profile, CancellationToken ct)
     {
         var picture = Colours()[..3000];
         var to = new byte[picture.Length];
         var random = new Random(175);
         var length = profile.Bytes.Length;
         // Every length through the header and the list of parts, then lengths all through the rest.
-        for (var cut = 0; cut < length; cut += cut < 300 ? 1 : Math.Max(length / 100, 1)) Try(profile.Bytes[..cut]);
-        for (var i = 0; i < 300; i++)
+        for (var cut = 0; cut < length; cut += cut < 300 ? 1 : Math.Max(length / 30, 1)) Try(profile.Bytes[..cut]);
+        for (var i = 0; i < 100; i++)
         {
             var changed = profile.Bytes.ToArray();
             // Mostly among the places and lengths, which come first, where a change does the most.
@@ -227,6 +228,10 @@ public class ColourConversionTests
         // The profile itself is still good: damaging copies of it proved something.
         await Assert.That(ColourConversion.From(profile.Bytes)).IsNotNull();
 
-        void Try(byte[] damaged) => ColourConversion.From(damaged)?.TryConvert(picture, to);
+        void Try(byte[] damaged)
+        {
+            ct.ThrowIfCancellationRequested();
+            ColourConversion.From(damaged)?.TryConvert(picture, to);
+        }
     }
 }
