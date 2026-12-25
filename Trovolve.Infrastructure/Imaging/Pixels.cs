@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
 namespace Trovolve.Infrastructure.Imaging;
 
 /// <summary>
@@ -16,41 +19,161 @@ public static class Pixels
     /// <param name="toWidth">The width wanted.</param>
     /// <param name="toHeight">The height wanted.</param>
     public static byte[] Resize(ReadOnlySpan<byte> rgb, int width, int height, int toWidth, int toHeight)
+        => Resize(rgb, width, height, toWidth, toHeight, Vector128.IsHardwareAccelerated);
+
+    /// <summary>
+    /// The same, several numbers at a time or one by one. Both do the same sums in the same order, so they give the same
+    /// bytes, whatever the processor: a picture measures alike on every computer.
+    /// </summary>
+    /// <param name="rgb">The pixels, three bytes each, row by row.</param>
+    /// <param name="width">Its width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="toWidth">The width wanted.</param>
+    /// <param name="toHeight">The height wanted.</param>
+    /// <param name="fast">Whether to work on several numbers at a time (SIMD), which is slower than one by one on a processor that cannot.</param>
+    public static byte[] Resize(ReadOnlySpan<byte> rgb, int width, int height, int toWidth, int toHeight, bool fast)
     {
         if (width == toWidth && height == toHeight) return rgb.ToArray();
         var across = Spans(width, toWidth);
         var down = Spans(height, toHeight);
 
-        // Each row narrowed first, then each column shortened.
-        var narrowed = new float[height * toWidth * 3];
-        for (var y = 0; y < height; y++)
-            for (var x = 0; x < toWidth; x++)
+        // The rows are narrowed a few at a time as they are needed, and each added to the rows of the new size it falls in.
+        // Those last narrowed are kept, as a row can fall in two of the new size, or in many when the picture grows.
+        // Every row has room for one number more, as the fast way takes a pixel with the number after it.
+        int rowLength = width * 3, newLength = toWidth * 3;
+        var narrowed = new float[RowsAtOnce * (newLength + 1)];
+        var floats = new float[fast ? RowsAtOnce * (rowLength + 1) : 0];
+        var sums = new float[newLength];
+        var resized = new byte[toHeight * newLength];
+        int held = 0, rows = 0;
+        for (var y = 0; y < toHeight; y++)
+        {
+            Array.Clear(sums);
+            var (first, weights) = down[y];
+            for (var k = 0; k < weights.Length; k++)
+            {
+                if (first + k >= held + rows)
+                {
+                    held = first + k;
+                    rows = Math.Min(RowsAtOnce, height - held);
+                    var next = rgb.Slice(held * rowLength, rows * rowLength);
+                    if (fast) NarrowFast(next, rows, floats, across, narrowed);
+                    else Narrow(next, rows, across, narrowed);
+                }
+                var row = narrowed.AsSpan((first + k - held) * (newLength + 1), newLength);
+                if (fast) AddFast(row, weights[k], sums);
+                else Add(row, weights[k], sums);
+            }
+            for (var x = 0; x < newLength; x++) resized[y * newLength + x] = (byte)Math.Clamp(MathF.Round(sums[x]), 0, 255);
+        }
+        return resized;
+    }
+
+    // How many rows are narrowed at once: NarrowFourRows works on them side by side, and never waits for one sum to begin the next.
+    private const int RowsAtOnce = 4;
+
+    private static void Narrow(ReadOnlySpan<byte> rgb, int rows, (int First, float[] Weights)[] across, Span<float> narrowed)
+    {
+        int rowLength = rgb.Length / rows, newLength = across.Length * 3;
+        for (var row = 0; row < rows; row++)
+            for (var x = 0; x < across.Length; x++)
             {
                 var (first, weights) = across[x];
                 float r = 0, g = 0, b = 0;
                 for (var k = 0; k < weights.Length; k++)
                 {
-                    var at = (y * width + first + k) * 3;
+                    var at = row * rowLength + (first + k) * 3;
                     r += rgb[at] * weights[k];
                     g += rgb[at + 1] * weights[k];
                     b += rgb[at + 2] * weights[k];
                 }
-                var to = (y * toWidth + x) * 3;
+                var to = row * (newLength + 1) + x * 3;
                 (narrowed[to], narrowed[to + 1], narrowed[to + 2]) = (r, g, b);
             }
+    }
 
-        var resized = new byte[toWidth * toHeight * 3];
-        for (var y = 0; y < toHeight; y++)
+    private static void Add(ReadOnlySpan<float> row, float weight, Span<float> sums)
+    {
+        for (var x = 0; x < sums.Length; x++) sums[x] += row[x] * weight;
+    }
+
+    // The same as Narrow, a whole pixel at a time, and four rows at once where there are four. Here and in all it calls, a
+    // number is multiplied by its weight and then added to its sum. Done as one step, as many processors can, that would be
+    // rounded once in place of twice, and come out unlike the plain way's.
+    private static void NarrowFast(ReadOnlySpan<byte> rgb, int rows, Span<float> floats, (int First, float[] Weights)[] across, Span<float> narrowed)
+    {
+        int rowLength = rgb.Length / rows, newLength = across.Length * 3;
+        for (var row = 0; row < rows; row++) ToFloats(rgb.Slice(row * rowLength, rowLength), floats.Slice(row * (rowLength + 1), rowLength));
+        if (rows == RowsAtOnce) NarrowFourRows(floats, rowLength + 1, across, narrowed, newLength + 1);
+        else
+            for (var row = 0; row < rows; row++)
+                NarrowOneRow(floats.Slice(row * (rowLength + 1), rowLength + 1), across, narrowed.Slice(row * (newLength + 1), newLength + 1));
+    }
+
+    private static void NarrowOneRow(ReadOnlySpan<float> row, (int First, float[] Weights)[] across, Span<float> narrowed)
+    {
+        for (var x = 0; x < across.Length; x++)
         {
-            var (first, weights) = down[y];
-            for (var x = 0; x < toWidth * 3; x++)
-            {
-                float value = 0;
-                for (var k = 0; k < weights.Length; k++) value += narrowed[(first + k) * toWidth * 3 + x] * weights[k];
-                resized[y * toWidth * 3 + x] = (byte)Math.Clamp(MathF.Round(value), 0, 255);
-            }
+            var (first, weights) = across[x];
+            var sum = Vector128<float>.Zero;
+            for (var k = 0; k < weights.Length; k++) sum += Vector128.Create(row[((first + k) * 3)..]) * weights[k];
+            // The fourth number is written over by the next pixel, or is the one there is room for.
+            sum.CopyTo(narrowed[(x * 3)..]);
         }
-        return resized;
+    }
+
+    // This and the two below read and write without a check at every number, which would take longer than the sums. The
+    // lengths are checked once instead: a row holds a number more than its pixels do, and no span reaches past its end (Spans).
+    private static void NarrowFourRows(ReadOnlySpan<float> rows, int stride, (int First, float[] Weights)[] across, Span<float> narrowed, int newStride)
+    {
+        ref var from = ref MemoryMarshal.GetReference(rows[..(RowsAtOnce * stride)]);
+        ref var to = ref MemoryMarshal.GetReference(narrowed[..(RowsAtOnce * newStride)]);
+        for (var x = 0; x < across.Length; x++)
+        {
+            var (first, weights) = across[x];
+            Vector128<float> sum0 = default, sum1 = default, sum2 = default, sum3 = default;
+            for (var k = 0; k < weights.Length; k++)
+            {
+                var weight = Vector128.Create(weights[k]);
+                var at = (first + k) * 3;
+                sum0 += Vector128.LoadUnsafe(ref from, (nuint)at) * weight;
+                sum1 += Vector128.LoadUnsafe(ref from, (nuint)(at + stride)) * weight;
+                sum2 += Vector128.LoadUnsafe(ref from, (nuint)(at + 2 * stride)) * weight;
+                sum3 += Vector128.LoadUnsafe(ref from, (nuint)(at + 3 * stride)) * weight;
+            }
+            sum0.StoreUnsafe(ref to, (nuint)(x * 3));
+            sum1.StoreUnsafe(ref to, (nuint)(x * 3 + newStride));
+            sum2.StoreUnsafe(ref to, (nuint)(x * 3 + 2 * newStride));
+            sum3.StoreUnsafe(ref to, (nuint)(x * 3 + 3 * newStride));
+        }
+    }
+
+    private static void ToFloats(ReadOnlySpan<byte> bytes, Span<float> floats)
+    {
+        ref var from = ref MemoryMarshal.GetReference(bytes);
+        ref var to = ref MemoryMarshal.GetReference(floats[..bytes.Length]);
+        var i = 0;
+        for (; i <= bytes.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
+        {
+            var (low, high) = Vector128.Widen(Vector128.LoadUnsafe(ref from, (nuint)i));
+            var (a, b) = Vector128.Widen(low);
+            var (c, d) = Vector128.Widen(high);
+            Vector128.ConvertToSingle(a.AsInt32()).StoreUnsafe(ref to, (nuint)i);
+            Vector128.ConvertToSingle(b.AsInt32()).StoreUnsafe(ref to, (nuint)i + 4);
+            Vector128.ConvertToSingle(c.AsInt32()).StoreUnsafe(ref to, (nuint)i + 8);
+            Vector128.ConvertToSingle(d.AsInt32()).StoreUnsafe(ref to, (nuint)i + 12);
+        }
+        for (; i < bytes.Length; i++) floats[i] = bytes[i];
+    }
+
+    private static void AddFast(ReadOnlySpan<float> row, float weight, Span<float> sums)
+    {
+        ref var from = ref MemoryMarshal.GetReference(row[..sums.Length]);
+        ref var to = ref MemoryMarshal.GetReference(sums);
+        var x = 0;
+        for (; x <= sums.Length - Vector128<float>.Count; x += Vector128<float>.Count)
+            (Vector128.LoadUnsafe(ref to, (nuint)x) + Vector128.LoadUnsafe(ref from, (nuint)x) * weight).StoreUnsafe(ref to, (nuint)x);
+        for (; x < sums.Length; x++) sums[x] += row[x] * weight;
     }
 
     // For each pixel of the new size, the first pixel of the old it covers and how much of each it takes, adding up to one.

@@ -52,6 +52,32 @@ public class PictureCodingTests
     }
 
     [Test]
+    [Arguments(4032, 3024, 512, 384)]   // an iPhone's picture, as the scan reduces it
+    [Arguments(3024, 4032, 384, 512)]
+    [Arguments(512, 384, 320, 240)]     // then its preview and its grid
+    [Arguments(512, 384, 32, 32)]
+    [Arguments(1001, 667, 512, 341)]    // sizes that divide into nothing evenly
+    [Arguments(37, 29, 7, 5)]
+    [Arguments(33, 1, 5, 1)]
+    [Arguments(5, 40, 1, 3)]
+    [Arguments(3, 2, 17, 11)]           // larger, as a small picture is for its grid
+    [Arguments(20, 300, 32, 32)]        // larger one way and smaller the other
+    public async Task A_Picture_Reduced_Fast_Is_The_Plain_Reduction_Byte_For_Byte(int width, int height, int toWidth, int toHeight)
+    {
+        var white = new byte[width * height * 3];
+        white.AsSpan().Fill(255);
+        foreach (var picture in new[] { Noise(width, width, height), Smooth(width, height), white })
+        {
+            var plain = Pixels.Resize(picture, width, height, toWidth, toHeight, fast: false);
+            var fast = Pixels.Resize(picture, width, height, toWidth, toHeight, fast: true);
+            await Assert.That(plain.Length).IsEqualTo(toWidth * toHeight * 3);
+            await Assert.That(fast.AsSpan().SequenceEqual(plain)).IsTrue();
+            // What the program itself asks for is the same, whichever this computer can do.
+            await Assert.That(Pixels.Resize(picture, width, height, toWidth, toHeight).AsSpan().SequenceEqual(plain)).IsTrue();
+        }
+    }
+
+    [Test]
     [Arguments(90, 1.5)]
     [Arguments(40, 4.0)]
     public async Task A_Jpeg_Written_Shows_The_Picture_As_Closely_As_Its_Quality_Allows(int quality, double meanError)

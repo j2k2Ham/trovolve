@@ -74,6 +74,24 @@ public class Photo
     /// </summary>
     public bool ReadAlike(Photo other) => AnalysisVersion == other.AnalysisVersion && ReadBy == other.ReadBy;
 
+    /// <summary>
+    /// Takes what was measured of a file with the very same bytes (<see cref="ContentHash"/>) in place of decoding this one,
+    /// with the name of the decoder that read it. Its record must be of this one's <see cref="AnalysisVersion"/>. What is the
+    /// file's own (its name, its folder, the person's keep mark) stays.
+    /// </summary>
+    public void TakeMeasuresOf(Photo identical)
+    {
+        ReadBy = identical.ReadBy;
+        PerceptualHash = identical.PerceptualHash;
+        Signature = identical.Signature;
+        Width = identical.Width;
+        Height = identical.Height;
+        Format = identical.Format;
+        EncodedQuality = identical.EncodedQuality;
+        Sharpness = identical.Sharpness;
+        Labels = identical.Labels;
+    }
+
     /// <summary>The same photo, recorded at the path its file was moved to.</summary>
     public Photo MovedTo(string newPath)
     {

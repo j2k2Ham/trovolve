@@ -446,6 +446,152 @@ public sealed class ScanExecutionServiceTests : IDisposable
     }
 
     [Test]
+    public async Task Of_Several_Identical_Files_Read_At_The_Same_Time_One_Is_Decoded_And_All_Have_Its_Measures_And_Preview(CancellationToken ct)
+    {
+        // Held in the decoder until the other files have had time to get there too, should nothing stop them.
+        _analyzer.Takes = TimeSpan.FromMilliseconds(200);
+        var service = new ScanExecutionService(_repo, new Sha256ImageHashingService(), _analyzer, Mock.Of<IPhotoMetadataExtractor>(), _thumbnails, _progress, _disk, parallelism: 4);
+        foreach (var name in new[] { "a.jpg", "b.jpg", "c.jpg", "d.jpg" }) Write(name, "one picture");
+        Write("other.jpg", "another picture");
+
+        var summary = await service.RunAsync(new ScanRequest(_root.FullName, null, true), "scan", ct);
+
+        await Assert.That(summary).IsEqualTo(new ScanSummary(Total: 5, Analyzed: 5, Unchanged: 0, Unreadable: 0, Pruned: 0));
+        await Assert.That(_analyzer.Calls).IsEqualTo(2);
+        var copies = (await _repo.GetAllAsync(ct)).Where(p => p.FileName != "other.jpg").ToList();
+        await Assert.That(copies.Count).IsEqualTo(4);
+        foreach (var copy in copies)
+        {
+            await Assert.That((copy.Width, copy.Height, copy.Format, copy.EncodedQuality, copy.ReadBy, copy.Sharpness)).IsEqualTo((640, 480, "JPEG", 90, "Stand-in", 250.5));
+            await Assert.That(copy.PerceptualHash).IsEqualTo(FakeAnalyzer.HashOf("one picture").ToString("X16"));
+            await Assert.That(copy.Signature!.Length).IsEqualTo(TestPhotos.SignatureLength);
+            await Assert.That(await _thumbnails.GetAsync(copy.ContentHash!, ct)).IsNotNull();
+        }
+        // Each is a file of its own all the same: one to keep, and three copies of it.
+        await Assert.That(copies.Select(p => p.Id).Distinct().Count()).IsEqualTo(4);
+        await Assert.That(DuplicateAnalysisService.Analyze(copies).Duplicates.Single().Members.Count).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task A_Copy_Found_In_A_Later_Scan_Takes_The_Measures_On_Record_And_Keeps_What_Is_Its_Own(CancellationToken ct)
+    {
+        Write("a.jpg", "one picture");
+        await ScanAsync(ct);
+        var a = (await _repo.GetAllAsync(ct)).Single();
+        a.IsKept = true;
+        await _repo.AddOrUpdateAsync(a, ct);
+        Write("Screenshots/copy.jpg", "one picture");
+
+        var summary = await ScanAsync(ct, instance: "later");
+
+        await Assert.That((summary.Analyzed, summary.Unchanged, _analyzer.Calls)).IsEqualTo((1, 1, 1));
+        var copy = (await _repo.GetAllAsync(ct)).Single(p => p.FileName == "copy.jpg");
+        await Assert.That((copy.PerceptualHash, copy.Width, copy.Sharpness, copy.ReadBy)).IsEqualTo((a.PerceptualHash, 640, 250.5, "Stand-in"));
+        await Assert.That((copy.IsKept, copy.IsScreenshot, copy.Id == a.Id)).IsEqualTo((false, true, false));
+    }
+
+    [Test]
+    public async Task A_Copy_Does_Not_Take_The_Measures_Of_A_Record_Read_Another_Way(CancellationToken ct)
+    {
+        // Two records whose files this scan cannot open, and so leaves as they were: one by a decoder of another name, one of an earlier version.
+        var renamed = Write("renamed.jpg", "one picture");
+        var earlier = Write("earlier.jpg", "another picture");
+        await ScanAsync(ct);
+        foreach (var photo in await _repo.GetAllAsync(ct))
+            await _repo.AddOrUpdateAsync(TestPhotos.Make(photo.FileName, folder: _root.FullName, contentHash: photo.ContentHash, hash: 0xFF,
+                readBy: photo.FileName == "renamed.jpg" ? "Another" : "Stand-in",
+                version: ScanExecutionService.AnalysisVersion - (photo.FileName == "earlier.jpg" ? 1 : 0)), ct);
+        _disk.Fail("read", renamed);
+        _disk.Fail("read", earlier);
+        Write("copy of renamed.jpg", "one picture");
+        Write("copy of earlier.jpg", "another picture");
+
+        await ScanAsync(ct, instance: "again");
+
+        await Assert.That(_analyzer.Calls).IsEqualTo(4);
+        var photos = (await _repo.GetAllAsync(ct)).ToDictionary(p => p.FileName);
+        await Assert.That(photos["copy of renamed.jpg"].PerceptualHash).IsEqualTo(FakeAnalyzer.HashOf("one picture").ToString("X16"));
+        await Assert.That(photos["copy of earlier.jpg"].PerceptualHash).IsEqualTo(FakeAnalyzer.HashOf("another picture").ToString("X16"));
+    }
+
+    [Test]
+    public async Task When_The_First_Of_Identical_Files_Could_Not_Be_Read_The_Next_Is_Read_Itself(CancellationToken ct)
+    {
+        // A decoder that failed once, as one does short of memory, then reads the same bytes; and bytes none can read.
+        _analyzer.FailsFirst = 1;
+        var service = new ScanExecutionService(_repo, new Sha256ImageHashingService(), _analyzer, Mock.Of<IPhotoMetadataExtractor>(), _thumbnails, _progress, _disk, parallelism: 1);
+        foreach (var name in new[] { "a.jpg", "b.jpg", "c.jpg" }) Write(name, "one picture");
+        foreach (var name in new[] { "x.heic", "y.heic" }) Write(name, FakeAnalyzer.Undecodable);
+
+        var summary = await service.RunAsync(new ScanRequest(_root.FullName, null, true), "scan", ct);
+
+        await Assert.That((summary.Analyzed, summary.Unreadable)).IsEqualTo((2, 3));
+        // Failed, read, then taken from the second; and each of the two that cannot be read tried.
+        await Assert.That(_analyzer.Calls).IsEqualTo(4);
+        var photos = await _repo.GetAllAsync(ct);
+        await Assert.That(photos.Count(p => p.FileName.EndsWith(".jpg") && p.PerceptualHash is not null)).IsEqualTo(2);
+        await Assert.That(photos.Where(p => p.FileName.EndsWith(".heic")).All(p => p.PerceptualHash is null && p.ReadBy is null)).IsTrue();
+    }
+
+    [Test]
+    public async Task A_Copy_Whose_Preview_Is_Gone_Is_Decoded_So_That_It_Has_One(CancellationToken ct)
+    {
+        Write("a.jpg", "one picture");
+        await ScanAsync(ct);
+        _thumbnails.Saved.Clear();
+        Write("copy.jpg", "one picture");
+
+        await ScanAsync(ct, instance: "again");
+
+        await Assert.That(_analyzer.Calls).IsEqualTo(2);
+        await Assert.That(_thumbnails.Saved.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_Copy_Whose_Preview_Cannot_Be_Opened_Is_Decoded_And_Recorded_All_The_Same(CancellationToken ct)
+    {
+        Write("a.jpg", "one picture");
+        await ScanAsync(ct);
+        _thumbnails.CannotBeRead = true;
+        Write("copy.jpg", "one picture");
+
+        var summary = await ScanAsync(ct, instance: "again");
+
+        await Assert.That((summary.Analyzed, summary.Unreadable, _analyzer.Calls)).IsEqualTo((1, 0, 2));
+        await Assert.That((await _repo.GetAllAsync(ct)).Count(p => p.PerceptualHash is not null)).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task A_Phone_Does_Not_Take_The_Measures_Of_A_Picture_It_Has_Not_Labelled_Yet(CancellationToken ct)
+    {
+        // The phone is still fetching what it labels with, then has it.
+        _analyzer.LabelsPictures = true;
+        Write("a.jpg", "one picture");
+        await ScanAsync(ct);
+        _analyzer.Labels = ["dog"];
+        Write("copy.jpg", "one picture");
+
+        await ScanAsync(ct, instance: "again");
+
+        await Assert.That(_analyzer.Calls).IsEqualTo(2);
+        foreach (var photo in await _repo.GetAllAsync(ct))
+            await Assert.That(photo.Labels).IsEquivalentTo(["dog"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task While_A_Phone_Cannot_Label_Yet_Identical_Files_In_One_Scan_Are_Still_Decoded_Once(CancellationToken ct)
+    {
+        _analyzer.LabelsPictures = true;
+        foreach (var name in new[] { "a.jpg", "b.jpg", "c.jpg" }) Write(name, "one picture");
+
+        await ScanAsync(ct);
+
+        await Assert.That(_analyzer.Calls).IsEqualTo(1);
+        // Left with no labels, so that the next scan reads them once the phone can.
+        await Assert.That((await _repo.GetAllAsync(ct)).Count(p => p.PerceptualHash is not null && p.Labels is null)).IsEqualTo(3);
+    }
+
+    [Test]
     public async Task Files_Whose_Records_Are_Out_Of_Date_Count_In_The_Time_A_Scan_Is_Expected_To_Take(CancellationToken ct)
     {
         var history = new History();
@@ -565,6 +711,14 @@ public sealed class ScanExecutionServiceTests : IDisposable
         /// <summary>What a file holds that the analyzer cannot decode.</summary>
         public const string Undecodable = "not an image";
         private int _calls;
+        /// <summary>How long it takes over each picture.</summary>
+        public TimeSpan Takes { get; set; }
+        /// <summary>How many pictures it fails to decode before it decodes any.</summary>
+        public int FailsFirst { get; set; }
+        /// <inheritdoc />
+        public bool LabelsPictures { get; set; }
+        /// <summary>What it names in every picture; null while it labels none.</summary>
+        public IReadOnlyList<string>? Labels { get; set; }
         /// <summary>The names its readings go by, its main one first.</summary>
         public List<string> Names { get; } = ["Stand-in"];
         /// <summary>What a file read by the decoder's fallback starts with.</summary>
@@ -577,11 +731,12 @@ public sealed class ScanExecutionServiceTests : IDisposable
         /// <inheritdoc />
         public async Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct)
         {
-            Interlocked.Increment(ref _calls);
+            var call = Interlocked.Increment(ref _calls);
+            await Task.Delay(Takes, ct);
             using var reader = new StreamReader(imageStream, leaveOpen: true);
             var content = await reader.ReadToEndAsync(ct);
-            if (content == Undecodable) throw new UnreadableImageException("no decode delegate");
-            return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0]);
+            if (content == Undecodable || call <= FailsFirst) throw new UnreadableImageException("no decode delegate");
+            return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0], Sharpness: 250.5, Labels);
         }
 
         // Different content gives an unrelated hash, as different pictures do.
@@ -600,7 +755,10 @@ public sealed class ScanExecutionServiceTests : IDisposable
         /// <inheritdoc />
         public Task SaveAsync(string contentHash, byte[] jpeg, CancellationToken ct) { Saved[contentHash] = jpeg; return Task.CompletedTask; }
         /// <inheritdoc />
-        public Task<byte[]?> GetAsync(string contentHash, CancellationToken ct) => Task.FromResult(Saved.GetValueOrDefault(contentHash));
+        public Task<byte[]?> GetAsync(string contentHash, CancellationToken ct)
+            => CannotBeRead ? throw new UnauthorizedAccessException("Access to the preview is denied.") : Task.FromResult(Saved.GetValueOrDefault(contentHash));
+        /// <summary>Whether the previews are there but cannot be opened, as another program or the disk may have it.</summary>
+        public bool CannotBeRead { get; set; }
         /// <inheritdoc />
         public Task ClearAsync(CancellationToken ct) { Saved.Clear(); return Task.CompletedTask; }
         /// <inheritdoc />

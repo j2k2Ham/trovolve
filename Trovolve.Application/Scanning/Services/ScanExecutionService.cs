@@ -183,7 +183,7 @@ public class ScanExecutionService : IScanExecutionService
             && existing.FileSizeBytes == info.Length && existing.FileModifiedUtc == info.ModifiedUtc
             && (existing.ContentHash is not null || !needsHash)
             // A phone that labels pictures reads once more a picture measured before it did.
-            && (!_analyzer.LabelsPictures || isVideo || existing.Labels is not null || existing.PerceptualHash is null))
+            && (IsLabelled(existing) || isVideo || existing.PerceptualHash is null))
         {
             if (existing.Set != set || existing.ScanRoot != root)
             {
@@ -235,7 +235,35 @@ public class ScanExecutionService : IScanExecutionService
             Interlocked.Increment(ref run.Unreadable);
             _log?.Log(run.InstanceId, "Warn", $"Could not decode {file}: it is empty.");
         }
-        else try
+        else
+        {
+            // Identical files take turns, each until its record is kept, so that those after the first find its measures there.
+            var turn = run.Turns.GetOrAdd(photo.ContentHash!, _ => new SemaphoreSlim(1, 1));
+            await turn.WaitAsync(ct);
+            try
+            {
+                await MeasureAsync(photo, stream, run, ct);
+                await RecordAsync(photo, stream, inLibrary, run, ct);
+            }
+            finally
+            {
+                turn.Release();
+            }
+            return;
+        }
+        await RecordAsync(photo, stream, inLibrary, run, ct);
+    }
+
+    // The picture's measures and its preview: an identical file's when one was read already, else its own, decoded.
+    private async Task MeasureAsync(Photo photo, Stream stream, Run run, CancellationToken ct)
+    {
+        if (await MeasuredAlreadyAsync(photo.ContentHash!, run, ct) is { } identical)
+        {
+            photo.TakeMeasuresOf(identical);
+            Interlocked.Increment(ref run.Analyzed);
+            return;
+        }
+        try
         {
             stream.Position = 0;
             var analysis = await _analyzer.AnalyzeAsync(stream, ct);
@@ -256,9 +284,34 @@ public class ScanExecutionService : IScanExecutionService
         {
             // Recorded anyway: a file that cannot be decoded can still be matched as an identical file.
             Interlocked.Increment(ref run.Unreadable);
-            _log?.Log(run.InstanceId, "Warn", $"Could not decode {file}: {ex.Message}");
+            _log?.Log(run.InstanceId, "Warn", $"Could not decode {photo.SourcePath}: {ex.Message}");
         }
+    }
 
+    // Whether a phone that labels pictures has labelled this one; elsewhere nothing is to be labelled.
+    private bool IsLabelled(Photo photo) => !_analyzer.LabelsPictures || photo.Labels is not null;
+
+    // A record of a file with these very bytes, from this scan or an earlier one, measured as this file would be now. One
+    // that could not be read names no way it was, so the file is tried itself, as a decoder can fail once. One a phone has
+    // not labelled is left too, unless this scan made it: the phone could not label this file now either.
+    private async Task<Photo?> MeasuredAlreadyAsync(string contentHash, Run run, CancellationToken ct)
+    {
+        var identical = (await _repo.GetByHashAsync(contentHash, ct)).FirstOrDefault(p =>
+            p.ReadBy is not null && !IsOutOfDate(p, _analyzer) && (IsLabelled(p) || run.Touched.ContainsKey(p.Id)));
+        if (identical is null) return null;
+        try
+        {
+            return await _thumbnails.GetAsync(contentHash, ct) is null ? null : identical;
+        }
+        // A preview that cannot be opened is as good as none: the file itself can be read, and is.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private async Task RecordAsync(Photo photo, Stream stream, MediaDetails? inLibrary, Run run, CancellationToken ct)
+    {
         stream.Position = 0;
         await _meta.ExtractAsync(photo, stream, ct);
         // The library pairs a Live Photo's picture and video by its own id, where their files each name another: a
@@ -311,6 +364,8 @@ public class ScanExecutionService : IScanExecutionService
         public readonly HashSet<long> SharedVideoSizes = sharedVideoSizes;
         /// <summary>The records this scan found a file for; the rest are dropped at the end.</summary>
         public readonly ConcurrentDictionary<PhotoId, bool> Touched = new();
+        /// <summary>For each picture's checksum, the turn to be measured and recorded: identical files take it one at a time.</summary>
+        public readonly ConcurrentDictionary<string, SemaphoreSlim> Turns = new();
         /// <summary>Files gone through, read and measured, skipped as unchanged, and that could not be read.</summary>
         public int Done, Analyzed, Unchanged, Unreadable;
     }
