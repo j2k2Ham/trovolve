@@ -4,25 +4,13 @@ using System.Text;
 namespace Trovolve.Tests.LastingCheck;
 
 /// <summary>
-/// The colour box of a HEIC's primary picture, read and replaced for the tests: how the yardstick knows a picture's
-/// colours where libheif does not say, and how the stand-in set's nclx twins are made (issue 65). It reads files of the
-/// tests' own and trusts them; the program's reader, which trusts nothing, comes with issue 176.
+/// The colour box of a HEIC's primary picture, replaced for the tests: how the stand-in set's nclx twins are made (issue
+/// 65). It takes files of the tests' own and trusts them, where the program's reader (<see cref="Trovolve.Domain.Imaging.HeifFile"/>) trusts nothing.
 /// </summary>
 internal static class HeicColour
 {
-    /// <summary>The colour primaries an nclx box names Display P3 by.</summary>
-    public const int DisplayP3Primaries = 12;
-
     // Where a box starts, where what it holds starts, and where it ends.
     private readonly record struct Box(string Type, int Start, int Body, int End);
-
-    /// <summary>The primaries the primary picture's nclx box names; null when it has none.</summary>
-    public static int? Primaries(byte[] heic)
-        => PrimaryBoxes(heic).Where(b => Kind(heic, b) == "nclx").Select(b => (int?)BinaryPrimitives.ReadUInt16BigEndian(heic.AsSpan(b.Body + 4))).FirstOrDefault();
-
-    /// <summary>The colour profile the primary picture carries; null when it has none.</summary>
-    public static byte[]? Profile(byte[] heic)
-        => PrimaryBoxes(heic).Where(b => IsProfile(heic, b)).Select(b => heic[(b.Body + 4)..b.End]).FirstOrDefault();
 
     /// <summary>
     /// The same file with the primary picture's profile replaced by an nclx box, its coded picture untouched: only the

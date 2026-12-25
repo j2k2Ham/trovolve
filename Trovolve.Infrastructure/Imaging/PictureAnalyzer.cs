@@ -34,7 +34,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder) : IImageAnalyzer
         // Stretched to a square on purpose: aspect ratio is checked separately, and a fixed grid lets two signatures be compared cell by cell.
         var signature = Pixels.Resize(work.Rgb, work.Width, work.Height, ImageFingerprint.SignatureEdge, ImageFingerprint.SignatureEdge);
         return new ImageAnalysis(picture.Width, picture.Height, format.ToString().ToUpperInvariant(), format == PictureFormat.Jpeg ? JpegQuality.Estimate(bytes) : null,
-            ImageFingerprint.PerceptualHash(signature), signature, thumbnail, picture.ReadBy ?? decoder.Names[0], sharpness);
+            ImageFingerprint.PerceptualHash(signature), picture.MatchesByPixels ? signature : null, thumbnail, picture.ReadBy ?? decoder.Names[0], sharpness);
     }
 
     /// <inheritdoc />

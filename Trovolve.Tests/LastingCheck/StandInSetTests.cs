@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
+using Trovolve.Domain.Imaging;
 
 namespace Trovolve.Tests.LastingCheck;
 
@@ -133,6 +134,7 @@ public class StandInSetTests
         }
         byte[] Meta(int place) => Box("meta", [0, 0, 0, 0],
             Box("pitm", [0, 0, 0, 0, 0, 7]),
+            Box("iinf", new byte[6]),
             Box("iprp",
                 // Another picture's profile comes first, and is not the primary's.
                 Box("ipco", Box("colr", [.. "prof"u8], [.. "another's"u8]), Box("colr", [.. "prof"u8], Profile)),
@@ -148,8 +150,8 @@ public class StandInSetTests
     public async Task A_Twin_Names_Its_Colours_In_Place_Of_The_Profile_And_Keeps_Its_Coded_Picture(CancellationToken ct)
     {
         var original = Heic();
-        await Assert.That(HeicColour.Profile(original)!).IsEquivalentTo(Profile, CollectionOrdering.Matching);
-        await Assert.That(HeicColour.Primaries(original)).IsNull();
+        await Assert.That(HeifFile.Read(original).Colour.Profile!).IsEquivalentTo(Profile, CollectionOrdering.Matching);
+        await Assert.That(HeifFile.Read(original).Colour.Primaries).IsEqualTo(2);
 
         var folder = NewFolder();
         var archive = Zip(("originals/IMG_1.HEIC", original));
@@ -159,11 +161,11 @@ public class StandInSetTests
             var set = new StandInSet(folder, http, [Archive("one.zip", archive)]);
             await set.FetchAsync(ct);
             await Assert.That(set.Files).IsEquivalentTo(["originals/IMG_1.HEIC", "nclx/12-1-6/IMG_1.HEIC", "nclx/12-13-6/IMG_1.HEIC", "nclx/1-13-6/IMG_1.HEIC"]);
-            foreach (var (twin, primaries) in new[] { ("12-1-6", HeicColour.DisplayP3Primaries), ("1-13-6", 1) })
+            foreach (var (twin, primaries) in new[] { ("12-1-6", HeifColour.DisplayP3), ("1-13-6", 1) })
             {
                 var made = await set.ReadAsync($"nclx/{twin}/IMG_1.HEIC", ct);
-                await Assert.That(HeicColour.Primaries(made)).IsEqualTo(primaries);
-                await Assert.That(HeicColour.Profile(made)).IsNull();
+                await Assert.That(HeifFile.Read(made).Colour.Primaries).IsEqualTo(primaries);
+                await Assert.That(HeifFile.Read(made).Colour.Profile).IsNull();
                 // Where the file says the coded picture is, it is.
                 var iloc = made.AsSpan().IndexOf("iloc"u8) + 4;
                 var place = BinaryPrimitives.ReadInt32BigEndian(made.AsSpan(iloc + 14));

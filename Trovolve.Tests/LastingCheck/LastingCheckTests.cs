@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using ImageMagick;
 using Trovolve.Desktop.Imaging;
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Imaging;
@@ -16,8 +17,9 @@ namespace Trovolve.Tests.LastingCheck;
 /// The lasting check (docs/adr/0003): the decoder of the system the tests run on reads the public stand-in set, and is held
 /// to Magick.NET's readings of it, so that no change quietly loses duplicates. That runs only where
 /// <see cref="StandInSet.FolderVariable"/> names a folder to keep the set in (about 1 GB, downloaded once), as the
-/// "decoders" job of ci.yml does.
+/// "decoders" job of ci.yml does. One test at a time, as each fills the memory with whole pictures.
 /// </summary>
+[NotInParallel(nameof(LastingCheckTests))]
 public class LastingCheckTests
 {
     /// <summary>The environment variable that makes a system unable to read HEIC fail the check, where it should be able to.</summary>
@@ -37,21 +39,13 @@ public class LastingCheckTests
         await Assert.That(set.Files).IsEquivalentTo(pictures.Select(p => p.File)).Because("the yardstick has to hold the set as published: make it again");
 
         // Linux has no decoder of its own: there Magick.NET is held to its own readings, which shows the yardstick still stands.
-        var (name, decoder) = OperatingSystem.IsWindows() ? ("WIC", new WicPictureDecoder())
+        var (name, decoder) = OperatingSystem.IsWindows() ? ("Windows' own decoder", new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder()))
             : OperatingSystem.IsMacOS() ? ("ImageIO", (IPictureDecoder)new ImageIOPictureDecoder())
             : ("Magick.NET", await MagickAsync(set, ct));
-        var analyzer = new PictureAnalyzer(decoder);
-        var readings = new ConcurrentDictionary<string, Reading>();
-        var unread = new ConcurrentDictionary<string, string>();
-        await Parallel.ForEachAsync(pictures, new ParallelOptions { MaxDegreeOfParallelism = AtOnce, CancellationToken = ct }, async (picture, stop) =>
-        {
-            var bytes = await set.ReadAsync(picture.File, stop);
-            if (Checksum(bytes) != picture.Sha256) throw new InvalidDataException($"{picture.File} is not the file the yardstick was read from.");
-            try { readings[picture.File] = Reading.Of(await analyzer.AnalyzeAsync(new MemoryStream(bytes), stop)); }
-            catch (UnreadableImageException ex) { unread[picture.File] = ex.Message; }
-        });
+        var (readings, unread) = await ReadAsync(set, pictures, decoder, ct);
 
-        var score = DecoderScore.Of($"{name} on {RuntimeInformation.OSDescription}, {RuntimeInformation.OSArchitecture}", pictures, readings, unread,
+        var on = $"{name} on {RuntimeInformation.OSDescription}, {RuntimeInformation.OSArchitecture}";
+        var score = DecoderScore.Of(on, pictures, readings, unread,
             jpegInHardware: OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64,
             heicInSoftware: OperatingSystem.IsMacOS() && IsVirtualMac(),
             systemConvertsTables: OperatingSystem.IsMacOS());
@@ -62,8 +56,52 @@ public class LastingCheckTests
             // Whatever the reason, as a decoder that is there and fails says nothing of an extension.
             await Assert.That(pictures.Where(p => p.Format == PictureFormat.Heic && unread.ContainsKey(p.File)).Select(p => $"{p.File}: {unread[p.File]}")).IsEmpty()
                 .Because("this machine should read every HEIC, with HEVC Video Extensions, and one not read is held to nothing");
-        // WIC is only reported on until Trovolve converts its colours and reads HEIC itself (issues 175 and 176).
-        if (!OperatingSystem.IsWindows()) await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+        await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+    }
+
+    [Test]
+    public async Task Colours_Trovolve_Converts_Find_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
+    {
+        // Decoded by Magick.NET, so that the conversion alone is held to it, on every system: only Windows converts colours
+        // so. A HEIC needs no more than the same conversion, and is left out as the slowest to decode.
+        var (set, _) = await SetAsync(ct);
+        var pictures = ButHeic(Yardstick.Kept());
+        var (readings, unread) = await ReadAsync(set, pictures, new MagickPictureDecoder(trovolvesColours: true), ct);
+        var score = DecoderScore.Of("Magick.NET with Trovolve's colours, but for HEIC", pictures, readings, unread);
+        Console.WriteLine(score.Report);
+        await Assert.That(unread).IsEmpty();
+        await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+    }
+
+    [Test]
+    public async Task Heic_Read_By_Trovolve_Finds_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
+    {
+        // Windows' way of reading pictures, on a Mac: the HEVC in a HEIC decoded by the Mac, and all else done by Trovolve.
+        // Every HEVC decoder has to give the same samples, so this holds the reader to the yardstick where no Windows PC is.
+        Skip.Unless(OperatingSystem.IsMacOS(), "Only a Mac has the HEVC decoder this test uses. On Windows the program's own is held to the yardstick above.");
+        if (!OperatingSystem.IsMacOS()) return;
+        var (set, _) = await SetAsync(ct);
+        var pictures = Yardstick.Kept();
+        var (readings, unread) = await ReadAsync(set, pictures, new WindowsWay(new HeifReader(new MacHevcDecoder())), ct);
+        var score = DecoderScore.Of("Trovolve's own HEIF reader on a Mac", pictures, readings, unread);
+        Console.WriteLine(score.Report);
+        await Assert.That(unread).IsEmpty();
+        await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+    }
+
+    /// <summary>Reads HEIC with Trovolve's reader, and other pictures with Magick.NET and Trovolve's colours, as Windows' decoder does with WIC.</summary>
+    private sealed class WindowsWay(HeifReader reader) : IPictureDecoder
+    {
+        private readonly MagickPictureDecoder _others = new(trovolvesColours: true);
+
+        /// <inheritdoc />
+        public IReadOnlyList<string> Names => ["As Windows"];
+
+        /// <inheritdoc />
+        public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
+            => format == PictureFormat.Heic
+                ? Task.Run(() => reader.Read(picture, ct) ?? throw new UnreadableImageException("Left to the system."), ct)
+                : _others.DecodeAsync(picture, format, ct);
     }
 
     [Test, Explicit]
@@ -107,6 +145,30 @@ public class LastingCheckTests
         Reading Original(string twin) => kept[StandInSet.Originals + twin[(twin.LastIndexOf('/') + 1)..]];
     }
 
+    private static List<StandInPicture> ButHeic(IEnumerable<StandInPicture> pictures) => [.. pictures.Where(p => p.Format != PictureFormat.Heic)];
+
+    // What a decoder reads of each picture, and why it does not read the rest.
+    private static async Task<(ConcurrentDictionary<string, Reading> Readings, ConcurrentDictionary<string, string> Unread)> ReadAsync(
+        StandInSet set, IReadOnlyList<StandInPicture> pictures, IPictureDecoder decoder, CancellationToken ct)
+    {
+        var analyzer = new PictureAnalyzer(decoder);
+        var readings = new ConcurrentDictionary<string, Reading>();
+        var unread = new ConcurrentDictionary<string, string>();
+        await Parallel.ForEachAsync(pictures, new ParallelOptions { MaxDegreeOfParallelism = AtOnce, CancellationToken = ct }, async (picture, stop) =>
+        {
+            var bytes = await set.ReadAsync(picture.File, stop);
+            if (Checksum(bytes) != picture.Sha256) throw new InvalidDataException($"{picture.File} is not the file the yardstick was read from.");
+            try
+            {
+                var analysis = await analyzer.AnalyzeAsync(new MemoryStream(bytes), stop);
+                if (analysis.Signature is null) unread[picture.File] = $"Read by {analysis.ReadBy}, and so matched only as an identical file.";
+                else readings[picture.File] = Reading.Of(analysis);
+            }
+            catch (UnreadableImageException ex) { unread[picture.File] = ex.Message; }
+        });
+        return (readings, unread);
+    }
+
     // The set, fetched and checked, and the folder it is kept in; the test is skipped where no folder is named.
     private static async Task<(StandInSet Set, string Folder)> SetAsync(CancellationToken ct)
     {
@@ -120,7 +182,7 @@ public class LastingCheckTests
     // The yardstick's decoder: libheif hands back no profile for a HEIC that only names its colours, so Magick.NET is given
     // the Display P3 profile the stand-in originals carry, and Trovolve's own conversion never checks itself.
     private static async Task<MagickPictureDecoder> MagickAsync(StandInSet set, CancellationToken ct)
-        => new(new ColorProfile(HeicColour.Profile(await set.ReadAsync("originals/IMG_3043.HEIC", ct))!));
+        => new(new ColorProfile(HeifFile.Read(await set.ReadAsync("originals/IMG_3043.HEIC", ct)).Colour.Profile!));
 
     // Whether macOS says it runs in a virtual machine, as GitHub's does. One that will not say is held to a real Mac's bars.
     private static bool IsVirtualMac()

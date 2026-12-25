@@ -175,7 +175,7 @@ public class PictureCodingTests
 
         /// <inheritdoc />
         public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
-            => Task.FromResult(new DecodedPicture(1, 1, [1, 2, 3]) { ReadBy = format == PictureFormat.Gif ? "Fallback" : null });
+            => Task.FromResult(new DecodedPicture(1, 1, [1, 2, 3]) { ReadBy = format == PictureFormat.Gif ? "Fallback" : null, MatchesByPixels = format != PictureFormat.Gif });
     }
 
     [Test]
@@ -187,6 +187,15 @@ public class PictureCodingTests
         await Assert.That(await ReadBy([0xFF, 0xD8, 0xFF, 0xE0])).IsEqualTo("Main");
         await Assert.That(await ReadBy([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])).IsEqualTo("Main");
         await Assert.That(await ReadBy("GIF89a"u8.ToArray())).IsEqualTo("Fallback");
+    }
+
+    [Test]
+    public async Task A_Picture_Whose_Pixels_Tell_No_Copies_Is_Measured_And_Previewed_But_Leaves_Nothing_To_Compare(CancellationToken ct)
+    {
+        var analysis = await new PictureAnalyzer(new TwoWays()).AnalyzeAsync(new MemoryStream([.. "GIF89a"u8, .. new byte[32]]), ct);
+        await Assert.That(analysis.Signature).IsNull();
+        await Assert.That((analysis.Width, analysis.Height, analysis.Sharpness)).IsEqualTo((1, 1, 0));
+        await Assert.That(analysis.ThumbnailJpeg).IsNotEmpty();
     }
 
     [Test]
@@ -216,8 +225,8 @@ public class PictureCodingTests
     }
 
     [Test]
-    [Arguments(PictureFormat.Heic, false, false, "Install HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store to read photos from an iPhone.")]
-    [Arguments(PictureFormat.Heic, false, true, "Install HEIF Image Extensions from the Microsoft Store to read photos from an iPhone.")]
+    [Arguments(PictureFormat.Heic, false, false, "Install HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store to read this kind of HEIC picture.")]
+    [Arguments(PictureFormat.Heic, false, true, "Install HEIF Image Extensions from the Microsoft Store to read this kind of HEIC picture.")]
     [Arguments(PictureFormat.Heic, true, false, "Install HEVC Video Extensions from the Microsoft Store to read photos from an iPhone.")]
     [Arguments(PictureFormat.Heic, true, true, null)]
     [Arguments(PictureFormat.WebP, false, true, "Install Webp Image Extensions from the Microsoft Store to read WebP pictures.")]
@@ -227,4 +236,19 @@ public class PictureCodingTests
     [Arguments(PictureFormat.Jpeg, false, false, null)]
     public async Task Windows_Says_Which_Free_Extension_To_Install_For_A_Picture_It_Cannot_Read(PictureFormat format, bool readerFound, bool hevcInstalled, string? said)
         => await Assert.That(WindowsExtensions.Missing(format, readerFound, hevcInstalled)).IsEqualTo(said);
+
+    [Test]
+    public async Task A_Png_Carries_A_Profile_Only_When_One_Of_Its_Parts_Before_The_Picture_Is_One(CancellationToken ct)
+    {
+        using var image = new MagickImage(MagickColors.Teal, 4, 4);
+        image.Settings.SetDefine("png:exclude-chunks", "sRGB");
+        await Assert.That(PngProfile.IsCarried(image.ToByteArray(MagickFormat.Png))).IsFalse();
+        image.SetProfile(ColorProfiles.AdobeRGB1998);
+        var carrying = image.ToByteArray(MagickFormat.Png);
+        await Assert.That(PngProfile.IsCarried(carrying)).IsTrue();
+        // Cut short before it, and a part that says it is longer than the whole file.
+        await Assert.That(PngProfile.IsCarried(carrying[..33])).IsFalse();
+        carrying.AsSpan(8, 4).Fill(0xFF);
+        await Assert.That(PngProfile.IsCarried(carrying)).IsFalse();
+    }
 }

@@ -17,7 +17,7 @@ internal sealed record Reading(int Width, int Height, ulong Hash, byte[] Signatu
 {
     /// <summary>What the program's analyzer measured.</summary>
     public static Reading Of(ImageAnalysis analysis)
-        => new(analysis.Width, analysis.Height, analysis.PerceptualHash, analysis.Signature, analysis.Sharpness!.Value);
+        => new(analysis.Width, analysis.Height, analysis.PerceptualHash, analysis.Signature!, analysis.Sharpness!.Value);
 }
 
 /// <summary>

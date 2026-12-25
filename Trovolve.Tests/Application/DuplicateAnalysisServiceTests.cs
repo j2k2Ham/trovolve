@@ -173,6 +173,18 @@ public class DuplicateAnalysisServiceTests
     }
 
     [Test]
+    public async Task Pictures_Not_To_Be_Compared_By_Their_Pixels_Are_Matched_Only_When_Identical(CancellationToken ct)
+    {
+        // Alike in all that was measured, their hashes too, and read the same way.
+        var a = Make("cmyk.jpg", contentHash: "X"); a.Signature = null;
+        var b = Make("cmyk (1).jpg", contentHash: "X"); b.Signature = null;
+        var savedAgain = Make("cmyk-again.jpg", contentHash: "Y"); savedAgain.Signature = null;
+        var analysis = DuplicateAnalysisService.Analyze([a, b, savedAgain]);
+        await Assert.That(analysis.Duplicates.Single().Members.Select(m => m.Photo)).IsEquivalentTo([b]);
+        await Assert.That(analysis.Similar).IsEmpty();
+    }
+
+    [Test]
     public async Task Identical_Videos_Form_A_Group_And_Unread_Ones_Are_Left_Out(CancellationToken ct)
     {
         var first = Video("clip.MOV", folder: "a", contentHash: "V");
