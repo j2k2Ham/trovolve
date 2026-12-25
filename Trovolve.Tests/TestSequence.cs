@@ -20,7 +20,7 @@ internal sealed class TestSequence
     public int? LayersSaid { get; set; }
     /// <summary>How many pixels share a colour, by HEVC's number.</summary>
     public int Chroma { get; set; } = 1;
-    /// <summary>Whether its picture is cropped, and whether each layer is described apart.</summary>
+    /// <summary>Whether its picture is cropped.</summary>
     public bool Cropped { get; set; }
     /// <summary>Whether each of its layers says how many pictures it keeps, or the last for them all.</summary>
     public bool EachLayer { get; set; } = true;

@@ -183,6 +183,7 @@ public sealed class HeifFile
             at += (_sizes.Version == 0 ? 0 : 2) + 2 + _sizes.Base;
             var pieces = Number(ref at, 2);
             at += pieces * (_sizes.Index + _sizes.Offset + _sizes.Length);
+            if (at > iloc.End) throw new InvalidDataException("The file gives the places of more pictures than it names.");
         }
 
         Colour = ReadColour();
@@ -303,7 +304,8 @@ public sealed class HeifFile
     private HeifColour ReadColour()
     {
         HeifColour? named = null;
-        byte[]? profile = null;
+        // Only pointed to until the last is found: a file may name one over and over.
+        (Box Box, long At)? icc = null;
         Box? hvcC = null;
         var said = false;
         long? item = _primary;
@@ -322,7 +324,7 @@ public sealed class HeifFile
                         break;
                     // A tile's says nothing where the photo has a box of its own.
                     case "prof" or "rICC" when !above:
-                        profile = Rest(box, at).ToArray();
+                        icc = (box, at);
                         break;
                 }
             }
@@ -330,6 +332,7 @@ public sealed class HeifFile
             item = _ties.Where(t => t.Name == "dimg" && t.From == id).SelectMany(t => t.To).Select(t => (long?)t).FirstOrDefault();
         }
 
+        var profile = icc is { } last ? Rest(last.Box, last.At).ToArray() : null;
         var coded = hvcC is { } described && Settings(described).Sequence is { } sequence && HevcSequence.ColoursOf(sequence) is { } own ? own : HeifColour.Unnamed;
         if (named is null) return coded with { Profile = profile };
         // Primaries a box leaves unsaid are shown as their numbers (docs/adr/0003).

@@ -70,7 +70,7 @@ public sealed class PhotoRanking
     {
         var format = p.Format?.ToUpperInvariant();
         if (format is "PNG" or "TIFF" or "TIF" or "BMP") return Lossless;
-        var preferred = _preference == FormatPreference.CameraOriginal ? format is "HEIC" or "HEIF" or "HIF" : format is "JPEG" or "JPG";
+        var preferred = _preference == FormatPreference.CameraOriginal ? format is "HEIC" or "HEIF" : format is "JPEG" or "JPG";
         return preferred ? 2 : 1;
     }
 

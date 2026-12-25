@@ -515,6 +515,7 @@ public class HeifReaderTests
         // Each of these reads on into the box after it, over and over when a file is made of thousands of them.
         yield return () => new("a tie to more pictures than its box holds", Patched(new TestHeif { Beside = "gain" }.Write(), "auxl", 2, 0, 9));
         yield return () => new("properties of more items than their box holds", Patched(good.Write(), "ipma", 7, 4));
+        yield return () => new("places of more items than their box holds", Patched(good.Write(), "iloc", 6, 0, 4));
         yield return () => new("more parts to tell a decoder than their box holds", Patched(good.Write(), "hvcC", 22, 3));
         yield return () => new("more to tell a decoder than any photo has", new TestHeif { Told = new byte[0xFFFF] }.Write());
         yield return () => new("more items than the file has room for", Patched(new TestHeif { Wide = true }.Write(), "iinf", 4, 0x7F, 0xFF, 0xFF, 0xFF));
@@ -554,6 +555,18 @@ public class HeifReaderTests
         // Put before the good one, whose box is then never looked at.
         var whole = WithinMeta(file, harmful);
         await Assert.That(() => new HeifReader(StandInHevc.Of(1, 2, 3)).Read(whole, ct)).ThrowsExactly<UnreadableImageException>();
+    }
+
+    [Test]
+    public async Task A_Colour_Profile_Named_Over_And_Over_Is_Copied_Once(CancellationToken ct)
+    {
+        const int size = 100_000, times = 100;
+        var file = new TestHeif { Boxes = [.. Enumerable.Repeat(TestHeif.Profile(new byte[size]), times)] }.Write();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var profile = HeifFile.Read(file).Colour.Profile;
+        var taken = GC.GetAllocatedBytesForCurrentThread() - before;
+        await Assert.That(profile!.Length).IsEqualTo(size);
+        await Assert.That(taken).IsLessThan(3L * size);
     }
 
     // A photo of eight tiles that all name the first, whose coded picture is this long.

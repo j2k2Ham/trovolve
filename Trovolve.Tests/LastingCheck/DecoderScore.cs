@@ -28,7 +28,7 @@ internal sealed record Reading(int Width, int Height, ulong Hash, byte[] Signatu
 
 /// <summary>
 /// One decoder's readings of the stand-in set held to Magick.NET's, by the bars of docs/adr/0003: Magick.NET's verdict on
-/// every pair but those the ADR lets differ, each capture saved twice within <see cref="SameCaptureLimit"/> unless
+/// every pair but those the ADR lets differ, every picture as large as Magick.NET reads it, each capture saved twice within <see cref="SameCaptureLimit"/> unless
 /// Magick.NET itself reads the copy further off, and sharpness within <see cref="SharpnessShare"/>. The verdicts are the
 /// program's own (<see cref="PhotoMatcher"/>).
 /// </summary>
@@ -81,6 +81,7 @@ internal sealed class DecoderScore
         // Magick.NET shows an HDR photo's numbers as an ordinary one's, so it is no yardstick for those.
         var held = read.Where(p => !StandInSet.IsHdr(p.File) && onlyRead?.Contains(p.File) != true).ToList();
         var compared = score.HoldPairs(decoder, held, readings, jpegInHardware, heicInSoftware, systemConvertsTables);
+        score.HoldSizes(held, readings);
         score.HoldSharpness(held, readings);
         score.Report = score.Written(decoder, read, readings, skipped, compared);
         return score;
@@ -154,6 +155,11 @@ internal sealed class DecoderScore
         // Some copies lost more than that as they were made (a table-based profile, a GIF's palette), whoever reads them.
         (theirs > SameCaptureLimit ? _beyondThroughBoth : _broken).Add(line);
     }
+
+    // A crop a few pixels out would pass every other bar.
+    private void HoldSizes(List<StandInPicture> read, IReadOnlyDictionary<string, Reading> readings)
+        => _broken.AddRange(read.Select(p => (p.File, p.Magick, Ours: readings[p.File])).Where(p => (p.Ours.Width, p.Ours.Height) != (p.Magick.Width, p.Magick.Height))
+            .Select(p => $"{p.File}: {p.Ours.Width} × {p.Ours.Height} pixels, not Magick.NET's {p.Magick.Width} × {p.Magick.Height}"));
 
     private void HoldSharpness(List<StandInPicture> read, IReadOnlyDictionary<string, Reading> readings)
         => _broken.AddRange(read.Select(p => (p.File, Share: readings[p.File].Sharpness / p.Magick.Sharpness))

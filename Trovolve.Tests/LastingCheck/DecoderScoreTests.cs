@@ -205,6 +205,16 @@ public class DecoderScoreTests
     }
 
     [Test]
+    [Arguments(4000, 3000, 0)]
+    [Arguments(3998, 3000, 1)]
+    [Arguments(4000, 3001, 1)]
+    public async Task Every_Picture_Is_As_Large_As_Magick_Reads_It(int width, int height, int broken)
+    {
+        var picture = Picture("originals/IMG_1.JPG", Read(Waves()));
+        await Assert.That(Score([picture], Read(Waves()) with { Width = width, Height = height }).Broken.Count).IsEqualTo(broken);
+    }
+
+    [Test]
     public async Task How_Far_A_File_Reads_From_Magick_Is_Reported_And_Breaks_Nothing()
     {
         var score = Score([Picture("originals/IMG_1.JPG", Read(Waves()))], Read(Apart(1.5)));

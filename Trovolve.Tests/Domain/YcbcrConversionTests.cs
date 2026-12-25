@@ -64,14 +64,15 @@ public class YcbcrConversionTests
         var random = new Random(176);
         foreach (var paired in new[] { true, false })
         {
-            Alike(8, paired, _ => (byte)random.Next(256));
-            Alike(10, paired, _ => (ushort)random.Next(1024));
+            await Assert.That(Unlike(8, paired, _ => (byte)random.Next(256))).IsEmpty();
+            await Assert.That(Unlike(10, paired, _ => (ushort)random.Next(1024))).IsEmpty();
         }
-        await Task.CompletedTask;
 
-        void Alike<T>(int bits, bool paired, Func<int, T> any) where T : unmanaged, System.Numerics.IBinaryInteger<T>
+        // The widths and colours that came out unlike.
+        List<(int Width, int Colour)> Unlike<T>(int bits, bool paired, Func<int, T> any) where T : unmanaged, System.Numerics.IBinaryInteger<T>
         {
             var conversion = YcbcrConversion.For(matrix, full, bits)!;
+            List<(int, int)> unlike = [];
             // Every length around the sixteen taken at once, an odd one's last colour among them, and one long enough for every level.
             foreach (var width in Enumerable.Range(1, 50).Append(100_001))
             {
@@ -82,8 +83,9 @@ public class YcbcrConversionTests
                 conversion.Convert<T>(luma, cb, cr, plain[0], plain[1], plain[2], paired, fast: false);
                 conversion.Convert<T>(luma, cb, cr, fast[0], fast[1], fast[2], paired, fast: true);
                 for (var c = 0; c < 3; c++)
-                    if (!plain[c].AsSpan().SequenceEqual(fast[c])) throw new InvalidOperationException($"{width} pixels of {bits} bits, colour {c}");
+                    if (!plain[c].AsSpan().SequenceEqual(fast[c])) unlike.Add((width, c));
             }
+            return unlike;
         }
     }
 
