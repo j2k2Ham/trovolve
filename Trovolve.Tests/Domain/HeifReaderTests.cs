@@ -36,7 +36,7 @@ public class HeifReaderTests
         await Assert.That(Rows(picture)).IsEqualTo("00 10 20 30 40 50\n01 11 21 31 41 51\n02 12 22 32 42 52");
         // Each tile, with its settings, the parts of both after start codes.
         await Assert.That(hevc.Asked.Select(a => Convert.ToHexString(a.ParameterSets) + "-" + Convert.ToHexString(a.Picture)))
-            .IsEquivalentTo(Enumerable.Range(0, 4).Select(t => $"00000001070000000108-000000010{t}"));
+            .IsEquivalentTo(Enumerable.Range(0, 4).Select(t => $"00000001070000000108-000000010{t}"), CollectionOrdering.Matching);
     }
 
     [Test]
@@ -81,7 +81,7 @@ public class HeifReaderTests
         {
             var hevc = Placed(heif);
             await Assert.That(Rows(Read(heif, hevc, ct)!)).IsEqualTo(expected);
-            await Assert.That(hevc.Asked[1].Picture).IsEquivalentTo(new byte[] { 0, 0, 0, 1, 1 });
+            await Assert.That(hevc.Asked[1].Picture).IsEquivalentTo(new byte[] { 0, 0, 0, 1, 1 }, CollectionOrdering.Matching);
         }
     }
 
@@ -91,7 +91,7 @@ public class HeifReaderTests
         var heif = new TestHeif { Size = (4, 3), Tile = (4, 2), Grid = (3, 4) };
         var hevc = new StandInHevc((image, _) => StandInHevc.Even(image.Width, image.Height, 5, 128, 128));
         await Assert.That(Read(heif, hevc, ct)!.Rgb.All(b => b == 5)).IsTrue();
-        await Assert.That(hevc.Asked.Select(a => a.Picture[^1])).IsEquivalentTo(new byte[] { 0, 3 });
+        await Assert.That(hevc.Asked.Select(a => a.Picture[^1])).IsEquivalentTo(new byte[] { 0, 3 }, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -190,6 +190,9 @@ public class HeifReaderTests
         yield return () => new("a grid in many colours, by its profile's other name", new TestHeif { Boxes = [TestHeif.Box("colr", "rICC"u8.ToArray(), [1, 2, 3])] }.Write());
         yield return () => new("a newer kind of grid", new TestHeif { Description = [1, 0, 0, 1, 0, 6, 0, 4] }.Write());
         yield return () => new("tiles kept within another item", new TestHeif { Method = 2 }.Write());
+        yield return () => new("a picture that runs to the file's end", Patched(new TestHeif().Write(), "iloc", 18, 0, 0, 0, 0));
+        yield return () => new("pictures that follow one another, as a film", [.. TestHeif.Box("ftyp", "msf1"u8.ToArray()), .. TestHeif.Box("moov", [1])]);
+        yield return () => new("a description larger than any photo's", WithinMeta(new TestHeif().Write(), TestHeif.Box("free", new byte[16 << 20])));
     }
 
     [Test]
@@ -218,6 +221,16 @@ public class HeifReaderTests
         var place = file.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(box)) + 4 + at;
         with.CopyTo(file, place);
         return file;
+    }
+
+    // The file with one more box in what describes its photo, before the rest of it.
+    private static byte[] WithinMeta(byte[] file, byte[] box)
+    {
+        var pitm = file.AsSpan().IndexOf("pitm"u8) - 4;
+        byte[] whole = [.. file[..pitm], .. box, .. file[pitm..]];
+        var meta = whole.AsSpan().IndexOf("meta"u8) - 4;
+        BinaryPrimitives.WriteInt32BigEndian(whole.AsSpan(meta), BinaryPrimitives.ReadInt32BigEndian(whole.AsSpan(meta)) + box.Length);
+        return whole;
     }
 
     /// <summary>Files that are damaged, or made to do harm.</summary>
@@ -249,6 +262,11 @@ public class HeifReaderTests
         yield return () => new("more places than the file has room for", Patched(good.Write(), "iloc", 12, 0xFF, 0xFF));
         yield return () => new("a place beyond the file", Patched(good.Write(), "iloc", 14, 0x7F, 0xFF, 0xFF, 0xFF));
         yield return () => new("a place past all numbers", Patched(new TestHeif { Wide = true }.Write(), "iloc", 28, 0xFF));
+        // Each of these reads on into the box after it, over and over when a file is made of thousands of them.
+        yield return () => new("a tie to more pictures than its box holds", Patched(new TestHeif { Beside = "gain" }.Write(), "auxl", 2, 0, 9));
+        yield return () => new("properties of more items than their box holds", Patched(good.Write(), "ipma", 7, 4));
+        yield return () => new("more parts to tell a decoder than their box holds", Patched(good.Write(), "hvcC", 22, 3));
+        yield return () => new("more to tell a decoder than any photo has", new TestHeif { Told = new byte[0xFFFF] }.Write());
         yield return () => new("more items than the file has room for", Patched(new TestHeif { Wide = true }.Write(), "iinf", 4, 0x7F, 0xFF, 0xFF, 0xFF));
     }
 
@@ -284,11 +302,33 @@ public class HeifReaderTests
         BinaryPrimitives.WriteInt32BigEndian(first.AsSpan(4), file.Length);
         var harmful = TestHeif.Box("iloc", [0, 0, 0, 0, 0x44, 0, 0, 1, 0, 1, 0, 0, 0xFF, 0xFF], [.. Enumerable.Repeat(first, 0xFFFF).SelectMany(p => p)]);
         // Put before the good one, whose box is then never looked at.
-        var pitm = file.AsSpan().IndexOf("pitm"u8) - 4;
-        byte[] whole = [.. file[..pitm], .. harmful, .. file[pitm..]];
-        var meta = whole.AsSpan().IndexOf("meta"u8) - 4;
-        BinaryPrimitives.WriteInt32BigEndian(whole.AsSpan(meta), BinaryPrimitives.ReadInt32BigEndian(whole.AsSpan(meta)) + harmful.Length);
+        var whole = WithinMeta(file, harmful);
         await Assert.That(() => new HeifReader(StandInHevc.Of(1, 2, 3)).Read(whole, ct)).ThrowsExactly<UnreadableImageException>();
+    }
+
+    // A photo of eight tiles that all name the first, whose coded picture is this long.
+    private static byte[] OfOneTileOverAndOver(int length)
+        => Patched(new TestHeif { Size = (32, 4), Grid = (8, 1), Coded = tile => new byte[tile == 0 ? length : 1] }.Write(), "dimg", 4, [.. Enumerable.Repeat((byte[])[0, 10], 8).SelectMany(id => id)]);
+
+    [Test]
+    public async Task A_Tile_Named_Over_And_Over_Is_Decoded_Only_While_That_Is_No_More_Than_The_File_Holds(CancellationToken ct)
+    {
+        var hevc = StandInHevc.Of(9, 128, 128);
+        await Assert.That(new HeifReader(hevc).Read(OfOneTileOverAndOver(4), ct)).IsNotNull();
+        await Assert.That(hevc.Asked.Count).IsEqualTo(8);
+        await Assert.That(() => new HeifReader(hevc).Read(OfOneTileOverAndOver(1_000), ct)).ThrowsExactly<UnreadableImageException>();
+        await Assert.That(hevc.Asked.Count).IsEqualTo(8);
+    }
+
+    [Test]
+    [Arguments(68, 4)]
+    [Arguments(4, 68)]
+    public async Task Tiles_Far_Larger_Than_The_File_Says_Are_Given_Up_At_The_First(int width, int height, CancellationToken ct)
+    {
+        // A small photo could otherwise ask for thousands of enormous pictures.
+        var hevc = new StandInHevc((_, _) => StandInHevc.Even(width, height, 1, 1, 1));
+        await Assert.That(() => Read(new TestHeif(), hevc, ct)).ThrowsExactly<UnreadableImageException>();
+        await Assert.That(hevc.Asked.Count).IsEqualTo(1);
     }
 
     [Test]

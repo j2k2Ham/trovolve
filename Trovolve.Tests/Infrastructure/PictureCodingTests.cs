@@ -225,8 +225,8 @@ public class PictureCodingTests
     }
 
     [Test]
-    [Arguments(PictureFormat.Heic, false, false, "Install HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store to read photos from an iPhone.")]
-    [Arguments(PictureFormat.Heic, false, true, "Install HEIF Image Extensions from the Microsoft Store to read photos from an iPhone.")]
+    [Arguments(PictureFormat.Heic, false, false, "Install HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store to read this kind of HEIC picture.")]
+    [Arguments(PictureFormat.Heic, false, true, "Install HEIF Image Extensions from the Microsoft Store to read this kind of HEIC picture.")]
     [Arguments(PictureFormat.Heic, true, false, "Install HEVC Video Extensions from the Microsoft Store to read photos from an iPhone.")]
     [Arguments(PictureFormat.Heic, true, true, null)]
     [Arguments(PictureFormat.WebP, false, true, "Install Webp Image Extensions from the Microsoft Store to read WebP pictures.")]

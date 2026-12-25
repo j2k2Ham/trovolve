@@ -11,7 +11,7 @@ namespace Trovolve.Desktop.Imaging;
 /// each picture: what Windows makes of them itself sets a HEIC apart from its JPEG (docs/adr/0003).
 /// </summary>
 [SupportedOSPlatform("windows")]
-[ExcludeFromCodeCoverage(Justification = "Calls Media Foundation, which only Windows has: the lasting check runs it on GitHub's Windows 11 machine, on every HEIC of the stand-in set. All that is decided about what it hands back is in HeifReader, tested everywhere.")]
+[ExcludeFromCodeCoverage(Justification = "Calls Media Foundation, which only Windows has: the lasting check runs it on GitHub's Windows 11 machine, on every HEIC of the stand-in set. What it hands back is taken apart and checked in HevcPicture and HeifReader, tested everywhere.")]
 public sealed class MediaFoundationHevcDecoder : IHevcDecoder
 {
     private static readonly Guid VideoDecoders = new("d6c02d4b-6833-45b4-971a-05a4b04bab91");
@@ -78,14 +78,17 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
         var wanted = new RegisteredType { Major = Video, Minor = Hevc };
         if (MFTEnumEx(VideoDecoders, Synchronous | FromApps | Sorted, ref wanted, IntPtr.Zero, out var found, out var count) < 0) return [];
         var decoders = new List<IMFActivate>(count);
-        for (var i = 0; i < count; i++)
+        try
         {
-            var one = Marshal.ReadIntPtr(found, i * IntPtr.Size);
-            decoders.Add((IMFActivate)Marshal.GetObjectForIUnknown(one));
-            Marshal.Release(one);
+            for (var i = 0; i < count; i++)
+            {
+                var one = Marshal.ReadIntPtr(found, i * IntPtr.Size);
+                try { decoders.Add((IMFActivate)Marshal.GetObjectForIUnknown(one)); }
+                finally { Marshal.Release(one); }
+            }
+            return decoders;
         }
-        Marshal.FreeCoTaskMem(found);
-        return decoders;
+        finally { Marshal.FreeCoTaskMem(found); }
     }
 
     // The decoder, told what it is to be given.
@@ -148,9 +151,12 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
         try
         {
             Check(buffer.Lock(out var bytes, out _, out _));
-            Marshal.Copy(image.ParameterSets, 0, bytes, image.ParameterSets.Length);
-            Marshal.Copy(image.Picture, 0, bytes + image.ParameterSets.Length, image.Picture.Length);
-            Check(buffer.Unlock());
+            try
+            {
+                Marshal.Copy(image.ParameterSets, 0, bytes, image.ParameterSets.Length);
+                Marshal.Copy(image.Picture, 0, bytes + image.ParameterSets.Length, image.Picture.Length);
+            }
+            finally { _ = buffer.Unlock(); }
             Check(buffer.SetCurrentLength(image.ParameterSets.Length + image.Picture.Length));
             // Each at a time of its own: a second picture at the same time gives nothing.
             Check(sample.SetSampleTime(index * Second));
@@ -217,18 +223,9 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
             Check(whole.Lock(out var bytes, out _, out var length));
             try
             {
-                // Rows may be longer than the picture is wide; the colours, half as many rows, follow the brightness.
-                int across = (width + 1) / 2, down = (height + 1) / 2;
-                var row = height > 0 ? (int)((long)length * 2 / (3L * height)) : 0;
-                if (width <= 0 || row < across * 2 || (long)row * (height + down) > length) throw new UnreadableImageException("Windows' HEVC decoder handed back less than a picture.");
-                byte[] luma = new byte[width * height], cb = new byte[across * down], cr = new byte[across * down], both = new byte[across * 2];
-                for (var y = 0; y < height; y++) Marshal.Copy(bytes + y * row, luma, y * width, width);
-                for (var y = 0; y < down; y++)
-                {
-                    Marshal.Copy(bytes + (height + y) * row, both, 0, both.Length);
-                    for (var x = 0; x < across; x++) (cb[y * across + x], cr[y * across + x]) = (both[x * 2], both[x * 2 + 1]);
-                }
-                return new HevcPicture(width, height, luma, cb, cr);
+                var samples = new byte[length];
+                Marshal.Copy(bytes, samples, 0, length);
+                return HevcPicture.FromNv12(width, height, samples);
             }
             finally { _ = whole.Unlock(); }
         }
@@ -239,9 +236,23 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
     private static (IMFSample Sample, IMFMediaBuffer Buffer) Sample(int size)
     {
         Check(MFCreateMemoryBuffer(size, out var buffer));
-        Check(MFCreateSample(out var sample));
-        Check(sample.AddBuffer(buffer));
-        return (sample, buffer);
+        IMFSample? sample = null;
+        var ready = false;
+        try
+        {
+            Check(MFCreateSample(out sample));
+            Check(sample.AddBuffer(buffer));
+            ready = true;
+            return (sample, buffer);
+        }
+        finally
+        {
+            if (!ready)
+            {
+                if (sample is not null) Marshal.ReleaseComObject(sample);
+                Marshal.ReleaseComObject(buffer);
+            }
+        }
     }
 
     private static void Check(int result)

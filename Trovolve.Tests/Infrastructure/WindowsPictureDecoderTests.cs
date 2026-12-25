@@ -41,7 +41,7 @@ public class WindowsPictureDecoderTests
         await Assert.That((jpeg.Rgb[0], jpeg.ReadBy)).IsEqualTo(((byte)7, (string?)null));
         await Assert.That(wic.Asked).IsEquivalentTo([PictureFormat.Jpeg]);
         // Not a name a library may already hold, from when Windows read HEIC itself.
-        await Assert.That(decoder.Names).IsEquivalentTo(["Windows, Trovolve's HEIC and colours", "Windows, its own HEIC", "WIC's colours"]);
+        await Assert.That(decoder.Names).IsEquivalentTo(["Windows, Trovolve's HEIC and colours", "Windows, its own HEIC", "WIC's colours"], CollectionOrdering.Matching);
     }
 
     [Test]

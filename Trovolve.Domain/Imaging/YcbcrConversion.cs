@@ -40,8 +40,11 @@ public sealed class YcbcrConversion
     /// <returns>Nothing for a standard it does not know.</returns>
     public static YcbcrConversion? For(int matrix, bool isFullRange) => matrix switch
     {
+        // BT.709.
         1 => new(0.2126, 0.0722, isFullRange),
+        // BT.601, by both its numbers.
         2 or 5 or 6 => new(0.299, 0.114, isFullRange),
+        // BT.2020.
         9 => new(0.2627, 0.0593, isFullRange),
         _ => null,
     };

@@ -11,6 +11,8 @@ public sealed class HeifReader(IHevcDecoder hevc)
 {
     // The curves of an HDR picture (PQ and HLG), whose numbers mean other colours than a standard one's.
     private const int Pq = 16, Hlg = 18;
+    // How much larger than asked for a decoder's picture may be: HEVC is coded in blocks of up to 64 pixels, each whole.
+    private const int LargestStep = 64;
 
     /// <summary>Reads the photo a file holds: whole, the right way up and in standard colours.</summary>
     /// <param name="file">The file's bytes.</param>
@@ -26,21 +28,21 @@ public sealed class HeifReader(IHevcDecoder hevc)
         {
             var heif = HeifFile.Read(file);
             var colour = heif.Colour;
-            var numbers = YcbcrConversion.For(colour.Matrix, colour.IsFullRange);
-            var colours = colour.Profile is not null ? ColourConversion.From(colour.Profile) : colour.Primaries == HeifColour.DisplayP3 ? ColourConversion.DisplayP3 : null;
-            if (numbers is null || colour.Transfer is Pq or Hlg || (colour.Profile is not null && colours is null)) return null;
+            var conversion = YcbcrConversion.For(colour.Matrix, colour.IsFullRange);
+            var toStandard = colour.Profile is not null ? ColourConversion.From(colour.Profile) : colour.Primaries == HeifColour.DisplayP3 ? ColourConversion.DisplayP3 : null;
+            if (conversion is null || colour.Transfer is Pq or Hlg || (colour.Profile is not null && toStandard is null)) return null;
             var grid = heif.Grid(DecodedPicture.MaxEdge);
             if ((long)grid.Width * grid.Height * 3 > Array.MaxLength)
                 throw new InvalidDataException($"The picture says it is {grid.Width:N0} × {grid.Height:N0} pixels, more than any Trovolve reads.");
-            var picture = Drawn(grid, numbers, ct);
-            return colours is null || colours.TryConvert(picture.Rgb, picture.Rgb) ? picture : null;
+            var picture = Drawn(grid, conversion, ct);
+            return toStandard is null || toStandard.TryConvert(picture.Rgb, picture.Rgb) ? picture : null;
         }
         catch (InvalidDataException ex) { throw new UnreadableImageException(ex.Message, ex); }
         catch (NotSupportedException) { return null; }
     }
 
     // The photo put together from its tiles, each drawn where it belongs once the photo is turned.
-    private DecodedPicture Drawn(HeifGrid grid, YcbcrConversion numbers, CancellationToken ct)
+    private DecodedPicture Drawn(HeifGrid grid, YcbcrConversion conversion, CancellationToken ct)
     {
         // Tiles wholly outside the photo are never decoded: a crafted file could ask for any number of them.
         var shown = grid.Tiles.Select((tile, i) => (Tile: tile, Left: i % grid.Across * grid.TileWidth, Top: i / grid.Across * grid.TileHeight))
@@ -53,20 +55,22 @@ public sealed class HeifReader(IHevcDecoder hevc)
         foreach (var (place, tile) in shown.Zip(hevc.Decode(coded, ct)))
         {
             if (tile.Width < grid.TileWidth || tile.Height < grid.TileHeight) throw new InvalidDataException("A tile of the photo is smaller than the file says.");
+            // Or a small photo could ask for thousands of enormous pictures.
+            if (tile.Width >= grid.TileWidth + LargestStep || tile.Height >= grid.TileHeight + LargestStep) throw new InvalidDataException("A tile of the photo is far larger than the file says.");
             rgb ??= new byte[way.Width * way.Height * 3];
-            Draw(tile, place.Left, place.Top, Math.Min(grid.TileWidth, grid.Width - place.Left), Math.Min(grid.TileHeight, grid.Height - place.Top), numbers, way, rgb);
+            Draw(tile, place.Left, place.Top, Math.Min(grid.TileWidth, grid.Width - place.Left), Math.Min(grid.TileHeight, grid.Height - place.Top), conversion, way, rgb);
             drawn++;
         }
         return rgb is not null && drawn == shown.Count ? new DecodedPicture(way.Width, way.Height, rgb) : throw new InvalidDataException("Not every tile of the photo could be decoded.");
     }
 
-    private static void Draw(HevcPicture tile, int left, int top, int width, int height, YcbcrConversion numbers, Way way, byte[] rgb)
+    private static void Draw(HevcPicture tile, int left, int top, int width, int height, YcbcrConversion conversion, Way way, byte[] rgb)
     {
         byte[] red = new byte[width], green = new byte[width], blue = new byte[width];
-        int colours = (tile.Width + 1) / 2, across = (width + 1) / 2;
+        int colourRow = (tile.Width + 1) / 2, across = (width + 1) / 2;
         for (var y = 0; y < height; y++)
         {
-            numbers.Convert(tile.Luma.AsSpan(y * tile.Width, width), tile.Cb.AsSpan(y / 2 * colours, across), tile.Cr.AsSpan(y / 2 * colours, across), red, green, blue);
+            conversion.Convert(tile.Luma.AsSpan(y * tile.Width, width), tile.Cb.AsSpan(y / 2 * colourRow, across), tile.Cr.AsSpan(y / 2 * colourRow, across), red, green, blue);
             var to = way.At(left, top + y);
             for (var x = 0; x < red.Length; x++, to += way.Right)
             {

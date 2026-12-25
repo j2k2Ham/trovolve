@@ -15,8 +15,8 @@ public static class WindowsExtensions
     /// <param name="hevcInstalled">Whether HEVC Video Extensions are installed.</param>
     public static string? Missing(PictureFormat format, bool readerFound, bool hevcInstalled) => format switch
     {
-        PictureFormat.Heic when !readerFound && !hevcInstalled => "Install HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store to read photos from an iPhone.",
-        PictureFormat.Heic when !readerFound => "Install HEIF Image Extensions from the Microsoft Store to read photos from an iPhone.",
+        PictureFormat.Heic when !readerFound && !hevcInstalled => "Install HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store to read this kind of HEIC picture.",
+        PictureFormat.Heic when !readerFound => "Install HEIF Image Extensions from the Microsoft Store to read this kind of HEIC picture.",
         PictureFormat.Heic when !hevcInstalled => "Install HEVC Video Extensions from the Microsoft Store to read photos from an iPhone.",
         PictureFormat.WebP when !readerFound => "Install Webp Image Extensions from the Microsoft Store to read WebP pictures.",
         PictureFormat.Avif when !readerFound => "Install AV1 Video Extension from the Microsoft Store to read AVIF pictures.",

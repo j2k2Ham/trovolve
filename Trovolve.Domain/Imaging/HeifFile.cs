@@ -53,7 +53,8 @@ internal enum HeifTurn
 /// What a HEIF file (ISO/IEC 23008-12), as iPhones save photos in, says of its photo: where its coded pictures are, and how
 /// they are put together. A photo comes from anywhere, so every place, length and count is checked: one that points outside
 /// the file is an <see cref="InvalidDataException"/>, and a file that asks for something not read here a
-/// <see cref="NotSupportedException"/>.
+/// <see cref="NotSupportedException"/>. A list ends where the box that holds it does, and what is named many times over
+/// is read once, so that a small file cannot ask for much time or memory.
 /// </summary>
 public sealed class HeifFile
 {
@@ -64,11 +65,17 @@ public sealed class HeifFile
     private static readonly HashSet<string> Understood = ["ispe", "pixi", "colr", "hvcC", "irot", "imir", "pasp", "clli", "mdcv", "auxC"];
     private static readonly HashSet<string> Transparency = ["urn:mpeg:hevc:2015:auxid:1", "urn:mpeg:mpegB:cicp:systems:auxiliary:alpha"];
 
+    // What describes a photo takes a few thousand bytes, and what a decoder is told a few hundred: far above any real one.
+    private const int MostDescribed = 16 << 20, MostTold = 0xFFFF;
+    // Longer than the name of any picture beside a photo that is looked for.
+    private const int LongestName = 64;
+
     private readonly byte[] _file;
     private readonly long _primary;
     private readonly List<Box> _shared;
     private readonly Dictionary<long, string> _kinds = [];
-    private readonly Dictionary<long, List<Box>> _properties = [];
+    // Where each item's properties are listed, and in how many bytes each.
+    private readonly Dictionary<long, (long At, int Size)> _properties = [];
     private readonly Dictionary<long, long> _places = [];
     private readonly List<(string Name, long From, long[] To)> _ties = [];
     private readonly (int Offset, int Length, int Base, int Index, int Version) _sizes;
@@ -77,17 +84,19 @@ public sealed class HeifFile
     private HeifFile(byte[] file)
     {
         _file = file;
-        var meta = One(new Box("", 0, file.Length), "meta");
+        var whole = new Box("", 0, file.Length);
+        if (Find(whole, "meta") is not { } meta) throw Find(whole, "moov") is null ? new InvalidDataException("The file has no meta.") : new NotSupportedException("The file holds pictures that follow one another, and no photo.");
+        if (meta.End - meta.Start > MostDescribed) throw new NotSupportedException("The file says more of its photo than is read here.");
         meta = meta with { Start = meta.Start + 4 };
-        var pitm = One(meta, "pitm");
+        var pitm = Required(meta, "pitm");
         var at = pitm.Start + 4;
         _primary = Number(ref at, Byte(pitm.Start) == 0 ? 2 : 4);
 
-        var iinf = One(meta, "iinf");
+        var iinf = Required(meta, "iinf");
         at = iinf.Start + 4;
         for (var left = Number(ref at, Byte(iinf.Start) == 0 ? 2 : 4); left > 0; left--)
         {
-            var infe = At(at, iinf.End);
+            var infe = BoxAt(at, iinf.End);
             at = infe.Start + 4;
             // The two versions before these name no kind, and hold no pictures.
             var id = Number(ref at, Byte(infe.Start) == 2 ? 2 : 4);
@@ -95,23 +104,25 @@ public sealed class HeifFile
             at = infe.End;
         }
 
-        if (Any(meta, "iref") is { } iref)
+        if (Find(meta, "iref") is { } iref)
             foreach (var tie in Boxes(iref with { Start = iref.Start + 4 }))
             {
                 var wide = Byte(iref.Start) == 0 ? 2 : 4;
                 at = tie.Start;
                 var from = Number(ref at, wide);
-                var to = new long[Number(ref at, 2)];
+                var count = Number(ref at, 2);
+                if (count * wide > tie.End - at) throw new InvalidDataException("The file ties a picture to more than it names.");
+                var to = new long[count];
                 for (var i = 0; i < to.Length; i++) to[i] = Number(ref at, wide);
                 _ties.Add((tie.Name, from, to));
             }
 
-        var iprp = One(meta, "iprp");
-        _shared = [.. Boxes(One(iprp, "ipco"))];
-        foreach (var ipma in Boxes(iprp).Where(b => b.Name == "ipma")) ReadProperties(ipma.Start);
+        var iprp = Required(meta, "iprp");
+        _shared = [.. Boxes(Required(iprp, "ipco"))];
+        foreach (var ipma in Boxes(iprp).Where(b => b.Name == "ipma")) PlaceProperties(ipma);
 
-        _inside = Any(meta, "idat");
-        var iloc = One(meta, "iloc");
+        _inside = Find(meta, "idat");
+        var iloc = Required(meta, "iloc");
         at = iloc.Start + 4;
         var sizes = (int)Number(ref at, 2);
         _sizes = (sizes >> 12, sizes >> 8 & 15, sizes >> 4 & 15, Byte(iloc.Start) == 0 ? 0 : sizes & 15, Byte(iloc.Start));
@@ -143,7 +154,8 @@ public sealed class HeifFile
     internal HeifGrid Grid(int largestEdge)
     {
         if (Kind(_primary) != "grid") throw new NotSupportedException("The photo is not made of tiles.");
-        if (_ties.Any(t => t.Name == "auxl" && t.To.Contains(_primary) && Properties(t.From).Any(p => p.Name == "auxC" && Transparency.Contains(Words(p)))))
+        var beside = _ties.Where(t => t.Name == "auxl" && t.To.Contains(_primary)).Select(t => t.From).Distinct();
+        if (beside.SelectMany(Properties).Any(p => p.Name == "auxC" && Transparency.Contains(Words(p))))
             throw new NotSupportedException("The photo is transparent in places.");
         var turns = Properties(_primary).SelectMany(Turns).ToList();
 
@@ -160,9 +172,23 @@ public sealed class HeifFile
         var ids = _ties.FirstOrDefault(t => t.Name == "dimg" && t.From == _primary).To ?? [];
         if (ids.Length != across * down) throw new InvalidDataException($"The photo has {ids.Length} tiles where it says {across * down}.");
         (long Width, long Height)? size = null;
+        long coded = 0;
         var settings = new Dictionary<Box, HevcSettings>();
+        var read = new Dictionary<long, HeifTile>();
         var tiles = new List<HeifTile>(ids.Length);
         foreach (var id in ids)
+        {
+            if (!read.TryGetValue(id, out var one)) read[id] = one = Tile(id);
+            coded += one.Pieces.Sum(p => (long)p.Length);
+            if (coded > _file.Length) throw new InvalidDataException("The photo's tiles are more than the file holds.");
+            tiles.Add(one);
+        }
+        var tile = size!.Value;
+        CheckSize(tile.Width, tile.Height, largestEdge);
+        if (tile.Width * across < width || tile.Height * down < height) throw new InvalidDataException("The photo's tiles do not cover it.");
+        return new HeifGrid((int)width, (int)height, across, (int)tile.Width, (int)tile.Height, tiles, turns);
+
+        HeifTile Tile(long id)
         {
             if (Kind(id) != "hvc1") throw new NotSupportedException("The photo's tiles are not in HEVC.");
             var has = Properties(id);
@@ -172,12 +198,8 @@ public sealed class HeifFile
             if (its != (size ??= its)) throw new InvalidDataException("The photo's tiles are not all of one size.");
             var hvcC = Property(has, "hvcC");
             if (!settings.TryGetValue(hvcC, out var how)) settings[hvcC] = how = Settings(hvcC);
-            tiles.Add(new HeifTile(Pieces(id), how));
+            return new HeifTile(Pieces(id), how);
         }
-        var tile = size!.Value;
-        CheckSize(tile.Width, tile.Height, largestEdge);
-        if (tile.Width * across < width || tile.Height * down < height) throw new InvalidDataException("The photo's tiles do not cover it.");
-        return new HeifGrid((int)width, (int)height, across, (int)tile.Width, (int)tile.Height, tiles, turns);
     }
 
     /// <summary>A coded picture as a decoder takes it: each of its parts after a start code, in place of its length.</summary>
@@ -252,41 +274,50 @@ public sealed class HeifFile
                 sets.Write([0, 0, 0, 1]);
                 sets.Write(Part(at, length));
                 at += length;
+                if (sets.Length > MostTold) throw new InvalidDataException("A decoder is to be told more than any photo needs.");
             }
         }
+        if (at > hvcC.End) throw new InvalidDataException("What a decoder is to be told is longer than what holds it.");
         return new HevcSettings(sets.ToArray(), (Byte(hvcC.Start + 21) & 3) + 1);
     }
 
-    private void ReadProperties(long start)
+    // Only passed over here, as most items' are never read.
+    private void PlaceProperties(Box ipma)
     {
-        var at = start + 4;
-        int id = Byte(start) == 0 ? 2 : 4, number = (Byte(start + 3) & 1) == 0 ? 1 : 2;
-        // The top bit of each number says whether the property must be understood.
-        var must = number == 1 ? 0x80 : 0x8000;
+        var at = ipma.Start + 4;
+        int id = Byte(ipma.Start) == 0 ? 2 : 4, size = (Byte(ipma.Start + 3) & 1) == 0 ? 1 : 2;
         for (var left = Number(ref at, 4); left > 0; left--)
         {
-            var item = Number(ref at, id);
-            var has = new List<Box>();
-            for (var more = Number(ref at, 1); more > 0; more--)
-            {
-                var which = (int)Number(ref at, number);
-                var index = which & (must - 1);
-                // Nought is none.
-                if (index == 0) continue;
-                if (index > _shared.Count) throw new InvalidDataException("A picture has a property the file does not hold.");
-                var property = _shared[index - 1];
-                has.Add((which & must) != 0 && !Understood.Contains(property.Name) ? property with { Name = Unknown } : property);
-            }
-            _properties[item] = has;
+            _properties[Number(ref at, id)] = (at, size);
+            at += 1 + Byte(at) * size;
+            if (at > ipma.End) throw new InvalidDataException("The file lists properties of more pictures than it names.");
         }
+    }
+
+    private List<Box> Properties(long item)
+    {
+        var has = new List<Box>();
+        if (!_properties.TryGetValue(item, out var listed)) return has;
+        var at = listed.At;
+        // The top bit of each number says whether the property must be understood.
+        var must = listed.Size == 1 ? 0x80 : 0x8000;
+        for (var left = Number(ref at, 1); left > 0; left--)
+        {
+            var which = (int)Number(ref at, listed.Size);
+            var index = which & (must - 1);
+            // Nought is none.
+            if (index == 0) continue;
+            if (index > _shared.Count) throw new InvalidDataException("A picture has a property the file does not hold.");
+            var property = _shared[index - 1];
+            has.Add((which & must) != 0 && !Understood.Contains(property.Name) ? property with { Name = Unknown } : property);
+        }
+        return has;
     }
 
     // What a property is called that must be understood, and is not.
     private const string Unknown = "?";
 
     private string Kind(long item) => _kinds.TryGetValue(item, out var kind) ? kind : throw new InvalidDataException("The file names a picture it does not hold.");
-
-    private List<Box> Properties(long item) => _properties.GetValueOrDefault(item) ?? [];
 
     private static Box Property(List<Box> has, string name)
         => has.Any(p => p.Name == name) ? has.First(p => p.Name == name) : throw new InvalidDataException($"A tile of the photo has no {name}.");
@@ -307,17 +338,18 @@ public sealed class HeifFile
             at += _sizes.Index;
             var offset = Number(ref at, _sizes.Offset);
             var length = Number(ref at, _sizes.Length);
+            if (length == 0) throw new NotSupportedException("A picture runs to the end of what holds it.");
             var size = from.End - from.Start;
             whole += length;
-            if (length == 0 || start > size || offset > size - start || length > size - start - offset || whole > size) throw new InvalidDataException("A picture lies outside the file.");
+            if (start > size || offset > size - start || length > size - start - offset || whole > size) throw new InvalidDataException("A picture lies outside the file.");
             pieces.Add(_file.AsMemory((int)(from.Start + start + offset), (int)length));
         }
         return pieces;
     }
 
-    private Box One(Box within, string name) => Any(within, name) ?? throw new InvalidDataException($"The file has no {name}.");
+    private Box Required(Box within, string name) => Find(within, name) ?? throw new InvalidDataException($"The file has no {name}.");
 
-    private Box? Any(Box within, string name)
+    private Box? Find(Box within, string name)
     {
         foreach (var box in Boxes(within))
             if (box.Name == name) return box;
@@ -328,14 +360,14 @@ public sealed class HeifFile
     {
         for (var at = within.Start; at < within.End;)
         {
-            var box = At(at, within.End);
+            var box = BoxAt(at, within.End);
             yield return box;
             at = box.End;
         }
     }
 
     // The box at a place: its name, and where what it holds starts and ends.
-    private Box At(long start, long end)
+    private Box BoxAt(long start, long end)
     {
         var at = start;
         var size = Number(ref at, 4);
@@ -354,10 +386,11 @@ public sealed class HeifFile
 
     private string Name(long at) => Encoding.ASCII.GetString(Part(at, 4));
 
-    // The words a box holds after its version, up to their end.
+    // The words a box holds after its version, up to their end, or as many as are looked for.
     private string Words(Box box)
     {
         var words = Rest(box, box.Start + 4);
+        words = words[..Math.Min(words.Length, LongestName)];
         var end = words.IndexOf((byte)0);
         return Encoding.ASCII.GetString(end < 0 ? words : words[..end]);
     }

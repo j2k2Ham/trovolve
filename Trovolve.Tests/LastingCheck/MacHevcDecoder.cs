@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Trovolve.Domain.Services;
@@ -27,11 +28,14 @@ internal sealed class MacHevcDecoder : IHevcDecoder
         IntPtr format = 0, session = 0;
         HevcPicture? decoded = null;
         var failure = 0;
+        // An error must not leave through the Mac's own code, which calls this: it is thrown once that has returned.
+        ExceptionDispatchInfo? error = null;
         // Kept in a variable for as long as the session may call it.
         Decompressed hand = (_, _, status, _, picture, _, _) =>
         {
             failure = status;
-            if (status == 0) decoded = Copied(picture);
+            try { if (status == 0) decoded = Copied(picture); }
+            catch (UnreadableImageException ex) { error = ExceptionDispatchInfo.Capture(ex); }
         };
         var handed = new CallbackRecord { Hand = Marshal.GetFunctionPointerForDelegate(hand) };
         try
@@ -48,6 +52,7 @@ internal sealed class MacHevcDecoder : IHevcDecoder
                 }
                 decoded = null;
                 DecodeOne(session, format, image.Picture);
+                error?.Throw();
                 Check(failure);
                 yield return decoded ?? throw new UnreadableImageException("The Mac handed back no picture.");
             }
@@ -131,16 +136,15 @@ internal sealed class MacHevcDecoder : IHevcDecoder
         Check(CVPixelBufferLockBaseAddress(picture, 1));
         try
         {
-            int width = (int)CVPixelBufferGetWidth(picture), height = (int)CVPixelBufferGetHeight(picture), across = (width + 1) / 2, down = (height + 1) / 2;
-            byte[] luma = new byte[width * height], both = new byte[across * 2 * down], cb = new byte[across * down], cr = new byte[across * down];
-            for (var plane = 0; plane < 2; plane++)
+            // The Mac keeps the two apart, each with rows of its own length: here they follow one another, all of one length.
+            int width = (int)CVPixelBufferGetWidth(picture), height = (int)CVPixelBufferGetHeight(picture), row = (width + 1) / 2 * 2, down = (height + 1) / 2;
+            var samples = new byte[row * (height + down)];
+            for (var y = 0; y < height + down; y++)
             {
-                IntPtr from = CVPixelBufferGetBaseAddressOfPlane(picture, plane), step = CVPixelBufferGetBytesPerRowOfPlane(picture, plane);
-                var (to, row, rows) = plane == 0 ? (luma, width, height) : (both, across * 2, down);
-                for (var y = 0; y < rows; y++) Marshal.Copy(from + y * step, to, y * row, row);
+                var (plane, line) = y < height ? (0, y) : (1, y - height);
+                Marshal.Copy(CVPixelBufferGetBaseAddressOfPlane(picture, plane) + line * CVPixelBufferGetBytesPerRowOfPlane(picture, plane), samples, y * row, plane == 0 ? width : row);
             }
-            for (var i = 0; i < cb.Length; i++) (cb[i], cr[i]) = (both[i * 2], both[i * 2 + 1]);
-            return new HevcPicture(width, height, luma, cb, cr);
+            return HevcPicture.FromNv12(width, height, samples);
         }
         finally { _ = CVPixelBufferUnlockBaseAddress(picture, 1); }
     }

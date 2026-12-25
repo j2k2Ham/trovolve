@@ -29,6 +29,8 @@ internal sealed class TestHeif
     public (int Chroma, int Luma, int Colour) Coding { get; set; } = (1, 8, 8);
     /// <summary>How many bytes each part's length takes in the coded pictures.</summary>
     public int LengthSize { get; set; } = 4;
+    /// <summary>The second of the two parts a decoder is told before each picture.</summary>
+    public byte[] Told { get; set; } = [8];
     /// <summary>Another picture beside the photo, tied to it as an iPhone ties an HDR gain map, by what it says it is; null for none.</summary>
     public string? Beside { get; set; }
     /// <summary>Whether what that picture says it is ends in a nought, as it should.</summary>
@@ -133,7 +135,7 @@ internal sealed class TestHeif
     {
         var box = new byte[23];
         (box[0], box[16], box[17], box[18], box[21], box[22]) = (1, (byte)(0xFC | Coding.Chroma), (byte)(0xF8 | (Coding.Luma - 8)), (byte)(0xF8 | (Coding.Colour - 8)), (byte)(0xFC | (LengthSize - 1)), 2);
-        return Box("hvcC", box, [0xA0, 0, 1, 0, 1, 7], [0xA1, 0, 1, 0, 1, 8]);
+        return Box("hvcC", box, [0xA0, 0, 1, 0, 1, 7], [0xA1, 0, 1, .. Short(Told.Length), .. Told]);
     }
 
     private byte[] Lengthened(byte[] part) => [.. Long(part.Length)[(4 - LengthSize)..], .. part];
