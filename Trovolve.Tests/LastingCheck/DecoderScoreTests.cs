@@ -117,7 +117,7 @@ public class DecoderScoreTests
     [Arguments(PictureFormat.Bmp, 0.3, 0.15, false)]
     // Two JPEGs are read alike, so nothing excuses them.
     [Arguments(PictureFormat.Jpeg, 0.15, 0.3, false)]
-    // Nor a HEIC, which Apple silicon reads in hardware as well.
+    // Nor a HEIC, which a real Mac reads in hardware as well.
     [Arguments(PictureFormat.Heic, 0.15, 0.3, false)]
     public async Task Hardware_Against_Software_May_Lose_A_Duplicate_But_Never_Make_One(PictureFormat other, double magick, double decoder, bool allowed)
     {
@@ -129,6 +129,53 @@ public class DecoderScoreTests
 
         // Read in software alone, the same readings break the bar.
         await Assert.That(DecoderScore.Of("ImageIO", pictures, readings, new Dictionary<string, string>()).Broken.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    // A virtual Mac reads a JPEG in hardware and a HEIC in software, so there a duplicate may be lost, never made.
+    [Arguments(PictureFormat.Heic, PictureFormat.Jpeg, 0.15, 0.3, true)]
+    [Arguments(PictureFormat.Jpeg, PictureFormat.Heic, 0.15, 0.3, true)]
+    [Arguments(PictureFormat.Heic, PictureFormat.Jpeg, 0.3, 0.15, false)]
+    // Nor may it be lost altogether, to no match at all.
+    [Arguments(PictureFormat.Heic, PictureFormat.Jpeg, 0.15, 4, false)]
+    // Two pictures it reads in one way have nothing between them to excuse.
+    [Arguments(PictureFormat.Heic, PictureFormat.Heic, 0.15, 0.3, false)]
+    [Arguments(PictureFormat.Heic, PictureFormat.Bmp, 0.15, 0.3, false)]
+    public async Task A_Virtual_Mac_May_Lose_A_Duplicate_Between_A_Jpeg_And_A_Heic(PictureFormat one, PictureFormat other, double magick, double decoder, bool allowed)
+    {
+        StandInPicture[] pictures = [Picture("nclx/1-13-6/IMG_1.x", Read(Waves()), format: one), Picture("iphone-jpeg/IMG_2.x", Read(Apart(magick)), format: other)];
+        var readings = new Dictionary<string, Reading> { [pictures[0].File] = Read(Waves()), [pictures[1].File] = Read(decoder < 1 ? Apart(decoder) : Waves(decoder)) };
+        var score = DecoderScore.Of("ImageIO", pictures, readings, new Dictionary<string, string>(), jpegInHardware: true, heicInSoftware: true);
+        await Assert.That(score.Broken.Count).IsEqualTo(allowed ? 0 : 1);
+        await Assert.That(score.Allowed.Count).IsEqualTo(allowed ? 1 : 0);
+        if (allowed) await Assert.That(score.Report).Contains(score.Allowed[0]).And.Contains("one read in hardware and one in software");
+
+        // A real Mac reads both in hardware, so the same readings break the bar there.
+        await Assert.That(DecoderScore.Of("ImageIO", pictures, readings, new Dictionary<string, string>(), jpegInHardware: true).Broken.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    // Two copies of one capture, one in a profile built on tables: calling them duplicates is true.
+    [Arguments("other/profiles/IMG_1.lut-perceptual.jpg", "other/profiles/IMG_1.prophoto.jpg", 0.65, 0.48, true)]
+    [Arguments("originals/IMG_1.HEIC", "other/sharing/IMG_1.wcs-ios.jpg", 0.65, 0.48, true)]
+    // A duplicate lost is still a duplicate lost.
+    [Arguments("other/profiles/IMG_1.lut-perceptual.jpg", "other/profiles/IMG_1.prophoto.jpg", 0.3, 0.65, false)]
+    // Never two captures, whose photo could then be deleted in bulk.
+    [Arguments("other/profiles/IMG_1.lut-perceptual.jpg", "other/profiles/IMG_2.prophoto.jpg", 0.65, 0.48, false)]
+    // Nor copies in profiles every decoder converts alike.
+    [Arguments("other/profiles/IMG_1.adobe.jpg", "other/profiles/IMG_1.prophoto.jpg", 0.65, 0.48, false)]
+    public async Task A_System_Converting_A_Table_Profile_May_Find_One_Captures_Copies_Duplicates(string one, string other, double magick, double decoder, bool allowed)
+    {
+        StandInPicture[] pictures = [Picture(one, Read(Waves()), Shot), Picture(other, Read(Apart(magick)), Shot)];
+        var readings = new Dictionary<string, Reading> { [one] = Read(Waves()), [other] = Read(Apart(decoder)) };
+        // Over 0.40 through Magick.NET too, so the bar for one capture says nothing of the pairs let through.
+        var score = DecoderScore.Of("ImageIO", pictures, readings, new Dictionary<string, string>(), systemConvertsTables: true);
+        await Assert.That(score.Allowed.Count).IsEqualTo(allowed ? 1 : 0);
+        await Assert.That(score.Broken.Any(b => b.Contains("Magick.NET"))).IsEqualTo(!allowed);
+        if (allowed) await Assert.That(score.Report).Contains(score.Allowed[0]).And.Contains("a profile built on tables");
+
+        // Where Trovolve converts such a profile itself, as on Windows, the same readings break the bar (issue 88).
+        await Assert.That(DecoderScore.Of("WIC", pictures, readings, new Dictionary<string, string>()).Allowed).IsEmpty();
     }
 
     [Test]

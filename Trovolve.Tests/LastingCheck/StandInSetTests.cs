@@ -186,4 +186,13 @@ public class StandInSetTests
     [Arguments("nclx/1-13-6/IMG_3043.HEIC", null)]
     public async Task Each_File_Knows_The_Capture_It_Was_Saved_From(string file, string? capture)
         => await Assert.That(StandInSet.CaptureOf(file, new HashSet<string> { "originals/IMG_E3045.HEIC" })).IsEqualTo(capture);
+
+    [Test]
+    [Arguments("other/profiles/IMG_3049.lut.jpg", true)]
+    [Arguments("other/profiles/IMG_3049.lut-perceptual.jpg", true)]
+    [Arguments("other/sharing/IMG_3049.poppy-ios.jpg", true)]
+    [Arguments("other/profiles/IMG_3049.prophoto.jpg", false)]
+    [Arguments("originals/IMG_3049.HEIC", false)]
+    public async Task The_Copies_In_A_Profile_Built_On_Tables_Are_Known(string file, bool tables)
+        => await Assert.That(StandInSet.IsInTableProfile(file)).IsEqualTo(tables);
 }
