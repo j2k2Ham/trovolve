@@ -140,6 +140,17 @@ public class PhotoRankingTests
     }
 
     [Test]
+    [Arguments("HEIC")]
+    [Arguments("HEIF")]
+    [Arguments("HIF")]
+    public async Task What_The_Camera_Wrote_Is_Kept_Whatever_Its_Maker_Calls_It(string format, CancellationToken ct)
+    {
+        Photo camera = Make("DSCF0001." + format, format: format), jpeg = Make("DSCF0001.JPG", format: "JPEG", quality: 94);
+        await Assert.That(Best(jpeg, camera)).IsSameReferenceAs(camera);
+        await Assert.That(Best(KeepJpeg, jpeg, camera)).IsSameReferenceAs(jpeg);
+    }
+
+    [Test]
     [Arguments(FormatPreference.CameraOriginal)]
     [Arguments(FormatPreference.WidelyCompatible)]
     public async Task Ranking_Does_Not_Depend_On_The_Order_Photos_Arrive_In(FormatPreference preference, CancellationToken ct)

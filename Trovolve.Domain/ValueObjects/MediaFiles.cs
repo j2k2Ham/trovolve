@@ -5,7 +5,7 @@ public static class MediaFiles
 {
     private static readonly HashSet<string> Images = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif"
+        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif", ".hif"
     };
 
     // Videos are matched only as identical files; they are never decoded.

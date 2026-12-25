@@ -3,14 +3,24 @@ using System.Security.Cryptography;
 
 namespace Trovolve.Tests.LastingCheck;
 
-/// <summary>One file of the pre-release the stand-in set is published on.</summary>
-/// <param name="Name">Its name there.</param>
+/// <summary>One archive of the stand-in set: on the pre-release the set is published on, unless it is somebody else's.</summary>
+/// <param name="Name">Its name there, and in the folder it is kept in.</param>
 /// <param name="Sha256">The checksum it must have, in lower-case hex.</param>
-internal sealed record StandInArchive(string Name, string Sha256);
+internal sealed record StandInArchive(string Name, string Sha256)
+{
+    /// <summary>Where it is when it is somebody else's, who may take it down: then its picture is left out. Null for Trovolve's own.</summary>
+    public TheirPicture? Theirs { get; init; }
+}
+
+/// <summary>A picture somebody else gives away, which Trovolve may use and not publish again.</summary>
+/// <param name="Address">Where its archive is.</param>
+/// <param name="File">The path it has in the set, whose last part is its name in that archive.</param>
+internal sealed record TheirPicture(string Address, string File);
 
 /// <summary>
 /// The stand-in set: about 60 photos Jamie took on purpose, of nothing private, with the iPhone's JPEGs of them and copies
-/// made in other ways (issues 60, 82 and 93), public so that anyone's machine can hold a decoder to them. Downloaded once
+/// made in other ways (issues 60, 82 and 93), some as cameras save them (issue 84), with public samples of cameras' and
+/// other phones' HEIF, so that anyone's machine can hold a decoder to them. Downloaded once
 /// into a folder and read from the archives there; the nclx twins of its HEIC (issue 65) are made as they are read.
 /// </summary>
 /// <param name="folder">Where the archives are kept between runs.</param>
@@ -34,6 +44,14 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
         new("made-copies.zip", "e082dedae262a855b9e139906420ce9b1c239875d04571423ce7a6be457ee089"),
         new("other-copies.zip", "e4aeb021bad48e14b19d7ffa3cadafe46d6582b7209d2ba8ab20ec3fefb77183"),
         new("sharing-copies.zip", "c65af1c22443326c8b6a004687fae8daabc584eb5787133b524d78a8625f9d38"),
+        new("cameras84.zip", "a2551512c27e7d2d2caee972bc4da2200f96412f143e64efd21a31a3b35d14e4"),
+        // Android's and MPEG's, with their licences.
+        new("camera-samples.zip", "c500efba6445de767b085584b7ca8a0b999e36b2fdc66b56d005ccf4dc06f994"),
+        // A Samsung S25 Ultra's, which its owner gave to libvips (issue 5132 there) without a licence to publish it again.
+        new("samsung_hdr.zip", "e10c1a00aa74db644d6d60ef89d4906b293e75563e7d1e636ac87f6eb51a7f46")
+        {
+            Theirs = new("https://github.com/user-attachments/files/30158446/samsung_hdr.zip", "other/samples/samsung_hdr.heic"),
+        },
     ];
 
     /// <summary>The folder of the set the photos are in as the iPhone holds them.</summary>
@@ -50,8 +68,12 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
 
     private static readonly HashSet<string> PictureExtensions = new([".heic", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".webp"], StringComparer.OrdinalIgnoreCase);
 
-    // Which archive holds each picture.
-    private readonly SortedDictionary<string, string> _archiveOf = new(StringComparer.Ordinal);
+    // Which archive holds each picture, and under what name.
+    private readonly SortedDictionary<string, (string Archive, string Entry)> _archiveOf = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _gone = [];
+
+    /// <summary>The pictures left out, as whoever gave them away no longer does, and what came of asking.</summary>
+    public IReadOnlyDictionary<string, string> Gone => _gone;
 
     /// <summary>Every picture of the set by its path in it, the twins among them; empty until <see cref="FetchAsync"/>.</summary>
     public IReadOnlyList<string> Files
@@ -77,6 +99,9 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
     public static bool IsInTableProfile(string file)
         => file.StartsWith("other/sharing/", StringComparison.Ordinal) || (file.StartsWith("other/profiles/", StringComparison.Ordinal) && file.Contains(".lut", StringComparison.Ordinal));
 
+    /// <summary>Whether a file is an HDR photo (PQ or HLG): those made as cameras save them, none of the samples.</summary>
+    public static bool IsHdr(string file) => file.Contains("pq-t.", StringComparison.Ordinal) || file.Contains("hlg-t.", StringComparison.Ordinal);
+
     /// <summary>Downloads what is not in the folder yet, and checks every archive, those kept from before too.</summary>
     /// <exception cref="IOException">An archive could not be downloaded, or is not the one published; the message says which, and what to do.</exception>
     public async Task FetchAsync(CancellationToken ct)
@@ -85,11 +110,21 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
         foreach (var archive in archives)
         {
             var path = Path.Combine(folder, archive.Name);
-            if (!File.Exists(path)) await DownloadAsync(archive, path, ct);
+            if (!File.Exists(path))
+            {
+                try { await DownloadAsync(archive, path, ct); }
+                catch (IOException ex) when (archive.Theirs is not null)
+                {
+                    _gone[archive.Theirs.File] = ex.Message;
+                    continue;
+                }
+            }
             else if (await ChecksumAsync(path, ct) is var kept && kept != archive.Sha256)
                 throw new IOException($"{path} is not the stand-in set's: its SHA-256 is {kept}, not {archive.Sha256}. Delete it, and the check downloads it again.");
             using var zip = ZipFile.OpenRead(path);
-            foreach (var entry in zip.Entries.Where(e => PictureExtensions.Contains(Path.GetExtension(e.FullName)))) _archiveOf[entry.FullName] = path;
+            if (archive.Theirs is { File: var file }) _archiveOf[file] = (path, file[(file.LastIndexOf('/') + 1)..]);
+            // The camera files came with their originals, which the set has already.
+            else foreach (var entry in zip.Entries.Where(e => PictureExtensions.Contains(Path.GetExtension(e.FullName)))) _archiveOf.TryAdd(entry.FullName, (path, entry.FullName));
         }
     }
 
@@ -103,8 +138,9 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
             return HeicColour.WithNclx(await ReadAsync(Originals + parts[2], ct), box[0], box[1], box[2]);
         }
         // An archive opened afresh each time, as one is not to be read by several at once.
-        using var zip = ZipFile.OpenRead(_archiveOf[file]);
-        await using var picture = zip.GetEntry(file)!.Open();
+        var (archive, name) = _archiveOf[file];
+        using var zip = ZipFile.OpenRead(archive);
+        await using var picture = zip.GetEntry(name)!.Open();
         var bytes = new MemoryStream();
         await picture.CopyToAsync(bytes, ct);
         return bytes.ToArray();
@@ -116,11 +152,12 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
     {
         // Under another name until it is whole and checked, so that one cut short is never taken for the archive.
         var arriving = path + ".part";
+        var address = archive.Theirs?.Address ?? Address + archive.Name;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(DownloadLimit);
         try
         {
-            using var answer = await http.GetAsync(Address + archive.Name, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+            using var answer = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             answer.EnsureSuccessStatusCode();
             await using var to = File.Create(arriving);
             await answer.Content.CopyToAsync(to, limit.Token);
@@ -128,12 +165,12 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
         // Given up for want of an answer, unless whoever asked has stopped the test.
         catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
-            throw new IOException($"The stand-in set's {archive.Name} could not be downloaded from {Address}: {ex.Message}", ex);
+            throw new IOException($"The stand-in set's {archive.Name} could not be downloaded from {address}: {ex.Message}", ex);
         }
         if (await ChecksumAsync(arriving, ct) is var arrived && arrived != archive.Sha256)
         {
             File.Delete(arriving);
-            throw new IOException($"The {archive.Name} downloaded from {Address} is not the stand-in set's: its SHA-256 is {arrived}, not {archive.Sha256}.");
+            throw new IOException($"The {archive.Name} downloaded from {address} is not the stand-in set's: its SHA-256 is {arrived}, not {archive.Sha256}.");
         }
         File.Move(arriving, path);
     }

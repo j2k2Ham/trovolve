@@ -31,7 +31,7 @@
 
 ## The lasting check of the decoders
 
-`LastingCheckTests` holds the system's decoder to Magick.NET's stored readings of the stand-in set (ADR 0003). That test is skipped unless `TROVOLVE_STAND_IN` names a folder to keep the set in: about 1 GB, downloaded once and checked by checksum at every run. It takes about 2.5 minutes and 2 GB of memory on an M2, and writes `score.md` in that folder. `TROVOLVE_STAND_IN_NEEDS_HEIC` makes a Windows without HEVC Video Extensions a failure.
+`LastingCheckTests` holds the system's decoder to Magick.NET's stored readings of the stand-in set (ADR 0003). That test is skipped unless `TROVOLVE_STAND_IN` names a folder to keep the set in: about 1.5 GB, downloaded once and checked by checksum at every run. It takes about 2.5 minutes and 2 GB of memory on an M2, and writes `score.md` in that folder. `TROVOLVE_STAND_IN_NEEDS_HEIC` makes a Windows without HEVC Video Extensions a failure.
 
 - `Colours_Trovolve_Converts_…` decodes with Magick.NET and converts with `ColourConversion`, but for HEIC: about 20 seconds here, and the nearest a Mac or Linux comes to what Windows does.
 - `Heic_Read_By_Trovolve_…` reads the whole set as Windows does, with a Mac's HEVC decoder (`MacHevcDecoder`) in place of Windows': about 30 seconds, on a Mac only. After it, only Media Foundation's own part is left to GitHub's Windows 11.
@@ -54,7 +54,8 @@
 | `InMemoryFileSystem` | `Tests/InMemoryFileSystem.cs` | Photos in memory only; `PhotosNotOnDiskTests` runs Clean up and Organize on it end to end |
 | `MagickPictureDecoder` | `Tests/MagickPictureDecoder.cs` | Magick.NET as a picture decoder, in the tests only: `Analyzer` is the program's `PictureAnalyzer` with it, what every test measures pictures with |
 | `TestProfiles` | `Tests/TestProfiles.cs` | Colour profiles written part by part: curves, formulas, old and newer tables, grey ones, and damaged ones |
-| `TestHeif`, `StandInHevc` | `Tests/TestHeif.cs` | A HEIC written box by box, and an HEVC decoder that hands back known samples, or fails |
+| `TestHeif`, `StandInHevc` | `Tests/TestHeif.cs` | A HEIC written box by box, in tiles or as one picture, and an HEVC decoder that hands back known samples, or fails |
+| `TestSequence` | `Tests/TestSequence.cs` | What an HEVC picture says of itself (its sequence parameter set), bit by bit, for a HEIC whose colours are named nowhere else |
 | `DecoderScore`, `StandInSet`, `Yardstick` | `Tests/LastingCheck/` | The lasting check of the system's decoder against Magick.NET (below) |
 | `FakePhotoLibrary` | `Tests/FakePhotoLibrary.cs` | An iPhone's library in memory, `Fetching` standing in for iCloud; `PhotosOnAPhoneTests` runs the iPhone stack through `InProcessApi`, with Magick.NET standing in for ImageIO |
 | `FakeMediaStore` | `Tests/FakeMediaStore.cs` | An Android phone's media store in memory; `PhotosOnAndroidTests` runs the Android stack |

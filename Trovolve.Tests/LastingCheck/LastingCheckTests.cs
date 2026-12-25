@@ -16,7 +16,7 @@ namespace Trovolve.Tests.LastingCheck;
 /// <summary>
 /// The lasting check (docs/adr/0003): the decoder of the system the tests run on reads the public stand-in set, and is held
 /// to Magick.NET's readings of it, so that no change quietly loses duplicates. That runs only where
-/// <see cref="StandInSet.FolderVariable"/> names a folder to keep the set in (about 1 GB, downloaded once), as the
+/// <see cref="StandInSet.FolderVariable"/> names a folder to keep the set in (about 1.5 GB, downloaded once), as the
 /// "decoders" job of ci.yml does. One test at a time, as each fills the memory with whole pictures.
 /// </summary>
 [NotInParallel(nameof(LastingCheckTests))]
@@ -31,11 +31,20 @@ public class LastingCheckTests
     // One client for the class, as each would hold its own connections.
     private static readonly HttpClient Client = new();
 
+    // The samples Trovolve leaves to Windows, under the fallback's name: transparent in places, or made of another picture.
+    private static readonly string[] LeftToTheSystem = [Sample("C006"), Sample("C008"), Sample("C014")];
+
+    // Where ImageIO takes another picture in the file than libheif, Windows and Trovolve do (issue 84): the whole one and
+    // not the thumbnail the file names, the one under a turn or crop, another of four; and it shows transparency its own way.
+    private static readonly HashSet<string> AnotherPictureInImageIO = [.. LeftToTheSystem, Sample("C005"), "other/samples/cts-heifwriter_input.heic"];
+
+    private static string Sample(string name) => $"other/samples/mpeg-{name}.heic";
+
     [Test]
     public async Task The_Systems_Decoder_Finds_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
     {
         var (set, folder) = await SetAsync(ct);
-        var pictures = Yardstick.Kept();
+        var pictures = Held(set);
         await Assert.That(set.Files).IsEquivalentTo(pictures.Select(p => p.File)).Because("the yardstick has to hold the set as published: make it again");
 
         // Linux has no decoder of its own: there Magick.NET is held to its own readings, which shows the yardstick still stands.
@@ -48,15 +57,20 @@ public class LastingCheckTests
         var score = DecoderScore.Of(on, pictures, readings, unread,
             jpegInHardware: OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64,
             heicInSoftware: OperatingSystem.IsMacOS() && IsVirtualMac(),
-            systemConvertsTables: OperatingSystem.IsMacOS());
+            systemConvertsTables: OperatingSystem.IsMacOS(),
+            readsHdr: !OperatingSystem.IsWindows(),
+            onlyRead: OperatingSystem.IsMacOS() ? AnotherPictureInImageIO : null);
         await File.WriteAllTextAsync(Path.Combine(folder, "score.md"), score.Report, ct);
         Console.WriteLine(score.Report);
 
         if (Environment.GetEnvironmentVariable(NeedsHeicVariable) is not null)
             // Whatever the reason, as a decoder that is there and fails says nothing of an extension.
-            await Assert.That(pictures.Where(p => p.Format == PictureFormat.Heic && unread.ContainsKey(p.File)).Select(p => $"{p.File}: {unread[p.File]}")).IsEmpty()
+            await Assert.That(pictures.Where(p => p.Format == PictureFormat.Heic && !StandInSet.IsHdr(p.File) && unread.ContainsKey(p.File)).Select(p => $"{p.File}: {unread[p.File]}")).IsEmpty()
                 .Because("this machine should read every HEIC, with HEVC Video Extensions, and one not read is held to nothing");
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+        // Only where a file is what it was meant to be, so that none quietly goes back to Windows' own reading.
+        if (OperatingSystem.IsWindows())
+            await Assert.That(readings.Where(r => r.Value.ReadBy == decoder.Names[1]).Select(r => r.Key)).IsEquivalentTo(LeftToTheSystem.Where(f => !unread.ContainsKey(f)));
     }
 
     [Test]
@@ -65,7 +79,7 @@ public class LastingCheckTests
         // Decoded by Magick.NET, so that the conversion alone is held to it, on every system: only Windows converts colours
         // so. A HEIC needs no more than the same conversion, and is left out as the slowest to decode.
         var (set, _) = await SetAsync(ct);
-        var pictures = ButHeic(Yardstick.Kept());
+        var pictures = ButHeic(Held(set));
         var (readings, unread) = await ReadAsync(set, pictures, new MagickPictureDecoder(trovolvesColours: true), ct);
         var score = DecoderScore.Of("Magick.NET with Trovolve's colours, but for HEIC", pictures, readings, unread);
         Console.WriteLine(score.Report);
@@ -81,17 +95,20 @@ public class LastingCheckTests
         Skip.Unless(OperatingSystem.IsMacOS(), "Only a Mac has the HEVC decoder this test uses. On Windows the program's own is held to the yardstick above.");
         if (!OperatingSystem.IsMacOS()) return;
         var (set, _) = await SetAsync(ct);
-        var pictures = Yardstick.Kept();
+        var pictures = Held(set);
         var (readings, unread) = await ReadAsync(set, pictures, new WindowsWay(new HeifReader(new MacHevcDecoder())), ct);
-        var score = DecoderScore.Of("Trovolve's own HEIF reader on a Mac", pictures, readings, unread);
+        var score = DecoderScore.Of("Trovolve's own HEIF reader on a Mac", [.. pictures.Where(p => !LeftToTheSystem.Contains(p.File))], readings, unread, readsHdr: false);
         Console.WriteLine(score.Report);
-        await Assert.That(unread).IsEmpty();
+        await Assert.That(unread.Where(u => u.Value == WindowsWay.Left).Select(u => u.Key)).IsEquivalentTo(LeftToTheSystem);
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
     }
 
     /// <summary>Reads HEIC with Trovolve's reader, and other pictures with Magick.NET and Trovolve's colours, as Windows' decoder does with WIC.</summary>
     private sealed class WindowsWay(HeifReader reader) : IPictureDecoder
     {
+        /// <summary>What is said of a file the reader leaves to the system.</summary>
+        public const string Left = "Left to the system.";
+
         private readonly MagickPictureDecoder _others = new(trovolvesColours: true);
 
         /// <inheritdoc />
@@ -100,7 +117,7 @@ public class LastingCheckTests
         /// <inheritdoc />
         public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
             => format == PictureFormat.Heic
-                ? Task.Run(() => reader.Read(picture, ct) ?? throw new UnreadableImageException("Left to the system."), ct)
+                ? Task.Run(() => reader.Read(picture, ct) ?? throw new UnreadableImageException(Left), ct)
                 : _others.DecodeAsync(picture, format, ct);
     }
 
@@ -128,6 +145,7 @@ public class LastingCheckTests
         var files = Yardstick.Kept().Select(p => p.File).ToList();
         await Assert.That((Under("originals/"), Under("iphone-jpeg/"), Under("made/"), Under("nclx/"), Under("other/profiles/") + Under("other/formats/"), Under("other/sharing/")))
             .IsEqualTo((84, 59, 36, 204, 58, 12));
+        await Assert.That((Under("other/cameras/"), files.Count(StandInSet.IsHdr), Under("other/samples/"))).IsEqualTo((54, 12, 14));
 
         int Under(string folder) => files.Count(f => f.StartsWith(folder, StringComparison.Ordinal));
     }
@@ -143,6 +161,13 @@ public class LastingCheckTests
         await Assert.That(alike).IsEquivalentTo(["nclx/1-13-6/IMG_E3057.HEIC"]);
 
         Reading Original(string twin) => kept[StandInSet.Originals + twin[(twin.LastIndexOf('/') + 1)..]];
+    }
+
+    // Magick.NET's readings of what there is of the set: all of it, but for a picture whoever gave it away has taken down.
+    private static List<StandInPicture> Held(StandInSet set)
+    {
+        foreach (var (file, why) in set.Gone) Console.WriteLine($"{file} is left out: {why}");
+        return [.. Yardstick.Kept().Where(p => !set.Gone.ContainsKey(p.File))];
     }
 
     private static List<StandInPicture> ButHeic(IEnumerable<StandInPicture> pictures) => [.. pictures.Where(p => p.Format != PictureFormat.Heic)];
@@ -173,7 +198,7 @@ public class LastingCheckTests
     private static async Task<(StandInSet Set, string Folder)> SetAsync(CancellationToken ct)
     {
         var folder = Environment.GetEnvironmentVariable(StandInSet.FolderVariable);
-        Skip.When(string.IsNullOrEmpty(folder), $"The lasting check runs where {StandInSet.FolderVariable} names a folder to keep the stand-in set in (about 1 GB).");
+        Skip.When(string.IsNullOrEmpty(folder), $"The lasting check runs where {StandInSet.FolderVariable} names a folder to keep the stand-in set in (about 1.5 GB).");
         var set = new StandInSet(folder!, Client, StandInSet.Published);
         await set.FetchAsync(ct);
         return (set, folder!);

@@ -1,3 +1,4 @@
+using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Matching;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
@@ -224,5 +225,54 @@ public class DecoderScoreTests
         await Assert.That(score.Report).Contains("1 HEIC picture skipped: Install HEVC Video Extensions");
         await Assert.That(score.Broken.Count).IsEqualTo(1);
         await Assert.That(score.Broken[0]).Contains("originals/IMG_2.JPG").And.Contains("The picture could not be decoded.");
+    }
+
+    [Test]
+    public async Task An_Hdr_Picture_Is_Compared_With_Nothing_As_Magick_Reads_It_Without_Its_Light()
+    {
+        StandInPicture[] pictures = [Picture("originals/IMG_1.HEIC", Read(Waves()), Shot, PictureFormat.Heic), Picture("other/cameras/IMG_1.g422pq-t.heic", Read(Waves(4)), Shot, PictureFormat.Heic)];
+        var score = Score(pictures, Read(Waves()), Read(Waves(), sharpness: 50));
+        await Assert.That(score.Broken).IsEmpty();
+        await Assert.That(score.Report).Contains("2 pictures of the stand-in set read, 0 pairs compared");
+        // But it has to be read, where the system reads them.
+        score = DecoderScore.Of("ImageIO", pictures, new Dictionary<string, Reading> { [pictures[0].File] = Read(Waves()) },
+            new Dictionary<string, string> { [pictures[1].File] = HeifReader.HdrIsNotRead });
+        await Assert.That(score.Broken.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Where_Trovolve_Does_Not_Read_Hdr_Yet_It_Has_To_Say_So_Of_Every_One()
+    {
+        StandInPicture[] pictures = [Picture("other/cameras/IMG_1.g422pq-t.heic", Read(Waves()), format: PictureFormat.Heic), Picture("other/cameras/IMG_1.g422hlg-t.heic", Read(Waves()), format: PictureFormat.Heic),
+            Picture("other/cameras/IMG_1.g422s.heic", Read(Waves()), format: PictureFormat.Heic)];
+        var score = Of(new() { [pictures[2].File] = Read(Waves()) }, new() { [pictures[0].File] = HeifReader.HdrIsNotRead, [pictures[1].File] = HeifReader.HdrIsNotRead });
+        await Assert.That(score.Broken).IsEmpty();
+        await Assert.That(score.Report).Contains("2 HDR pictures not read, as is meant for now");
+        // Read as an ordinary one, not read for another reason, or an ordinary one taken for HDR.
+        score = Of(new() { [pictures[0].File] = Read(Waves()) }, new() { [pictures[1].File] = "It is damaged.", [pictures[2].File] = HeifReader.HdrIsNotRead });
+        await Assert.That(score.Broken.Count).IsEqualTo(3);
+        foreach (var picture in pictures) await Assert.That(score.Broken.Count(b => b.Contains(picture.File, StringComparison.Ordinal))).IsEqualTo(1);
+
+        DecoderScore Of(Dictionary<string, Reading> readings, Dictionary<string, string> unread) => DecoderScore.Of("Windows", pictures, readings, unread, readsHdr: false);
+    }
+
+    [Test]
+    public async Task Pictures_Read_In_Two_Ways_Are_Never_Compared_As_The_Program_Never_Does()
+    {
+        StandInPicture[] pictures = [Picture("originals/IMG_1.JPG", Read(Waves()), Shot), Picture("originals/IMG_2.JPG", Read(Waves()), Shot)];
+        var score = Score(pictures, Read(Waves()) with { ReadBy = "one" }, Read(Waves(4)) with { ReadBy = "another" });
+        await Assert.That(score.Broken).IsEmpty();
+        await Assert.That(score.Report).Contains("0 pairs compared");
+        score = Score(pictures, Read(Waves()) with { ReadBy = "one" }, Read(Waves(4)) with { ReadBy = "one" });
+        await Assert.That(score.Broken.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_File_The_System_Takes_Another_Picture_Of_Need_Only_Be_Read()
+    {
+        StandInPicture[] pictures = [Picture("other/samples/a.heic", Read(Waves())), Picture("other/samples/b.heic", Read(Waves()))];
+        var readings = pictures.ToDictionary(p => p.File, p => Read(p == pictures[0] ? Waves() : Waves(4), sharpness: p == pictures[0] ? 500 : 5000));
+        await Assert.That(DecoderScore.Of("ImageIO", pictures, readings, new Dictionary<string, string>()).Broken).IsNotEmpty();
+        await Assert.That(DecoderScore.Of("ImageIO", pictures, readings, new Dictionary<string, string>(), onlyRead: new HashSet<string> { "other/samples/b.heic" }).Broken).IsEmpty();
     }
 }

@@ -46,7 +46,11 @@ When {{name}} first asked to see your photos, you may have chosen to allow only 
 
 ### Why can {{name}} not read the photos from my iPhone on Windows?
 
-iPhones save photos as HEIC. On Windows, {{name}} reads them once HEVC Video Extensions are installed from the Microsoft Store. A few HEIC pictures, such as some cameras' own, need HEIF Image Extensions too. The scan's log says which extension is missing. A Mac reads HEIC as it is.
+iPhones save photos as HEIC. On Windows, {{name}} reads them once HEVC Video Extensions are installed from the Microsoft Store. A few HEIC pictures, such as one with see-through parts, need HEIF Image Extensions too. The scan's log says which extension is missing. A Mac reads HEIC as it is.
+
+### Does {{name}} read the HEIF photos (.HIF) my camera saves?
+
+Yes: a scan takes in files ending in .hif beside .heic and .heif. On Windows they need HEVC Video Extensions, as an iPhone's photos do. An HDR photo, one a camera saved in PQ or HLG, cannot be read on Windows yet: it counts as unreadable and stays where it is.
 
 ### What is the difference between duplicates and similar shots?
 

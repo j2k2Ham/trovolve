@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Serialization;
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Matching;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
@@ -15,9 +17,13 @@ namespace Trovolve.Tests.LastingCheck;
 /// <param name="Sharpness">How sharp it is.</param>
 internal sealed record Reading(int Width, int Height, ulong Hash, byte[] Signature, double Sharpness)
 {
+    /// <summary>The name of the way it was read; none for the yardstick's, which were all read alike.</summary>
+    [JsonIgnore]
+    public string? ReadBy { get; init; }
+
     /// <summary>What the program's analyzer measured.</summary>
     public static Reading Of(ImageAnalysis analysis)
-        => new(analysis.Width, analysis.Height, analysis.PerceptualHash, analysis.Signature!, analysis.Sharpness!.Value);
+        => new(analysis.Width, analysis.Height, analysis.PerceptualHash, analysis.Signature!, analysis.Sharpness!.Value) { ReadBy = analysis.ReadBy };
 }
 
 /// <summary>
@@ -63,22 +69,30 @@ internal sealed class DecoderScore
     /// <param name="jpegInHardware">Whether it reads a JPEG in hardware, and so a little apart from formats read in software, as ImageIO does on Apple silicon.</param>
     /// <param name="heicInSoftware">Whether it reads a HEIC in software all the same, as ImageIO does on a virtual Mac. Never a real one, which reads both in hardware.</param>
     /// <param name="systemConvertsTables">Whether the system converts a colour profile built on tables its own way, as ImageIO does. Never Windows, where Trovolve converts them itself because WIC makes duplicates of such copies (issue 88).</param>
+    /// <param name="readsHdr">Whether it reads HDR photos. Where Trovolve reads HEIF itself it does not yet, and has to say so of each: one read as an ordinary photo has other colours.</param>
+    /// <param name="onlyRead">Files it need only read, as it takes another of the pictures in them than Magick.NET does.</param>
     public static DecoderScore Of(string decoder, IReadOnlyList<StandInPicture> pictures, IReadOnlyDictionary<string, Reading> readings,
-        IReadOnlyDictionary<string, string> unread, bool jpegInHardware = false, bool heicInSoftware = false, bool systemConvertsTables = false)
+        IReadOnlyDictionary<string, string> unread, bool jpegInHardware = false, bool heicInSoftware = false, bool systemConvertsTables = false,
+        bool readsHdr = true, IReadOnlySet<string>? onlyRead = null)
     {
         var score = new DecoderScore();
-        var skipped = score.HoldReadable(pictures, unread);
+        var skipped = score.HoldReadable(pictures, readings, unread, readsHdr);
         var read = pictures.Where(p => readings.ContainsKey(p.File)).ToList();
-        var compared = score.HoldPairs(decoder, read, readings, jpegInHardware, heicInSoftware, systemConvertsTables);
-        score.HoldSharpness(read, readings);
+        // Magick.NET shows an HDR photo's numbers as an ordinary one's, so it is no yardstick for those.
+        var held = read.Where(p => !StandInSet.IsHdr(p.File) && onlyRead?.Contains(p.File) != true).ToList();
+        var compared = score.HoldPairs(decoder, held, readings, jpegInHardware, heicInSoftware, systemConvertsTables);
+        score.HoldSharpness(held, readings);
         score.Report = score.Written(decoder, read, readings, skipped, compared);
         return score;
     }
 
-    private List<string> HoldReadable(IReadOnlyList<StandInPicture> pictures, IReadOnlyDictionary<string, string> unread)
+    private List<string> HoldReadable(IReadOnlyList<StandInPicture> pictures, IReadOnlyDictionary<string, Reading> readings, IReadOnlyDictionary<string, string> unread, bool readsHdr)
     {
         var lines = new List<string>();
-        foreach (var why in pictures.Where(p => unread.ContainsKey(p.File)).GroupBy(p => (p.Format, Message: unread[p.File])))
+        var meant = readsHdr ? [] : pictures.Where(p => StandInSet.IsHdr(p.File) && unread.GetValueOrDefault(p.File) == HeifReader.HdrIsNotRead).ToHashSet();
+        if (meant.Count > 0) lines.Add($"{meant.Count} HDR pictures not read, as is meant for now");
+        if (!readsHdr) _broken.AddRange(pictures.Where(p => StandInSet.IsHdr(p.File) && readings.ContainsKey(p.File)).Select(p => $"{p.File} is HDR, and was read as an ordinary picture"));
+        foreach (var why in pictures.Where(p => unread.ContainsKey(p.File) && !meant.Contains(p)).GroupBy(p => (p.Format, Message: unread[p.File])))
         {
             // Windows' decoder says which extension to install; nothing else a decoder says begins so.
             if (why.Key.Message.StartsWith("Install ", StringComparison.Ordinal))
@@ -102,6 +116,8 @@ internal sealed class DecoderScore
         for (var i = 0; i < read.Count; i++)
             for (var j = i + 1; j < read.Count; j++)
             {
+                // The program compares only pictures read in one way.
+                if (!system[i].ReadAlike(system[j])) continue;
                 compared++;
                 var pair = $"{read[i].File} and {read[j].File}";
                 var oneCapture = captures[i] is not null && captures[i] == captures[j];
@@ -172,6 +188,7 @@ internal sealed class DecoderScore
         Height = reading.Height,
         PerceptualHash = reading.Hash.ToString("X16", CultureInfo.InvariantCulture),
         Signature = reading.Signature,
+        ReadBy = reading.ReadBy,
         TakenOn = picture.TakenOn,
     };
 
@@ -201,9 +218,14 @@ internal sealed class DecoderScore
         }
     }
 
-    // A twin's folder names its colour box: "HEIC, nclx 12-1-6".
-    private static string Kind(StandInPicture picture)
-        => picture.File.StartsWith(StandInSet.Twins, StringComparison.Ordinal) ? $"{Name(picture.Format)}, nclx {picture.File.Split('/')[1]}" : Name(picture.Format);
+    // A twin's folder names its colour box, and a camera's file the way it was coded: "HEIC, nclx 12-1-6", "HEIC, camera g422s".
+    private static string Kind(StandInPicture picture) => Name(picture.Format) + picture.File.Split('/') switch
+    {
+        ["nclx", var box, _] => $", nclx {box}",
+        ["other", "cameras", var file] => $", camera {file.Split('.')[1]}",
+        ["other", "samples", var file] => $", sample {file}",
+        _ => "",
+    };
 
     private static string Name(PictureFormat format) => format == PictureFormat.WebP ? "WebP" : format.ToString().ToUpperInvariant();
 

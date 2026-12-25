@@ -118,6 +118,63 @@ public class StandInSetTests
         finally { TestFiles.Remove(new DirectoryInfo(folder)); }
     }
 
+    [Test]
+    public async Task A_Picture_Somebody_Else_Gives_Away_Is_Fetched_From_Them(CancellationToken ct)
+    {
+        var folder = NewFolder();
+        var theirs = Zip(("holiday.heic", [7, 8]), ("another.heic", [9]));
+        var publisher = new Publisher(_ => theirs);
+        using var http = new HttpClient(publisher);
+        try
+        {
+            for (var run = 0; run < 2; run++)
+            {
+                var set = new StandInSet(folder, http, [Archive("holiday.zip", theirs) with { Theirs = new("https://example.org/files/holiday.zip", "other/samples/holiday.heic") }]);
+                await set.FetchAsync(ct);
+                await Assert.That(set.Files).IsEquivalentTo(["other/samples/holiday.heic"]);
+                await Assert.That(set.Gone).IsEmpty();
+                await Assert.That(await set.ReadAsync("other/samples/holiday.heic", ct)).IsEquivalentTo(new byte[] { 7, 8 }, CollectionOrdering.Matching);
+            }
+            await Assert.That(publisher.Asked).IsEquivalentTo(["https://example.org/files/holiday.zip"]);
+        }
+        finally { TestFiles.Remove(new DirectoryInfo(folder)); }
+    }
+
+    [Test]
+    // Taken down, or another file in its place.
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_Picture_Somebody_Else_Gave_Away_And_No_Longer_Does_Is_Noted_And_Left_Out(bool taken, CancellationToken ct)
+    {
+        var folder = NewFolder();
+        var ours = Zip(("originals/IMG_1.JPG", [1]));
+        using var http = new HttpClient(new Publisher(address => address.EndsWith("one.zip", StringComparison.Ordinal) ? ours : taken ? null : [1, 2, 3]));
+        try
+        {
+            var set = new StandInSet(folder, http, [new StandInArchive("holiday.zip", "00") { Theirs = new("https://example.org/files/holiday.zip", "other/samples/holiday.heic") }, Archive("one.zip", ours)]);
+            await set.FetchAsync(ct);
+            await Assert.That(set.Files).IsEquivalentTo(["originals/IMG_1.JPG"]);
+            await Assert.That(set.Gone.Keys).IsEquivalentTo(["other/samples/holiday.heic"]);
+            await Assert.That(set.Gone["other/samples/holiday.heic"]).Contains("https://example.org/files/holiday.zip");
+        }
+        finally { TestFiles.Remove(new DirectoryInfo(folder)); }
+    }
+
+    [Test]
+    public async Task A_Picture_In_Two_Archives_Is_One_Picture(CancellationToken ct)
+    {
+        var folder = NewFolder();
+        byte[] one = Zip(("originals/IMG_1.JPG", [1])), two = Zip(("originals/IMG_1.JPG", [1]), ("other/cameras/IMG_1.g420s.heic", [2]));
+        using var http = new HttpClient(new Publisher(address => address.EndsWith("one.zip", StringComparison.Ordinal) ? one : two));
+        try
+        {
+            var set = new StandInSet(folder, http, [Archive("one.zip", one), Archive("two.zip", two)]);
+            await set.FetchAsync(ct);
+            await Assert.That(set.Files).IsEquivalentTo(["originals/IMG_1.JPG", "other/cameras/IMG_1.g420s.heic"]);
+        }
+        finally { TestFiles.Remove(new DirectoryInfo(folder)); }
+    }
+
     private static readonly byte[] Profile = [.. "a colour profile, longer than the nclx box that takes its place"u8];
     private static readonly byte[] Coded = [.. "the coded picture"u8];
 
@@ -184,6 +241,8 @@ public class StandInSetTests
     [Arguments("made/IMG_E3047.stripped.jpg", "E3047")]
     [Arguments("other/profiles/IMG_3044.adobe-8.tif", "3044")]
     [Arguments("nclx/12-1-6/IMG_E3045.HEIC", "E3045")]
+    [Arguments("other/cameras/IMG_3043.g422s-t.heic", "3043")]
+    [Arguments("other/samples/mpeg-C002.heic", "mpeg-C002")]
     // The control's colours are other colours.
     [Arguments("nclx/1-13-6/IMG_3043.HEIC", null)]
     public async Task Each_File_Knows_The_Capture_It_Was_Saved_From(string file, string? capture)
@@ -197,4 +256,11 @@ public class StandInSetTests
     [Arguments("originals/IMG_3049.HEIC", false)]
     public async Task The_Copies_In_A_Profile_Built_On_Tables_Are_Known(string file, bool tables)
         => await Assert.That(StandInSet.IsInTableProfile(file)).IsEqualTo(tables);
+
+    [Test]
+    [Arguments("other/cameras/IMG_3043.g422pq-t.heic", true)]
+    [Arguments("other/cameras/IMG_3043.g420hlg-t.heic", true)]
+    [Arguments("other/cameras/IMG_3043.g422s-t.heic", false)]
+    [Arguments("other/samples/samsung_hdr.heic", false)]
+    public async Task The_Hdr_Files_Are_Known(string file, bool hdr) => await Assert.That(StandInSet.IsHdr(file)).IsEqualTo(hdr);
 }

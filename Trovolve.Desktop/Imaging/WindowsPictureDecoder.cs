@@ -17,11 +17,11 @@ public sealed class WindowsPictureDecoder(IHevcDecoder hevc, IPictureDecoder oth
     private readonly HeifReader _heic = new(hevc);
 
     // Not a name used before, as pictures were recorded when Windows read their HEIC, or converted their colours too: those
-    // are read again.
-    private const string Main = "Windows, Trovolve's HEIC and colours", WindowsHeic = "Windows, its own HEIC";
+    // are read again. One left to Windows was named its own HEIC until Trovolve read cameras' files too.
+    private const string Main = "Windows, Trovolve's HEIC and colours", WindowsHeif = "Windows, its own HEIF";
 
     /// <inheritdoc />
-    public IReadOnlyList<string> Names { get; } = [Main, WindowsHeic, .. others.Names.Skip(1)];
+    public IReadOnlyList<string> Names { get; } = [Main, WindowsHeif, .. others.Names.Skip(1)];
 
     /// <inheritdoc />
     public async Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
@@ -29,6 +29,6 @@ public sealed class WindowsPictureDecoder(IHevcDecoder hevc, IPictureDecoder oth
         if (format != PictureFormat.Heic) return await others.DecodeAsync(picture, format, ct);
         if (await Task.Run(() => _heic.Read(picture, ct), ct) is { } read) return read;
         var windows = await others.DecodeAsync(picture, format, ct);
-        return windows with { ReadBy = windows.ReadBy ?? WindowsHeic };
+        return windows with { ReadBy = windows.ReadBy ?? WindowsHeif };
     }
 }

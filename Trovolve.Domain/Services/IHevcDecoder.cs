@@ -1,40 +1,153 @@
+using System.Runtime.InteropServices;
+
 namespace Trovolve.Domain.Services;
+
+/// <summary>How many pixels share one colour, numbered as HEVC numbers it.</summary>
+public enum ChromaSampling
+{
+    /// <summary>Each two by two (4:2:0), as phones save photos.</summary>
+    TwoByTwo = 1,
+    /// <summary>Each two side by side (4:2:2), as most cameras do.</summary>
+    TwoAcross = 2,
+    /// <summary>None: each pixel has its own (4:4:4).</summary>
+    EachPixel = 3,
+}
+
+/// <summary>What the numbers of a picture coded in HEVC are.</summary>
+/// <param name="Chroma">How many pixels share one colour.</param>
+/// <param name="Bits">How many bits each number has: 8, or 10 as cameras save.</param>
+public readonly record struct HevcSamples(ChromaSampling Chroma, int Bits)
+{
+    /// <summary>An iPhone's: eight bits, and a colour for each two by two pixels.</summary>
+    public static HevcSamples Usual { get; } = new(ChromaSampling.TwoByTwo, 8);
+
+    /// <summary>How many bytes each number takes in memory.</summary>
+    public int Bytes => Bits > 8 ? 2 : 1;
+
+    /// <summary>How many colours a row of so many pixels has.</summary>
+    public int Across(int width) => Chroma == ChromaSampling.EachPixel ? width : (width + 1) / 2;
+
+    /// <summary>How many rows of colours so many rows of pixels have.</summary>
+    public int Down(int height) => Chroma == ChromaSampling.TwoByTwo ? (height + 1) / 2 : height;
+}
 
 /// <summary>One picture coded in HEVC, as a HEIC holds each tile of a photo.</summary>
 /// <param name="ParameterSets">What a decoder has to be told before the picture, each part after a start code (0, 0, 0, 1).</param>
 /// <param name="Picture">The coded picture, each part after a start code too.</param>
 /// <param name="Width">The width the file gives it, in pixels.</param>
 /// <param name="Height">The height the file gives it.</param>
-public sealed record HevcImage(byte[] ParameterSets, byte[] Picture, int Width, int Height);
+/// <param name="Samples">What its numbers are, which the decoder is to hand back as they are.</param>
+public sealed record HevcImage(byte[] ParameterSets, byte[] Picture, int Width, int Height, HevcSamples Samples);
 
 /// <summary>
-/// A picture as an HEVC decoder hands it back, before it has red, green and blue: how bright each pixel is, and two
-/// numbers for the colour of each two by two of them (4:2:0), a byte each, row by row with nothing between the rows.
+/// A picture as an HEVC decoder hands it back, before it has red, green and blue: how bright each pixel is, and two numbers
+/// for each colour, row by row with nothing between the rows. A number of more than eight bits takes two bytes, the lower
+/// first.
 /// </summary>
 /// <param name="Width">Its width: the one asked for, or more where the decoder works in larger steps.</param>
 /// <param name="Height">Its height, as the width.</param>
-/// <param name="Luma">The brightness: <paramref name="Width"/> × <paramref name="Height"/> bytes.</param>
-/// <param name="Cb">How blue: half as many each way, rounded up.</param>
+/// <param name="Luma">The brightness: <paramref name="Width"/> × <paramref name="Height"/> numbers.</param>
+/// <param name="Cb">How blue: as many as <paramref name="Samples"/> says.</param>
 /// <param name="Cr">How red: as many as <paramref name="Cb"/>.</param>
-public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, byte[] Cr)
+/// <param name="Samples">What the numbers are.</param>
+public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, byte[] Cr, HevcSamples Samples)
 {
-    /// <summary>A picture as systems keep one in memory (NV12): every row of brightness, then for each two rows one of colour, its two numbers side by side.</summary>
+    // Systems keep ten bits at the top of sixteen.
+    private const int Below = 6;
+
+    /// <summary>
+    /// A picture as systems keep one in two parts (NV12, or P010 in ten bits): every row of brightness, then every row of
+    /// colours, the two numbers of each side by side.
+    /// </summary>
     /// <param name="width">The picture's width.</param>
     /// <param name="height">Its height.</param>
-    /// <param name="samples">The rows, all of one length, which may be longer than the picture is wide.</param>
+    /// <param name="kind">What its numbers are.</param>
+    /// <param name="bytes">The rows, all of one length, which may be longer than the picture is wide.</param>
+    /// <param name="row">How many bytes long the decoder says a row is; believed only where that can be. It tells rows below the picture from longer ones.</param>
     /// <exception cref="UnreadableImageException">There are fewer than the picture has.</exception>
-    public static HevcPicture FromNv12(int width, int height, ReadOnlySpan<byte> samples)
+    public static HevcPicture FromPlanes(int width, int height, HevcSamples kind, ReadOnlySpan<byte> bytes, int row = 0)
     {
-        int across = (width + 1) / 2, down = (height + 1) / 2, row = samples.Length / Math.Max(1, height + down);
-        if (width <= 0 || height <= 0 || row < across * 2) throw new UnreadableImageException("The system's HEVC decoder handed back less than a picture.");
-        byte[] luma = new byte[width * height], cb = new byte[across * down], cr = new byte[across * down];
-        for (var y = 0; y < height; y++) samples.Slice(y * row, width).CopyTo(luma.AsSpan(y * width));
+        int across = kind.Across(width), down = kind.Down(height), least = Math.Max(width, across * 2) * kind.Bytes;
+        if (row < least || (long)row * (height + down) > bytes.Length) row = bytes.Length / Math.Max(1, height + down);
+        if (width <= 0 || height <= 0 || row < least) throw TooFew();
+        var rows = bytes.Length / row;
+        var above = kind.Chroma == ChromaSampling.TwoByTwo ? rows * 2 / 3 : rows / 2;
+        var picture = Empty(width, height, kind);
+        for (var y = 0; y < height; y++) picture.Take(bytes.Slice(y * row, row), picture.Luma, y * width, width, first: 0, step: 1);
         for (var y = 0; y < down; y++)
         {
-            var both = samples.Slice((height + y) * row, across * 2);
-            for (var x = 0; x < across; x++) (cb[y * across + x], cr[y * across + x]) = (both[x * 2], both[x * 2 + 1]);
+            var both = bytes.Slice((above + y) * row, row);
+            picture.Take(both, picture.Cb, y * across, across, first: 0, step: 2);
+            picture.Take(both, picture.Cr, y * across, across, first: 1, step: 2);
         }
-        return new HevcPicture(width, height, luma, cb, cr);
+        return picture;
+    }
+
+    /// <summary>
+    /// A picture as Windows keeps one whose every row has colours, each beside the pixels it is of: two pixels with the one
+    /// they share (YUY2, or Y210 in ten bits), or each pixel with its own (AYUV, or Y410).
+    /// </summary>
+    /// <param name="width">The picture's width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="kind">What its numbers are: a colour for each two pixels side by side, or for each one.</param>
+    /// <param name="bytes">The rows, all of one length, which may be longer than the picture is wide.</param>
+    /// <param name="row">How many bytes long the decoder says a row is; believed only where that can be.</param>
+    /// <exception cref="UnreadableImageException">There are fewer than the picture has.</exception>
+    public static HevcPicture FromPacked(int width, int height, HevcSamples kind, ReadOnlySpan<byte> bytes, int row = 0)
+    {
+        var shared = kind.Chroma == ChromaSampling.TwoAcross;
+        int across = kind.Across(width), least = across * (shared ? 4 * kind.Bytes : 4);
+        if (row < least || (long)row * height > bytes.Length) row = bytes.Length / Math.Max(1, height);
+        if (width <= 0 || height <= 0 || row < least) throw TooFew();
+        var picture = Empty(width, height, kind);
+        for (var y = 0; y < height; y++)
+        {
+            var from = bytes.Slice(y * row, row);
+            if (shared)
+            {
+                picture.Take(from, picture.Luma, y * width, width, first: 0, step: 2);
+                picture.Take(from, picture.Cb, y * across, across, first: 1, step: 4);
+                picture.Take(from, picture.Cr, y * across, across, first: 3, step: 4);
+            }
+            else if (kind.Bytes == 1)
+            {
+                picture.Take(from, picture.Cr, y * width, width, first: 0, step: 4);
+                picture.Take(from, picture.Cb, y * width, width, first: 1, step: 4);
+                picture.Take(from, picture.Luma, y * width, width, first: 2, step: 4);
+            }
+            else
+            {
+                // Three numbers of ten bits in each four bytes.
+                var pixels = MemoryMarshal.Cast<byte, uint>(from);
+                Span<ushort> luma = Numbers(picture.Luma)[(y * width)..], cb = Numbers(picture.Cb)[(y * width)..], cr = Numbers(picture.Cr)[(y * width)..];
+                for (var x = 0; x < width; x++) (cb[x], luma[x], cr[x]) = ((ushort)(pixels[x] & 1023), (ushort)(pixels[x] >> 10 & 1023), (ushort)(pixels[x] >> 20 & 1023));
+            }
+        }
+        return picture;
+    }
+
+    private static UnreadableImageException TooFew() => new("The system's HEVC decoder handed back less than a picture.");
+
+    private static HevcPicture Empty(int width, int height, HevcSamples kind)
+    {
+        var colours = kind.Across(width) * kind.Down(height) * kind.Bytes;
+        return new HevcPicture(width, height, new byte[width * height * kind.Bytes], new byte[colours], new byte[colours], kind);
+    }
+
+    private static Span<ushort> Numbers(byte[] plane) => MemoryMarshal.Cast<byte, ushort>(plane.AsSpan());
+
+    // Takes so many numbers of a row, every so many of them, into one of the picture's own.
+    private void Take(ReadOnlySpan<byte> row, byte[] plane, int at, int count, int first, int step)
+    {
+        if (Samples.Bytes == 1)
+        {
+            if (step == 1) row[..count].CopyTo(plane.AsSpan(at));
+            else for (var i = 0; i < count; i++) plane[at + i] = row[first + i * step];
+            return;
+        }
+        var from = MemoryMarshal.Cast<byte, ushort>(row);
+        var to = Numbers(plane)[at..];
+        for (var i = 0; i < count; i++) to[i] = (ushort)(from[first + i * step] >> Below);
     }
 }
 
@@ -45,7 +158,7 @@ public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, 
 public interface IHevcDecoder
 {
     /// <summary>Decodes the pictures one file holds, each handed back before the next is asked for.</summary>
-    /// <param name="images">The coded pictures, all of one size and kind.</param>
+    /// <param name="images">The coded pictures, all of one size and kind, whose numbers are handed back as they were coded: none made into another kind.</param>
     /// <param name="ct">Stops it between two pictures.</param>
     /// <returns>Each picture, in the same order.</returns>
     /// <exception cref="UnreadableImageException">One could not be decoded, or the system lacks the decoder, which the message says how to get.</exception>

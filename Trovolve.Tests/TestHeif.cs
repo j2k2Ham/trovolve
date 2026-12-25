@@ -4,7 +4,7 @@ using Trovolve.Domain.Services;
 namespace Trovolve.Tests;
 
 /// <summary>
-/// A HEIC written box by box, its photo cut into tiles as an iPhone cuts one. What it holds in place of HEVC is
+/// A HEIC written box by box, its photo cut into tiles as an iPhone cuts one, or whole as some cameras keep it. What it holds in place of HEVC is
 /// <see cref="StandInHevc"/>'s to read. Everything a test may want otherwise is a property to set.
 /// </summary>
 internal sealed class TestHeif
@@ -17,7 +17,7 @@ internal sealed class TestHeif
     public (int Width, int Height) Tile { get; set; } = (4, 4);
     /// <summary>How many tiles across and down.</summary>
     public (int Across, int Down) Grid { get; set; } = (2, 1);
-    /// <summary>What the primary picture is: a grid, but in tests of others.</summary>
+    /// <summary>What the primary picture is: a grid, or "hvc1" for one coded whole, of which <see cref="Tile"/> and <see cref="Grid"/> then say nothing.</summary>
     public string Kind { get; set; } = "grid";
     /// <summary>What each tile is.</summary>
     public string TileKind { get; set; } = "hvc1";
@@ -25,11 +25,11 @@ internal sealed class TestHeif
     public List<byte[]> Boxes { get; set; } = [];
     /// <summary>The boxes of each tile's own, after its size and settings.</summary>
     public List<byte[]> TileBoxes { get; set; } = [];
-    /// <summary>How the samples are coded: 1 for 4:2:0, and the bits of brightness and of colour.</summary>
+    /// <summary>How the samples are coded: 1 for 4:2:0, 2 for 4:2:2 and 3 for 4:4:4, and the bits of brightness and of colour.</summary>
     public (int Chroma, int Luma, int Colour) Coding { get; set; } = (1, 8, 8);
     /// <summary>How many bytes each part's length takes in the coded pictures.</summary>
     public int LengthSize { get; set; } = 4;
-    /// <summary>The second of the two parts a decoder is told before each picture.</summary>
+    /// <summary>The second of the two parts a decoder is told before each picture, where the picture says its own colours (as TestSequence writes them); one of nonsense says none.</summary>
     public byte[] Told { get; set; } = [8];
     /// <summary>Another picture beside the photo, tied to it as an iPhone ties an HDR gain map, by what it says it is; null for none.</summary>
     public string? Beside { get; set; }
@@ -72,16 +72,21 @@ internal sealed class TestHeif
     /// <summary>A mirror: 0 swaps top and bottom, 1 left and right, as ImageIO and libheif read it.</summary>
     public static byte[] Mirrored(int axis) => Box("imir", [(byte)axis]);
 
+    /// <summary>A crop: its size, and how far its middle is from the photo's, each in so many parts of a pixel.</summary>
+    public static byte[] Cropped(int width, int height, int across = 0, int down = 0, int parts = 1)
+        => Box("clap", Long(width), Long(parts), Long(height), Long(parts), Long(across), Long(parts), Long(down), Long(parts));
+
     /// <summary>The file.</summary>
     public byte[] Write()
     {
-        var count = Tied ?? Grid.Across * Grid.Down;
+        var whole = Kind == "hvc1";
+        var count = whole ? 0 : Tied ?? Grid.Across * Grid.Down;
         var tiles = Enumerable.Range(0, count).ToList();
-        List<byte[]> properties = [Box("ispe", new byte[4], Long(Size.Width), Long(Size.Height)), .. Boxes];
+        List<byte[]> properties = [Box("ispe", new byte[4], Long(Size.Width), Long(Size.Height)), .. whole ? [Settings()] : Array.Empty<byte[]>(), .. Boxes];
         var own = Enumerable.Range(1, properties.Count).ToList();
         properties.AddRange([Box("ispe", new byte[4], Long(Tile.Width), Long(Tile.Height)), Settings(), .. TileBoxes]);
         var tiled = Enumerable.Range(own.Count + 1, properties.Count - own.Count).ToList();
-        List<(int Id, string Kind, byte[] Content, List<int> Has)> items = [(Primary, Kind, Description ?? Describe(), own),
+        List<(int Id, string Kind, byte[] Content, List<int> Has)> items = [(Primary, Kind, whole ? Lengthened(Coded(0)) : Description ?? Describe(), own),
             .. tiles.Select(t => (FirstTile + t, TileKind, Lengthened(Coded(t)), tiled))];
         if (Beside is not null)
         {
@@ -89,7 +94,8 @@ internal sealed class TestHeif
             items.Add((Extra, "hvc1", [1, 2, 3], [properties.Count]));
         }
 
-        var references = new List<byte[]> { Box("dimg", Id(Primary), Short(count), [.. tiles.SelectMany(t => Id(FirstTile + t))]) };
+        var references = new List<byte[]>();
+        if (!whole) references.Add(Box("dimg", Id(Primary), Short(count), [.. tiles.SelectMany(t => Id(FirstTile + t))]));
         if (Beside is not null) references.Insert(0, Box("auxl", Id(Extra), Short(1), Id(Primary)));
         var version = (byte)(Wide ? 1 : 0);
         byte[] Whole(int start)
@@ -99,11 +105,11 @@ internal sealed class TestHeif
             {
                 var inside = Inside && i.Id == Primary;
                 var from = inside ? 0 : at;
-                int whole = i.Content.Length, first = whole / 2;
+                int all = i.Content.Length, first = all / 2;
                 // With two pieces the base says where the item starts, and each piece how far on it is.
-                byte[] pieces = InPieces ? [.. Long(from), 0, 2, .. Offset(0), .. Offset(first), .. Offset(first), .. Offset(whole - first)]
-                    : [.. Wide ? new byte[8] : [], 0, 1, .. Offset(from), .. Offset(whole)];
-                at += inside ? 0 : whole;
+                byte[] pieces = InPieces ? [.. Long(from), 0, 2, .. Offset(0), .. Offset(first), .. Offset(first), .. Offset(all - first)]
+                    : [.. Wide ? new byte[8] : [], 0, 1, .. Offset(from), .. Offset(all)];
+                at += inside ? 0 : all;
                 return (byte[])[.. Id(i.Id), .. version > 0 || Method > 0 || Inside ? Short(inside ? 1 : Method) : [], 0, 0, .. pieces];
             }).ToArray();
             byte[] sizes = [(byte)(Wide ? 0x88 : 0x44), (byte)(Wide ? 0x80 : InPieces ? 0x40 : 0)];
@@ -155,12 +161,28 @@ internal sealed class StandInHevc(Func<HevcImage, int, HevcPicture> picture) : I
     /// <summary>What it was given, in order.</summary>
     public List<HevcImage> Asked { get; } = [];
 
-    /// <summary>One whose every picture is of one brightness and colour.</summary>
-    public static StandInHevc Of(byte luma, byte cb, byte cr) => new((image, _) => Even(image.Width, image.Height, luma, cb, cr));
+    /// <summary>One whose every picture is of one brightness and colour, in numbers of the kind the file says.</summary>
+    public static StandInHevc Of(int luma, int cb, int cr) => new((image, _) => Even(image.Width, image.Height, luma, cb, cr, image.Samples));
 
     /// <summary>A picture of one brightness and colour.</summary>
-    public static HevcPicture Even(int width, int height, byte luma, byte cb, byte cr)
-        => new(width, height, Filled(width * height, luma), Filled((width + 1) / 2 * ((height + 1) / 2), cb), Filled((width + 1) / 2 * ((height + 1) / 2), cr));
+    /// <param name="width">Its width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="luma">How bright.</param>
+    /// <param name="cb">How blue.</param>
+    /// <param name="cr">How red.</param>
+    /// <param name="samples">The kind of its numbers; an iPhone's when null.</param>
+    public static HevcPicture Even(int width, int height, int luma, int cb, int cr, HevcSamples? samples = null)
+    {
+        var kind = samples ?? HevcSamples.Usual;
+        var colours = kind.Across(width) * kind.Down(height);
+        return new(width, height, Filled(width * height, luma), Filled(colours, cb), Filled(colours, cr), kind);
+
+        byte[] Filled(int length, int value) => Plane(kind, Enumerable.Repeat(value, length));
+    }
+
+    /// <summary>Numbers as a picture of that kind holds them: a byte each, or two with the lower first.</summary>
+    public static byte[] Plane(HevcSamples kind, IEnumerable<int> numbers)
+        => [.. numbers.SelectMany(n => kind.Bytes == 1 ? (byte[])[(byte)n] : [(byte)n, (byte)(n >> 8)])];
 
     /// <inheritdoc />
     public IEnumerable<HevcPicture> Decode(IEnumerable<HevcImage> images, CancellationToken ct)
@@ -171,12 +193,5 @@ internal sealed class StandInHevc(Func<HevcImage, int, HevcPicture> picture) : I
             Asked.Add(image);
             yield return picture(image, Asked.Count - 1);
         }
-    }
-
-    private static byte[] Filled(int length, byte value)
-    {
-        var bytes = new byte[length];
-        Array.Fill(bytes, value);
-        return bytes;
     }
 }

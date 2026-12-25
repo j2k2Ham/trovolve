@@ -1,9 +1,11 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using Trovolve.Domain.Services;
 
 namespace Trovolve.Domain.Imaging;
 
 /// <summary>
-/// Reads a HEIC photo itself, as an iPhone saves one, and leaves only the HEVC inside it to the system: the systems' own
+/// Reads a HEIC photo itself, as iPhones, other phones and cameras save one, and leaves only the HEVC inside it to the system: the systems' own
 /// HEIC readers give a photo pixels unlike its JPEG's, Windows' among them (docs/adr/0003).
 /// </summary>
 /// <param name="hevc">The system's HEVC decoder.</param>
@@ -11,6 +13,9 @@ public sealed class HeifReader(IHevcDecoder hevc)
 {
     // The curves of an HDR picture (PQ and HLG), whose numbers mean other colours than a standard one's.
     private const int Pq = 16, Hlg = 18;
+    /// <summary>What is said of an HDR photo, which is not read yet.</summary>
+    public const string HdrIsNotRead = "It is an HDR photo (PQ or HLG), which Trovolve cannot read yet.";
+
     // How much larger than asked for a decoder's picture may be: HEVC is coded in blocks of up to 64 pixels, each whole.
     private const int LargestStep = 64;
 
@@ -18,20 +23,25 @@ public sealed class HeifReader(IHevcDecoder hevc)
     /// <param name="file">The file's bytes.</param>
     /// <param name="ct">Stops it between two tiles.</param>
     /// <returns>
-    /// Nothing for a photo it does not read, which the system's own reader may: one that is not cut into tiles of eight bits
-    /// (4:2:0), is cropped, transparent or HDR, or has colours Trovolve cannot convert.
+    /// Nothing for a photo it does not read, which the system's own reader may: one made of other pictures (but for tiles),
+    /// transparent, not of eight or ten bits, or in colours Trovolve cannot convert.
     /// </returns>
-    /// <exception cref="UnreadableImageException">The file is damaged or larger than any Trovolve reads, or the system could not decode what it holds.</exception>
+    /// <exception cref="UnreadableImageException">
+    /// The file is damaged or larger than any Trovolve reads, or the system could not decode what it holds. Or it is an HDR
+    /// photo (<see cref="HdrIsNotRead"/>), which no one is to read as an ordinary one: its numbers mean other colours, and
+    /// each system makes its own of them.
+    /// </exception>
     public DecodedPicture? Read(byte[] file, CancellationToken ct)
     {
         try
         {
             var heif = HeifFile.Read(file);
             var colour = heif.Colour;
-            var conversion = YcbcrConversion.For(colour.Matrix, colour.IsFullRange);
+            if (colour.Transfer is Pq or Hlg) throw new UnreadableImageException(HdrIsNotRead);
             var toStandard = colour.Profile is not null ? ColourConversion.From(colour.Profile) : colour.Primaries == HeifColour.DisplayP3 ? ColourConversion.DisplayP3 : null;
-            if (conversion is null || colour.Transfer is Pq or Hlg || (colour.Profile is not null && toStandard is null)) return null;
+            if (colour.Profile is not null && toStandard is null) return null;
             var grid = heif.Grid(DecodedPicture.MaxEdge);
+            if (YcbcrConversion.For(colour.Matrix, colour.IsFullRange, grid.Samples.Bits) is not { } conversion) return null;
             if ((long)grid.Width * grid.Height * 3 > Array.MaxLength)
                 throw new InvalidDataException($"The picture says it is {grid.Width:N0} × {grid.Height:N0} pixels, more than any Trovolve reads.");
             var picture = Drawn(grid, conversion, ct);
@@ -41,76 +51,118 @@ public sealed class HeifReader(IHevcDecoder hevc)
         catch (NotSupportedException) { return null; }
     }
 
-    // The photo put together from its tiles, each drawn where it belongs once the photo is turned.
+    // The photo put together from its tiles, each drawn where it belongs once the photo is cropped and turned.
     private DecodedPicture Drawn(HeifGrid grid, YcbcrConversion conversion, CancellationToken ct)
     {
-        // Tiles wholly outside the photo are never decoded: a crafted file could ask for any number of them.
-        var shown = grid.Tiles.Select((tile, i) => (Tile: tile, Left: i % grid.Across * grid.TileWidth, Top: i / grid.Across * grid.TileHeight))
-            .Where(t => t.Left < grid.Width && t.Top < grid.Height).ToList();
-        var coded = shown.Select(t => new HevcImage(t.Tile.Settings.ParameterSets, HeifFile.WithStartCodes(t.Tile), grid.TileWidth, grid.TileHeight));
         var way = Way.Of(grid);
+        // Tiles wholly outside what is shown are never decoded: a crafted file could ask for any number of them.
+        var shown = grid.Tiles.Select((tile, i) => (Tile: tile, Place: Place(i % grid.Across * grid.TileWidth, i / grid.Across * grid.TileHeight)))
+            .Where(t => t.Place.Left < way.Shown.Right && t.Place.Top < way.Shown.Bottom && t.Place.Right > way.Shown.Left && t.Place.Bottom > way.Shown.Top).ToList();
+        var coded = shown.Select(t => new HevcImage(t.Tile.Settings.ParameterSets, HeifFile.WithStartCodes(t.Tile), grid.TileWidth, grid.TileHeight, grid.Samples));
         // Made once the first tile has been decoded, so that a file that only claims to be enormous takes no memory.
         byte[]? rgb = null;
         var drawn = 0;
-        foreach (var (place, tile) in shown.Zip(hevc.Decode(coded, ct)))
+        foreach (var ((_, place), tile) in shown.Zip(hevc.Decode(coded, ct)))
         {
+            if (tile.Samples != grid.Samples) throw new InvalidDataException("A tile of the photo is not coded as the file says.");
             if (tile.Width < grid.TileWidth || tile.Height < grid.TileHeight) throw new InvalidDataException("A tile of the photo is smaller than the file says.");
             // Or a small photo could ask for thousands of enormous pictures.
             if (tile.Width >= grid.TileWidth + LargestStep || tile.Height >= grid.TileHeight + LargestStep) throw new InvalidDataException("A tile of the photo is far larger than the file says.");
             rgb ??= new byte[way.Width * way.Height * 3];
-            Draw(tile, place.Left, place.Top, Math.Min(grid.TileWidth, grid.Width - place.Left), Math.Min(grid.TileHeight, grid.Height - place.Top), conversion, way, rgb);
+            if (tile.Samples.Bytes == 1) Draw<byte>(tile, tile.Luma, tile.Cb, tile.Cr, place, conversion, way, rgb);
+            else Draw(tile, Numbers(tile.Luma), Numbers(tile.Cb), Numbers(tile.Cr), place, conversion, way, rgb);
             drawn++;
         }
         return rgb is not null && drawn == shown.Count ? new DecodedPicture(way.Width, way.Height, rgb) : throw new InvalidDataException("Not every tile of the photo could be decoded.");
+
+        Area Place(int left, int top) => new(left, top, left + grid.TileWidth, top + grid.TileHeight);
+
+        static ReadOnlySpan<ushort> Numbers(byte[] plane) => MemoryMarshal.Cast<byte, ushort>(plane);
     }
 
-    private static void Draw(HevcPicture tile, int left, int top, int width, int height, YcbcrConversion conversion, Way way, byte[] rgb)
+    // What is shown of a tile, whose first pixel is this one of the photo's.
+    private static void Draw<T>(HevcPicture tile, ReadOnlySpan<T> luma, ReadOnlySpan<T> cb, ReadOnlySpan<T> cr, Area place, YcbcrConversion conversion, Way way, byte[] rgb)
+        where T : unmanaged, IBinaryInteger<T>
     {
+        int from = Math.Max(way.Shown.Left - place.Left, 0), to = Math.Min(place.Right, way.Shown.Right) - place.Left;
+        int above = Math.Max(way.Shown.Top - place.Top, 0), below = Math.Min(place.Bottom, way.Shown.Bottom) - place.Top;
+        // From an even pixel, the first of the two that share a colour.
+        int start = from & ~1, width = to - start;
         byte[] red = new byte[width], green = new byte[width], blue = new byte[width];
-        int colourRow = (tile.Width + 1) / 2, across = (width + 1) / 2;
-        for (var y = 0; y < height; y++)
+        var paired = tile.Samples.Chroma != ChromaSampling.EachPixel;
+        int colourRow = tile.Samples.Across(tile.Width), colourStart = paired ? start / 2 : start, colours = tile.Samples.Across(width);
+        for (var y = above; y < below; y++)
         {
-            conversion.Convert(tile.Luma.AsSpan(y * tile.Width, width), tile.Cb.AsSpan(y / 2 * colourRow, across), tile.Cr.AsSpan(y / 2 * colourRow, across), red, green, blue);
-            var to = way.At(left, top + y);
-            for (var x = 0; x < red.Length; x++, to += way.Right)
-            {
-                // The last first, so that one check of the array's end does for the three.
-                rgb[to + 2] = blue[x];
-                rgb[to + 1] = green[x];
-                rgb[to] = red[x];
-            }
+            var row = (tile.Samples.Chroma == ChromaSampling.TwoByTwo ? y / 2 : y) * colourRow + colourStart;
+            conversion.Convert(luma.Slice(y * tile.Width + start, width), cb.Slice(row, colours), cr.Slice(row, colours), red, green, blue, paired);
+            var at = way.At(place.Left + from, place.Top + y);
+            // A crop between two pixels that share a colour leaves out the first of them.
+            Put(red.AsSpan(from - start), green.AsSpan(from - start), blue.AsSpan(from - start), rgb, at, way.Right);
         }
     }
 
-    /// <summary>Where each pixel of a photo goes in the photo turned the right way up.</summary>
-    /// <param name="Width">The width of the photo turned.</param>
+    // A row of pixels, each so many bytes on from the one before.
+    private static void Put(ReadOnlySpan<byte> red, ReadOnlySpan<byte> green, ReadOnlySpan<byte> blue, byte[] rgb, int at, int step)
+    {
+        // Said to be as long as each other, so that .NET need not check each pixel of all three.
+        green = green[..red.Length];
+        blue = blue[..red.Length];
+        for (var x = 0; x < red.Length; x++, at += step)
+        {
+            // The last first, so that one check of the array's end does for the three.
+            rgb[at + 2] = blue[x];
+            rgb[at + 1] = green[x];
+            rgb[at] = red[x];
+        }
+    }
+
+    /// <summary>Part of a photo, in pixels: the first shown and the first past it, each way.</summary>
+    private readonly record struct Area(int Left, int Top, int Right, int Bottom);
+
+    /// <summary>Where each pixel of a photo goes in the photo cropped and turned the right way up.</summary>
+    /// <param name="Width">The width of the photo as shown.</param>
     /// <param name="Height">Its height.</param>
-    /// <param name="First">Where the photo's first pixel goes, in bytes from the start.</param>
+    /// <param name="First">Where the photo's first pixel goes, in bytes from the start; before it, for one cropped away.</param>
     /// <param name="Right">How many bytes on the next pixel of its row goes.</param>
     /// <param name="Down">How many bytes on the next of its column goes.</param>
-    private sealed record Way(int Width, int Height, int First, int Right, int Down)
+    /// <param name="Shown">What is shown of the photo, as it was before any change.</param>
+    private sealed record Way(int Width, int Height, int First, int Right, int Down, Area Shown)
     {
         /// <summary>Where one of its pixels goes.</summary>
         public int At(int x, int y) => First + x * Right + y * Down;
 
-        /// <summary>What a photo's turns and mirrors, one after another, come to.</summary>
+        /// <summary>What a photo's crops, turns and mirrors, one after another, come to.</summary>
         public static Way Of(HeifGrid grid)
         {
             int width = grid.Width, height = grid.Height;
             (int X, int Y) first = (0, 0), right = (1, 0), down = (0, 1);
-            foreach (var turn in grid.Turns)
+            foreach (var change in grid.Changes)
             {
-                (first, right, down) = turn switch
+                if (change.Crop is { } crop)
                 {
-                    HeifTurn.QuarterLeft => ((first.Y, width - 1 - first.X), (right.Y, -right.X), (down.Y, -down.X)),
-                    HeifTurn.TopToBottom => ((first.X, height - 1 - first.Y), (right.X, -right.Y), (down.X, -down.Y)),
+                    var across = HeifCrop.Along(width, crop.Width, crop.Across);
+                    var along = HeifCrop.Along(height, crop.Height, crop.Down);
+                    first = (first.X - across.First, first.Y - along.First);
+                    (width, height) = (across.Count, along.Count);
+                    continue;
+                }
+                (first, right, down) = change.Kind switch
+                {
+                    HeifChangeKind.QuarterLeft => ((first.Y, width - 1 - first.X), (right.Y, -right.X), (down.Y, -down.X)),
+                    HeifChangeKind.TopToBottom => ((first.X, height - 1 - first.Y), (right.X, -right.Y), (down.X, -down.Y)),
                     _ => ((width - 1 - first.X, first.Y), (-right.X, right.Y), (-down.X, down.Y)),
                 };
-                if (turn == HeifTurn.QuarterLeft) (width, height) = (height, width);
+                if (change.Kind == HeifChangeKind.QuarterLeft) (width, height) = (height, width);
             }
-            return new Way(width, height, Bytes(first), Bytes(right), Bytes(down));
+            // The two corners of what is shown, back where they were in the photo.
+            var (one, other) = (Before(0, 0), Before(width - 1, height - 1));
+            var shown = new Area(Math.Min(one.X, other.X), Math.Min(one.Y, other.Y), Math.Max(one.X, other.X) + 1, Math.Max(one.Y, other.Y) + 1);
+            return new Way(width, height, Bytes(first), Bytes(right), Bytes(down), shown);
 
             int Bytes((int X, int Y) steps) => (steps.Y * width + steps.X) * 3;
+
+            (int X, int Y) Before(int x, int y)
+                => (right.X * (x - first.X) + right.Y * (y - first.Y), down.X * (x - first.X) + down.Y * (y - first.Y));
         }
     }
 }

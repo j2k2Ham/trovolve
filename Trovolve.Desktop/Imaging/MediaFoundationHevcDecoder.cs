@@ -17,11 +17,22 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
     private static readonly Guid VideoDecoders = new("d6c02d4b-6833-45b4-971a-05a4b04bab91");
     private static readonly Guid Video = new("73646976-0000-0010-8000-00aa00389b71");
     private static readonly Guid Hevc = new("43564548-0000-0010-8000-00aa00389b71");
-    // Brightness for every pixel, then both numbers of colour side by side for each two by two.
-    private static readonly Guid Nv12 = new("3231564e-0000-0010-8000-00aa00389b71");
+    // How each kind of numbers is handed back whole. Only 4:2:0 has its colours after its brightness (NV12, and P010 in ten
+    // bits); the rest have them beside each pixel or each two (YUY2 and Y210, AYUV and Y410). Windows offers every one of
+    // them for any picture, and makes the numbers into the kind asked for, so it has to be the picture's own.
+    private static readonly Dictionary<HevcSamples, Guid> Kinds = new()
+    {
+        [new(ChromaSampling.TwoByTwo, 8)] = new("3231564e-0000-0010-8000-00aa00389b71"),
+        [new(ChromaSampling.TwoByTwo, 10)] = new("30313050-0000-0010-8000-00aa00389b71"),
+        [new(ChromaSampling.TwoAcross, 8)] = new("32595559-0000-0010-8000-00aa00389b71"),
+        [new(ChromaSampling.TwoAcross, 10)] = new("30313259-0000-0010-8000-00aa00389b71"),
+        [new(ChromaSampling.EachPixel, 8)] = new("56555941-0000-0010-8000-00aa00389b71"),
+        [new(ChromaSampling.EachPixel, 10)] = new("30313459-0000-0010-8000-00aa00389b71"),
+    };
     private static readonly Guid MajorType = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
     private static readonly Guid Subtype = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
     private static readonly Guid FrameSize = new("1652c33d-d6b2-4012-b834-72030849a37d");
+    private static readonly Guid RowLength = new("644b4e48-1e02-4516-b0eb-c01ca9d49ac6");
 
     private const int Version = 0x00020070, WithoutNetwork = 1;
     // One that answers as it is called (synchronous), Windows' own or an app's, the likeliest first: the one in software,
@@ -113,7 +124,7 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
                     Check(decoder.SetInputType(0, input, 0));
                 }
                 finally { Marshal.ReleaseComObject(input); }
-                AskForNv12(decoder);
+                AskFor(first.Samples, decoder);
                 Check(decoder.ProcessMessage(BeginStreaming, IntPtr.Zero));
                 ready = true;
                 return decoder;
@@ -126,17 +137,18 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
         finally { decoders.ForEach(d => Marshal.ReleaseComObject(d)); }
     }
 
-    private static void AskForNv12(IMFTransform decoder)
+    private static void AskFor(HevcSamples samples, IMFTransform decoder)
     {
+        var wanted = Kinds[samples];
         for (var i = 0; ; i++)
         {
-            // Past the last kind it can give, this fails: then it has no NV12.
+            // Past the last kind it can give, this fails: then it has not the one asked for.
             Check(decoder.GetOutputAvailableType(0, i, out var type));
             try
             {
                 var minor = Subtype;
                 Check(type.GetGUID(ref minor, out var kind));
-                if (kind != Nv12) continue;
+                if (kind != wanted) continue;
                 Check(decoder.SetOutputType(0, type, 0));
                 return;
             }
@@ -171,13 +183,13 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
         Check(decoder.ProcessMessage(Drain, IntPtr.Zero));
         // Everything out, until it asks for more: only then does it take the next picture.
         HevcPicture? picture = null;
-        for (var more = MostAnswers; more > 0 && Next(decoder, ref picture); more--) { }
+        for (var more = MostAnswers; more > 0 && Next(decoder, image.Samples, ref picture); more--) { }
         Check(decoder.ProcessMessage(Flush, IntPtr.Zero));
         return picture ?? throw new UnreadableImageException("Windows' HEVC decoder handed back no picture.");
     }
 
     // Takes what the decoder has ready, keeping the first picture; false once it has nothing more.
-    private static bool Next(IMFTransform decoder, ref HevcPicture? picture)
+    private static bool Next(IMFTransform decoder, HevcSamples samples, ref HevcPicture? picture)
     {
         Check(decoder.GetOutputStreamInfo(0, out var info));
         var (sample, buffer) = Sample(info.Size);
@@ -189,11 +201,11 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
             if (output.Events != IntPtr.Zero) Marshal.Release(output.Events);
             if (result == NeedsMoreInput) return false;
             // Said once the decoder has read the picture's true size.
-            if (result == StreamChanged) AskForNv12(decoder);
+            if (result == StreamChanged) AskFor(samples, decoder);
             else
             {
                 Check(result);
-                picture ??= Read(decoder, sample);
+                picture ??= Read(decoder, samples, sample);
             }
             return true;
         }
@@ -205,15 +217,18 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
         }
     }
 
-    private static HevcPicture Read(IMFTransform decoder, IMFSample sample)
+    private static HevcPicture Read(IMFTransform decoder, HevcSamples samples, IMFSample sample)
     {
         Check(decoder.GetOutputCurrentType(0, out var type));
-        int width, height;
+        int width, height, row;
         try
         {
             var key = FrameSize;
             Check(type.GetUINT64(ref key, out var size));
             (width, height) = ((int)(size >> 32), (int)(uint)size);
+            key = RowLength;
+            // It may not say; and it is negative for a picture whose last row comes first, which no decoder hands back.
+            row = type.GetUINT32(ref key, out var length) >= 0 ? length : 0;
         }
         finally { Marshal.ReleaseComObject(type); }
 
@@ -223,9 +238,11 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
             Check(whole.Lock(out var bytes, out _, out var length));
             try
             {
-                var samples = new byte[length];
-                Marshal.Copy(bytes, samples, 0, length);
-                return HevcPicture.FromNv12(width, height, samples);
+                var numbers = new byte[length];
+                Marshal.Copy(bytes, numbers, 0, length);
+                return samples.Chroma == ChromaSampling.TwoByTwo
+                    ? HevcPicture.FromPlanes(width, height, samples, numbers, row)
+                    : HevcPicture.FromPacked(width, height, samples, numbers, row);
             }
             finally { _ = whole.Unlock(); }
         }

@@ -15,8 +15,10 @@ public class HeifReaderTests
 
     // Greys that say where in the photo they are, so that a picture put together or turned wrongly shows: ten for each
     // column and one for each row, whatever tile they come from.
-    private static StandInHevc Placed(TestHeif heif) => new((image, tile) =>
+    private static StandInHevc Placed(TestHeif heif) => new((image, _) =>
     {
+        // Each says which it is, as those cropped away are not asked for.
+        var tile = image.Picture[^1];
         int left = tile % heif.Grid.Across * image.Width, top = tile / heif.Grid.Across * image.Height;
         var luma = Enumerable.Range(0, image.Width * image.Height).Select(i => (byte)(10 * (left + i % image.Width) + top + i / image.Width)).ToArray();
         return StandInHevc.Even(image.Width, image.Height, 0, 128, 128) with { Luma = luma };
@@ -98,7 +100,7 @@ public class HeifReaderTests
     public async Task A_Decoder_That_Works_In_Larger_Steps_Hands_Back_More_Than_Is_Used(CancellationToken ct)
     {
         var heif = new TestHeif { Size = (3, 3), Tile = (3, 3), Grid = (1, 1) };
-        var hevc = new StandInHevc((_, _) => new HevcPicture(4, 4, [1, 2, 3, 99, 4, 5, 6, 99, 7, 8, 9, 99, 99, 99, 99, 99], [128, 128, 128, 128], [128, 128, 128, 128]));
+        var hevc = new StandInHevc((_, _) => new HevcPicture(4, 4, [1, 2, 3, 99, 4, 5, 6, 99, 7, 8, 9, 99, 99, 99, 99, 99], [128, 128, 128, 128], [128, 128, 128, 128], HevcSamples.Usual));
         await Assert.That(Rows(Read(heif, hevc, ct)!)).IsEqualTo("01 02 03\n04 05 06\n07 08 09");
     }
 
@@ -147,6 +149,241 @@ public class HeifReaderTests
             await Assert.That(Colour(new TestHeif { Boxes = boxes }, StandInHevc.Of(130, 111, 178), ct)).IsEqualTo((expected[0], expected[1], expected[2]));
     }
 
+    // A photo that is one picture and no tiles, of greys that say where they are.
+    private static TestHeif Whole(params List<byte[]> boxes) => new() { Kind = "hvc1", Size = (5, 4), Grid = (1, 1), Boxes = boxes };
+
+    [Test]
+    public async Task A_Photo_That_Is_One_Picture_Is_Read_As_One_In_Tiles_Is(CancellationToken ct)
+    {
+        var heif = Whole();
+        var hevc = Placed(heif);
+        await Assert.That(Rows(Read(heif, hevc, ct)!)).IsEqualTo("00 10 20 30 40\n01 11 21 31 41\n02 12 22 32 42\n03 13 23 33 43");
+        await Assert.That(hevc.Asked.Select(a => (Convert.ToHexString(a.ParameterSets) + "-" + Convert.ToHexString(a.Picture), a.Width, a.Height))).IsEquivalentTo([("00000001070000000108-0000000100", 5, 4)]);
+        // Turned, mirrored and in its own colours as any other.
+        heif = Whole(TestHeif.Turned(1), TestHeif.Mirrored(1), TestHeif.Nclx(1, 13, 1));
+        await Assert.That(Rows(Read(heif, Placed(heif), ct)!)).IsEqualTo("43 42 41 40\n33 32 31 30\n23 22 21 20\n13 12 11 10\n03 02 01 00");
+        await Assert.That(Colour(heif, StandInHevc.Of(76, 85, 255), ct)).IsEqualTo((255, 25, 0));
+    }
+
+    [Test]
+    // The middle; so far from it, right and down or left and up; and half a pixel off it, where the pixel before is the first.
+    [Arguments(3, 2, 0, 0, 1, "11 21 31\n12 22 32")]
+    [Arguments(3, 2, 1, 1, 1, "22 32 42\n23 33 43")]
+    [Arguments(3, 2, -1, -1, 1, "00 10 20\n01 11 21")]
+    [Arguments(4, 2, 0, 0, 1, "01 11 21 31\n02 12 22 32")]
+    [Arguments(8, 4, 1, 0, 2, "11 21 31 41\n12 22 32 42")]
+    // Five halves of a pixel are three, and what lies over the photo's edges is left out.
+    [Arguments(5, 4, 0, 0, 2, "11 21 31\n12 22 32")]
+    [Arguments(3, 2, 2, 1, 1, "32 42\n33 43")]
+    [Arguments(9, 9, 0, 0, 1, "00 10 20 30 40\n01 11 21 31 41\n02 12 22 32 42\n03 13 23 33 43")]
+    public async Task A_Crop_Leaves_What_It_Says(int width, int height, int across, int down, int parts, string expected, CancellationToken ct)
+    {
+        var crop = TestHeif.Cropped(width, height, across, down, parts);
+        var whole = Whole(crop);
+        await Assert.That(Rows(Read(whole, Placed(whole), ct)!)).IsEqualTo(expected);
+        // The same of a photo in tiles, wherever they meet.
+        var tiled = new TestHeif { Size = (5, 4), Tile = (3, 3), Grid = (2, 2), Boxes = [crop] };
+        await Assert.That(Rows(Read(tiled, Placed(tiled), ct)!)).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task A_Crop_Is_Of_The_Photo_As_It_Is_When_Its_Turn_Comes(CancellationToken ct)
+    {
+        // Three wide and two high, one to the right: of the photo as it was coded, and then turned; or of the photo turned.
+        var crop = TestHeif.Cropped(3, 2, across: 1);
+        var heif = Whole(crop, TestHeif.Turned(1));
+        await Assert.That(Rows(Read(heif, Placed(heif), ct)!)).IsEqualTo("41 42\n31 32\n21 22");
+        heif = Whole(TestHeif.Turned(1), crop);
+        await Assert.That(Rows(Read(heif, Placed(heif), ct)!)).IsEqualTo("31 32 33\n21 22 23");
+        heif = Whole(TestHeif.Mirrored(1), crop, TestHeif.Mirrored(0));
+        await Assert.That(Rows(Read(heif, Placed(heif), ct)!)).IsEqualTo("22 12 02\n21 11 01");
+    }
+
+    [Test]
+    public async Task Tiles_Wholly_Cropped_Away_Are_Never_Decoded(CancellationToken ct)
+    {
+        var heif = new TestHeif { Size = (12, 8), Tile = (4, 4), Grid = (3, 2), Boxes = [TestHeif.Cropped(3, 3, across: 2, down: 2)] };
+        var hevc = new StandInHevc((image, _) => StandInHevc.Even(image.Width, image.Height, 5, 128, 128));
+        await Assert.That(Read(heif, hevc, ct)!.Rgb.Length).IsEqualTo(3 * 3 * 3);
+        // From the seventh pixel across and the fifth down: the second row's last two.
+        await Assert.That(hevc.Asked.Select(a => a.Picture[^1])).IsEquivalentTo(new byte[] { 4, 5 }, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments(ChromaSampling.TwoByTwo, 8)]
+    [Arguments(ChromaSampling.TwoAcross, 8)]
+    [Arguments(ChromaSampling.EachPixel, 8)]
+    [Arguments(ChromaSampling.TwoByTwo, 10)]
+    [Arguments(ChromaSampling.TwoAcross, 10)]
+    [Arguments(ChromaSampling.EachPixel, 10)]
+    public async Task Each_Pixel_Takes_Its_Own_Brightness_And_The_Colour_That_Is_Its_Own_Or_Shared(ChromaSampling chroma, int bits, CancellationToken ct)
+    {
+        var samples = new HevcSamples(chroma, bits);
+        int most = (1 << bits) - 1, middle = 1 << (bits - 1);
+        // A grey photo but for one colour, the second across and the second down, which is as red as can be.
+        var hevc = new StandInHevc((image, _) =>
+        {
+            int across = image.Samples.Across(image.Width), down = image.Samples.Down(image.Height);
+            return new HevcPicture(image.Width, image.Height, StandInHevc.Plane(samples, Enumerable.Repeat(most * 2 / 5, image.Width * image.Height)),
+                StandInHevc.Plane(samples, Enumerable.Repeat(middle, across * down)), StandInHevc.Plane(samples, Enumerable.Range(0, across * down).Select(i => i == across + 1 ? most : middle)), samples);
+        });
+        foreach (var heif in new[] { new TestHeif { Kind = "hvc1", Size = (6, 5) }, new TestHeif { Size = (6, 5), Tile = (6, 5), Grid = (1, 1) } })
+        {
+            heif.Coding = ((int)chroma, bits, bits);
+            var picture = Read(heif, hevc, ct)!;
+            await Assert.That(hevc.Asked[^1].Samples).IsEqualTo(samples);
+            var red = Enumerable.Range(0, 30).Where(i => picture.Rgb[i * 3] != picture.Rgb[i * 3 + 2]).Select(i => (i % 6, i / 6));
+            await Assert.That(red).IsEquivalentTo(chroma switch
+            {
+                ChromaSampling.TwoByTwo => [(2, 2), (3, 2), (2, 3), (3, 3)],
+                ChromaSampling.TwoAcross => [(2, 1), (3, 1)],
+                _ => new[] { (1, 1) },
+            });
+            await Assert.That(picture.Rgb[2]).IsEqualTo((byte)102);
+        }
+    }
+
+    [Test]
+    public async Task A_Crop_From_The_Second_Of_Two_Pixels_Keeps_Their_Colour(CancellationToken ct)
+    {
+        // Red from the third pixel on, and the photo from the second.
+        var hevc = new StandInHevc((_, _) => new HevcPicture(6, 1, [100, 100, 100, 100, 100, 100], [128, 128, 128], [128, 228, 128], HevcSamples.Usual));
+        var picture = Read(new TestHeif { Kind = "hvc1", Size = (6, 1), Boxes = [TestHeif.Cropped(3, 1)] }, hevc, ct)!;
+        await Assert.That(Rows(picture)).IsEqualTo("100 240 240");
+        picture = Read(new TestHeif { Kind = "hvc1", Size = (6, 1), Boxes = [TestHeif.Cropped(2, 1, across: -1)] }, hevc, ct)!;
+        await Assert.That(Rows(picture)).IsEqualTo("100 240");
+    }
+
+    [Test]
+    public async Task Numbers_Of_Another_Kind_Than_The_File_Says_Make_The_Photo_Unreadable(CancellationToken ct)
+    {
+        foreach (var other in new HevcSamples[] { new(ChromaSampling.TwoAcross, 8), new(ChromaSampling.TwoByTwo, 10) })
+            await Assert.That(() => Read(new TestHeif(), new StandInHevc((image, _) => StandInHevc.Even(image.Width, image.Height, 1, 1, 1, other)), ct)).ThrowsExactly<UnreadableImageException>();
+    }
+
+    [Test]
+    public async Task Without_A_Colour_Box_The_Pictures_Own_Words_Say_The_Matrix_And_Range(CancellationToken ct)
+    {
+        foreach (var kind in new[] { "grid", "hvc1" })
+        {
+            await Assert.That(Colour(Saying(new() { Colours = (1, 13, 1) }), StandInHevc.Of(76, 85, 255), ct)).IsEqualTo((255, 25, 0));
+            await Assert.That(Colour(Saying(new() { Colours = (1, 13, 6), Full = false }), StandInHevc.Of(235, 128, 128), ct)).IsEqualTo((255, 255, 255));
+            // It names no matrix, but its range.
+            await Assert.That(Colour(Saying(new() { Colours = null, Full = false }), StandInHevc.Of(235, 128, 128), ct)).IsEqualTo((255, 255, 255));
+            await Assert.That(Colour(Saying(new() { Colours = null, Full = true }), StandInHevc.Of(76, 85, 255), ct)).IsEqualTo((254, 0, 0));
+            // Display P3, as no box says so.
+            await Assert.That(Colour(Saying(new() { Colours = (12, 13, 6) }), StandInHevc.Of(130, 111, 178), ct)).IsNotEqualTo((200, 100, 100));
+            // A profile says the colours, and not how they were made into these numbers.
+            var srgb = ColorProfiles.SRGB.ToByteArray()!;
+            await Assert.That(Colour(Saying(new() { Colours = (12, 13, 6), Full = false }, TestHeif.Profile(srgb)), StandInHevc.Of(235, 128, 128), ct)).IsEqualTo((255, 255, 255));
+
+            TestHeif Saying(TestSequence sequence, params List<byte[]> boxes) => new() { Kind = kind, Told = sequence.Write(), Boxes = boxes };
+        }
+    }
+
+    [Test]
+    public async Task Where_The_Box_And_The_Picture_Disagree_The_Box_Wins(CancellationToken ct)
+    {
+        var told = new TestSequence { Colours = (12, 13, 1), Full = false }.Write();
+        foreach (var heif in new TestHeif[] { new() { Boxes = [TestHeif.Nclx(1, 13, 6)] }, new() { TileBoxes = [TestHeif.Nclx(1, 13, 6)] }, new() { Kind = "hvc1", Boxes = [TestHeif.Nclx(1, 13, 6)] } })
+        {
+            heif.Told = told;
+            await Assert.That(Colour(heif, StandInHevc.Of(76, 85, 255), ct)).IsEqualTo((254, 0, 0));
+        }
+        // What the box leaves unsaid, the picture says: its matrix, though never its primaries.
+        await Assert.That(Colour(new TestHeif { Boxes = [TestHeif.Nclx(2, 2, 2)], Told = told }, StandInHevc.Of(76, 85, 255), ct)).IsEqualTo((255, 25, 0));
+        // The photo's own profile, and the numbers its tiles name.
+        var heic = new TestHeif { Boxes = [TestHeif.Profile(ColorProfiles.SRGB.ToByteArray()!)], TileBoxes = [TestHeif.Nclx(12, 13, 1)] };
+        await Assert.That(Colour(heic, StandInHevc.Of(76, 85, 255), ct)).IsEqualTo((255, 25, 0));
+    }
+
+    /// <summary>Photos whose light goes further than a standard one's.</summary>
+    public static IEnumerable<Func<FileCase>> Hdr()
+    {
+        foreach (var (name, transfer) in new[] { ("PQ", 16), ("HLG", 18) })
+        {
+            yield return () => new($"{name} in its colour box", new TestHeif { Boxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
+            yield return () => new($"{name} in its tiles' colour box", new TestHeif { Coding = (2, 10, 10), TileBoxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
+            yield return () => new($"{name} in the picture's own words", new TestHeif { Kind = "hvc1", Told = new TestSequence { Colours = (9, transfer, 9) }.Write() }.Write());
+            yield return () => new($"{name} in its tiles' own words", new TestHeif { Told = new TestSequence { Colours = (9, transfer, 9) }.Write() }.Write());
+            yield return () => new($"{name} where its box does not say", new TestHeif { Boxes = [TestHeif.Nclx(9, 2, 9)], Told = new TestSequence { Colours = (9, transfer, 9) }.Write() }.Write());
+            // Left to the system for another reason, were it not for its light.
+            yield return () => new($"{name} in a picture made of another", new TestHeif { Kind = "iden", TileBoxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
+            yield return () => new($"{name} in twelve bits", new TestHeif { Coding = (2, 12, 12), Boxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
+            yield return () => new($"{name} with transparency", new TestHeif { Beside = "urn:mpeg:hevc:2015:auxid:1", Boxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
+        }
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Hdr))]
+    public async Task An_Hdr_Photo_Is_Not_Read_And_Not_Left_To_The_System_Either(FileCase file, CancellationToken ct)
+    {
+        var hevc = StandInHevc.Of(1, 2, 3);
+        await Assert.That(() => new HeifReader(hevc).Read(file.File, ct)).ThrowsExactly<UnreadableImageException>().WithMessage(HeifReader.HdrIsNotRead);
+        await Assert.That(hevc.Asked).IsEmpty();
+    }
+
+    [Test]
+    public async Task Neither_Ten_Bits_Nor_A_Gain_Map_Nor_A_Picture_Its_Box_Speaks_For_Makes_A_Photo_Hdr(CancellationToken ct)
+    {
+        var heif = new TestHeif { Coding = (1, 10, 10), Beside = "urn:com:apple:photo:2020:aux:hdrgainmap", Boxes = [TestHeif.Nclx(1, 13, 6)], Told = new TestSequence { Colours = (9, 16, 9) }.Write() };
+        await Assert.That(Colour(heif, StandInHevc.Of(1023, 512, 512), ct)).IsEqualTo((255, 255, 255));
+    }
+
+    /// <summary>What a real picture may say of itself before its colours, named in the test's title.</summary>
+    public static IEnumerable<Func<FileCase>> Sequences()
+    {
+        yield return () => new("nothing out of the way", new TestSequence().Write());
+        yield return () => new("layers with profiles and levels of their own", new TestSequence { Layers = [(true, true), (false, true), (true, false), (false, false)] }.Write());
+        yield return () => new("the last layer speaking for all", new TestSequence { Layers = [(true, true), (true, true)], EachLayer = false }.Write());
+        yield return () => new("a colour for each pixel", new TestSequence { Chroma = 3 }.Write());
+        yield return () => new("a crop", new TestSequence { Cropped = true }.Write());
+        yield return () => new("the usual scaling", new TestSequence { OwnScaling = false }.Write());
+        yield return () => new("scaling of its own", new TestSequence { OwnScaling = true }.Write());
+        yield return () => new("blocks not compressed", new TestSequence { Uncompressed = true }.Write());
+        yield return () => new("sets of pictures, as a film has", new TestSequence { Films = [(2, 1, null), (0, 0, [true, false, true, true]), (1, 0, null), (0, 0, [true, true])] }.Write());
+        yield return () => new("pictures kept for long", new TestSequence { KeptLong = 3 }.Write());
+        yield return () => new("the shape of its pixels", new TestSequence { PixelShape = 1 }.Write());
+        yield return () => new("the shape of its pixels in numbers", new TestSequence { PixelShape = 255 }.Write());
+        yield return () => new("edges a television may hide", new TestSequence { Edges = true }.Write());
+        yield return () => new("everything", new TestSequence { Layers = [(true, false)], Chroma = 3, Cropped = true, OwnScaling = true, Uncompressed = true, Films = [(1, 1, null), (0, 0, [false, true, true])], KeptLong = 2, PixelShape = 255, Edges = true }.Write());
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Sequences))]
+    public async Task A_Pictures_Colours_Are_Found_Whatever_It_Says_Before_Them(FileCase told)
+    {
+        var colour = HeifFile.Read(new TestHeif { Told = told.File }.Write()).Colour;
+        await Assert.That((colour.Primaries, colour.Transfer, colour.Matrix, colour.IsFullRange, colour.Profile is null)).IsEqualTo((1, 13, 6, true, true));
+    }
+
+    [Test]
+    public async Task A_Real_Pictures_Own_Words_Are_Read()
+    {
+        // From an HEIC Android wrote (cts/tests/tests/graphics/res/raw/heifwriter_input.heic, Apache-2.0).
+        var told = Convert.FromHexString("420101016000000300B0000003000003005DA004020080596BB9324BB94828303017685094");
+        var colour = HeifFile.Read(new TestHeif { Told = told }.Write()).Colour;
+        await Assert.That((colour.Primaries, colour.Transfer, colour.Matrix, colour.IsFullRange)).IsEqualTo((5, 6, 6, false));
+    }
+
+    /// <summary>Words of a picture that make no sense, or stop, named in the test's title.</summary>
+    public static IEnumerable<Func<FileCase>> Nonsense()
+    {
+        yield return () => new("nothing at all", []);
+        yield return () => new("cut short before its colours", new TestSequence().Write()[..24]);
+        yield return () => new("more layers than there can be", new TestSequence { LayersSaid = 7 }.Write());
+        yield return () => new("a number that never ends", new TestSequence { Endless = true }.Write());
+        yield return () => new("more sets of pictures than there can be", new TestSequence { FilmsSaid = 65 }.Write());
+        yield return () => new("a set of more pictures than there can be", new TestSequence { Films = [(17, 0, null)] }.Write());
+        yield return () => new("a set of more pictures after it than there can be", new TestSequence { Films = [(0, 17, null)] }.Write());
+        yield return () => new("more pictures kept for long than there can be", new TestSequence { KeptLong = 33 }.Write());
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Nonsense))]
+    public async Task A_Picture_Whose_Words_Make_No_Sense_Is_Read_As_One_That_Says_Nothing(FileCase told, CancellationToken ct)
+        => await Assert.That(Colour(new TestHeif { Told = told.File }, StandInHevc.Of(76, 85, 255), ct)).IsEqualTo((254, 0, 0));
+
     [Test]
     public async Task What_Is_Beside_The_Photo_Is_Never_Read(CancellationToken ct)
     {
@@ -171,20 +408,23 @@ public class HeifReaderTests
     /// <summary>Good files the reader leaves to the system.</summary>
     public static IEnumerable<Func<FileCase>> Refused()
     {
-        yield return () => new("one picture and no tiles", new TestHeif { Kind = "hvc1" }.Write());
         yield return () => new("a picture made of another", new TestHeif { Kind = "iden" }.Write());
+        yield return () => new("pictures laid over one another", new TestHeif { Kind = "iovl" }.Write());
+        yield return () => new("a picture in another coding", new TestHeif { Kind = "av01" }.Write());
         yield return () => new("tiles in another coding", new TestHeif { TileKind = "av01" }.Write());
-        yield return () => new("tiles of ten bits", new TestHeif { Coding = (1, 10, 8) }.Write());
-        yield return () => new("colours of ten bits", new TestHeif { Coding = (1, 8, 10) }.Write());
-        yield return () => new("4:2:2 samples", new TestHeif { Coding = (2, 8, 8) }.Write());
-        yield return () => new("a crop", new TestHeif { Boxes = [TestHeif.Box("clap", new byte[32])] }.Write());
+        yield return () => new("brightness of ten bits and colours of eight", new TestHeif { Coding = (1, 10, 8) }.Write());
+        yield return () => new("colours of ten bits and brightness of eight", new TestHeif { Coding = (1, 8, 10) }.Write());
+        yield return () => new("twelve bits", new TestHeif { Coding = (1, 12, 12) }.Write());
+        yield return () => new("no colours at all", new TestHeif { Coding = (0, 8, 8) }.Write());
+        yield return () => new("no colours at all, in one picture", new TestHeif { Kind = "hvc1", Coding = (0, 8, 8) }.Write());
+        yield return () => new("tiles cropped one by one", new TestHeif { TileBoxes = [TestHeif.Cropped(2, 2)] }.Write());
         yield return () => new("something it must understand and does not", new TestHeif { Boxes = [TestHeif.Box("new!", [1])] }.Write());
+        yield return () => new("something of one picture it must understand and does not", new TestHeif { Kind = "hvc1", Boxes = [TestHeif.Box("new!", [1])] }.Write());
         yield return () => new("tiles turned one by one", new TestHeif { TileBoxes = [TestHeif.Turned(1)] }.Write());
         yield return () => new("transparency", new TestHeif { Beside = "urn:mpeg:hevc:2015:auxid:1" }.Write());
         yield return () => new("transparency by its newer name", new TestHeif { Beside = "urn:mpeg:mpegB:cicp:systems:auxiliary:alpha" }.Write());
+        yield return () => new("transparency of one picture", new TestHeif { Kind = "hvc1", Beside = "urn:mpeg:hevc:2015:auxid:1" }.Write());
         yield return () => new("transparency, its name running to the box's end", new TestHeif { Beside = "urn:mpeg:hevc:2015:auxid:1", BesideEnds = false }.Write());
-        yield return () => new("PQ", new TestHeif { Boxes = [TestHeif.Nclx(9, 16, 9)] }.Write());
-        yield return () => new("HLG", new TestHeif { Boxes = [TestHeif.Nclx(9, 18, 9)] }.Write());
         yield return () => new("an unknown matrix", new TestHeif { Boxes = [TestHeif.Nclx(1, 13, 8)] }.Write());
         yield return () => new("an unusable profile", new TestHeif { Boxes = [TestHeif.Profile([1, 2, 3])] }.Write());
         yield return () => new("a grid in many colours, by its profile's other name", new TestHeif { Boxes = [TestHeif.Box("colr", "rICC"u8.ToArray(), [1, 2, 3])] }.Write());
@@ -243,6 +483,16 @@ public class HeifReaderTests
         yield return () => new("a tile too many", new TestHeif { Tied = 3 }.Write());
         yield return () => new("tiles that do not cover it", new TestHeif { Size = (9, 4) }.Write());
         yield return () => new("tiles that do not reach its foot", new TestHeif { Size = (6, 5) }.Write());
+        yield return () => new("tiles described in one byte", new TestHeif { Description = [0] }.Write());
+        yield return () => new("a wide description of the tiles cut short", new TestHeif { Description = [0, 1, 0, 1, 0, 0, 0, 6] }.Write());
+        yield return () => new("a crop of nothing", new TestHeif { Boxes = [TestHeif.Cropped(0, 4)] }.Write());
+        yield return () => new("a crop of no height", new TestHeif { Boxes = [TestHeif.Cropped(4, 0)] }.Write());
+        yield return () => new("a crop in noughts of a pixel", new TestHeif { Boxes = [TestHeif.Cropped(4, 4, parts: 0)] }.Write());
+        yield return () => new("a crop beside the photo", new TestHeif { Boxes = [TestHeif.Cropped(2, 2, across: 40)] }.Write());
+        yield return () => new("a crop above the photo", new TestHeif { Boxes = [TestHeif.Cropped(2, 2, down: -40)] }.Write());
+        yield return () => new("a crop cut short", new TestHeif { Boxes = [TestHeif.Box("clap", [0, 0, 0, 1])] }.Write());
+        yield return () => new("one picture wider than any read", new TestHeif { Kind = "hvc1", Size = (DecodedPicture.MaxEdge + 1, 4) }.Write());
+        yield return () => new("one picture of nothing", new TestHeif { Kind = "hvc1", Size = (0, 0) }.Write());
         yield return () => new("no width", new TestHeif { Size = (0, 4) }.Write());
         yield return () => new("no height", new TestHeif { Size = (6, 0) }.Write());
         yield return () => new("tiles of no width", new TestHeif { Tile = (0, 4) }.Write());
@@ -335,10 +585,15 @@ public class HeifReaderTests
     public async Task A_File_Cut_Short_Or_Changed_Anywhere_Is_Read_Left_Or_Unreadable_And_Nothing_Else(CancellationToken ct)
     {
         var random = new Random(176);
-        foreach (var good in new[] { new TestHeif { Boxes = [TestHeif.Nclx(12, 1, 6), TestHeif.Turned(3)], Beside = "gain" }.Write(), new TestHeif { Wide = true, Boxes = [TestHeif.Mirrored(1)] }.Write() })
+        foreach (var good in new[]
+        {
+            new TestHeif { Boxes = [TestHeif.Nclx(12, 1, 6), TestHeif.Turned(3)], Beside = "gain" }.Write(),
+            new TestHeif { Wide = true, Boxes = [TestHeif.Mirrored(1)] }.Write(),
+            new TestHeif { Kind = "hvc1", Coding = (2, 10, 10), Boxes = [TestHeif.Cropped(3, 3), TestHeif.Turned(1)], Told = new TestSequence { Films = [(1, 1, null), (0, 0, [true, false, true])] }.Write() }.Write(),
+        })
         {
             for (var length = 0; length < good.Length; length++) Try(good[..length]);
-            for (var i = 0; i < 20_000; i++)
+            for (var i = 0; i < 15_000; i++)
             {
                 var changed = good.ToArray();
                 for (var n = random.Next(1, 4); n > 0; n--) changed[random.Next(changed.Length)] = (byte)random.Next(256);
@@ -350,7 +605,7 @@ public class HeifReaderTests
         {
             ct.ThrowIfCancellationRequested();
             // A decoder that is asked for a size of the file's making, and has none of it.
-            var hevc = new StandInHevc((image, _) => image is { Width: <= 64, Height: <= 64 } ? StandInHevc.Even(image.Width, image.Height, 9, 9, 9) : throw new UnreadableImageException("Too large for a test."));
+            var hevc = new StandInHevc((image, _) => image is { Width: <= 64, Height: <= 64 } ? StandInHevc.Even(image.Width, image.Height, 9, 9, 9, image.Samples) : throw new UnreadableImageException("Too large for a test."));
             // Any other error ends the test.
             try { new HeifReader(hevc).Read(file, ct); }
             catch (UnreadableImageException) { }

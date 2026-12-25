@@ -1,4 +1,5 @@
 using Trovolve.Desktop.Imaging;
+using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 
@@ -41,18 +42,31 @@ public class WindowsPictureDecoderTests
         await Assert.That((jpeg.Rgb[0], jpeg.ReadBy)).IsEqualTo(((byte)7, (string?)null));
         await Assert.That(wic.Asked).IsEquivalentTo([PictureFormat.Jpeg]);
         // Not a name a library may already hold, from when Windows read HEIC itself.
-        await Assert.That(decoder.Names).IsEquivalentTo(["Windows, Trovolve's HEIC and colours", "Windows, its own HEIC", "WIC's colours"], CollectionOrdering.Matching);
+        await Assert.That(decoder.Names).IsEquivalentTo(["Windows, Trovolve's HEIC and colours", "Windows, its own HEIF", "WIC's colours"], CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task A_Heic_The_Reader_Leaves_Goes_To_Windows_Under_A_Name_Of_Its_Own(CancellationToken ct)
     {
-        var file = new TestHeif { Coding = (1, 10, 10) }.Write();
+        var file = new TestHeif { Kind = "iden" }.Write();
         var read = await new WindowsPictureDecoder(StandInHevc.Of(9, 128, 128), new StandInWic()).DecodeAsync(file, PictureFormat.Heic, ct);
-        await Assert.That((read.Rgb[0], read.ReadBy, read.MatchesByPixels)).IsEqualTo(((byte)7, "Windows, its own HEIC", true));
+        await Assert.That((read.Rgb[0], read.ReadBy, read.MatchesByPixels)).IsEqualTo(((byte)7, "Windows, its own HEIF", true));
         // Unless Windows had to convert its colours too, which is never to be compared.
         read = await new WindowsPictureDecoder(StandInHevc.Of(9, 128, 128), new StandInWic("WIC's colours")).DecodeAsync(file, PictureFormat.Heic, ct);
         await Assert.That((read.ReadBy, read.MatchesByPixels)).IsEqualTo(("WIC's colours", false));
+    }
+
+    [Test]
+    public async Task An_Hdr_Photo_Is_Never_Left_To_Windows_Which_Would_Make_Its_Own_Of_It(CancellationToken ct)
+    {
+        var wic = new StandInWic();
+        var decoder = new WindowsPictureDecoder(StandInHevc.Of(9, 128, 128), wic);
+        foreach (var kind in new[] { "grid", "hvc1", "iden" })
+        {
+            var refused = await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => decoder.DecodeAsync(new TestHeif { Kind = kind, Boxes = [TestHeif.Nclx(9, 16, 9)] }.Write(), PictureFormat.Heic, ct));
+            await Assert.That(refused!.Message).IsEqualTo(HeifReader.HdrIsNotRead);
+        }
+        await Assert.That(wic.Asked).IsEmpty();
     }
 
     [Test]

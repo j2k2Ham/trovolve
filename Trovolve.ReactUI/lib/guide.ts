@@ -104,6 +104,7 @@ export const GUIDE: GuideTopic[] = [
         heading: 'While it runs',
         text: [
           'The screen shows how far the scan has got, how many files are done and roughly how long is left. **Show full log** shows what it is doing, line by line.',
+          'A scan takes in pictures (JPEG, PNG, GIF, BMP, TIFF, WebP and HEIC, whose files may also end in .heif, or in .hif from a camera) and videos (MOV, MP4, M4V and 3GP).',
           'A first scan reads every file, which takes minutes for some thousands of files; HEIC pictures take the longest. Later scans skip every file that has not changed, so they are much quicker.',
           'A scan runs in the background. You can go to Organize meanwhile, and if the page is loaded again it picks the scan up where it is. When the scan finishes, a message says how many groups it found and the results are shown.',
         ],
@@ -515,13 +516,20 @@ export const GUIDE: GuideTopic[] = [
     only: COMPUTER,
     title: 'If something looks wrong',
     summary: 'What the commonest puzzles mean, and what to do about them.',
-    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'heic', 'iphone photos', 'extension', 'microsoft store', 'unreadable'],
+    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'heic', 'iphone photos', 'extension', 'microsoft store', 'unreadable', 'hif', 'heif', 'camera', 'canon', 'sony', 'fujifilm', 'nikon', 'hdr'],
     sections: [
       {
         heading: 'Photos from an iPhone cannot be read on Windows',
         text: [
-          'iPhones save photos as HEIC, which Trovolve reads on Windows with **HEVC Video Extensions** from the Microsoft Store. A few HEIC pictures, such as some cameras’ own, need **HEIF Image Extensions** too. Without them such a photo is unreadable, and the scan’s log says which to install. Install it, then scan again: the photos are read at once. A Mac reads HEIC as it is.',
+          'iPhones save photos as HEIC, which Trovolve reads on Windows with **HEVC Video Extensions** from the Microsoft Store. A few HEIC pictures, such as one with see-through parts, need **HEIF Image Extensions** too. Without them such a photo is unreadable, and the scan’s log says which to install. Install it, then scan again: the photos are read at once. A Mac reads HEIC as it is.',
           'WebP and AVIF pictures need extensions of their own, **Webp Image Extensions** and **AV1 Video Extension**, which the log names the same way.',
+        ],
+      },
+      {
+        heading: 'Photos from a camera (.HIF)',
+        text: [
+          'Canon, Sony, Fujifilm, Nikon and other cameras can save photos as HEIF, whose files end in .HIF. Trovolve scans, matches and shows them like any other photo. On Windows they need **HEVC Video Extensions**, as an iPhone’s do.',
+          'An HDR photo (one a camera saved in **PQ** or **HLG**) cannot be read on Windows yet. It counts as unreadable, stays where it is, and the scan’s log says why. Set the camera to its standard range, or save a JPEG beside it, to have Trovolve compare such photos.',
         ],
       },
       {
@@ -1016,6 +1024,7 @@ export const GUIDE: GuideTopic[] = [
           'At the top of **Duplicates**, **Delete all duplicates** deletes every copy in every group, keeping the best copy of each, after a question saying how many go and how much they take.',
           'Similar shots are different pictures, so they are never deleted all at once: go through them a group at a time.',
           'The foot of Clean up says when Trovolve last read your library, and **Scan again** reads it again. A scan reads only what has changed since.',
+          'A scan takes in every picture and video in your library, a camera’s HEIF photos (.HIF) among them.',
           'Now and then an update of Trovolve reads pictures in a new way. A message then says once that the next scan reads every picture again, so it takes longer. Until then Clean up keeps the results you had, and what you marked keep stays marked.',
           'While any picture is still to be read again, as when that scan is stopped part way, Clean up says how many at its top, with **Scan again** to finish. Until then some duplicates may be missing.',
         ],

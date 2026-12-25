@@ -28,7 +28,7 @@ public class HeifReaderBenchmarks
         byte[] luma = new byte[512 * 512], cb = new byte[256 * 256], cr = new byte[256 * 256];
         for (var i = 0; i < luma.Length; i++) luma[i] = (byte)(128 + 60 * Math.Sin(i % 512 / 80.0) + random.Next(-6, 7));
         for (var i = 0; i < cb.Length; i++) (cb[i], cr[i]) = ((byte)(120 + i % 256 / 16), (byte)(130 + i / 256 / 16));
-        var tile = new HevcPicture(512, 512, luma, cb, cr);
+        var tile = new HevcPicture(512, 512, luma, cb, cr, HevcSamples.Usual);
         _reader = new HeifReader(new StandInHevc((_, _) => tile));
     }
 
