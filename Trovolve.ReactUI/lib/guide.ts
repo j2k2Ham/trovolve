@@ -1458,7 +1458,7 @@ export const GUIDE: GuideTopic[] = [
       {
         only: IOS,
         tips: [
-          '**To sign in with Google or Apple**, tap **Continue with Google** or **Continue with Apple**. iOS asks whether Trovolve may use the web site to sign in: tap **Continue**. Their page opens over Trovolve, and closes by itself once you have signed in; close it yourself to give up. We never see your Google or Apple password. If you already have an account with the same email address, this opens that one.',
+          '**To sign in with Google or Apple**, tap **Continue with Google** or **Continue with Apple**. iOS asks whether Trovolve may use the web site to sign in: tap **Continue**. Their page opens over Trovolve, and closes by itself once you have signed in; close it yourself to give up. For Apple, iOS can show its own panel instead, where Face ID, Touch ID or your passcode is enough. We never see your Google or Apple password. If you already have an account with the same email address, this opens that one.',
         ],
       },
       {
