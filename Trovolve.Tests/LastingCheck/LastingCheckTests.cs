@@ -52,7 +52,9 @@ public class LastingCheckTests
         });
 
         var score = DecoderScore.Of($"{name} on {RuntimeInformation.OSDescription}, {RuntimeInformation.OSArchitecture}", pictures, readings, unread,
-            jpegInHardware: OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64);
+            jpegInHardware: OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64,
+            heicInSoftware: OperatingSystem.IsMacOS() && IsVirtualMac(),
+            systemConvertsTables: OperatingSystem.IsMacOS());
         await File.WriteAllTextAsync(Path.Combine(folder, "score.md"), score.Report, ct);
         Console.WriteLine(score.Report);
 
@@ -119,6 +121,16 @@ public class LastingCheckTests
     // the Display P3 profile the stand-in originals carry, and Trovolve's own conversion never checks itself.
     private static async Task<MagickPictureDecoder> MagickAsync(StandInSet set, CancellationToken ct)
         => new(new ColorProfile(HeicColour.Profile(await set.ReadAsync("originals/IMG_3043.HEIC", ct))!));
+
+    // Whether macOS says it runs in a virtual machine, as GitHub's does. One that will not say is held to a real Mac's bars.
+    private static bool IsVirtualMac()
+    {
+        nint size = sizeof(int);
+        return sysctlbyname("kern.hv_vmm_present", out var present, ref size, IntPtr.Zero, 0) == 0 && present == 1;
+    }
+
+    [DllImport("libc", ExactSpelling = true)]
+    private static extern int sysctlbyname([MarshalAs(UnmanagedType.LPStr)] string name, out int value, ref nint size, IntPtr newValue, nint newSize);
 
     private static string Checksum(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 

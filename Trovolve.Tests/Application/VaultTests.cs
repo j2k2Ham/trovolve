@@ -458,7 +458,8 @@ public sealed class VaultTests : IDisposable
         {
             await channel.SendAsync(new JsonObject { ["t"] = "file", ["size"] = wrong == "more" ? 2 : bytes.Length }, ct);
             await channel.SendDataAsync(wrong == "damaged" ? "SEALED"u8.ToArray() : bytes, ct);
-            await channel.SendAsync(new JsonObject { ["t"] = "end", ["sha256"] = wrong == "end" ? new string('0', 64) : sha }, ct);
+            // One already found wrong has made the phone hang up, so there may be nobody left to tell.
+            if (wrong is "end" or "well") await channel.SendAsync(new JsonObject { ["t"] = "end", ["sha256"] = wrong == "end" ? new string('0', 64) : sha }, ct);
         }
         if (wrong == "well")
         {

@@ -61,13 +61,15 @@ internal sealed class DecoderScore
     /// <param name="readings">The decoder's readings, by file.</param>
     /// <param name="unread">Why each other file could not be read.</param>
     /// <param name="jpegInHardware">Whether it reads a JPEG in hardware, and so a little apart from formats read in software, as ImageIO does on Apple silicon.</param>
+    /// <param name="heicInSoftware">Whether it reads a HEIC in software all the same, as ImageIO does on a virtual Mac. Never a real one, which reads both in hardware.</param>
+    /// <param name="systemConvertsTables">Whether the system converts a colour profile built on tables its own way, as ImageIO does. Never Windows, where Trovolve converts them itself because WIC makes duplicates of such copies (issue 88).</param>
     public static DecoderScore Of(string decoder, IReadOnlyList<StandInPicture> pictures, IReadOnlyDictionary<string, Reading> readings,
-        IReadOnlyDictionary<string, string> unread, bool jpegInHardware = false)
+        IReadOnlyDictionary<string, string> unread, bool jpegInHardware = false, bool heicInSoftware = false, bool systemConvertsTables = false)
     {
         var score = new DecoderScore();
         var skipped = score.HoldReadable(pictures, unread);
         var read = pictures.Where(p => readings.ContainsKey(p.File)).ToList();
-        var compared = score.HoldPairs(decoder, read, readings, jpegInHardware);
+        var compared = score.HoldPairs(decoder, read, readings, jpegInHardware, heicInSoftware, systemConvertsTables);
         score.HoldSharpness(read, readings);
         score.Report = score.Written(decoder, read, readings, skipped, compared);
         return score;
@@ -89,7 +91,8 @@ internal sealed class DecoderScore
         return lines;
     }
 
-    private int HoldPairs(string decoder, List<StandInPicture> read, IReadOnlyDictionary<string, Reading> readings, bool jpegInHardware)
+    private int HoldPairs(string decoder, List<StandInPicture> read, IReadOnlyDictionary<string, Reading> readings,
+        bool jpegInHardware, bool heicInSoftware, bool systemConvertsTables)
     {
         var files = read.Select(p => p.File).ToHashSet();
         var captures = read.Select(p => StandInSet.CaptureOf(p.File, files)).ToList();
@@ -101,7 +104,8 @@ internal sealed class DecoderScore
             {
                 compared++;
                 var pair = $"{read[i].File} and {read[j].File}";
-                if (captures[i] is not null && captures[i] == captures[j]) HoldOneCapture(pair, magick[i], magick[j], system[i], system[j]);
+                var oneCapture = captures[i] is not null && captures[i] == captures[j];
+                if (oneCapture) HoldOneCapture(pair, magick[i], magick[j], system[i], system[j]);
 
                 MatchKind? theirs = PhotoMatcher.Compare(magick[i], magick[j])?.Kind, ours = PhotoMatcher.Compare(system[i], system[j])?.Kind;
                 if (theirs == ours) continue;
@@ -113,9 +117,13 @@ internal sealed class DecoderScore
                 }
                 // The shift of the hardware's reading cancels between two JPEGs but not against a format read in software.
                 else if (jpegInHardware && read[i].Format == PictureFormat.Jpeg != (read[j].Format == PictureFormat.Jpeg)
-                    && IsLosslessOrPalette(read[i].Format == PictureFormat.Jpeg ? read[j].Format : read[i].Format)
+                    && IsReadInSoftware(read[i].Format == PictureFormat.Jpeg ? read[j].Format : read[i].Format, heicInSoftware)
                     && theirs == MatchKind.SamePicture && ours == MatchKind.Similar)
                     _allowed.Add($"{line}, one read in hardware and one in software");
+                // Two copies of one capture are duplicates in truth, so finding them so can lose no photo.
+                else if (systemConvertsTables && oneCapture && (StandInSet.IsInTableProfile(read[i].File) || StandInSet.IsInTableProfile(read[j].File))
+                    && theirs == MatchKind.Similar && ours == MatchKind.SamePicture)
+                    _allowed.Add($"{line}, copies of one capture, one in a profile built on tables");
                 else _broken.Add(line);
             }
         if (atALimit * OnePairIn > compared) _broken.Add($"{atALimit} of {compared:N0} pairs differ within {Margin * 100:0}% of a limit, more than 1 in {OnePairIn:N0}");
@@ -136,10 +144,11 @@ internal sealed class DecoderScore
             .Where(p => !(Math.Abs(p.Share - 1) <= SharpnessShare))
             .Select(p => $"{p.File}: sharpness {Text(p.Share)} of Magick.NET's, not within {SharpnessShare * 100:0}%"));
 
-    // Formats ImageIO reads in software where it reads a JPEG in hardware. HEIC is not among them: a real Mac reads it in
-    // hardware too, and it has met the bar beside a JPEG on every Mac measured.
-    private static bool IsLosslessOrPalette(PictureFormat format)
-        => format is PictureFormat.Png or PictureFormat.Bmp or PictureFormat.Tiff or PictureFormat.Gif or PictureFormat.WebP;
+    // Formats ImageIO reads in software where it reads a JPEG in hardware. HEIC is among them on a virtual Mac only: a real
+    // one reads it in hardware too, and is held to every pair of a HEIC and a JPEG.
+    private static bool IsReadInSoftware(PictureFormat format, bool heicInSoftware)
+        => format is PictureFormat.Png or PictureFormat.Bmp or PictureFormat.Tiff or PictureFormat.Gif or PictureFormat.WebP
+            || (heicInSoftware && format == PictureFormat.Heic);
 
     // Whether Magick.NET's own measure lies so near the limit the two verdicts part at that the next decoder may fall on
     // its other side: the edges' where either finds the pair unrelated, otherwise the luma's.

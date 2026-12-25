@@ -70,6 +70,13 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
         return file.StartsWith(IPhoneJpegs, StringComparison.Ordinal) && files.Contains($"{Originals}IMG_E{capture}.HEIC") ? $"E{capture}" : capture;
     }
 
+    /// <summary>
+    /// Whether a file is a copy in a colour profile built on tables: those made in one (issue 82), and those an iPhone wrote
+    /// in Apple's sharing profiles (issue 93).
+    /// </summary>
+    public static bool IsInTableProfile(string file)
+        => file.StartsWith("other/sharing/", StringComparison.Ordinal) || (file.StartsWith("other/profiles/", StringComparison.Ordinal) && file.Contains(".lut", StringComparison.Ordinal));
+
     /// <summary>Downloads what is not in the folder yet, and checks every archive, those kept from before too.</summary>
     /// <exception cref="IOException">An archive could not be downloaded, or is not the one published; the message says which, and what to do.</exception>
     public async Task FetchAsync(CancellationToken ct)
