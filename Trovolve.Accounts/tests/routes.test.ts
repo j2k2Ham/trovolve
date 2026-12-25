@@ -60,8 +60,8 @@ test("the devices are listed, and one removed", async () => {
 });
 
 test("a device reads its account and signs out with its own key", async () => {
-  const read = await ask("GET", "/account", { account: async () => ({ email: "a@b.c" }) }, undefined, "Bearer key");
-  assert.deepEqual([read.status, read.said, read.asked], [200, { email: "a@b.c" }, [["account", "key"]]]);
+  const read = await ask("GET", "/account", { account: async () => ({ email: "a@b.c", hasPassword: true }) }, undefined, "Bearer key");
+  assert.deepEqual([read.status, read.said, read.asked], [200, { email: "a@b.c", hasPassword: true }, [["account", "key"]]]);
   const out = await ask("DELETE", "/device", { signOut: async () => {} }, undefined, "Bearer key");
   assert.deepEqual([out.status, out.asked], [204, [["signOut", "key"]]]);
 });

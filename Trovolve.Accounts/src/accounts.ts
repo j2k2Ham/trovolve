@@ -22,9 +22,19 @@ export type SignedIn = { key: string } | { full: Device[] } | null;
 /** How lately a person must have signed in to delete the account. */
 export const FRESH_MINUTES = 10;
 
+/** What a device's own key may read of its account. */
+export interface AccountRead {
+  email: string;
+  /** It is signed in to with a password, and so is sent no sign-in codes. */
+  hasPassword: boolean;
+}
+
 /** Trovolve's accounts, kept in Postgres beside Neon Auth's own tables. */
 export interface Accounts {
-  /** Whether the account this email opens has a password, on whichever of its sign-ins; false when there is none. */
+  /**
+   * Whether the account this email opens has a password, on whichever of its sign-ins; false when there is none. Only a
+   * password on a confirmed address counts, or a stranger could stop somebody's codes by signing up with their address.
+   */
   hasPassword(email: string): Promise<boolean>;
   /** Signs a device in, making the account at its first. */
   signIn(pass: Pass, device: NewDevice): Promise<SignedIn>;
@@ -32,8 +42,8 @@ export interface Accounts {
   devices(pass: Pass): Promise<Device[] | null>;
   /** Signs a device out from another; false when the pass opens nothing. */
   remove(pass: Pass, deviceId: string): Promise<boolean>;
-  /** The email a device is signed in with; null once its key has ended. */
-  account(key: string): Promise<{ email: string } | null>;
+  /** The account a device is signed in to; null once its key has ended. */
+  account(key: string): Promise<AccountRead | null>;
   /** Signs out the device whose key this is. */
   signOut(key: string): Promise<void>;
   /** Deletes the account with every sign-in and device; "stale" when the person must sign in again first. */
@@ -49,6 +59,11 @@ const OPEN = `not (coalesce(u.banned, false) and coalesce(u."banExpires", 'infin
 const unchangedSince = (proved: string, users: string) => `not exists (
   select 1 from neon_auth.account a
   where a."userId" in (${users}) and a.password is not null and a."updatedAt" >= ${proved} + interval '1 second')`;
+
+/** One of these users has a password, on an address its owner confirmed. */
+const withPassword = (users: string) => `exists (
+  select 1 from neon_auth.account a join neon_auth."user" p on p.id = a."userId"
+  where p.id in (${users}) and p."emailVerified" and a.password is not null)`;
 
 /** The devices whose keys still work: a password reset, a closed account or a deleted user ends them by itself. */
 const LIVE = `devices d join neon_auth."user" u on u.id = d.user_id
@@ -78,9 +93,7 @@ export function accounts(transaction: Transaction, limit = DEVICES_PER_ACCOUNT):
       transaction(async (query) => {
         const found = await query(
           `select 1 from neon_auth."user" u left join sign_ins mine on mine.user_id = u.id
-           join neon_auth.account a on a."userId" = u.id
-             or a."userId" in (select s.user_id from sign_ins s where s.account_id = mine.account_id)
-           where lower(u.email) = lower($1) and a.password is not null limit 1`,
+           where lower(u.email) = lower($1) and ${withPassword("select u.id union select s.user_id from sign_ins s where s.account_id = mine.account_id")}`,
           [email],
         );
         return found.length > 0;
@@ -131,7 +144,10 @@ export function accounts(transaction: Transaction, limit = DEVICES_PER_ACCOUNT):
 
     account: (key) =>
       transaction(async (query) => {
-        const [found] = await query<{ email: string }>(`select u.email from ${LIVE} and d.key_hash = $1`, [hash(key)]);
+        const [found] = await query<AccountRead>(
+          `select u.email, ${withPassword("select s.user_id from sign_ins s where s.account_id = d.account_id")} as "hasPassword" from ${LIVE} and d.key_hash = $1`,
+          [hash(key)],
+        );
         if (!found) return null;
         await query("update devices set seen_at = now() where key_hash = $1", [hash(key)]);
         return found;

@@ -49,7 +49,7 @@ test("a first sign-in makes the account, and its key reads it", async () => {
   const someone = await person();
   const key = await keyFor(someone.pass);
   assert.match(key, /^[\w-]{43}$/);
-  assert.deepEqual(await made.account(key), { email: someone.email });
+  assert.deepEqual(await made.account(key), { email: someone.email, hasPassword: false });
   assert.equal((await query("select 1 from accounts")).length, 1);
 });
 
@@ -204,9 +204,16 @@ test("a password counts for every sign-in of the account, and for nobody else", 
   const [one, other, stranger] = [await person(), await person(60), await person()];
   assert.equal(await made.hasPassword(one.email), false);
   assert.equal(await made.hasPassword(other.email.toUpperCase()), true);
-  await keyFor(one.pass);
+  const key = await keyFor(one.pass);
   await join(other.id, one.id);
   assert.equal(await made.hasPassword(one.email), true);
   assert.equal(await made.hasPassword(stranger.email), false);
   assert.equal(await made.hasPassword("nobody@b.c"), false);
+  assert.deepEqual(await made.account(key), { email: one.email, hasPassword: true });
+});
+
+test("a password on an address nobody confirmed stops no codes", async () => {
+  const someone = await person(60);
+  await query('update neon_auth."user" set "emailVerified" = false where id = $1', [someone.id]);
+  assert.equal(await made.hasPassword(someone.email), false);
 });

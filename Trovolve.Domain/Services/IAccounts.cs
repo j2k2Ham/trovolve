@@ -17,6 +17,10 @@ public sealed class AccountException : Exception
 /// <param name="SeenAt">When it last asked for the account.</param>
 public sealed record AccountDevice(string Id, string Kind, string Name, DateTimeOffset SeenAt);
 
+/// <summary>What a device's key may read of its account.</summary>
+/// <param name="HasPassword">Whether it is signed in to with a password, and so is sent no sign-in codes.</param>
+public sealed record AccountRead(bool HasPassword);
+
 /// <summary>A person just signed in.</summary>
 /// <param name="Email">The account's email, as the server writes it.</param>
 /// <param name="Session">What proves who they are for the next days: a secret.</param>
@@ -39,6 +43,18 @@ public interface IAccountServer
     /// <summary>Signs in with an emailed code, making the account at its first.</summary>
     Task<AccountSession> SignInAsync(string email, string code, CancellationToken ct);
 
+    /// <summary>Signs in with the account's password.</summary>
+    Task<AccountSession> SignInWithPasswordAsync(string email, string password, CancellationToken ct);
+
+    /// <summary>
+    /// Has a code emailed that sets the account's password, making the account when there is none. Whether there was one is
+    /// never said.
+    /// </summary>
+    Task SendPasswordCodeAsync(string email, CancellationToken ct);
+
+    /// <summary>Sets the account's password with the code emailed for it, which signs every device out.</summary>
+    Task SetPasswordAsync(string email, string code, string password, CancellationToken ct);
+
     /// <summary>A pass for the person of this session; null once the session is over.</summary>
     Task<string?> PassAsync(string session, CancellationToken ct);
 
@@ -57,8 +73,8 @@ public interface IAccountServer
     /// <summary>Deletes the account; false when the person must sign in again first.</summary>
     Task<bool> DeleteAccountAsync(string pass, CancellationToken ct);
 
-    /// <summary>Whether a device's key still opens its account.</summary>
-    Task<bool> OpensAsync(string key, CancellationToken ct);
+    /// <summary>The account a device's key opens; null when it opens none any more.</summary>
+    Task<AccountRead?> AccountAsync(string key, CancellationToken ct);
 
     /// <summary>Signs out the device whose key this is.</summary>
     Task SignOutAsync(string key, CancellationToken ct);

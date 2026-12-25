@@ -4,7 +4,7 @@ using Trovolve.Domain.Services;
 
 namespace Trovolve.Tests.Application;
 
-/// <summary>The person's account on this device: signed in with an emailed code, kept, listed, signed out and deleted.</summary>
+/// <summary>The person's account on this device: signed in with an emailed code or a password, kept, listed, signed out and deleted.</summary>
 public sealed class AccountSignInTests
 {
     private const string Self = "0123456789abcdef0123456789abcdef";
@@ -125,6 +125,83 @@ public sealed class AccountSignInTests
         var account = Started();
         await account.SignInAsync("jo@example.com", "123456", gone.Token);
         await Assert.That(account.Email).IsEqualTo("jo@example.com");
+    }
+
+    [Test]
+    public async Task A_Password_Set_With_A_Code_Signs_This_Device_In_And_Every_Other_Out(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.Devices["phone"] = new AccountDevice("phone-id", "phone", "Jo's iPhone", TestClock.Day);
+        await Assert.That((await account.DevicesAsync(ct)).HasPassword).IsFalse();
+        _server.Asked.Clear();
+        await account.SendPasswordCodeAsync(" jo@example.com ", ct);
+        await account.SetPasswordAsync("jo@example.com", "123 456", " Eight ch 1! ", ct);
+        await Assert.That(_server.Asked).IsEquivalentTo(["password code to jo@example.com", "set password", "sign in with password", "pass", "add device"], CollectionOrdering.Matching);
+        // Kept exactly as typed, spaces and all.
+        await Assert.That(_server.Password).IsEqualTo(" Eight ch 1! ");
+        var found = await account.DevicesAsync(ct);
+        await Assert.That((found.Answer, found.HasPassword, found.Devices.Single().Id)).IsEqualTo((AccountAnswer.Done, true, SelfDashed));
+
+        await account.SignOutAsync(ct);
+        await account.SignInWithPasswordAsync("Jo@example.com", " Eight ch 1! ", ct);
+        await Assert.That(Started().Email).IsEqualTo("jo@example.com");
+        // Its session over, the account's password is known all the same, as signing in again asks for it.
+        _server.Sessions.Clear();
+        found = await account.DevicesAsync(ct);
+        await Assert.That((found.Answer, found.HasPassword)).IsEqualTo((AccountAnswer.SignInAgain, true));
+        await Assert.That(_log.Lines.Any(l => l.ToString()!.Contains("Eight", StringComparison.Ordinal))).IsFalse();
+    }
+
+    [Test]
+    [Arguments("12345", "Long enough 1!", "Type the 6 digits of the code in the email.")]
+    [Arguments("123456", "Nine ch1!", "Use a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?.")]
+    [Arguments("123456", "no capital 1!", "Use a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?.")]
+    [Arguments("123456", "No Number !!", "Use a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?.")]
+    [Arguments("123456", "No Special 11", "Use a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?.")]
+    [Arguments("123456", "129", "Use a password of at most 128 characters.")]
+    public async Task What_Cannot_Set_A_Password_Uses_No_Code(string code, string password, string words, CancellationToken ct)
+    {
+        var typed = password == "129" ? "A1!" + new string('x', 126) : password;
+        var refused = await Assert.ThrowsAsync<AccountException>(() => Started().SetPasswordAsync("jo@example.com", code, typed, ct));
+        await Assert.That(refused!.Message).IsEqualTo(words);
+        await Assert.That(_server.Asked).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_Password_Not_Typed_Is_Not_Tried_And_A_Wrong_One_Or_Another_Account_Signs_Nothing_In(CancellationToken ct)
+    {
+        var account = Started();
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.SignInWithPasswordAsync("jo@example.com", "", ct)))!.Message).IsEqualTo("Type your password.");
+        await Assert.That(_server.Asked).IsEmpty();
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => account.SignInWithPasswordAsync("jo@example.com", "wrong", ct)))!.Message).IsEqualTo("Not the password.");
+        account = await SignedInAsync(ct);
+        _server.Asked.Clear();
+        foreach (var other in new Func<Task>[] { () => account.SignInWithPasswordAsync("sam@example.com", "password", ct), () => account.SetPasswordAsync("sam@example.com", "123456", "Long enough 1!", ct) })
+            await Assert.That((await Assert.ThrowsAsync<AccountException>(other))!.Message).IsEqualTo("Sign out first, then sign in with another email address.");
+        await Assert.That(_server.Asked).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("sign in with password")]
+    [Arguments("add device")]
+    public async Task A_Password_Set_But_Not_Signed_In_With_Says_So_And_Leaves_This_Device_Signed_Out(string fails, CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.Fails = fails;
+        var stopped = await Assert.ThrowsAsync<AccountException>(() => account.SetPasswordAsync("jo@example.com", "123456", "Long enough 1!", ct));
+        await Assert.That(stopped!.Message).IsEqualTo("Your password was set, but Trovolve could not finish signing in. Sign in with your new password.");
+        // Its key ended with the password: kept, it would say that another device had signed this one out.
+        await Assert.That((account.Email, _secrets.Kept)).IsEqualTo((null, null));
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => { _server.Fails = "add device"; return account.SignInWithPasswordAsync("jo@example.com", "Long enough 1!", ct); }))!.Message)
+            .IsEqualTo("The password was right, but Trovolve could not finish signing in. Try again.");
+    }
+
+    [Test]
+    public async Task A_Wrong_Code_Sets_No_Password_And_Keeps_This_Device_Signed_In(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        await Assert.ThrowsAsync<AccountException>(() => account.SetPasswordAsync("jo@example.com", "654321", "Long enough 1!", ct));
+        await Assert.That((account.Email, _server.Password)).IsEqualTo(("jo@example.com", null));
     }
 
     [Test]

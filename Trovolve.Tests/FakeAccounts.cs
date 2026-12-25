@@ -2,7 +2,7 @@ using Trovolve.Domain.Services;
 
 namespace Trovolve.Tests;
 
-/// <summary>The account's servers in memory: one person's account, whose code is always 123456.</summary>
+/// <summary>The account's servers in memory: one person's account, whose codes are always 123456.</summary>
 internal sealed class FakeAccountServer : IAccountServer
 {
     private int _made;
@@ -15,6 +15,8 @@ internal sealed class FakeAccountServer : IAccountServer
     public Dictionary<string, AccountDevice> Devices { get; } = [];
     /// <summary>The sessions still good.</summary>
     public HashSet<string> Sessions { get; } = [];
+    /// <summary>The account's password; null while it has none.</summary>
+    public string? Password { get; set; }
     /// <summary>The person signed in lately enough to delete the account.</summary>
     public bool Fresh { get; set; } = true;
     /// <summary>The request that fails, by its name here; none when empty.</summary>
@@ -42,9 +44,39 @@ internal sealed class FakeAccountServer : IAccountServer
     {
         Ask("sign in", ct);
         if (code != "123456") throw new AccountException("Not the code.");
+        return Task.FromResult(Session(email));
+    }
+
+    /// <inheritdoc />
+    public Task<AccountSession> SignInWithPasswordAsync(string email, string password, CancellationToken ct)
+    {
+        Ask("sign in with password", ct);
+        return password == Password ? Task.FromResult(Session(email)) : throw new AccountException("Not the password.");
+    }
+
+    /// <inheritdoc />
+    public Task SendPasswordCodeAsync(string email, CancellationToken ct)
+    {
+        Ask($"password code to {email}", ct);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task SetPasswordAsync(string email, string code, string password, CancellationToken ct)
+    {
+        Ask("set password", ct);
+        if (code != "123456") throw new AccountException("Not the code.");
+        Password = password;
+        Devices.Clear();
+        Sessions.Clear();
+        return Task.CompletedTask;
+    }
+
+    private AccountSession Session(string email)
+    {
         var session = $"session-{++_made}";
         Sessions.Add(session);
-        return Task.FromResult(new AccountSession(email.ToLowerInvariant(), session));
+        return new AccountSession(email.ToLowerInvariant(), session);
     }
 
     /// <inheritdoc />
@@ -96,10 +128,10 @@ internal sealed class FakeAccountServer : IAccountServer
     }
 
     /// <inheritdoc />
-    public Task<bool> OpensAsync(string key, CancellationToken ct)
+    public Task<AccountRead?> AccountAsync(string key, CancellationToken ct)
     {
         Ask("opens", ct);
-        return Task.FromResult(Devices.ContainsKey(key));
+        return Task.FromResult(Devices.ContainsKey(key) ? new AccountRead(Password is not null) : null);
     }
 
     /// <inheritdoc />

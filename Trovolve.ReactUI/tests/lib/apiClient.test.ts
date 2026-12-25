@@ -1196,6 +1196,20 @@ describe('the account', () => {
     expect(swr.mutate).toHaveBeenCalledWith(`${API}/account/devices`, undefined);
   });
 
+  it('has a password code emailed, sets the password with it, and signs in with it', async () => {
+    const api = await load();
+    answering({ available: true, email: null });
+    await api.sendPasswordCode('jo@example.com');
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/password/code`, init: { method: 'POST', body: '{"email":"jo@example.com"}' } });
+    const account = { available: true, email: 'jo@example.com' };
+    answering(account);
+    expect(await api.setAccountPassword('jo@example.com', '123456', 'long enough')).toEqual(account);
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/password/set`, init: { body: '{"email":"jo@example.com","code":"123456","password":"long enough"}' } });
+    expect(await api.signInWithPassword('jo@example.com', 'long enough')).toEqual(account);
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/password/sign-in`, init: { body: '{"email":"jo@example.com","password":"long enough"}' } });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/account/devices`, undefined);
+  });
+
   it('signs out, and says whether the server was told', async () => {
     const api = await load();
     answering({ told: false });

@@ -58,6 +58,32 @@ public sealed class HttpAccountServerTests
     }
 
     [Test]
+    public async Task A_Password_Is_Set_With_A_Code_And_Signs_In(CancellationToken ct)
+    {
+        _network.On($"{Auth}/", """{"success":true}""").On(HttpMethod.Post, $"{Auth}/sign-in/email", _ => SignedIn("neon-auth.session_token=abc; Path=/"));
+        var accounts = Accounts();
+        await accounts.SendPasswordCodeAsync("jo@example.com", ct);
+        await accounts.SendPasswordCodeAsync("jo@example.com", ct);
+        await accounts.SetPasswordAsync("jo@example.com", "123456", "long enough", ct);
+        await Assert.That(await accounts.SignInWithPasswordAsync("jo@example.com", "long enough", ct)).IsEqualTo(new AccountSession("jo@example.com", "neon-auth.session_token=abc"));
+
+        string[] ways = ["sign-up/email", "email-otp/send-verification-otp"];
+        await Assert.That(_network.Asked.Select(a => a.Url[(Auth.Length + 1)..])).IsEquivalentTo([.. ways, .. ways, "email-otp/reset-password", "sign-in/email"], CollectionOrdering.Matching);
+        await Assert.That(new[] { 1, 4, 5 }.Select(i => _network.Asked[i].Body)).IsEquivalentTo(["""{"email":"jo@example.com","type":"forget-password"}""",
+            """{"email":"jo@example.com","otp":"123456","password":"long enough"}""", """{"email":"jo@example.com","password":"long enough"}"""], CollectionOrdering.Matching);
+        // The password an account is made with is nobody's: long, and another each time.
+        await Assert.That(_network.Asked[0].Body!.Length).IsGreaterThan(100);
+        await Assert.That(_network.Asked[0].Body).IsNotEqualTo(_network.Asked[2].Body);
+    }
+
+    [Test]
+    public async Task A_Password_Code_Neon_Will_Not_Send_Is_Said(CancellationToken ct)
+    {
+        _network.On($"{Auth}/sign-up/email", """{"success":true}""").On($"{Auth}/email-otp", "", HttpStatusCode.TooManyRequests);
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => Accounts().SendPasswordCodeAsync("jo@example.com", ct)))!.Message).StartsWith("Too many tries.");
+    }
+
+    [Test]
     public async Task The_Session_Gives_A_Pass_While_It_Lasts_And_Can_Be_Ended(CancellationToken ct)
     {
         _network.On($"{Auth}/token", """{"token":"pass"}""").On($"{Auth}/sign-out", """{"success":true}""");
@@ -74,13 +100,13 @@ public sealed class HttpAccountServerTests
         _network.On(HttpMethod.Post, $"{Server}/devices", _ => FakeNetwork.Json("""{"key":"k"}""", HttpStatusCode.Created))
             .On(HttpMethod.Get, $"{Server}/devices", _ => FakeNetwork.Json("""{"devices":[{"id":"i","kind":"phone","name":"Jo's iPhone","seenAt":"2026-12-24T10:00:00.000Z"}]}"""))
             .On(HttpMethod.Delete, $"{Server}/", _ => FakeNetwork.Status(HttpStatusCode.NoContent))
-            .On(HttpMethod.Get, $"{Server}/account", _ => FakeNetwork.Json("""{"email":"jo@example.com"}"""));
+            .On(HttpMethod.Get, $"{Server}/account", _ => FakeNetwork.Json("""{"email":"jo@example.com","hasPassword":true}"""));
         var accounts = Accounts();
         await Assert.That(await accounts.AddDeviceAsync("pass", "id", "computer", "PC", ct)).IsEqualTo("k");
         await Assert.That((await accounts.DevicesAsync("pass", ct))!.Single()).IsEqualTo(new AccountDevice("i", "phone", "Jo's iPhone", new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero)));
         await Assert.That(await accounts.RemoveDeviceAsync("pass", "a/b", ct)).IsTrue();
         await Assert.That(await accounts.DeleteAccountAsync("pass", ct)).IsTrue();
-        await Assert.That(await accounts.OpensAsync("key", ct)).IsTrue();
+        await Assert.That(await accounts.AccountAsync("key", ct)).IsEqualTo(new AccountRead(true));
         await accounts.SignOutAsync("key", ct);
         await Assert.That(_network.Asked.Select(a => $"{a.Method} {a.Url[Server.Length..]} {a.Headers["Authorization"]}")).IsEquivalentTo(
             ["POST /devices Bearer pass", "GET /devices Bearer pass", "DELETE /devices/a%2Fb Bearer pass", "DELETE /account Bearer pass", "GET /account Bearer key", "DELETE /device Bearer key"], CollectionOrdering.Matching);
@@ -92,8 +118,8 @@ public sealed class HttpAccountServerTests
     {
         _network.On($"{Server}/", """{"error":"signed_out"}""", HttpStatusCode.Unauthorized);
         var accounts = Accounts();
-        await Assert.That((await accounts.DevicesAsync("p", ct) is null, await accounts.RemoveDeviceAsync("p", "i", ct), await accounts.DeleteAccountAsync("p", ct), await accounts.OpensAsync("k", ct)))
-            .IsEqualTo((true, false, false, false));
+        await Assert.That((await accounts.DevicesAsync("p", ct) is null, await accounts.RemoveDeviceAsync("p", "i", ct), await accounts.DeleteAccountAsync("p", ct), await accounts.AccountAsync("k", ct) is null))
+            .IsEqualTo((true, false, false, true));
         _network.On($"{Server}/account", """{"error":"sign_in_again"}""", HttpStatusCode.Forbidden);
         await Assert.That(await accounts.DeleteAccountAsync("p", ct)).IsFalse();
     }
@@ -102,6 +128,8 @@ public sealed class HttpAccountServerTests
     [Arguments("""{"code":"INVALID_OTP"}""", 400, "That is not the code we sent last")]
     [Arguments("""{"code":"OTP_EXPIRED"}""", 400, "That code is too old")]
     [Arguments("""{"code":"TOO_MANY_ATTEMPTS"}""", 403, "That code was typed wrong too many times")]
+    [Arguments("""{"code":"INVALID_EMAIL_OR_PASSWORD"}""", 401, "That password does not go with that email address.")]
+    [Arguments("""{"code":"EMAIL_NOT_VERIFIED"}""", 403, "That email address is not confirmed yet.")]
     [Arguments("""{"code":"INVALID_EMAIL"}""", 400, "Type a whole email address")]
     [Arguments("", 429, "Too many tries.")]
     [Arguments("<html>", 502, "Trovolve could not reach your account just now.")]
@@ -112,7 +140,8 @@ public sealed class HttpAccountServerTests
         var accounts = Accounts();
         foreach (var asking in new Func<Task>[]
         {
-            () => accounts.SendCodeAsync("jo@example.com", ct), () => accounts.SignInAsync("jo@example.com", "123456", ct), () => accounts.PassAsync("s", ct),
+            () => accounts.SendCodeAsync("jo@example.com", ct), () => accounts.SignInAsync("jo@example.com", "123456", ct),
+            () => accounts.SignInWithPasswordAsync("jo@example.com", "p", ct), () => accounts.SendPasswordCodeAsync("jo@example.com", ct), () => accounts.SetPasswordAsync("jo@example.com", "123456", "p", ct),
             () => accounts.EndSessionAsync("s", ct), () => accounts.AddDeviceAsync("p", "i", "computer", "PC", ct), () => accounts.SignOutAsync("k", ct),
         })
             await Assert.That((await Assert.ThrowsAsync<AccountException>(asking))!.Message).StartsWith(words);
@@ -123,7 +152,7 @@ public sealed class HttpAccountServerTests
     {
         _network.On("https://", "down", HttpStatusCode.ServiceUnavailable);
         var accounts = Accounts();
-        foreach (var asking in new Func<Task>[] { () => accounts.DevicesAsync("p", ct), () => accounts.RemoveDeviceAsync("p", "i", ct), () => accounts.DeleteAccountAsync("p", ct), () => accounts.OpensAsync("k", ct) })
+        foreach (var asking in new Func<Task>[] { () => accounts.PassAsync("s", ct), () => accounts.DevicesAsync("p", ct), () => accounts.RemoveDeviceAsync("p", "i", ct), () => accounts.DeleteAccountAsync("p", ct), () => accounts.AccountAsync("k", ct) })
             await Assert.That((await Assert.ThrowsAsync<AccountException>(asking))!.Message).StartsWith("Trovolve could not reach your account just now.");
 
         // An answer without the part it is asked for, and a sign-in with no cookie, or none of ours.
@@ -139,7 +168,7 @@ public sealed class HttpAccountServerTests
         }
 
         _network.Down = true;
-        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => accounts.OpensAsync("k", ct)))!.Message).StartsWith("Trovolve could not reach your account. Check the internet");
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => accounts.AccountAsync("k", ct)))!.Message).StartsWith("Trovolve could not reach your account. Check the internet");
     }
 
     [Test]
@@ -147,12 +176,12 @@ public sealed class HttpAccountServerTests
     {
         var options = new AccountOptions { AuthUrl = Auth, ServerUrl = Server };
         using (var http = new HttpClient(new SilentNetwork()) { Timeout = TimeSpan.FromMilliseconds(50) })
-            await Assert.ThrowsAsync<AccountException>(() => new HttpAccountServer(http, options).OpensAsync("k", ct));
+            await Assert.ThrowsAsync<AccountException>(() => new HttpAccountServer(http, options).AccountAsync("k", ct));
         using (var http = new HttpClient(new SilentNetwork()))
         {
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
             stop.CancelAfter(TimeSpan.FromMilliseconds(50));
-            await Assert.ThrowsAsync<OperationCanceledException>(() => new HttpAccountServer(http, options).OpensAsync("k", stop.Token));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => new HttpAccountServer(http, options).AccountAsync("k", stop.Token));
         }
     }
 }

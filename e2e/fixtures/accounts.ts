@@ -14,6 +14,10 @@ export class AccountServers {
   readonly devices = new Map<string, Device>();
   /** The addresses a code was sent to. */
   readonly codes: string[] = [];
+  /** The addresses a code to set a password was sent to. */
+  readonly passwordCodes: string[] = [];
+  /** The account's password; none until one is set. */
+  password?: string;
   /** The person signed in within the last ten minutes, as deleting the account needs. */
   fresh = true;
   /** The sign-in used for the list of devices still lasts, as it does for a week. */
@@ -41,16 +45,23 @@ export class AccountServers {
 
   private answer(asked: string, body: Record<string, string>, bearer: string): { status: number; answer?: unknown; cookie?: string } {
     const no = { status: 401, answer: { error: 'signed_out' } };
+    const wrong = { status: 400, answer: { code: 'INVALID_OTP' } };
     switch (asked) {
-      case 'POST /email-otp/send-verification-otp': this.codes.push(body.email); return { status: 200, answer: { success: true } };
+      case 'POST /email-otp/send-verification-otp': (body.type === 'sign-in' ? this.codes : this.passwordCodes).push(body.email); return { status: 200, answer: { success: true } };
       case 'POST /sign-in/email-otp':
-        if (body.otp !== CODE) return { status: 400, answer: { code: 'INVALID_OTP' } };
-        [this.fresh, this.lasting] = [true, true];
-        return { status: 200, answer: { user: { email: body.email } }, cookie: `s${++this.made}` };
+        return body.otp === CODE ? this.signedIn(body.email) : wrong;
+      case 'POST /sign-in/email':
+        return body.password === this.password ? this.signedIn(body.email) : { status: 401, answer: { code: 'INVALID_EMAIL_OR_PASSWORD' } };
+      case 'POST /sign-up/email': return { status: 200, answer: { token: null } };
+      case 'POST /email-otp/reset-password':
+        if (body.otp !== CODE) return wrong;
+        this.password = body.password;
+        this.devices.clear();
+        return { status: 200, answer: { success: true } };
       case 'GET /token': return this.lasting ? { status: 200, answer: { token: 'pass' } } : no;
       case 'POST /sign-out': return { status: 200, answer: { success: true } };
       case 'GET /devices': return { status: 200, answer: { devices: [...this.devices.values()] } };
-      case 'GET /account': return this.devices.has(bearer) ? { status: 200, answer: { email: '' } } : no;
+      case 'GET /account': return this.devices.has(bearer) ? { status: 200, answer: { email: '', hasPassword: this.password !== undefined } } : no;
       case 'DELETE /device': this.devices.delete(bearer); return { status: 204 };
       case 'DELETE /account':
         if (!this.fresh) return { status: 403, answer: { error: 'sign_in_again' } };
@@ -66,6 +77,11 @@ export class AccountServers {
     if (!asked.startsWith('DELETE /devices/')) return { status: 404, answer: {} };
     this.remove(decodeURIComponent(asked.slice('DELETE /devices/'.length)));
     return { status: 204 };
+  }
+
+  private signedIn(email: string) {
+    [this.fresh, this.lasting] = [true, true];
+    return { status: 200, answer: { user: { email } }, cookie: `s${++this.made}` };
   }
 
   private remove(id: string) {

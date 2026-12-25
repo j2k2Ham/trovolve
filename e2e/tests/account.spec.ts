@@ -87,6 +87,57 @@ test.describe('the account, in Settings on a computer', () => {
     expect(readdirSync(program.data)).not.toContain('account.sealed');
   });
 
+  test('makes an account with a password, signs in with it, and changes it, which signs every other device out', async ({ page, program, servers }) => {
+    await page.goto('/');
+    const window = await settings(page);
+    await window.getByRole('button', { name: 'Use a password' }).click();
+    await accessible(page, 'Settings, the password');
+    await window.getByRole('button', { name: 'Create an account' }).click();
+    await window.getByLabel('Email address').fill('jo@example.com');
+    await window.getByLabel('Email address').press('Enter');
+    await window.getByLabel('Code').fill(CODE);
+    await window.getByLabel(/^New password/).fill('first password');
+    await accessible(page, 'Settings, setting a password');
+    await window.getByRole('button', { name: 'Set password' }).click();
+    await expect(message(page, /Use a password of at least 10 characters, with a capital letter/)).toBeVisible();
+    await window.getByLabel(/^New password/).fill('First password 1!');
+    await window.getByLabel(/^New password/).press('Enter');
+    await expect(message(page, 'Password set. Signed in as jo@example.com.')).toBeVisible();
+    expect([servers.codes, servers.passwordCodes]).toEqual([[], ['jo@example.com']]);
+
+    await window.getByRole('button', { name: 'Sign out…' }).click();
+    await question(page).getByRole('button', { name: 'Sign out' }).click();
+    await window.getByRole('button', { name: 'Use a password' }).click();
+    await window.getByLabel('Email address').fill('jo@example.com');
+    await window.getByLabel('Password', { exact: true }).fill('not that one');
+    await window.getByLabel('Password', { exact: true }).press('Enter');
+    await expect(message(page, /That password does not go with that email address/)).toBeVisible();
+    await window.getByLabel('Password', { exact: true }).fill('First password 1!');
+    await window.getByRole('button', { name: 'Sign in' }).click();
+    await expect(message(page, /^Signed in as jo@example\.com\./)).toBeVisible();
+
+    servers.devices.set('phone', PHONE);
+    await window.getByRole('button', { name: 'Change password…' }).click();
+    await window.getByRole('button', { name: 'Email me a code' }).click();
+    await window.getByLabel('Code').fill(CODE);
+    await window.getByLabel(/^New password/).fill('Second password 2?');
+    await window.getByRole('button', { name: 'Set password' }).click();
+    await expect(message(page, 'Password set. Every other device was signed out.')).toBeVisible();
+    await expect(window.getByRole('list', { name: 'Signed in on' }).getByRole('listitem')).toHaveCount(1);
+    expect(servers.password).toBe('Second password 2?');
+
+    // Deleting later asks for the password, as this account is sent no codes.
+    servers.fresh = false;
+    await window.getByRole('button', { name: 'Delete account…' }).click();
+    await question(page).getByRole('button', { name: 'Delete account' }).click();
+    await window.getByLabel('Password', { exact: true }).fill('Second password 2?');
+    await window.getByRole('button', { name: 'Delete account' }).click();
+    await expect(message(page, 'Your Trovolve account was deleted.')).toBeVisible();
+
+    const logs = join(program.data, 'logs');
+    for (const log of readdirSync(logs)) expect(readFileSync(join(logs, log), 'utf8')).not.toMatch(/([Ff]irst|Second) password|jo@example\.com/);
+  });
+
   test('signed out from another device, it says so when Settings is opened', async ({ page, servers }) => {
     await page.goto('/');
     await signIn(page);

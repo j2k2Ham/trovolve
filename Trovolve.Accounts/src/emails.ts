@@ -11,10 +11,8 @@ const IGNORE = "If you did not ask for this, you can ignore this email. Nobody c
 export function codeEmail(to: string, type: string, code: string): Email {
   const [subject, line] =
     type === "forget-password"
-      ? ["Your Trovolve password code", "Type this code in Trovolve to choose a new password:"]
-      : type === "email-verification"
-        ? ["Confirm your email for Trovolve", "Type this code in Trovolve to confirm your email address:"]
-        : ["Your Trovolve sign-in code", "Type this code in Trovolve to sign in:"];
+      ? ["Your Trovolve password code", "Type this code in Trovolve to set your password:"]
+      : ["Your Trovolve sign-in code", "Type this code in Trovolve to sign in:"];
   return { to, subject, text: `${line}\n\n${code}\n\nIt works once, for 5 minutes.\n\n${IGNORE}` };
 }
 

@@ -387,9 +387,28 @@ export async function sendAccountCode(email: string) {
   await json<AccountDto>(`${accountUrl}/code`, { method: 'POST', body: JSON.stringify({ email }) });
 }
 
+/** Has a code emailed that sets the account's password: its first, a new one, or a new account's. */
+export async function sendPasswordCode(email: string) {
+  await json<AccountDto>(`${accountUrl}/password/code`, { method: 'POST', body: JSON.stringify({ email }) });
+}
+
 /** Signs this device in with an emailed code, and answers with the account. */
-export async function signInToAccount(email: string, code: string): Promise<AccountDto> {
-  const account = await json<AccountDto>(`${accountUrl}/sign-in`, { method: 'POST', body: JSON.stringify({ email, code }) });
+export function signInToAccount(email: string, code: string) {
+  return signedIn('sign-in', { email, code });
+}
+
+/** Signs this device in with the account's password, and answers with the account. */
+export function signInWithPassword(email: string, password: string) {
+  return signedIn('password/sign-in', { email, password });
+}
+
+/** Sets the account's password with the code emailed for it, which signs every other device out, and answers with the account. */
+export function setAccountPassword(email: string, code: string, password: string) {
+  return signedIn('password/set', { email, code, password });
+}
+
+async function signedIn(way: string, typed: Record<string, string>): Promise<AccountDto> {
+  const account = await json<AccountDto>(`${accountUrl}/${way}`, { method: 'POST', body: JSON.stringify(typed) });
   // Whatever devices were listed before are forgotten, as they may be another account's.
   await Promise.all([mutate(accountUrl, account, { revalidate: false }), mutate(accountDevicesUrl, undefined)]);
   return account;

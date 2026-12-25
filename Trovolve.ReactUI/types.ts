@@ -1080,5 +1080,7 @@ export interface AccountDeviceDto {
 /** The devices signed in to the account; none unless done. */
 export interface AccountDevicesDto {
   state: AccountAnswer;
+  /** The account has a password, and so is sent no sign-in codes; null when that was not asked, or this device is signed in to none. */
+  hasPassword: boolean | null;
   devices: AccountDeviceDto[];
 }

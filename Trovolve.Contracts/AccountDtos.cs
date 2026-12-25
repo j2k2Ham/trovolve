@@ -27,6 +27,26 @@ public sealed class AccountSignInRequest
     [JsonPropertyName("code")] public string Code { get; init; } = string.Empty;
 }
 
+/// <summary>Signs in with the account's password.</summary>
+public sealed class AccountPasswordRequest
+{
+    /// <summary>The account's address.</summary>
+    [JsonPropertyName("email")] public string Email { get; init; } = string.Empty;
+    /// <summary>The password, exactly as typed.</summary>
+    [JsonPropertyName("password")] public string Password { get; init; } = string.Empty;
+}
+
+/// <summary>Sets the account's password with the code emailed for it.</summary>
+public sealed class AccountNewPasswordRequest
+{
+    /// <summary>The address the code was sent to.</summary>
+    [JsonPropertyName("email")] public string Email { get; init; } = string.Empty;
+    /// <summary>The code, spaces and all.</summary>
+    [JsonPropertyName("code")] public string Code { get; init; } = string.Empty;
+    /// <summary>The password to set, exactly as typed.</summary>
+    [JsonPropertyName("password")] public string Password { get; init; } = string.Empty;
+}
+
 /// <summary>This device signed out.</summary>
 public sealed class AccountSignedOutDto
 {
@@ -54,6 +74,8 @@ public sealed class AccountDevicesDto
 {
     /// <summary>"done", "signInAgain" when the person must sign in again first, or "signedOut" when this device no longer is signed in.</summary>
     [JsonPropertyName("state")] public string State { get; init; } = string.Empty;
+    /// <summary>Whether the account has a password, and so is sent no sign-in codes; null when that was not asked, or this device is signed in to none.</summary>
+    [JsonPropertyName("hasPassword")] public bool? HasPassword { get; init; }
     /// <summary>The devices, latest first; empty unless done.</summary>
     [JsonPropertyName("devices")] public IReadOnlyList<AccountDeviceDto> Devices { get; init; } = [];
 }

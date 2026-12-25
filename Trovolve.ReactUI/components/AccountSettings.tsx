@@ -1,5 +1,5 @@
 import React, { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { deleteAccount, refreshAccount, removeAccountDevice, sendAccountCode, signInToAccount, signOutOfAccount, useAccount, useAccountDevices } from '../lib/apiClient';
+import { deleteAccount, refreshAccount, removeAccountDevice, sendAccountCode, sendPasswordCode, setAccountPassword, signInToAccount, signInWithPassword, signOutOfAccount, useAccount, useAccountDevices } from '../lib/apiClient';
 import type { AccountDeviceDto } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { ToastKind } from './Toaster';
@@ -18,59 +18,126 @@ const field = 'h-11 w-full rounded-lg border border-line bg-s1 px-3 text-[15px] 
 const KINDS: Record<AccountDeviceDto['kind'], string> = { phone: 'Phone', tablet: 'Tablet', computer: 'Computer' };
 const seen = (at: string) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
-interface CodeFormProps {
+/** How a person signs in: with an emailed code, with their password, or by setting a password with a code emailed for it. */
+type Way = 'code' | 'password' | 'set';
+
+interface PasswordFieldProps {
+  readonly label: string;
+  /** What a password manager is to do: fill in the one it has, or offer one of its own. */
+  readonly autoComplete: 'current-password' | 'new-password';
+  readonly typed: React.RefObject<HTMLInputElement | null>;
+  /** What it must hold, said under it. */
+  readonly rule?: string;
+}
+
+/** A password as it is typed, hidden until its person asks to see it. */
+function PasswordField({ label, autoComplete, typed, rule }: PasswordFieldProps) {
+  const [shown, setShown] = useState(false);
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1 text-[13px] text-t2">
+      <label htmlFor={id}>{label}</label>
+      <div className="flex gap-2">
+        <input id={id} ref={typed} type={shown ? 'text' : 'password'} autoComplete={autoComplete} autoCapitalize="none" spellCheck={false} aria-describedby={rule && `${id}-rule`} className={field} />
+        <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? 'Hide password' : 'Show password'} className="pill-quiet h-11 shrink-0 px-4 text-[13px]">{shown ? 'Hide' : 'Show'}</button>
+      </div>
+      {rule && <p id={`${id}-rule`} className="text-[12.5px]">{rule}</p>}
+    </div>
+  );
+}
+
+interface SignInFormProps {
   /** The account's own address when signing in again, which cannot be another. */
   readonly known?: string;
-  /** What the button under the code says, and does. */
+  /** The way it starts with. */
+  readonly first: Way;
+  /** The person may take another way: how the account signs in is not known. */
+  readonly either: boolean;
+  /** What the button that signs in says, and does. */
   readonly label: string;
-  /** Once signed in with the code. */
-  onSignedIn(email: string): Promise<void> | void;
+  /** Once signed in, and whether that set a password. */
+  onSignedIn(email: string, passwordSet: boolean): Promise<void> | void;
   onCancel?(): void;
   notify(message: string, kind: ToastKind): void;
 }
 
-/** Signing in with an emailed code: the address, then the code that was sent to it. */
-function CodeForm({ known, label, onSignedIn, onCancel, notify }: CodeFormProps) {
+/** Signing in: the address, then its password, or the code that was sent to it, with a password to set where one was asked for. */
+function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify }: SignInFormProps) {
+  const [way, setWay] = useState(first);
   const [email, setEmail] = useState(known ?? '');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const typed = useRef<HTMLInputElement>(null);
+  const code = useRef<HTMLInputElement>(null);
+  const password = useRef<HTMLInputElement>(null);
+  const setting = way === 'set';
 
   async function doing(work: () => Promise<void>) {
     setBusy(true);
     try { await work(); } catch (e) { notify(said(e), 'error'); } finally { setBusy(false); }
   }
-  const send = () => doing(async () => { await sendAccountCode(email); setSent(true); });
-  const signIn = () => doing(async () => { await onSignedIn((await signInToAccount(email, typed.current!.value)).email!); });
+  const send = () => doing(async () => { await (setting ? sendPasswordCode : sendAccountCode)(email); setSent(true); });
+  const signIn = () => doing(async () => {
+    const account = way === 'password' ? await signInWithPassword(email, password.current!.value)
+      : setting ? await setAccountPassword(email, code.current!.value, password.current!.value)
+        : await signInToAccount(email, code.current!.value);
+    await onSignedIn(account.email!, setting);
+  });
 
+  const main = `${label === 'Delete account' ? 'pill-rose' : 'pill-brand'} h-10 px-5 text-[14px]`;
+  const quiet = 'pill-quiet h-10 px-4 text-[14px]';
+  const cancel = onCancel && <button type="button" onClick={onCancel} className={quiet}>Cancel</button>;
+  const address = <strong className="font-semibold text-t1 [overflow-wrap:anywhere]">{email.trim()}</strong>;
+  const addressField = known === undefined
+    && <label className="flex flex-col gap-1 text-[13px] text-t2">Email address<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className={field} /></label>;
+
+  if (way === 'password') {
+    return (
+      <form noValidate className="flex flex-col gap-2.5" onSubmit={e => { e.preventDefault(); void signIn(); }}>
+        {addressField || <p className="text-[13px] text-t2">Type the password of {address}.</p>}
+        <PasswordField label="Password" autoComplete="current-password" typed={password} />
+        <div className="flex flex-wrap gap-2.5">
+          <button type="submit" disabled={busy} className={main}>{label}</button>
+          <button type="button" disabled={busy} onClick={() => setWay('set')} className={quiet}>Forgot password</button>
+          {known === undefined && <button type="button" disabled={busy} onClick={() => setWay('set')} className={quiet}>Create an account</button>}
+          {either && <button type="button" disabled={busy} onClick={() => setWay('code')} className={quiet}>Use an emailed code</button>}
+          {cancel}
+        </div>
+      </form>
+    );
+  }
   if (!sent) {
     return (
       <form noValidate className="flex flex-col gap-2.5" onSubmit={e => { e.preventDefault(); void send(); }}>
-        {known === undefined
-          ? <label className="flex flex-col gap-1 text-[13px] text-t2">Email address<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className={field} /></label>
-          : <p className="text-[13px] text-t2">We email a code to <strong className="font-semibold text-t1 [overflow-wrap:anywhere]">{known}</strong>.</p>}
+        {addressField || <p className="text-[13px] text-t2">We email a code to {address}.</p>}
+        {setting && <p className="text-[13px] text-t2">With the code, you set a password. From then on you sign in with the password, not with emailed codes, and every other device signed in to your account is signed out.</p>}
         <div className="flex flex-wrap gap-2.5">
           <button type="submit" disabled={busy} className="pill-brand h-10 px-5 text-[14px]">Email me a code</button>
-          {onCancel && <button type="button" onClick={onCancel} className="pill-quiet h-10 px-4 text-[14px]">Cancel</button>}
+          {either && <button type="button" disabled={busy} onClick={() => setWay('password')} className={quiet}>{setting ? 'Back' : 'Use a password'}</button>}
+          {cancel}
         </div>
       </form>
     );
   }
   return (
     <form noValidate className="flex flex-col gap-2.5" onSubmit={e => { e.preventDefault(); void signIn(); }}>
-      <p role="status" className="text-[13px] text-t2">Check <strong className="font-semibold text-t1 [overflow-wrap:anywhere]">{email.trim()}</strong> for an email from Trovolve. The code in it works once, for 5 minutes.</p>
+      <p role="status" className="text-[13px] text-t2">Check {address} for an email from Trovolve. The code in it works once, for 5 minutes.</p>
       <label className="flex flex-col gap-1 text-[13px] text-t2">
         Code
         {/* The person is on the way back from their email with the code, so the field takes the keyboard at once. */}
         {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
-        <input ref={typed} autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={12} className={`${field} font-mono tracking-[0.2em]`} />
+        <input ref={code} autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={12} className={`${field} font-mono tracking-[0.2em]`} />
       </label>
+      {setting && (
+        <>
+          {/* Tells a password manager whose password this is. */}
+          <input type="text" autoComplete="username" value={email.trim()} readOnly hidden />
+          <PasswordField label="New password" autoComplete="new-password" typed={password} rule="At least 10 characters, with a capital letter, a number and a special character such as ! or ?." />
+        </>
+      )}
       <div className="flex flex-wrap gap-2.5">
-        <button type="submit" disabled={busy} className={`${label === 'Sign in' ? 'pill-brand' : 'pill-rose'} h-10 px-5 text-[14px]`}>{label}</button>
-        <button type="button" disabled={busy} onClick={() => void send().then(() => { typed.current!.value = ''; typed.current!.focus(); })} className="pill-quiet h-10 px-4 text-[14px]">Email another code</button>
-        {onCancel
-          ? <button type="button" onClick={onCancel} className="pill-quiet h-10 px-4 text-[14px]">Cancel</button>
-          : <button type="button" onClick={() => setSent(false)} className="pill-quiet h-10 px-4 text-[14px]">Use another address</button>}
+        <button type="submit" disabled={busy} className={main}>{setting && label === 'Sign in' ? 'Set password' : label}</button>
+        <button type="button" disabled={busy} onClick={() => void send().then(() => { code.current!.value = ''; code.current!.focus(); })} className={quiet}>Email another code</button>
+        {cancel || <button type="button" onClick={() => setSent(false)} className={quiet}>Use another address</button>}
       </div>
     </form>
   );
@@ -96,7 +163,7 @@ function Devices({ email, onRemove, onSignedOut, notify }: { readonly email: str
     );
   } else if (data?.state === 'signInAgain') {
     body = again
-      ? <CodeForm known={email} label="Sign in" onSignedIn={() => setAgain(false)} onCancel={() => setAgain(false)} notify={notify} />
+      ? <SignInForm known={email} first={data.hasPassword ? 'password' : 'code'} either={false} label="Sign in" onSignedIn={() => setAgain(false)} onCancel={() => setAgain(false)} notify={notify} />
       : (
         <div className="flex flex-wrap items-center gap-3">
           <p className="min-w-0 flex-1 text-[13px] text-t2">It is more than a week since you signed in here. Sign in again to see your devices.</p>
@@ -123,13 +190,15 @@ function Devices({ email, onRemove, onSignedOut, notify }: { readonly email: str
   return <div className="flex flex-col gap-2"><h3 id={heading} className="text-[14px] font-medium">Signed in on</h3>{body}</div>;
 }
 
-/** Account, in Settings on a computer: signing in with an emailed code, the devices signed in, signing out and deleting the account. Nothing where there are no accounts. */
+/** Account, in Settings on a computer: signing in with an emailed code or a password, the devices signed in, signing out and deleting the account. Nothing where there are no accounts. */
 export function AccountSettings({ notify, onAsking }: Props) {
   const account = useAccount().data;
+  const hasPassword = useAccountDevices(Boolean(account?.email)).data?.hasPassword ?? undefined;
   const [question, setQuestion] = useState<Question>();
   const [busy, setBusy] = useState(false);
   // Deleting was confirmed, and waits for the person to sign in again.
   const [deleting, setDeleting] = useState(false);
+  const [settingPassword, setSettingPassword] = useState(false);
   if (!account?.available) return null;
   const { email } = account;
 
@@ -165,7 +234,7 @@ export function AccountSettings({ notify, onAsking }: Props) {
     body = (
       <>
         <p className="text-[13px] text-t2">The free plan needs no account. Every other plan does, so that it can follow you to your other devices. If you have no account, signing in makes one; you must be at least 13.</p>
-        <CodeForm label="Sign in" notify={notify} onSignedIn={now => notify(`Signed in as ${now}.`, 'ok')} />
+        <SignInForm first="code" either label="Sign in" notify={notify} onSignedIn={(now, passwordSet) => notify(`${passwordSet ? 'Password set. ' : ''}Signed in as ${now}.`, 'ok')} />
       </>
     );
   } else {
@@ -176,11 +245,17 @@ export function AccountSettings({ notify, onAsking }: Props) {
           <button type="button" onClick={() => ask({ about: 'signOut' })} className="pill-quiet h-9 px-4 text-[13px]">Sign out…</button>
         </div>
         <Devices email={email} onRemove={device => ask({ about: 'remove', device })} onSignedOut={signedOutElsewhere} notify={notify} />
+        {hasPassword !== undefined && (settingPassword
+          ? (
+            <SignInForm known={email} first="set" either={false} label="Sign in" onCancel={() => setSettingPassword(false)} notify={notify}
+              onSignedIn={() => { setSettingPassword(false); notify('Password set. Every other device was signed out.', 'ok'); }} />
+          )
+          : <button type="button" onClick={() => setSettingPassword(true)} className="pill-quiet h-9 self-start px-4 text-[13px]">{hasPassword ? 'Change password…' : 'Add a password…'}</button>)}
         {deleting
           ? (
             <div className="flex flex-col gap-2">
               <p className="text-[13px] text-t2">Before your account is deleted, sign in once more, so that nobody else at this computer can delete it.</p>
-              <CodeForm known={email} label="Delete account" onSignedIn={deleteIt} onCancel={() => setDeleting(false)} notify={notify} />
+              <SignInForm known={email} first={hasPassword ? 'password' : 'code'} either={hasPassword === undefined} label="Delete account" onSignedIn={deleteIt} onCancel={() => setDeleting(false)} notify={notify} />
             </div>
           )
           : <button type="button" onClick={() => ask({ about: 'delete' })} className="pill-quiet h-9 self-start px-4 text-[13px] text-rose-t">Delete account…</button>}
@@ -194,7 +269,7 @@ export function AccountSettings({ notify, onAsking }: Props) {
       {body}
       {question?.about === 'signOut' && (
         <ConfirmDialog small tone="brand" busy={busy} title="Sign out on this computer?" confirmLabel="Sign out" onCancel={() => ask()} onConfirm={() => void carryOut(signOut)}>
-          <p>Your photos, backups and settings stay as they are. To sign in again, you need a new code.</p>
+          <p>Your photos, backups and settings stay as they are. To sign in again, you need your password or a new code.</p>
         </ConfirmDialog>
       )}
       {question?.about === 'remove' && (

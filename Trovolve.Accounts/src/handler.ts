@@ -52,6 +52,9 @@ export function accountsServer(outside: Outside): (request: Request) => Promise<
 
     const to = notice.user.email;
     const { otp_code: code, otp_type: type } = notice.event_data;
+    // Neon sends one of these at each sign-up. Typed, it would confirm the address with whatever password was given first,
+    // a stranger's perhaps; a password code confirms it with the password typed beside it, and is the only one Trovolve asks for.
+    if (type === "email-verification") return new Response(null, { status: 204 });
     try {
       // Should the account not be found out about, no code goes: the rule fails closed, and Neon asks again.
       const withheld = type === "sign-in" && (await outside.accounts.hasPassword(to));

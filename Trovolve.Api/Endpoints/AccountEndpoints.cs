@@ -7,7 +7,7 @@ using Trovolve.Domain.Services;
 
 namespace Trovolve.Api.Endpoints;
 
-/// <summary>The person's Trovolve account: signing in with an emailed code, the devices signed in, signing out and deleting it.</summary>
+/// <summary>The person's Trovolve account: signing in with an emailed code or a password, the devices signed in, signing out and deleting it.</summary>
 /// <param name="account">The account; null in a program that has none yet, as the phones' do.</param>
 internal sealed class AccountEndpoints(AccountSignIn? account)
 {
@@ -29,6 +29,29 @@ internal sealed class AccountEndpoints(AccountSignIn? account)
     {
         var typed = await req.ReadJsonAsync<AccountSignInRequest>(ApiJson.Reading, ct) ?? new AccountSignInRequest();
         await account.SignInAsync(typed.Email, typed.Code, ct);
+        return await StateAsync(req, ct);
+    }, ct);
+
+    /// <summary>POST /api/account/password/sign-in: signs this device in with the account's password.</summary>
+    public Task<ApiResponse> PasswordSignInAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, async account =>
+    {
+        var typed = await req.ReadJsonAsync<AccountPasswordRequest>(ApiJson.Reading, ct) ?? new AccountPasswordRequest();
+        await account.SignInWithPasswordAsync(typed.Email, typed.Password, ct);
+        return await StateAsync(req, ct);
+    }, ct);
+
+    /// <summary>POST /api/account/password/code: has a code emailed that sets the account's password; answers with the account as it is.</summary>
+    public Task<ApiResponse> PasswordCodeAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, async account =>
+    {
+        await account.SendPasswordCodeAsync((await req.ReadJsonAsync<AccountCodeRequest>(ApiJson.Reading, ct))?.Email ?? string.Empty, ct);
+        return await StateAsync(req, ct);
+    }, ct);
+
+    /// <summary>POST /api/account/password/set: sets the password with that code, and signs this device in with it.</summary>
+    public Task<ApiResponse> SetPasswordAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, async account =>
+    {
+        var typed = await req.ReadJsonAsync<AccountNewPasswordRequest>(ApiJson.Reading, ct) ?? new AccountNewPasswordRequest();
+        await account.SetPasswordAsync(typed.Email, typed.Code, typed.Password, ct);
         return await StateAsync(req, ct);
     }, ct);
 
@@ -64,6 +87,7 @@ internal sealed class AccountEndpoints(AccountSignIn? account)
     private static AccountDevicesDto Listed(AccountDevices found) => new()
     {
         State = Name(found.Answer),
+        HasPassword = found.HasPassword,
         Devices = [.. found.Devices.Select(d => new AccountDeviceDto { Id = d.Id, Kind = d.Kind, Name = d.Name, SeenAt = d.SeenAt, ThisOne = d.Id == found.Self })],
     };
 

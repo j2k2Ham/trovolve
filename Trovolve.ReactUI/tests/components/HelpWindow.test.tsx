@@ -101,7 +101,7 @@ describe('the guide itself', () => {
     expect(ids('rename by date', 'computer')).toEqual(['phones']);
     expect(ids('unpair', 'computer')).toEqual(['phones']);
     expect(ids('forget this phone', 'computer')).toEqual(['phones']);
-    for (const words of ['login', 'delete account']) expect(ids(words, 'computer')).toEqual(['account']);
+    for (const words of ['login', 'forgot password', 'delete account']) expect(ids(words, 'computer')).toEqual(['account']);
     expect(ids('report a problem', 'computer')).toEqual(['menu']);
     expect(ids('email support', 'computer')).toEqual(['menu']);
 

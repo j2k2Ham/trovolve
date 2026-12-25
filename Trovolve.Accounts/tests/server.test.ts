@@ -59,13 +59,13 @@ test("an account with a password is sent no sign-in code", async () => {
 test("a password code goes to an account with a password", async () => {
   const { answer, sent } = server({ hasPassword: async () => true });
   await answer(notice("forget-password"));
-  assert.match(sent[0]!.email.text, /new password:\n\n123456/);
+  assert.match(sent[0]!.email.text, /set your password:\n\n123456/);
 });
 
-test("a code confirming an email says so", async () => {
+test("a code that would confirm an address with a stranger's password goes to nobody", async () => {
   const { answer, sent } = server();
-  await answer(notice("email-verification"));
-  assert.match(sent[0]!.email.text, /confirm your email address:\n\n123456/);
+  assert.equal((await answer(notice("email-verification"))).status, 204);
+  assert.equal(sent.length, 0);
 });
 
 test("no code goes when the account cannot be looked up", async () => {
@@ -104,7 +104,7 @@ test("a browser coming back from Google is handed on", async () => {
 });
 
 test("a device is answered, with Neon's pass checked", async () => {
-  const { answer } = server({ account: async (key) => (key === "k" ? { email: "a@b.c" } : null) });
+  const { answer } = server({ account: async (key) => (key === "k" ? { email: "a@b.c", hasPassword: false } : null) });
   assert.equal((await answer(new Request("https://x/account", { headers: { authorization: "Bearer k" } }))).status, 200);
   assert.equal((await answer(new Request("https://x/devices", { headers: { authorization: "Bearer a.b.c" } }))).status, 401);
 });

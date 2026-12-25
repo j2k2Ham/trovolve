@@ -84,8 +84,11 @@ The API the UI uses (the service, `http://localhost:7071/api`):
 | `/account` | GET | Whether there are accounts here and the email signed in with, asking no server: `{ available, email }`. The rest of `/account` answers 404 where there are none, and 409 with what to say when something went wrong |
 | `/account/code` | POST | Has a sign-in code emailed (`{ email }`); returns the account |
 | `/account/sign-in` | POST | Signs this device in (`{ email, code }`); returns the account |
+| `/account/password/sign-in` | POST | Signs this device in with the account's password (`{ email, password }`); returns the account |
+| `/account/password/code` | POST | Has a code emailed that sets the account's password, making the account when there is none (`{ email }`); returns the account |
+| `/account/password/set` | POST | Sets the password with that code (`{ email, code, password }`, 10 to 128 characters, with a capital letter, a number and a special character), which signs every device out, and signs this one in with it; returns the account |
 | `/account/sign-out` | POST | Signs this device out: `{ told }`, false when the accounts server could not be told |
-| `/account/devices` | GET | The devices signed in: `{ state, devices: [{ id, kind, name, seenAt, thisOne }] }`, with `state` `done`, `signInAgain` (the sign-in is over 7 days old) or `signedOut` (from another device) |
+| `/account/devices` | GET | The devices signed in, and whether the account has a password (`null` when signed out): `{ state, hasPassword, devices: [{ id, kind, name, seenAt, thisOne }] }`, with `state` `done`, `signInAgain` (the sign-in is over 7 days old) or `signedOut` (from another device) |
 | `/account/devices/{id}/remove` | POST | Signs another device out; returns those left, as `/account/devices` does |
 | `/account/delete` | POST | Deletes the account; `state` is `signInAgain` unless the person signed in within 10 minutes |
 | `/about` | GET | Who makes Trovolve, how to reach them, and the program answering: `{ name, version, program, publisher, copyright, supportEmail, website, privacyPolicyUrl, termsUrl, supportUrl, downloadUrl, timings, mapDetail }`, a value not yet set in `product.json` as `null`; `downloadUrl` is where Trovolve for Mac and PC is downloaded, which the phones point to; `timings` is `{ swipeNextSeconds, yearCardSeconds, holdSeconds }`, how long the page keeps to things; `mapDetail` is `{ url, zoom }`, the closer map Trovolve hosts and how far it goes, `null` while there is none |
@@ -375,10 +378,11 @@ Trovolve is free, with two limits: the free plan removes **10 photos and videos 
 
 ### Accounts
 
-**Being built** ([#190](https://github.com/j2k2Ham/trovolve/issues/190)): the server is on `development` (on `production`, only its part that sends the emails), and the computer program signs in with an emailed code when its settings name the servers, which only `dev-start.ps1` does, so a build for others shows no account. The plan does not depend on it yet, and still works as described above. Decided by Jamie (2026-12-24): the free plan needs no account, and every other plan needs one, a free trial too; a computer paired with a phone that has Pro gets it without signing in; signing out stops Pro on that device; an account is signed in on 3 phones and tablets at most (`devicesPerAccount` in `product.json`), computers not counting.
+**Being built** ([#190](https://github.com/j2k2Ham/trovolve/issues/190)): the server is on `development` (on `production`, only its part that sends the emails), and the computer program signs in with an emailed code or a password when its settings name the servers, which only `dev-start.ps1` does, so a build for others shows no account. The plan does not depend on it yet, and still works as described above. Decided by Jamie (2026-12-24): the free plan needs no account, and every other plan needs one, a free trial too; a computer paired with a phone that has Pro gets it without signing in; signing out stops Pro on that device; an account is signed in on 3 phones and tablets at most (`devicesPerAccount` in `product.json`), computers not counting.
 
 - Accounts are Neon Auth's, in Postgres on Neon, with two branches: `production` and `development`. Nothing about photos is kept there.
-- `Trovolve.Accounts/src` is a Neon Function. Neon hands it every code to send (its signed `send.otp` webhook, at `/neon-auth`), and it sends the email through Resend. **An account with a password is sent no sign-in code**, but an email saying that it uses a password. When it cannot look the account up, it sends nothing.
+- `Trovolve.Accounts/src` is a Neon Function. Neon hands it every code to send (its signed `send.otp` webhook, at `/neon-auth`), and it sends the email through Resend. **An account with a password is sent no sign-in code**, but an email saying that it uses a password. When it cannot look the account up, it sends nothing. Only a password on a confirmed address counts, so that nobody can stop another person's codes by signing up with their address.
+- **A password is always set with one emailed code**, whether it is the account's first, a new one, or a new account's: the code confirms the address and sets the password typed beside it, together. For an address with no account the program first signs up with a random password nobody knows. Neon's own code for confirming an address is never sent on, as it would confirm whichever password was given first, a stranger's perhaps.
 - **Coming back from Google or Apple** (`src/return.ts`, `GET /return?port=…`): Neon returns only to a web address it was told of, so this page hands the browser on to the program waiting on that port of the same computer, and nowhere else. The answer the browser carries works once, and only with the secret that program kept when it began the sign-in. The phones' way back is not built yet.
 - **Accounts and devices** (`src/accounts.ts`, answered by `src/routes.ts`), in three tables of Trovolve's own: `accounts`, `sign_ins` (which Neon Auth users belong to which account) and `devices`. A device signs in with the 15-minute pass Neon gives a signed-in person, and is given a key of its own, kept there only as its SHA-256, which lasts until it signs out, is removed, the password changes, or the account is closed or deleted. `devicesPerAccount` in `product.json` is how many phones and tablets may be signed in; computers do not count.
 
@@ -388,7 +392,7 @@ Trovolve is free, with two limits: the free plan removes **10 photos and videos 
   | `GET /devices` | pass | The devices signed in |
   | `DELETE /devices/{id}` | pass | Signs one out |
   | `DELETE /account` | pass | Deletes the account with every sign-in and device; 403 `sign_in_again` unless the person signed in within 10 minutes |
-  | `GET /account` | key | The account's email; the plan, once subscriptions are built |
+  | `GET /account` | key | The account's email and whether it has a password (`hasPassword`); the plan, once subscriptions are built |
   | `DELETE /device` | key | Signs this device out |
 
   A pass or key that opens nothing is answered 401 `signed_out`.

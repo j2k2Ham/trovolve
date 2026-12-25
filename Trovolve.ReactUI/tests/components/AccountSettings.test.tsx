@@ -9,11 +9,12 @@ import { deferred } from '../deferred';
 // The account as the service keeps it, told to the page whenever it changes, as SWR would.
 const store = vi.hoisted(() => {
   const listeners = new Set<() => void>();
-  const at: { account: unknown; devices: unknown } = { account: undefined, devices: {} };
+  const at: { account: unknown; devices: unknown; hasPassword: boolean } = { account: undefined, devices: {}, hasPassword: false };
   return { at, listeners, subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); } };
 });
 const api = vi.hoisted(() => ({
   useAccount: vi.fn(), useAccountDevices: vi.fn(), refreshAccount: vi.fn(), sendAccountCode: vi.fn(), signInToAccount: vi.fn(),
+  sendPasswordCode: vi.fn(), signInWithPassword: vi.fn(), setAccountPassword: vi.fn(),
   signOutOfAccount: vi.fn(), removeAccountDevice: vi.fn(), deleteAccount: vi.fn(), usePlan: vi.fn(() => ({})),
 }));
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
@@ -25,7 +26,7 @@ const onClose = vi.fn();
 const retry = vi.fn();
 
 const accountIs = (email: string | null) => { store.at.account = { available: true, email } satisfies AccountDto; store.listeners.forEach(l => l()); };
-const devicesAre = (state: AccountAnswer, ...devices: AccountDeviceDto[]) => { store.at.devices = { data: { state, devices } satisfies AccountDevicesDto, mutate: retry }; store.listeners.forEach(l => l()); };
+const devicesAre = (state: AccountAnswer, ...devices: AccountDeviceDto[]) => { store.at.devices = { data: { state, hasPassword: state === 'signedOut' ? null : store.at.hasPassword, devices } satisfies AccountDevicesDto, mutate: retry }; store.listeners.forEach(l => l()); };
 const button = (name: string) => screen.getByRole('button', { name });
 const press = (name: string) => userEvent.click(button(name));
 const settings = () => render(<SettingsWindow settings={{ eraseAskTwice: true, distanceUnit: 'miles', phonesSeen: false, removeLocationWhenSharing: true }} onChange={vi.fn()} notify={notify} onClose={onClose} />);
@@ -35,7 +36,8 @@ beforeEach(() => {
   api.usePlan.mockReturnValue({});
   api.useAccount.mockImplementation(() => ({ data: useSyncExternalStore(store.subscribe, () => store.at.account) }));
   api.useAccountDevices.mockImplementation(() => useSyncExternalStore(store.subscribe, () => store.at.devices));
-  api.signInToAccount.mockImplementation(async (email: string) => { accountIs(email); return store.at.account; });
+  for (const signIn of [api.signInToAccount, api.signInWithPassword, api.setAccountPassword]) signIn.mockImplementation(async (email: string) => { accountIs(email); return store.at.account; });
+  store.at.hasPassword = false;
   store.at.account = { available: true, email: null };
   devicesAre('done', pc, phone);
 });
@@ -80,6 +82,97 @@ describe('Account in Settings', () => {
     await waitFor(() => expect(screen.getByLabelText('Code')).toHaveValue(''));
     await press('Use another address');
     expect(screen.getByLabelText('Email address')).toHaveValue('jo');
+  });
+
+  it('signs in with a password, hidden until asked for', async () => {
+    settings();
+    await userEvent.type(screen.getByLabelText('Email address'), 'jo@example.com');
+    await press('Use a password');
+    expect(screen.getByLabelText('Email address')).toHaveValue('jo@example.com');
+    await userEvent.type(screen.getByLabelText('Password'), 'long enough');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+    await press('Show password');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text');
+    await press('Hide password');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+    await press('Sign in');
+    expect(api.signInWithPassword).toHaveBeenCalledWith('jo@example.com', 'long enough');
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Signed in as jo@example.com.', 'ok'));
+  });
+
+  it.each(['Create an account', 'Forgot password'])('sets a password with an emailed code (%s)', async way => {
+    settings();
+    await press('Use a password');
+    await press(way);
+    await press('Back');
+    await press('Use an emailed code');
+    await press('Use a password');
+    await press(way);
+    expect(screen.getByText(/From then on you sign in with the password, not with emailed codes, and every other device signed in to your account is signed out/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Email address'), 'jo@example.com');
+    await press('Email me a code');
+    expect(api.sendPasswordCode).toHaveBeenCalledWith('jo@example.com');
+    expect(api.sendAccountCode).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText('Code'), '123456');
+    await userEvent.type(screen.getByLabelText('New password'), 'long enough');
+    expect(screen.getByLabelText('New password')).toHaveAccessibleDescription('At least 10 characters, with a capital letter, a number and a special character such as ! or ?.');
+    await press('Set password');
+    expect(api.setAccountPassword).toHaveBeenCalledWith('jo@example.com', '123456', 'long enough');
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Password set. Signed in as jo@example.com.', 'ok'));
+  });
+
+  it.each([[false, 'Add a password…'], [true, 'Change password…']])('sets the password of the account signed in to (has one: %s)', async (has, name) => {
+    store.at.hasPassword = has;
+    accountIs('jo@example.com');
+    devicesAre('done', pc, phone);
+    settings();
+    await press(name);
+    await press('Cancel');
+    await press(name);
+    // The account's own address, which cannot be another.
+    expect(screen.queryByLabelText('Email address')).toBeNull();
+    await press('Email me a code');
+    await userEvent.type(screen.getByLabelText('Code'), '123456');
+    await userEvent.type(screen.getByLabelText('New password'), 'long enough');
+    await press('Set password');
+    expect(api.setAccountPassword).toHaveBeenCalledWith('jo@example.com', '123456', 'long enough');
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Password set. Every other device was signed out.', 'ok'));
+    expect(button(name)).toBeInTheDocument();
+  });
+
+  it('asks an account with a password for it, not for a code, to sign in again and to delete', async () => {
+    store.at.hasPassword = true;
+    accountIs('jo@example.com');
+    devicesAre('signInAgain');
+    api.deleteAccount.mockResolvedValueOnce('signInAgain').mockResolvedValue('done');
+    settings();
+    await press('Sign in again');
+    expect(screen.getByText(/Type the password of/)).toHaveTextContent('Type the password of jo@example.com.');
+    for (const other of ['Use an emailed code', 'Create an account']) expect(screen.queryByRole('button', { name: other })).toBeNull();
+    await userEvent.type(screen.getByLabelText('Password'), 'long enough');
+    await press('Sign in');
+    expect(api.signInWithPassword).toHaveBeenCalledWith('jo@example.com', 'long enough');
+
+    await press('Delete account…');
+    await press('Delete account');
+    await press('Forgot password');
+    await press('Email me a code');
+    await userEvent.type(screen.getByLabelText('Code'), '123456');
+    await userEvent.type(screen.getByLabelText('New password'), 'long enough');
+    await press('Delete account');
+    await waitFor(() => expect(notify).toHaveBeenLastCalledWith('Your Trovolve account was deleted.', 'ok'));
+  });
+
+  it('offers either way when it could not learn which the account uses', async () => {
+    accountIs('jo@example.com');
+    store.at.devices = { error: new Error('Trovolve could not reach your account.'), mutate: retry };
+    api.deleteAccount.mockResolvedValue('signInAgain');
+    settings();
+    expect(screen.queryByRole('button', { name: /password…$/ })).toBeNull();
+    await press('Delete account…');
+    await press('Delete account');
+    await press('Use a password');
+    expect(button('Use an emailed code')).toBeInTheDocument();
   });
 
   it('lists the devices, and signs another out after a question that has Escape to itself', async () => {

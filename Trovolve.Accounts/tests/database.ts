@@ -10,7 +10,7 @@ export const migrations = readdirSync(folder).map((name) => ({ name, sql: readFi
 /** The parts of Neon Auth's tables that Trovolve reads, as Neon makes them. */
 const NEON_AUTH = `
   create schema neon_auth;
-  create table neon_auth."user" (id uuid primary key default gen_random_uuid(), email text not null unique, banned boolean, "banExpires" timestamptz);
+  create table neon_auth."user" (id uuid primary key default gen_random_uuid(), email text not null unique, "emailVerified" boolean not null default true, banned boolean, "banExpires" timestamptz);
   create table neon_auth.account (id uuid primary key default gen_random_uuid(), "userId" uuid not null references neon_auth."user" on delete cascade,
     "providerId" text not null, password text, "updatedAt" timestamptz not null);
   create table neon_auth.session (id uuid primary key default gen_random_uuid(), "userId" uuid not null references neon_auth."user" on delete cascade,

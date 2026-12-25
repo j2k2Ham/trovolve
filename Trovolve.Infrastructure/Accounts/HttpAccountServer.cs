@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -33,6 +34,38 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     public async Task<AccountSession> SignInAsync(string email, string code, CancellationToken ct)
     {
         using var answer = await AuthAsync(HttpMethod.Post, "sign-in/email-otp", null, Body(new CodeTyped(email, code), HttpAccountJson.Default.CodeTyped), ct);
+        return await SessionAsync(answer, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<AccountSession> SignInWithPasswordAsync(string email, string password, CancellationToken ct)
+    {
+        using var answer = await AuthAsync(HttpMethod.Post, "sign-in/email", null, Body(new PasswordTyped(email, password), HttpAccountJson.Default.PasswordTyped), ct);
+        return await SessionAsync(answer, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task SendPasswordCodeAsync(string email, CancellationToken ct)
+    {
+        // Neon sends this code only to an account there is, and answers the same when there is none. Signing up makes one
+        // and changes none, under a password nobody knows: the code then confirms the address and sets the person's own.
+        var unknown = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+        using (var made = await AuthAsync(HttpMethod.Post, "sign-up/email", null, Body(new NewPerson(email, unknown, string.Empty), HttpAccountJson.Default.NewPerson), ct))
+            if (!made.IsSuccessStatusCode) throw await RefusedAsync(made, ct);
+        using var answer = await AuthAsync(HttpMethod.Post, "email-otp/send-verification-otp", null, Body(new CodeWanted(email, "forget-password"), HttpAccountJson.Default.CodeWanted), ct);
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task SetPasswordAsync(string email, string code, string password, CancellationToken ct)
+    {
+        using var answer = await AuthAsync(HttpMethod.Post, "email-otp/reset-password", null, Body(new PasswordChosen(email, code, password), HttpAccountJson.Default.PasswordChosen), ct);
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+    }
+
+    /// <summary>The session a sign-in answered with.</summary>
+    private static async Task<AccountSession> SessionAsync(HttpResponseMessage answer, CancellationToken ct)
+    {
         if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
         var person = await ReadAsync(answer, HttpAccountJson.Default.SignedInPerson, ct);
         var cookies = answer.Headers.TryGetValues("Set-Cookie", out var set) ? set : [];
@@ -91,11 +124,12 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     }
 
     /// <inheritdoc />
-    public async Task<bool> OpensAsync(string key, CancellationToken ct)
+    public async Task<AccountRead?> AccountAsync(string key, CancellationToken ct)
     {
         using var answer = await ServerAsync(HttpMethod.Get, "account", key, null, ct);
-        if (answer.StatusCode == HttpStatusCode.Unauthorized) return false;
-        return answer.IsSuccessStatusCode ? true : throw await RefusedAsync(answer, ct);
+        if (answer.StatusCode == HttpStatusCode.Unauthorized) return null;
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+        return await ReadAsync(answer, HttpAccountJson.Default.AccountRead, ct);
     }
 
     /// <inheritdoc />
@@ -156,6 +190,8 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
             ("INVALID_OTP", _) => "That is not the code we sent last, or it was used already. Check the newest email, or ask for another code.",
             ("OTP_EXPIRED", _) => "That code is too old: a code works for 5 minutes. Ask for another.",
             ("TOO_MANY_ATTEMPTS", _) => "That code was typed wrong too many times, and no longer works. Ask for another.",
+            ("INVALID_EMAIL_OR_PASSWORD", _) => "That password does not go with that email address. Check both. If your account has no password yet, or you forgot it, press Forgot password.",
+            ("EMAIL_NOT_VERIFIED", _) => "That email address is not confirmed yet. Press Forgot password, and Trovolve emails you a code.",
             ("INVALID_EMAIL", _) => "Type a whole email address, such as name@example.com.",
             (_, HttpStatusCode.TooManyRequests) => "Too many tries. Wait a minute, then try again.",
             _ => Later,
@@ -172,6 +208,9 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
 
     internal sealed record CodeWanted(string Email, string Type);
     internal sealed record CodeTyped(string Email, string Otp);
+    internal sealed record PasswordTyped(string Email, string Password);
+    internal sealed record PasswordChosen(string Email, string Otp, string Password);
+    internal sealed record NewPerson(string Email, string Password, string Name);
     internal sealed record Person(string Email);
     internal sealed record SignedInPerson(Person User);
     internal sealed record PassGiven(string Token);
@@ -188,6 +227,10 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(HttpAccountServer.CodeWanted))]
 [JsonSerializable(typeof(HttpAccountServer.CodeTyped))]
+[JsonSerializable(typeof(HttpAccountServer.PasswordTyped))]
+[JsonSerializable(typeof(HttpAccountServer.PasswordChosen))]
+[JsonSerializable(typeof(HttpAccountServer.NewPerson))]
+[JsonSerializable(typeof(AccountRead))]
 [JsonSerializable(typeof(HttpAccountServer.SignedInPerson))]
 [JsonSerializable(typeof(HttpAccountServer.PassGiven))]
 [JsonSerializable(typeof(HttpAccountServer.NewDevice))]

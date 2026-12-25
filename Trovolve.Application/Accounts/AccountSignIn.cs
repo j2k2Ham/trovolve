@@ -21,7 +21,8 @@ public enum AccountAnswer
 /// <param name="Answer">Whether they could.</param>
 /// <param name="Devices">The devices, latest first; empty when they could not.</param>
 /// <param name="Self">This device's own id among them.</param>
-public sealed record AccountDevices(AccountAnswer Answer, IReadOnlyList<AccountDevice> Devices, string Self);
+/// <param name="HasPassword">Whether the account has a password; null when this device is signed in to none.</param>
+public sealed record AccountDevices(AccountAnswer Answer, IReadOnlyList<AccountDevice> Devices, string Self, bool? HasPassword);
 
 /// <summary>What a device calls itself as it signs in.</summary>
 /// <param name="Kind">"phone", "tablet" or "computer".</param>
@@ -29,12 +30,15 @@ public sealed record AccountDevices(AccountAnswer Answer, IReadOnlyList<AccountD
 public sealed record AccountDeviceKind(string Kind, string Name);
 
 /// <summary>
-/// The person's Trovolve account on this device (Jamie, 2026-12-24): signing in with an emailed code, the devices signed
-/// in, signing out and deleting the account. What keeps the device signed in stays here, sealed by the system
+/// The person's Trovolve account on this device (Jamie, 2026-12-24): signing in with an emailed code or a password, the
+/// devices signed in, signing out and deleting the account. What keeps the device signed in stays here, sealed by the system
 /// (<see cref="IAccountSecrets"/>), and is never given to the page.
 /// </summary>
 public sealed class AccountSignIn
 {
+    /// <summary>The fewest characters a new password may have (Jamie, 2026-12-24), and the most Neon Auth takes.</summary>
+    private const int ShortestPassword = 10, LongestPassword = 128;
+
     private readonly IAccountServer _server;
     private readonly IAccountSecrets _secrets;
     private readonly IPairingStore _self;
@@ -77,19 +81,50 @@ public sealed class AccountSignIn
     public async Task SignInAsync(string email, string code, CancellationToken ct)
     {
         var address = Address(email);
-        var digits = string.Concat(code.Where(char.IsAsciiDigit));
-        if (digits.Length != 6) throw new AccountException("Type the 6 digits of the code in the email.");
-        await _turn.WaitAsync(ct);
-        try
+        var digits = Digits(code);
+        await InTurnAsync(address, async () =>
         {
-            if (Current() is { } before && !string.Equals(before.Email, address, StringComparison.OrdinalIgnoreCase))
-                throw new AccountException("Sign out first, then sign in with another email address.");
             var person = await _server.SignInAsync(address, digits, ct);
             // The code works once and is used now, so what follows is finished whoever has stopped waiting.
-            await FinishAsync(person, CancellationToken.None);
-        }
-        finally { _turn.Release(); }
-        TrovolveLog.AccountSignedIn(_log);
+            await FinishAsync(person, "The code was right, but Trovolve could not finish signing in. Ask for another code and try again.", CancellationToken.None);
+        }, ct);
+    }
+
+    /// <summary>Signs this device in with the account's password, or in again to the same account.</summary>
+    /// <exception cref="AccountException">It could not be, and why.</exception>
+    public async Task SignInWithPasswordAsync(string email, string password, CancellationToken ct)
+    {
+        var address = Address(email);
+        if (password.Length == 0) throw new AccountException("Type your password.");
+        await InTurnAsync(address, async () =>
+            await FinishAsync(await _server.SignInWithPasswordAsync(address, password, ct), "The password was right, but Trovolve could not finish signing in. Try again.", ct), ct);
+    }
+
+    /// <summary>Has a code emailed that sets the account's password: its first, a new one, or a new account's.</summary>
+    /// <exception cref="AccountException">It could not be, and why.</exception>
+    public Task SendPasswordCodeAsync(string email, CancellationToken ct) => _server.SendPasswordCodeAsync(Address(email), ct);
+
+    /// <summary>Sets the account's password with the emailed code, which signs every device out, and signs this one in again with it.</summary>
+    /// <exception cref="AccountException">It could not be, and why.</exception>
+    public async Task SetPasswordAsync(string email, string code, string password, CancellationToken ct)
+    {
+        var address = Address(email);
+        // The code works once, so what is typed is looked at before it is used.
+        var digits = Digits(code);
+        if (!IsStrong(password)) throw new AccountException($"Use a password of at least {ShortestPassword} characters, with a capital letter, a number and a special character such as ! or ?.");
+        if (password.Length > LongestPassword) throw new AccountException($"Use a password of at most {LongestPassword} characters.");
+        await InTurnAsync(address, async () =>
+        {
+            ct.ThrowIfCancellationRequested();
+            // Set there, which ends this device's key, and signed in anew here: not stopped between the two.
+            await _server.SetPasswordAsync(address, digits, password, CancellationToken.None);
+            Forget();
+            const string unfinished = "Your password was set, but Trovolve could not finish signing in. Sign in with your new password.";
+            AccountSession person;
+            try { person = await _server.SignInWithPasswordAsync(address, password, CancellationToken.None); }
+            catch (AccountException ex) { throw new AccountException(unfinished, ex); }
+            await FinishAsync(person, unfinished, CancellationToken.None);
+        }, ct);
     }
 
     /// <summary>The devices the account is signed in on. Learning that this one no longer is, this device forgets its sign-in.</summary>
@@ -162,7 +197,21 @@ public sealed class AccountSignIn
         finally { _turn.Release(); }
     }
 
-    private async Task FinishAsync(AccountSession person, CancellationToken ct)
+    /// <summary>Signs in one at a time, and never over another account.</summary>
+    private async Task InTurnAsync(string address, Func<Task> signIn, CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try
+        {
+            if (Current() is { } before && !string.Equals(before.Email, address, StringComparison.OrdinalIgnoreCase))
+                throw new AccountException("Sign out first, then sign in with another email address.");
+            await signIn();
+        }
+        finally { _turn.Release(); }
+        TrovolveLog.AccountSignedIn(_log);
+    }
+
+    private async Task FinishAsync(AccountSession person, string unfinished, CancellationToken ct)
     {
         try
         {
@@ -174,22 +223,32 @@ public sealed class AccountSignIn
         catch (Exception ex) when (ex is AccountException or IOException or UnauthorizedAccessException)
         {
             TrovolveLog.AccountFailed(_log, ex, "Signing in");
-            throw new AccountException("The code was right, but Trovolve could not finish signing in. Ask for another code and try again.", ex);
+            throw new AccountException(unfinished, ex);
         }
     }
 
     private async Task<AccountDevices> ListAsync(CancellationToken ct)
     {
         var self = Guid.Parse(await _self.SelfIdAsync(ct)).ToString("D");
-        if (Current() is not { } kept) return new(AccountAnswer.SignedOut, [], self);
-        if (!await _server.OpensAsync(kept.Key, ct))
+        if (Current() is not { } kept) return new(AccountAnswer.SignedOut, [], self, null);
+        if (await _server.AccountAsync(kept.Key, ct) is not { } account)
         {
             Forget();
             TrovolveLog.AccountSignedOut(_log);
-            return new(AccountAnswer.SignedOut, [], self);
+            return new(AccountAnswer.SignedOut, [], self, null);
         }
         var devices = await _server.PassAsync(kept.Session, ct) is { } pass ? await _server.DevicesAsync(pass, ct) : null;
-        return devices is null ? new(AccountAnswer.SignInAgain, [], self) : new(AccountAnswer.Done, devices, self);
+        return devices is null ? new(AccountAnswer.SignInAgain, [], self, account.HasPassword) : new(AccountAnswer.Done, devices, self, account.HasPassword);
+    }
+
+    /// <summary>Long enough, with a capital letter, a number, and a special character: neither a letter, a number nor a space.</summary>
+    private static bool IsStrong(string password) => password.Length >= ShortestPassword && password.Any(char.IsUpper) && password.Any(char.IsDigit)
+        && password.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c));
+
+    private static string Digits(string code)
+    {
+        var digits = string.Concat(code.Where(char.IsAsciiDigit));
+        return digits.Length == 6 ? digits : throw new AccountException("Type the 6 digits of the code in the email.");
     }
 
     /// <summary>The address without the spaces around it; refused when it cannot be one.</summary>

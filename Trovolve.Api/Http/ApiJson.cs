@@ -128,6 +128,8 @@ internal sealed record RemovedAnswer(
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountCodeRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountSignInRequest))]
+[JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountPasswordRequest))]
+[JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountNewPasswordRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountSignedOutDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountDeviceDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountDevicesDto))]

@@ -47,6 +47,17 @@ public sealed class AccountEndpointsTests
     }
 
     [Test]
+    public async Task A_Password_Is_Set_With_A_Code_And_Signs_In_And_Is_Never_Sent_Back(CancellationToken ct)
+    {
+        await Assert.That((await PostAsync("account/password/code", ct, new { email = "jo@example.com" })).Text()).IsEqualTo("""{"available":true,"email":null}""");
+        const string signedIn = """{"available":true,"email":"jo@example.com"}""";
+        await Assert.That((await PostAsync("account/password/set", ct, new { email = "jo@example.com", code = "123456", password = "Long enough 1!" })).Text()).IsEqualTo(signedIn);
+        await Assert.That(Devices(await GetAsync("account/devices", ct)).HasPassword).IsTrue();
+        await PostAsync("account/sign-out", ct);
+        await Assert.That((await PostAsync("account/password/sign-in", ct, new { email = "jo@example.com", password = "Long enough 1!" })).Text()).IsEqualTo(signedIn);
+    }
+
+    [Test]
     public async Task Deleting_Says_When_The_Person_Must_Sign_In_Again_First(CancellationToken ct)
     {
         await PostAsync("account/sign-in", ct, new { email = "jo@example.com", code = "123456" });
@@ -59,7 +70,7 @@ public sealed class AccountEndpointsTests
     [Test]
     public async Task What_Went_Wrong_Is_Said_In_Words_And_Nothing_Typed_Is_Not_An_Address(CancellationToken ct)
     {
-        foreach (var address in new[] { "account/code", "account/sign-in" })
+        foreach (var address in new[] { "account/code", "account/sign-in", "account/password/code", "account/password/sign-in", "account/password/set" })
         {
             var refused = await PostAsync(address, ct);
             await Assert.That((refused.StatusCode, refused.Text())).IsEqualTo((HttpStatusCode.Conflict, "Type a whole email address, such as name@example.com."));
