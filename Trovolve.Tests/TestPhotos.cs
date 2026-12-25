@@ -50,6 +50,21 @@ internal static class TestPhotos
             AnalysisVersion = version
         };
 
+    /// <summary>The record of a HEIC this device cannot read yet, as a scan leaves it: its bytes and its details, and nothing of what it shows.</summary>
+    public static Photo Waiting(string name = "IMG_0001.HEIC", string? folder = null, string? contentHash = null, DateTime? taken = null, int version = 0)
+        => new()
+        {
+            SourcePath = Path.Combine(folder ?? Path.Combine(Path.GetTempPath(), "photos"), name),
+            FileName = name,
+            FileSizeBytes = 1_000_000,
+            ContentHash = contentHash ?? name,
+            Format = "HEIC",
+            TakenOn = taken,
+            Set = PhotoSet.Primary,
+            Waiting = WaitingReason.Hevc,
+            AnalysisVersion = version
+        };
+
     /// <summary>A video record as a scan leaves it: never decoded, and hashed only when its size is shared.</summary>
     public static Photo Video(string name, string? folder = null, string? contentHash = null, string? livePhotoId = null, long size = 5_000_000, PhotoSet set = PhotoSet.Primary)
         => new()

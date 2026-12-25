@@ -2,6 +2,7 @@ import React from 'react';
 import { FeatureIcon } from './FeatureIcons';
 import type { DuplicateGroupDto, GroupMemberDto, GroupMode, PhotoDto } from '../types';
 import { formatBytes, groupSummary } from '../lib/format';
+import { namedWith } from '../lib/waiting';
 import { DiffTable } from './Differences';
 import { DuplicateStrip } from './DuplicateStrip';
 import { MatchChip } from './MatchChip';
@@ -39,7 +40,7 @@ function Pane({ photo, original = false, sameFolder, onCompare, onOpenInViewer }
   return (
     <>
       <div className={`relative h-[clamp(150px,26vh,300px)] overflow-hidden rounded-[14px] bg-stage ${original ? 'shadow-[inset_0_0_0_2px_var(--keep-line)]' : 'shadow-[inset_0_0_0_1px_var(--line)]'}`}>
-        <button type="button" onClick={onCompare} aria-label={`Compare ${photo.fileName}`} className="block h-full w-full cursor-zoom-in p-0.5">
+        <button type="button" onClick={onCompare} aria-label={namedWith(`Compare ${photo.fileName}`, photo)} className="block h-full w-full cursor-zoom-in p-0.5">
           <PhotoStill photo={photo} />
         </button>
         {photo.isVideo && <button type="button" onClick={() => onOpenInViewer(photo)} className="pill-quiet absolute right-2 top-2 h-8 px-3 text-[13px] lg:right-3 lg:top-3 lg:px-3.5">Open in default player</button>}

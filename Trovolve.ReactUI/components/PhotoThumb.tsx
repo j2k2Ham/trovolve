@@ -4,6 +4,7 @@ import { imageUrl, thumbnailUrl, videoUrl } from '../lib/apiClient';
 import { formatDuration, formatFile, formatPlace, formatTaken } from '../lib/format';
 import { Facts } from './HoverCard';
 import { VideoStill } from './VideoStill';
+import { WaitingStill } from './WaitingStill';
 
 /** What is known of a picture or video, on the card shown while its tile is pointed at. */
 export function PhotoFacts({ photo }: { readonly photo: PhotoDto }) {
@@ -25,6 +26,7 @@ export function PhotoThumb({ photo, className = '' }: { readonly photo: PhotoDto
         {photo.durationSeconds != null && <span className="absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 font-mono text-[12px] text-white">{formatDuration(photo.durationSeconds)}</span>}
       </span>
     );
+  if (photo.waiting) return <WaitingStill className={className} />;
   // Fetched at once, not as it scrolls into view: a page holds few enough for that, and none then appears late.
   return <img src={thumbnailUrl(photo.id)} alt="" decoding="async" className={`bg-s3 object-cover ${className}`} />;
 }
@@ -35,6 +37,7 @@ export function PhotoStill({ photo }: { readonly photo: PhotoDto }) {
     return (
       <VideoStill src={imageUrl(photo.id)} fit="contain" play={14} className="h-full w-full" />
     );
+  if (photo.waiting) return <WaitingStill name={photo.fileName} className="h-full w-full" />;
   return (
     <span className="block h-full w-full bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url("${thumbnailUrl(photo.id)}")` }}>
       <img key={photo.id} src={imageUrl(photo.id)} alt={photo.fileName} className="h-full w-full object-contain" />

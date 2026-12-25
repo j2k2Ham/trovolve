@@ -7,6 +7,7 @@ import { burstPair, bytesOf, FIND_ICONS, FIND_LABELS, findRows, largestIds, name
 import { binName, formatBytes } from '../lib/format';
 import { shortDate } from '../lib/organize';
 import { limitLine } from '../lib/plan';
+import { namedWith } from '../lib/waiting';
 import type { BurstDto, PhotoDto, PlanDto } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { LimitDialog } from './LimitDialog';
@@ -147,7 +148,7 @@ function FileTile({ photo, on, label, onClick, framed }: { readonly photo: Photo
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <span className="relative block">
-        <button type="button" aria-pressed={on} aria-label={label} title={photo.sourcePath} onClick={onClick}
+        <button type="button" aria-pressed={on} aria-label={namedWith(label, photo)} title={photo.sourcePath} onClick={onClick}
           className={`relative block aspect-square w-full overflow-hidden rounded-xl ${framed ? 'ring-[3px] ring-keep' : ''}`}>
           <PhotoThumb photo={photo} className={`h-full w-full ${on || framed ? '' : 'opacity-40'}`} />
           {!framed && <span aria-hidden className={`absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-md border-2 text-[12px] font-bold ${on ? 'border-rose bg-rose text-white' : 'border-white bg-black/30'}`}>{on ? '✓' : ''}</span>}

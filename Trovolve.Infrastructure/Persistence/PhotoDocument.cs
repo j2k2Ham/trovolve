@@ -1,4 +1,5 @@
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.Infrastructure.Persistence;
@@ -23,6 +24,8 @@ internal sealed class PhotoDocument
     public int AnalysisVersion { get; set; }
     /// <summary>The name of the decoder that read the picture.</summary>
     public string? ReadBy { get; set; }
+    /// <summary>Why the picture waits, by its number; null for one that does not.</summary>
+    public int? Waiting { get; set; }
     /// <summary>The folder the scan was started on.</summary>
     public string? ScanRoot { get; set; }
     /// <summary>The hash of the file's bytes.</summary>
@@ -77,6 +80,7 @@ internal sealed class PhotoDocument
         FileModifiedUtcTicks = p.FileModifiedUtc?.Ticks,
         AnalysisVersion = p.AnalysisVersion,
         ReadBy = p.ReadBy,
+        Waiting = (int?)p.Waiting,
         ScanRoot = p.ScanRoot,
         ContentHash = p.ContentHash,
         PerceptualHash = p.PerceptualHash,
@@ -112,6 +116,7 @@ internal sealed class PhotoDocument
             FileModifiedUtc = FileModifiedUtcTicks is { } m ? new DateTime(m, DateTimeKind.Utc) : null,
             AnalysisVersion = AnalysisVersion,
             ReadBy = ReadBy,
+            Waiting = (WaitingReason?)Waiting,
             ScanRoot = ScanRoot,
             ContentHash = ContentHash,
             PerceptualHash = PerceptualHash,

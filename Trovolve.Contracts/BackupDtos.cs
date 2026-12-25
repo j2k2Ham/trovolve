@@ -131,6 +131,8 @@ public sealed class ArrivingBackupDto
     [JsonPropertyName("started")] public string Started { get; init; } = string.Empty;
     /// <summary>The ids of the files that arrived last, the latest last: each preview is organize/files/{id}/thumbnail.</summary>
     [JsonPropertyName("arrived")] public IReadOnlyList<string> Arrived { get; init; } = [];
+    /// <summary>Those among them that cannot be shown until Windows has HEVC Video Extensions.</summary>
+    [JsonPropertyName("arrivedWaiting")] public IReadOnlyList<string> ArrivedWaiting { get; init; } = [];
 }
 
 /// <summary>Something that happened in a phone's backups.</summary>

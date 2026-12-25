@@ -102,6 +102,7 @@ internal sealed record ScanProgressAnswer(
 /// <param name="PicturesToReadAgain">Pictures among them whose record is out of date, which the next scan reads again.</param>
 /// <param name="VideosToReadAgain">Videos among them whose record is out of date.</param>
 /// <param name="ReadsAs">How pictures are read now, which changes whenever records go out of date.</param>
+/// <param name="Waiting">The pictures this device could not read, by why; none when there are none.</param>
 internal sealed record ScanStatusAnswer(
     [property: JsonPropertyName("instanceId")] string InstanceId,
     [property: JsonPropertyName("started")] DateTime Started,
@@ -116,7 +117,17 @@ internal sealed record ScanStatusAnswer(
     [property: JsonPropertyName("totalPhotos")] int TotalPhotos,
     [property: JsonPropertyName("picturesToReadAgain")] int PicturesToReadAgain,
     [property: JsonPropertyName("videosToReadAgain")] int VideosToReadAgain,
-    [property: JsonPropertyName("readsAs")] string ReadsAs);
+    [property: JsonPropertyName("readsAs")] string ReadsAs,
+    [property: JsonPropertyName("waiting")] IReadOnlyList<WaitingPictures> Waiting);
+
+/// <summary>The pictures that wait for one reason.</summary>
+/// <param name="Reason">Why: "hevc" for a HEIC where there was no HEVC decoder.</param>
+/// <param name="Count">How many.</param>
+/// <param name="Needs">What the person has to add first: "hevcVideoExtensions" or "mediaFeaturePack"; none once the next scan can read them.</param>
+internal sealed record WaitingPictures(
+    [property: JsonPropertyName("reason")] string Reason,
+    [property: JsonPropertyName("count")] int Count,
+    [property: JsonPropertyName("needs")] string? Needs);
 
 /// <summary>A file removed.</summary>
 /// <param name="HeldAt">Where it waits now.</param>

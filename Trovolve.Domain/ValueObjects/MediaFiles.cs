@@ -17,6 +17,9 @@ public static class MediaFiles
     /// <summary>Whether the file is a picture, by its extension.</summary>
     public static bool IsImage(string path) => Images.Contains(Path.GetExtension(path));
 
+    /// <summary>Whether the file is a HEIC, by its extension.</summary>
+    public static bool IsHeic(string path) => Path.GetExtension(path).ToUpperInvariant() is ".HEIC" or ".HEIF";
+
     /// <summary>Whether the file is a video, by its extension.</summary>
     public static bool IsVideo(string path) => Videos.Contains(Path.GetExtension(path));
 

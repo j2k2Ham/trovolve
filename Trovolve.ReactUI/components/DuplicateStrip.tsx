@@ -1,6 +1,7 @@
 import React from 'react';
 import type { GroupMemberDto, PhotoDto } from '../types';
 import { matchLabel } from '../lib/format';
+import { namedWith } from '../lib/waiting';
 import { Differences } from './Differences';
 import { useHoverCard } from './HoverCard';
 import { MatchChip } from './MatchChip';
@@ -32,7 +33,7 @@ export function DuplicateStrip({ original, members, selectedIndex, onSelect }: P
               </span>
             </span>
             {/* Laid over the tile, which is outside it, so that it shows no words its name does not have (WCAG 2.5.3). */}
-            <button type="button" aria-label={`Show ${m.photo.fileName}`} aria-pressed={i === selectedIndex} onClick={() => onSelect(i)} {...hover.on(m.photo.id, m)}
+            <button type="button" aria-label={namedWith(`Show ${m.photo.fileName}`, m.photo)} aria-pressed={i === selectedIndex} onClick={() => onSelect(i)} {...hover.on(m.photo.id, m)}
               className="absolute inset-0 rounded-[10px]" />
           </div>
           <p aria-hidden className="mt-1 truncate text-center text-[11.5px] text-t2" title={m.photo.fileName}>{m.photo.fileName}</p>

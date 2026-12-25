@@ -22,6 +22,7 @@ public sealed class HeifReader(IHevcDecoder hevc)
     /// (4:2:0), is cropped, transparent or HDR, or has colours Trovolve cannot convert.
     /// </returns>
     /// <exception cref="UnreadableImageException">The file is damaged or larger than any Trovolve reads, or the system could not decode what it holds.</exception>
+    /// <exception cref="WaitingPictureException">The file is whole, and the system has no HEVC decoder yet.</exception>
     public DecodedPicture? Read(byte[] file, CancellationToken ct)
     {
         try
@@ -48,6 +49,12 @@ public sealed class HeifReader(IHevcDecoder hevc)
         var shown = grid.Tiles.Select((tile, i) => (Tile: tile, Left: i % grid.Across * grid.TileWidth, Top: i / grid.Across * grid.TileHeight))
             .Where(t => t.Left < grid.Width && t.Top < grid.Height).ToList();
         var coded = shown.Select(t => new HevcImage(t.Tile.Settings.ParameterSets, HeifFile.WithStartCodes(t.Tile), grid.TileWidth, grid.TileHeight));
+        if (hevc.Missing is { } missing)
+        {
+            // Each taken from the file all the same: a damaged photo is unreadable whatever the person adds.
+            foreach (var _ in coded) ct.ThrowIfCancellationRequested();
+            throw new WaitingPictureException(missing);
+        }
         var way = Way.Of(grid);
         // Made once the first tile has been decoded, so that a file that only claims to be enormous takes no memory.
         byte[]? rgb = null;

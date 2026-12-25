@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Trovolve.Domain.Services;
-using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.Desktop.Imaging;
 
@@ -34,22 +33,27 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
     // A second, in Media Foundation's steps.
     private const long Second = 10_000_000;
 
-    // Media Foundation, started once for the whole program. A Windows sold without media features (N) has none.
+    // Media Foundation, started once for the whole program. A Windows sold without media features (N) has none, or one
+    // that starts nothing.
     private static readonly Lazy<bool> Started = new(() =>
     {
         try { return MFStartup(Version, WithoutNetwork) >= 0; }
-        catch (DllNotFoundException) { return false; }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return false; }
     });
 
-    /// <summary>Whether HEVC Video Extensions are installed.</summary>
-    public static bool IsInstalled
+    // Looked for once for every decoder there is, as Windows has one answer for them all.
+    private static readonly MissingPart LookedFor = new(Look, TimeProvider.System);
+
+    /// <inheritdoc />
+    public SystemPart? Missing => LookedFor.Now;
+
+    // Told by Media Foundation's own list of decoders, which is what a photo is decoded by.
+    private static SystemPart? Look()
     {
-        get
-        {
-            var decoders = Decoders();
-            decoders.ForEach(d => Marshal.ReleaseComObject(d));
-            return decoders.Count > 0;
-        }
+        if (!Started.Value) return SystemPart.MediaFeaturePack;
+        var decoders = Decoders();
+        decoders.ForEach(d => Marshal.ReleaseComObject(d));
+        return decoders.Count > 0 ? null : SystemPart.HevcVideoExtensions;
     }
 
     /// <inheritdoc />
@@ -97,7 +101,7 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
         var decoders = Decoders();
         try
         {
-            if (decoders.Count == 0) throw new UnreadableImageException(WindowsExtensions.Missing(PictureFormat.Heic, readerFound: true, hevcInstalled: false)!);
+            if (decoders.Count == 0) throw new WaitingPictureException(Look() ?? SystemPart.HevcVideoExtensions);
             var type = typeof(IMFTransform).GUID;
             Check(decoders[0].ActivateObject(ref type, out var decoder));
             var ready = false;

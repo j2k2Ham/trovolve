@@ -44,6 +44,9 @@ public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, 
 /// </summary>
 public interface IHevcDecoder
 {
+    /// <summary>What the person has to add before the system can decode any HEVC; null while it can, as on every system but Windows.</summary>
+    SystemPart? Missing => null;
+
     /// <summary>Decodes the pictures one file holds, each handed back before the next is asked for.</summary>
     /// <param name="images">The coded pictures, all of one size and kind.</param>
     /// <param name="ct">Stops it between two pictures.</param>

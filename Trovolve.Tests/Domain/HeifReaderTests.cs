@@ -358,6 +358,40 @@ public class HeifReaderTests
     }
 
     [Test]
+    [Arguments(SystemPart.HevcVideoExtensions, "Install HEVC Video Extensions from the Microsoft Store to read photos from an iPhone.")]
+    [Arguments(SystemPart.MediaFeaturePack, "Add the Media Feature Pack in Windows Settings, then install HEVC Video Extensions from the Microsoft Store, to read photos from an iPhone.")]
+    public async Task A_Photo_Waits_Where_The_System_Has_No_Hevc_Decoder_And_Says_What_To_Install(SystemPart missing, string said, CancellationToken ct)
+    {
+        var none = StandInHevc.Of(1, 1, 1);
+        none.Missing = missing;
+        var waits = await Assert.That(() => Read(new TestHeif(), none, ct)).ThrowsExactly<WaitingPictureException>();
+        await Assert.That((waits!.Reason, waits.Message)).IsEqualTo((WaitingReason.Hevc, said));
+        await Assert.That(none.Asked).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_Damaged_Photo_Is_Unreadable_And_Never_Waits(CancellationToken ct)
+    {
+        // Cut short at every length, down to its last byte: no decoder would make it whole.
+        var whole = new TestHeif().Write();
+        for (var length = 0; length < whole.Length; length += 7)
+        {
+            var none = StandInHevc.Of(1, 1, 1);
+            none.Missing = SystemPart.HevcVideoExtensions;
+            var cut = whole[..length];
+            await Assert.That(() => new HeifReader(none).Read(cut, ct)).ThrowsExactly<UnreadableImageException>();
+        }
+    }
+
+    [Test]
+    public async Task Looking_Through_A_Photo_That_Waits_Can_Be_Stopped(CancellationToken ct)
+    {
+        var none = StandInHevc.Of(1, 1, 1);
+        none.Missing = SystemPart.HevcVideoExtensions;
+        await Assert.That(() => new HeifReader(none).Read(new TestHeif().Write(), new CancellationToken(canceled: true))).Throws<OperationCanceledException>();
+    }
+
+    [Test]
     public async Task A_Decoder_That_Fails_Makes_The_Photo_Unreadable_In_Its_Own_Words(CancellationToken ct)
     {
         var failing = new StandInHevc((image, tile) => tile == 0 ? StandInHevc.Even(image.Width, image.Height, 1, 1, 1) : throw new UnreadableImageException("Install HEVC Video Extensions."));

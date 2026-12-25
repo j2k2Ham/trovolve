@@ -4,6 +4,7 @@ using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Application.Scanning.Services;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Matching;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 using Trovolve.Infrastructure.Hashing;
@@ -399,6 +400,82 @@ public sealed class ScanExecutionServiceTests : IDisposable
         await Assert.That((await ScanAsync(ct, instance: "again")).Unchanged).IsEqualTo(4);
     }
 
+    // ---- pictures this device cannot read yet
+
+    [Test]
+    public async Task Photos_The_Device_Cannot_Read_Yet_Wait_Told_Apart_From_Damaged_Ones(CancellationToken ct)
+    {
+        _analyzer.Missing = SystemPart.HevcVideoExtensions;
+        Write("IMG_1.HEIC", FakeAnalyzer.Heic + "one");
+        Write(Path.Combine("copy", "IMG_1.HEIC"), FakeAnalyzer.Heic + "one");
+        Write("IMG_2.HEIC", FakeAnalyzer.Heic + "two");
+        var damaged = Write("IMG_3.HEIC", FakeAnalyzer.Undecodable);
+        Write("a.jpg", "picture a");
+
+        await Assert.That(await ScanAsync(ct)).IsEqualTo(new ScanSummary(Total: 5, Analyzed: 1, Unchanged: 0, Unreadable: 1, Pruned: 0, Waiting: 3));
+
+        var photos = (await _repo.GetAllAsync(ct)).ToDictionary(p => Path.GetRelativePath(_root.FullName, p.SourcePath));
+        var waiting = photos["IMG_1.HEIC"];
+        await Assert.That((waiting.Waiting, waiting.Format, waiting.ReadBy, waiting.PerceptualHash, waiting.Signature, waiting.Sharpness))
+            .IsEqualTo(((WaitingReason?)WaitingReason.Hevc, "HEIC", (string?)null, (string?)null, (byte[]?)null, (double?)null));
+        await Assert.That((photos["IMG_3.HEIC"].Waiting, photos["a.jpg"].Waiting)).IsEqualTo(((WaitingReason?)null, (WaitingReason?)null));
+        await Assert.That(_thumbnails.Saved.Keys).IsEquivalentTo([photos["a.jpg"].ContentHash!]);
+
+        // One line for all that wait, and one for each damaged file.
+        _log.Verify(l => l.Log("scan", "Warn", "3 iPhone photos wait for HEVC Video Extensions. Exact copies of them are still found."), Times.Once);
+        _log.Verify(l => l.Log("scan", "Warn", $"Could not decode {damaged}: no decode delegate"), Times.Once);
+        _log.Verify(l => l.Log("scan", "Warn", It.IsAny<string>()), Times.Exactly(2));
+        _log.Verify(l => l.Log("scan", "Info", "Scan complete: 1 analyzed, 0 unchanged, 3 waiting, 1 unreadable, 0 no longer present"), Times.Once);
+
+        // Copies of one that waits are duplicates of each other, and nothing else is.
+        var found = DuplicateAnalysisService.Analyze([.. photos.Values]);
+        await Assert.That(found.Similar).IsEmpty();
+        await Assert.That(found.Duplicates.Single().Members.Append(new(found.Duplicates.Single().Keeper, MatchKind.Identical, 0, 0)).Select(m => m.Photo.FileName)).IsEquivalentTo(["IMG_1.HEIC", "IMG_1.HEIC"]);
+    }
+
+    [Test]
+    public async Task A_Photo_That_Waits_Is_Read_By_The_First_Scan_Once_It_Can_Be(CancellationToken ct)
+    {
+        var history = new History();
+        var service = new ScanExecutionService(_repo, new Sha256ImageHashingService(), _analyzer, Mock.Of<IPhotoMetadataExtractor>(), _thumbnails, _progress, _disk, _log.Object, history: history);
+        Task<ScanSummary> Scan(string instance) => service.RunAsync(new ScanRequest(_root.FullName, null, true), instance, ct);
+        _analyzer.Missing = SystemPart.MediaFeaturePack;
+        Write("IMG_1.HEIC", FakeAnalyzer.Heic + "one");
+        await Scan("first");
+        await Assert.That((history.Scans[0].Read, history.Scans[0].Unchanged)).IsEqualTo((1, 0));
+        var waiting = (await _repo.GetAllAsync(ct)).Single();
+        waiting.IsKept = true;
+        await _repo.AddOrUpdateAsync(waiting, ct);
+
+        // Nothing has changed: it is not gone through again, and still waits.
+        await Assert.That(ScanExecutionService.IsOutOfDate(waiting, _analyzer)).IsFalse();
+        await Assert.That(await Scan("again")).IsEqualTo(new ScanSummary(Total: 1, Analyzed: 0, Unchanged: 1, Unreadable: 0, Pruned: 0, Waiting: 1));
+        await Assert.That((_analyzer.Calls, history.Scans[0].Read, history.Scans[0].Unchanged)).IsEqualTo((1, 0, 1));
+        _log.Verify(l => l.Log("again", "Warn", "1 iPhone photo waits for HEVC Video Extensions. Exact copies of it are still found."), Times.Once);
+
+        _analyzer.Missing = null;
+        await Assert.That(ScanExecutionService.IsOutOfDate(waiting, _analyzer)).IsTrue();
+        await Assert.That(await Scan("ready")).IsEqualTo(new ScanSummary(Total: 1, Analyzed: 1, Unchanged: 0, Unreadable: 0, Pruned: 0));
+        var read = (await _repo.GetAllAsync(ct)).Single();
+        await Assert.That((read.Id, read.IsKept, read.Waiting, read.ReadBy)).IsEqualTo((waiting.Id, true, (WaitingReason?)null, (string?)"Stand-in"));
+        _log.Verify(l => l.Log("ready", "Warn", It.IsAny<string>()), Times.Never);
+    }
+
+    [Test]
+    public async Task A_Photo_An_Earlier_Version_Had_Read_Waits_Too_Where_It_Can_No_Longer_Be(CancellationToken ct)
+    {
+        _analyzer.Missing = SystemPart.HevcVideoExtensions;
+        var path = Write("IMG_1.HEIC", FakeAnalyzer.Heic + "one");
+        var before = TestPhotos.Make("IMG_1.HEIC", folder: _root.FullName, version: ScanExecutionService.AnalysisVersion - 1);
+        before.Sharpness = 12;
+        await _repo.AddOrUpdateAsync(before, ct);
+
+        await Assert.That((await ScanAsync(ct)).Waiting).IsEqualTo(1);
+
+        var waiting = (await _repo.GetAllAsync(ct)).Single();
+        await Assert.That((waiting.SourcePath, waiting.Waiting, waiting.Signature, waiting.Sharpness)).IsEqualTo((path, (WaitingReason?)WaitingReason.Hevc, (byte[]?)null, (double?)null));
+    }
+
     [Test]
     public async Task A_Record_Written_By_An_Earlier_Version_Of_The_Scan_Is_Read_Again(CancellationToken ct)
     {
@@ -696,12 +773,14 @@ public sealed class ScanExecutionServiceTests : IDisposable
         var missing = Path.Combine(_root.FullName, "no-such-folder");
         await Assert.That(await quiet.RunAsync(new ScanRequest(missing, null, true), "typo", ct)).IsEqualTo(new ScanSummary(0, 0, 0, 0, 0));
 
-        for (int i = 0; i < 98; i++) Write($"{i}.jpg", $"picture {i}");
+        for (int i = 0; i < 97; i++) Write($"{i}.jpg", $"picture {i}");
+        _analyzer.Missing = SystemPart.HevcVideoExtensions;
+        Write("waits.heic", FakeAnalyzer.Heic);
         Write("broken.heic", FakeAnalyzer.Undecodable);
         _disk.Fail("read", Write("locked.jpg", "another picture"));
         var summary = await quiet.RunAsync(new ScanRequest(_root.FullName, null, true), "quiet", ct);
 
-        await Assert.That(summary).IsEqualTo(new ScanSummary(Total: 100, Analyzed: 98, Unchanged: 0, Unreadable: 2, Pruned: 0));
+        await Assert.That(summary).IsEqualTo(new ScanSummary(Total: 100, Analyzed: 97, Unchanged: 0, Unreadable: 2, Pruned: 0, Waiting: 1));
         await Assert.That(_progress.Get("quiet").OverallPercent).IsEqualTo(100);
         _log.VerifyNoOtherCalls();
     }
@@ -721,6 +800,10 @@ public sealed class ScanExecutionServiceTests : IDisposable
         public IReadOnlyList<string>? Labels { get; set; }
         /// <summary>The names its readings go by, its main one first.</summary>
         public List<string> Names { get; } = ["Stand-in"];
+        /// <summary>What a photo starts with that waits while <see cref="Missing"/> says something is.</summary>
+        public const string Heic = "heic ";
+        /// <inheritdoc />
+        public SystemPart? Missing { get; set; }
         /// <summary>What a file read by the decoder's fallback starts with.</summary>
         public const string ByFallback = "fallback ";
         /// <inheritdoc />
@@ -735,6 +818,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
             await Task.Delay(Takes, ct);
             using var reader = new StreamReader(imageStream, leaveOpen: true);
             var content = await reader.ReadToEndAsync(ct);
+            if (content.StartsWith(Heic) && Missing is { } missing) throw new WaitingPictureException(missing);
             // Those it never decodes are not counted, as they may come first: each system lists a folder in its own order.
             if (content == Undecodable || Interlocked.Increment(ref _decodable) <= FailsFirst) throw new UnreadableImageException("no decode delegate");
             return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0], Sharpness: 250.5, Labels);

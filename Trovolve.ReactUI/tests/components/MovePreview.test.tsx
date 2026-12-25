@@ -641,6 +641,12 @@ describe('the name already taken window', () => {
     expect(clashWindow()).toHaveTextContent('Press Space to flip between the two files in the same spot · ← → for the previous or next name');
   });
 
+  it('names what Windows lacks in place of a picture it cannot show yet', () => {
+    const [first] = clashes();
+    show(0, {}, [{ ...first, file: { ...first.file, waiting: 'hevc' } }]);
+    expect(within(clashWindow()).getAllByRole('img').map(i => i.getAttribute('aria-label') ?? i.getAttribute('alt'))).toEqual(['IMG_6435.JPG. Waiting for HEVC Video Extensions', 'IMG_6435.JPG', 'IMG_6435 (1).JPG']);
+  });
+
   it('says a detail is the same when it is, shows a video as a still, and uses what the service knows of a place', () => {
     show(1, { placeOf: () => undefined });
     expect([...clashWindow().querySelectorAll('img')].every(i => /\/organize\/files\/[^/]+\/image$/.test(i.src))).toBe(true);

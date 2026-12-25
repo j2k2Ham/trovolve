@@ -39,8 +39,15 @@ public interface IImageAnalyzer
     /// </summary>
     IReadOnlyCollection<string> DecoderNames { get; }
 
+    /// <summary>
+    /// What the person has to add before HEIC can be read here (<see cref="IPictureDecoder.Missing"/>); null while it can be.
+    /// Until then each one waits.
+    /// </summary>
+    SystemPart? Missing => null;
+
     /// <summary>Decodes the image once and measures it.</summary>
     /// <exception cref="UnreadableImageException">The image could not be decoded.</exception>
+    /// <exception cref="WaitingPictureException">The image is whole, but this device cannot read it.</exception>
     Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct);
 
     /// <summary>Renders the image as an upright JPEG no larger than <paramref name="maxEdge"/> on its long side.</summary>

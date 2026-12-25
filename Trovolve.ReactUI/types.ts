@@ -22,7 +22,12 @@ export interface PhotoDto {
   set: 'Primary' | 'Secondary' | 'Unknown';
   /** Marked to keep by the user; bulk removal skips it. */
   kept: boolean;
+  /** Why the picture cannot be shown yet; absent for one that can be. */
+  waiting?: WaitingReason | null;
 }
+
+/** Why a picture waits: a HEIC on a Windows PC that lacks HEVC Video Extensions. */
+export type WaitingReason = 'hevc';
 
 /** How sure the match between a photo and the one kept is. */
 export type MatchKind = 'identical' | 'samePicture' | 'similar';
@@ -129,6 +134,16 @@ export interface ScanStatusDto {
   videosToReadAgain: number;
   /** How pictures are read now, "4 Windows", which changes whenever records go out of date. */
   readsAs: string;
+  /** The pictures this device could not read, by why. */
+  waiting: WaitingPicturesDto[];
+}
+
+/** The pictures that wait for one reason. */
+export interface WaitingPicturesDto {
+  reason: WaitingReason;
+  count: number;
+  /** What the person has to add first; null once the next scan can read them. */
+  needs: 'hevcVideoExtensions' | 'mediaFeaturePack' | null;
 }
 
 /** The folders to scan, whether their subfolders are looked in, and whether earlier results are forgotten first. */
@@ -173,6 +188,8 @@ export interface OrganizeFileDto {
   place?: number | null;
   /** The video half of a Live Photo whose picture is beside it: it goes wherever the picture goes. Told once the whole folder is read. */
   livePhoto?: boolean;
+  /** Why the picture cannot be shown yet; absent for one that can be. */
+  waiting?: WaitingReason | null;
 }
 
 /** Every picture and video under a folder, once the folder has been read. */
@@ -228,6 +245,8 @@ export interface OrganizeExistingDto {
   placeName?: string | null;
   /** Byte for byte the same file as the one arriving. */
   identical: boolean;
+  /** Why the picture cannot be shown yet; absent for one that can be. */
+  waiting?: WaitingReason | null;
 }
 
 /** A file whose name is taken where it would go. */
@@ -615,7 +634,7 @@ export interface BackupPhoneDto {
   tripsPath: string;
   /** How its copies are named here. */
   names: FileNaming;
-  arriving: { done: number; total: number; bytes: number; totalBytes: number; started: string; arrived: string[] } | null;
+  arriving: { done: number; total: number; bytes: number; totalBytes: number; started: string; arrived: string[]; arrivedWaiting: string[] } | null;
   events: { at: string; text: string }[];
 }
 

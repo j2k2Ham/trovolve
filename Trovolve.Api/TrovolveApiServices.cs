@@ -61,7 +61,7 @@ public static class TrovolveApiServices
         // A computer pairs by showing a code, a phone by scanning or typing it: each program has the one half.
         s.AddSingleton(sp => new PairingEndpoints(sp.GetService<ComputerPairing>(), sp.GetService<PhonePairing>()));
         // A phone backs up and a computer keeps the backups: each program has the one half.
-        s.AddSingleton(sp => new BackupEndpoints(sp.GetService<PhoneBackup>(), sp.GetService<ComputerBackup>(), sp.GetRequiredService<OrganizeLibrary>()));
+        s.AddSingleton(sp => new BackupEndpoints(sp.GetService<PhoneBackup>(), sp.GetService<ComputerBackup>(), sp.GetRequiredService<OrganizeLibrary>(), sp.GetRequiredService<IImageAnalyzer>()));
         // Only a phone has Swipe to clean.
         s.AddSingleton(sp => new SwipeEndpoints(sp.GetService<SwipeToClean>(), sp.GetService<PhoneNotices>()));
         s.AddSingleton<CategoryEndpoints>();

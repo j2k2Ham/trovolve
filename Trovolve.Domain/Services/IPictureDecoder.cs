@@ -58,6 +58,9 @@ public interface IPictureDecoder
     /// </summary>
     IReadOnlyList<string> Names { get; }
 
+    /// <summary>What the person has to add before HEIC can be read (<see cref="IHevcDecoder.Missing"/>); null while it can be.</summary>
+    SystemPart? Missing => null;
+
     /// <summary>
     /// Decodes a picture at full size, the right way up, in standard colours.
     /// </summary>
@@ -68,5 +71,6 @@ public interface IPictureDecoder
     /// The picture could not be decoded, is larger than <see cref="DecodedPicture.MaxEdge"/>, or the system lacks what
     /// it needs to read that format, which the message says how to get.
     /// </exception>
+    /// <exception cref="WaitingPictureException">It is a HEIC, and <see cref="Missing"/> is why it cannot be read yet.</exception>
     Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct);
 }

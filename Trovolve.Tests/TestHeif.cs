@@ -155,6 +155,9 @@ internal sealed class StandInHevc(Func<HevcImage, int, HevcPicture> picture) : I
     /// <summary>What it was given, in order.</summary>
     public List<HevcImage> Asked { get; } = [];
 
+    /// <inheritdoc />
+    public SystemPart? Missing { get; set; }
+
     /// <summary>One whose every picture is of one brightness and colour.</summary>
     public static StandInHevc Of(byte luma, byte cb, byte cr) => new((image, _) => Even(image.Width, image.Height, luma, cb, cr));
 

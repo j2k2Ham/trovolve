@@ -80,7 +80,7 @@ beforeEach(() => {
   for (const mock of Object.values(api)) mock.mockReset();
   stopLogs.mockReset();
   groupsFor = mode => ({ data: mode === 'similar' ? groupsPage([burst], {}, 'similar') : groupsPage([groupA, groupB]) });
-  statusNow = { data: { instanceId: '', totalPhotos: 6941, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
+  statusNow = { data: { instanceId: '', totalPhotos: 6941, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [] } };
   progressFor = () => ({});
   api.useGroups.mockImplementation((mode, filter, page, hideKept) => groupsFor(mode, filter, page, hideKept));
   // A phone reads the groups as one list, from the same answers.
@@ -128,7 +128,7 @@ describe('after an update that reads pictures anew', () => {
   afterEach(() => { document.documentElement.removeAttribute('data-launched'); });
 
   it('says once that the next scan takes longer, and keeps the results, with what is left to read and the way to the scan screen', async () => {
-    statusNow = { data: { instanceId: '', totalPhotos: 6941, picturesToReadAgain: 1240, videosToReadAgain: 0, readsAs: '4 Windows' } };
+    statusNow = { data: { instanceId: '', totalPhotos: 6941, picturesToReadAgain: 1240, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [] } };
     const { unmount } = open();
     expect(await screen.findByText(SAID, undefined, { timeout: 4000 })).toBeVisible();
     expect(tile('IMG_5000.JPG')).toBeVisible();
@@ -148,6 +148,41 @@ describe('after an update that reads pictures anew', () => {
     await act(async () => { await new Promise(done => setTimeout(done, 20)); });
     expect(screen.queryByText(SAID)).toBeNull();
     expect(screen.queryByText(/still to be read again/)).toBeNull();
+  });
+});
+
+describe('iPhone photos Windows cannot read yet', () => {
+  const waits = (count: number, needs: 'hevcVideoExtensions' | 'mediaFeaturePack' | null) => {
+    statusNow = { data: { instanceId: '', totalPhotos: 6941, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [{ reason: 'hevc', count, needs }] } };
+  };
+
+  it('says how many wait for the extension, with the way to it in the Store, over the results', async () => {
+    waits(212, 'hevcVideoExtensions');
+    open();
+    expect(await screen.findByText('212 iPhone photos are waiting for HEVC Video Extensions.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Get it from the Microsoft Store' })).toHaveAttribute('href', 'ms-windows-store://pdp/?ProductId=9NMZLZ57R3T7');
+    expect(tile('IMG_5000.JPG')).toBeVisible();
+  });
+
+  it('says to add the Media Feature Pack first, and offers no Store, on a Windows without media features', async () => {
+    waits(3, 'mediaFeaturePack');
+    open();
+    expect(await screen.findByText(/needs its Media Feature Pack first/)).toBeVisible();
+    expect(screen.queryByRole('link', { name: /Microsoft Store/ })).toBeNull();
+  });
+
+  it('says they can be read once the extension is there, with the way to the scan screen', async () => {
+    waits(1, null);
+    open();
+    expect(await screen.findByText('1 iPhone photo can be read now. Scan again to read it.')).toBeVisible();
+    await click('Go to the scan screen');
+    expect(setupHeading()).toBeInTheDocument();
+  });
+
+  it('says nothing when none wait', async () => {
+    open();
+    await screen.findByRole('tab', { name: /Duplicates/ });
+    expect(screen.queryByText(/HEVC/)).toBeNull();
   });
 });
 
@@ -186,7 +221,7 @@ describe('on a narrow screen', () => {
 
 describe('which screen is shown', () => {
   it('is the setup screen when nothing has been scanned yet', () => {
-    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
+    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [] } };
     open();
     expect(setupHeading()).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
@@ -196,7 +231,7 @@ describe('which screen is shown', () => {
 
   it('is the results when there are some, with the folders named from the last scan', async () => {
     saveLastScan({ root: 'C:\\Users\\jamie\\Phone Pictures', second: '', recursive: true });
-    statusNow = { data: { instanceId: 'x', totalPhotos: 6941, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', completed: '2026-10-07T16:25:00' } };
+    statusNow = { data: { instanceId: 'x', totalPhotos: 6941, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [], completed: '2026-10-07T16:25:00' } };
     open();
     expect(setupHeading()).not.toBeInTheDocument();
     expect(screen.getByLabelText('Scanned folders')).toHaveTextContent(/^Phone Pictures · 6,941 files · scanned /);
@@ -217,7 +252,7 @@ describe('which screen is shown', () => {
     expect(screen.getByText('Loading your results…')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
-    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
+    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [] } };
     refresh();
     expect(setupHeading()).toBeInTheDocument();
     expect(screen.queryByText('Loading your results…')).not.toBeInTheDocument();
@@ -435,7 +470,7 @@ describe("Clean up's categories on a computer", () => {
 
 describe('scanning', () => {
   it('shows the scan running, then what it found and the results', async () => {
-    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
+    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [] } };
     let done = false;
     progressFor = id => (id === 'scan-7' ? { data: snapshot(done ? { completedUtc: '2026-10-07T12:01:00Z', overallPercent: 100 } : {}) } : {});
     const { refresh, unmount } = open();
@@ -452,7 +487,7 @@ describe('scanning', () => {
     expect(within(screen.getByLabelText('Full log')).getAllByRole('listitem')).toHaveLength(200);
 
     done = true;
-    statusNow = { data: { instanceId: 'scan-7', totalPhotos: 100, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
+    statusNow = { data: { instanceId: 'scan-7', totalPhotos: 100, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [] } };
     refresh();
     expect(await toast('Scan finished: 263 duplicate groups and 170 similar groups')).toBeInTheDocument();
     expect(setupHeading()).not.toBeInTheDocument();
@@ -482,7 +517,7 @@ describe('scanning', () => {
 
   it('follows a scan it did not start, as when the page is loaded again while one is running, and says when that one finishes', async () => {
     // The service holds a few files already, so without knowing of the scan the page would show results half made.
-    statusNow = { data: { instanceId: 'scan-9', totalPhotos: 40, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', completed: null } };
+    statusNow = { data: { instanceId: 'scan-9', totalPhotos: 40, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [], completed: null } };
     let done = false;
     progressFor = id => (id === 'scan-9' ? { data: snapshot({ instanceId: 'scan-9', ...(done ? { completedUtc: '2026-10-07T12:01:00Z', overallPercent: 100 } : {}) }) } : {});
     const { refresh } = open();
@@ -493,7 +528,7 @@ describe('scanning', () => {
     expect(api.startScan).not.toHaveBeenCalled();
 
     done = true;
-    statusNow = { data: { instanceId: 'scan-9', totalPhotos: 100, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', completed: '2026-10-07T12:01:00Z' } };
+    statusNow = { data: { instanceId: 'scan-9', totalPhotos: 100, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [], completed: '2026-10-07T12:01:00Z' } };
     refresh();
     expect(await toast('Scan finished: 263 duplicate groups and 170 similar groups')).toBeInTheDocument();
     expect(tab(/Duplicates/)).toBeInTheDocument();
@@ -560,7 +595,7 @@ describe('scanning', () => {
   });
 
   it('keeps a failed start as an error, in the toast and in the list', async () => {
-    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
+    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [] } };
     open();
     await click('Scan');
     expect(await within(screen.getByRole('log', { name: 'Messages' })).findByText('Choose a base folder to scan.')).toBeInTheDocument();
@@ -1397,7 +1432,7 @@ describe('clearing the results', () => {
     expect(setupHeading()).not.toBeInTheDocument();
 
     await userEvent.click(within(await ask()).getByRole('button', { name: 'Clear results' }));
-    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows' } };
+    statusNow = { data: { instanceId: '', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [] } };
     refresh();
     expect(await screen.findByRole('heading', { name: 'Find duplicate photos and videos' })).toBeInTheDocument();
     // Nothing is left to go back to.

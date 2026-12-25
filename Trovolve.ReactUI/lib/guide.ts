@@ -515,12 +515,17 @@ export const GUIDE: GuideTopic[] = [
     only: COMPUTER,
     title: 'If something looks wrong',
     summary: 'What the commonest puzzles mean, and what to do about them.',
-    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'heic', 'iphone photos', 'extension', 'microsoft store', 'unreadable'],
+    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'heic', 'iphone photos', 'extension', 'microsoft store', 'unreadable', 'waiting', 'hevc', 'media feature pack', 'windows n'],
     sections: [
       {
         heading: 'Photos from an iPhone cannot be read on Windows',
         text: [
-          'iPhones save photos as HEIC, which Trovolve reads on Windows with **HEVC Video Extensions** from the Microsoft Store. A few HEIC pictures, such as some cameras’ own, need **HEIF Image Extensions** too. Without them such a photo is unreadable, and the scan’s log says which to install. Install it, then scan again: the photos are read at once. A Mac reads HEIC as it is.',
+          'iPhones save photos as HEIC, which Windows reads only with **HEVC Video Extensions**, made by Microsoft. Many newer PCs have it already; where one does not, the Microsoft Store sells it for $0.99. A Mac reads HEIC as it is.',
+          'Until it is there, those photos wait. Above its results Clean up says how many (“212 iPhone photos are waiting for HEVC Video Extensions.”), with **Get it from the Microsoft Store**. A tile in Clean up, the comparison window, Organize and Phones says **Waiting for HEVC Video Extensions** where the photo would be.',
+          'Exact copies of a photo that waits are still found, and are in **Delete all duplicates**. It is never shown among similar shots, blurry shots or bursts, as Trovolve cannot see what is in it. Organize still sorts it by its date and place.',
+          'Once the extension is installed, Clean up says the photos can be read. Choose **Go to the scan screen** and scan again: only those photos are read.',
+          'An edition of Windows with N in its name comes without media features. Clean up then says to add its **Media Feature Pack** first, in Windows Settings under **Optional features**, and to restart.',
+          'A few HEIC pictures, such as some cameras’ own, need **HEIF Image Extensions** too, free from the Microsoft Store; the scan’s log says so. Once that is installed, tick **Start over** before you scan, as a scan otherwise skips a file it could not read until the file changes. A damaged photo is not one that waits: the log names it as one that could not be decoded.',
           'WebP and AVIF pictures need extensions of their own, **Webp Image Extensions** and **AV1 Video Extension**, which the log names the same way.',
         ],
       },
