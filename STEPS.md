@@ -440,7 +440,7 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
     - Known limit: iOS tells an app only "iPhone" or "iPad", not the name its person gave it, so two iPhones look alike in the list but for when they were last used.
     - To know: Trovolve's App ID now has Sign in with Apple, so the provisioning profiles for Jamie's iPhone and iPad may need making again.
     - Found, not fixed: on a phone, the names Library's Trips, Needs fixing and Hidden tiles give a screen reader leave out words shown on them (Label in Name, WCAG 2.5.3). From before this work.
-    - Decided by Jamie (2026-12-25): **an iPhone or iPad signs in with Apple by Apple's own sheet**, not a web page (being built next); one with Trovolve deleted and installed again stays signed in; the fourth phone's screen asks no second question; Notifications says "Email and text reminders are not available yet.", as an account does not bring them yet.
+    - Decided by Jamie (2026-12-25): **an iPhone or iPad signs in with Apple by Apple's own sheet**, not a web page (not built: Neon cannot take it yet: tried on `development`, it ignores the token the sheet gives and sends the person to Apple's web page, and it has no setting for the app's own id, which such a token is addressed to); one with Trovolve deleted and installed again stays signed in; the fourth phone's screen asks no second question; Notifications says "Email and text reminders are not available yet.", as an account does not bring them yet.
     - Not confirmed by Jamie: the row's place in Settings, above Locations, and the words.
 
 ### Phone and tablet design (Jamie, 2026-11-10)
