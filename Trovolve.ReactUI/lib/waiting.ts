@@ -42,12 +42,19 @@ const NOT_YET: Record<WaitingNeeds, string> = {
 /** Why the pictures that wait could not be read when that was asked for. */
 export const notYetSaid = (needs: WaitingNeeds) => NOT_YET[needs];
 
-/** "212 iPhone photos read.", once that has ended: with how many could not be, or how many it had not come to when it stopped. */
-export function readSaid(progress: Pick<ScanProgressSnapshotDto, 'primaryTotal' | 'primaryProcessed' | 'secondaryTotal' | 'secondaryProcessed' | 'picturesRead'>): string {
+type Reading = Pick<ScanProgressSnapshotDto, 'primaryTotal' | 'primaryProcessed' | 'secondaryTotal' | 'secondaryProcessed' | 'picturesRead'>;
+
+/** Whether the reading of the pictures that wait ended before it had come to them all. */
+export const stoppedEarly = (progress: Reading) => progress.primaryProcessed + progress.secondaryProcessed < progress.primaryTotal + progress.secondaryTotal;
+
+/**
+ * "212 iPhone photos read.", once that has ended: with how many could not be or, when it was stopped, how many still wait.
+ * Those are counted by the service, not from how far it had got: a photo passed over still waits, and one that turned out damaged does not.
+ */
+export function readSaid(progress: Reading, stillWaiting?: number): string {
   const { picturesRead } = progress;
   const total = progress.primaryTotal + progress.secondaryTotal;
-  const left = total - progress.primaryProcessed - progress.secondaryProcessed;
-  if (left > 0) return `Stopped. ${iPhonePhotos(picturesRead)} read, ${left.toLocaleString()} still waiting.`;
+  if (stoppedEarly(progress)) return `Stopped. ${iPhonePhotos(picturesRead)} read${stillWaiting === undefined ? '' : `, ${stillWaiting.toLocaleString()} still waiting`}.`;
   // None waited any more, or it stopped before they were counted.
   if (total === 0) return 'No iPhone photos were read.';
   const unread = total - picturesRead;

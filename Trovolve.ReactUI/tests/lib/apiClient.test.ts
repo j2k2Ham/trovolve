@@ -178,6 +178,13 @@ describe('requests that act on photos', () => {
     expect(swr.mutate).toHaveBeenCalledExactlyOnceWith(`${API}/scan/status`);
   });
 
+  it('count the photos that wait now, whatever for', async () => {
+    answering({ waiting: [{ reason: 'hevc', count: 135, needs: null }, { reason: 'other', count: 2, needs: null }] });
+    const api = await load();
+    await expect(api.countWaiting()).resolves.toBe(137);
+    expect(lastRequest()?.url).toBe(`${API}/scan/status`);
+  });
+
   it('stop a scan by its id, keeping what it read', async () => {
     answering(undefined, 204);
     const api = await load();

@@ -257,6 +257,12 @@ export async function readWaiting(): Promise<ReadingWaitingDto> {
   return answer;
 }
 
+/** How many pictures wait now, asked afresh: for saying what a reading that was stopped has left. */
+export async function countWaiting(): Promise<number> {
+  const { waiting } = await json<ScanStatusDto>(`${API_BASE}/scan/status`);
+  return waiting.reduce((n, kind) => n + kind.count, 0);
+}
+
 /** Stops the scan named; what it has read so far is kept, and the next scan carries on from there. */
 export async function stopScan(instanceId: string) {
   await send(`${API_BASE}/scan/stop/${encodeURIComponent(instanceId)}`, 'POST');

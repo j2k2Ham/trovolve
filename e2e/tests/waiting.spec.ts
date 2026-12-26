@@ -150,7 +150,9 @@ test.describe('iPhone photos Windows cannot read yet', () => {
     await accessible(page, 'Reading the photos that waited');
 
     await page.getByRole('button', { name: 'Stop' }).click();
-    await expect(message(page, 'Stopped. 10 iPhone photos read, 30 still waiting.')).toBeVisible();
+    // How many still wait is counted as the line above the results counts them, not taken from how far the reading had got.
+    await expect(message(page, 'Stopped. 10 iPhone photos read, 1 still waiting.')).toBeVisible();
+    await expect(page.getByText('1 iPhone photo can be read now.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Review' })).toBeVisible();
   });
 

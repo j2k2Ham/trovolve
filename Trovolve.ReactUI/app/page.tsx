@@ -28,7 +28,7 @@ import { SetupScreen } from '../components/SetupScreen';
 import { PHONE_TOAST_MS, Toaster, TOAST_MS, useToasts, type ToastAction } from '../components/Toaster';
 import { TopBar } from '../components/TopBar';
 import {
-  clearResults, connectLogStream, eraseRemoved, fetchGroupTotals, fetchRemoved, openInViewer, prefetchGroups, readWaiting, removeDuplicates, removeGroups, removePhoto, retryNow, setKept, stopScan, undoChange, useGroups,
+  clearResults, connectLogStream, countWaiting, eraseRemoved, fetchGroupTotals, fetchRemoved, openInViewer, prefetchGroups, readWaiting, removeDuplicates, removeGroups, removePhoto, retryNow, setKept, stopScan, undoChange, useGroups,
   useAbout, useCategories, usePlan, useScanProgress, useScanStatus,
 } from '../lib/apiClient';
 import { useBackupNote } from '../lib/backupNote';
@@ -37,7 +37,7 @@ import { fromScanned } from '../lib/organize';
 import { binName, formatBytes, leaf, linkedFiles } from '../lib/format';
 import { limitLine, overLimit } from '../lib/plan';
 import { readAgainLine, useReadAgainSaid } from '../lib/readAgain';
-import { HEVC_IN_STORE, notYetSaid, readSaid, waitingLine } from '../lib/waiting';
+import { HEVC_IN_STORE, notYetSaid, readSaid, stoppedEarly, waitingLine } from '../lib/waiting';
 import type { GuidePlace } from '../lib/guide';
 import { forgetOrganizeRoot, loadLastScan, loadOrganizeRoot, saveLastScan, useLastScan } from '../lib/lastScan';
 import { startsFresh, useAppSettings } from '../lib/settings';
@@ -266,7 +266,13 @@ export default function HomePage() {
     setSelection({ index: 0 });
     setTicked(new Map());
     void retryNow();
-    if (instanceId === readingId) { push(readSaid(progress.data!), 'ok'); return; }
+    if (instanceId === readingId) {
+      const read = progress.data!;
+      if (!stoppedEarly(read)) { push(readSaid(read), 'ok'); return; }
+      // Counted as the line above the results counts them, so that the two agree.
+      countWaiting().then(still => push(readSaid(read, still), 'ok'), () => push(readSaid(read), 'ok'));
+      return;
+    }
     fetchGroupTotals().then(
       t => {
         if (!onPhone) { push(`Scan finished: ${groupsOf(t.duplicates, 'duplicate')} and ${groupsOf(t.similar, 'similar')}`, 'ok'); scanDone(); return; }

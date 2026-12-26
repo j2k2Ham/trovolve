@@ -10,7 +10,7 @@ import { group, groupsPage, member, photo, plan } from '../fixtures';
 
 const api = vi.hoisted(() => ({
   openedNotice: vi.fn(async (): Promise<{ opens: string | null }> => ({ opens: null })), useNotices: vi.fn((): { data?: unknown } => ({})), changeNotices: vi.fn(), useCompression: vi.fn(() => ({})),
-  useGroups: vi.fn(), useGroupsThrough: vi.fn(), useScanStatus: vi.fn(), useScanProgress: vi.fn(), connectLogStream: vi.fn(), startScan: vi.fn(), readWaiting: vi.fn(), browseFolders: vi.fn(),
+  useGroups: vi.fn(), useGroupsThrough: vi.fn(), useScanStatus: vi.fn(), useScanProgress: vi.fn(), connectLogStream: vi.fn(), startScan: vi.fn(), readWaiting: vi.fn(), countWaiting: vi.fn(), browseFolders: vi.fn(),
   setKept: vi.fn(), removePhoto: vi.fn(), removeDuplicates: vi.fn(), removeGroups: vi.fn(), prefetchGroups: vi.fn(), openInViewer: vi.fn(), clearResults: vi.fn(), fetchGroupTotals: vi.fn(), retryNow: vi.fn(),
   fetchRemoved: vi.fn(), eraseRemoved: vi.fn(), undoChange: vi.fn(), stopScan: vi.fn(), libraryRoot: vi.fn(), useRemoved: vi.fn((): { data?: unknown } => ({ data: undefined })),
   useAbout: vi.fn(() => ({ data: undefined })), useAboutText: vi.fn(() => ({ data: undefined })), usePhotoAccess: vi.fn(() => ({ data: undefined })),
@@ -230,7 +230,7 @@ describe('iPhone photos Windows cannot read yet', () => {
     waits(212, null);
     statusNow = { data: { ...statusNow.data!, instanceId: 'read-1', completed: null, onlyWaiting: true } };
     let done = false;
-    progressFor = id => (id === 'read-1' ? { data: snapshot({ instanceId: 'read-1', primaryTotal: 212, primaryProcessed: 45, secondaryTotal: 0, picturesRead: 45, ...(done ? { completedUtc: '2026-12-25T12:01:00Z' } : {}) }) } : {});
+    progressFor = id => (id === 'read-1' ? { data: snapshot({ instanceId: 'read-1', primaryTotal: 212, primaryProcessed: 46, secondaryTotal: 0, picturesRead: 45, ...(done ? { completedUtc: '2026-12-25T12:01:00Z' } : {}) }) } : {});
     api.stopScan.mockRejectedValueOnce(new Error('Cannot reach the Trovolve server.'));
     const { refresh } = open();
     expect(await screen.findByRole('heading', { name: 'Reading your iPhone photos' })).toBeVisible();
@@ -241,11 +241,22 @@ describe('iPhone photos Windows cannot read yet', () => {
     expect(api.stopScan).toHaveBeenLastCalledWith('read-1');
     expect(button('Stopping…')).toBeDisabled();
 
+    // One of the 46 gone through had moved, so it was passed over and still waits: the message and the line above the results agree.
     done = true;
     waits(167, null);
+    api.countWaiting.mockResolvedValue(167);
     refresh();
     expect(await toast('Stopped. 45 iPhone photos read, 167 still waiting.')).toBeInTheDocument();
     expect(screen.getByText('167 iPhone photos can be read now.')).toBeVisible();
+  });
+
+  it('says only how many were read when it was stopped and what still waits cannot be counted', async () => {
+    waits(212, null);
+    statusNow = { data: { ...statusNow.data!, instanceId: 'read-1', completed: null, onlyWaiting: true } };
+    progressFor = id => (id === 'read-1' ? { data: snapshot({ instanceId: 'read-1', primaryTotal: 212, primaryProcessed: 1, secondaryTotal: 0, picturesRead: 1, completedUtc: '2026-12-25T12:01:00Z' }) } : {});
+    api.countWaiting.mockRejectedValue(new Error('Cannot reach the Trovolve server.'));
+    open();
+    expect(await toast('Stopped. 1 iPhone photo read.')).toBeInTheDocument();
   });
 
   it('says nothing when none wait', async () => {

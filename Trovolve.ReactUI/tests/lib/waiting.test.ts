@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEVC_IN_STORE, namedWith, notYetSaid, readSaid, waitingLine } from '../../lib/waiting';
+import { HEVC_IN_STORE, namedWith, notYetSaid, readSaid, stoppedEarly, waitingLine } from '../../lib/waiting';
 
 describe('waitingLine', () => {
   it.each([
@@ -35,10 +35,17 @@ describe('readSaid', () => {
     [1, 1, 1, '1 iPhone photo read.'],
     [212, 212, 200, '200 iPhone photos read. 12 could not be, or have moved since the last scan. Scan again to find any that moved.'],
     [2, 2, 1, '1 iPhone photo read. 1 could not be, or has moved since the last scan. Scan again to find any that moved.'],
-    [212, 46, 45, 'Stopped. 45 iPhone photos read, 166 still waiting.'],
     [0, 0, 0, 'No iPhone photos were read.'],
   ])('says how many of %i, %i gone through and %i read', (total, processed, picturesRead, says) => {
     expect(readSaid({ primaryTotal: total, primaryProcessed: processed, secondaryTotal: 0, secondaryProcessed: 0, picturesRead })).toBe(says);
+  });
+
+  it('says of one stopped how many still wait as they are counted now, one passed over among them, or nothing of them when they could not be', () => {
+    const progress = { primaryTotal: 212, primaryProcessed: 46, secondaryTotal: 0, secondaryProcessed: 0, picturesRead: 45 };
+    expect(stoppedEarly(progress)).toBe(true);
+    expect(readSaid(progress, 1167)).toBe('Stopped. 45 iPhone photos read, 1,167 still waiting.');
+    expect(readSaid(progress)).toBe('Stopped. 45 iPhone photos read.');
+    expect(stoppedEarly({ ...progress, primaryProcessed: 212 })).toBe(false);
   });
 
   it('counts both folders', () => {
