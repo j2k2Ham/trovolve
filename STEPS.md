@@ -576,7 +576,7 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
       - Checked: built with `-warnaserror`; service 1,789 tests, 5 skipped, at 100% (10,119 lines, 5,890 branches); page 1,439 tests at 100% (7,678 statements, 6,977 branches), lint and tsc clean; build tools 40. End to end 166 of 169 on the Mac, 2 skipped on purpose, the one failure the JPEG and PNG of issue 178's entry, as before; then, after the review's fixes, 21 of 21 of the specs it touches. The reading screen and the messages seen in screenshots, and the screen checked by axe in both themes.
       - Not checked: any of it on a real Windows PC, which this Mac cannot stand in for: the extension installed while Trovolve runs, whether Windows lists it at once, and real photos read this way. The tests stand in for what Windows says.
       - Known limit: Organize moving a photo in the very moment its reading is written down could leave its record at the old place until the next scan.
-      - Not confirmed by Jamie: the results put away while it reads; the words of the button, the screen and the messages; "scanned" and its time left out of the bar after such a reading, as no folder was scanned; an ordinary scan on the computer still having no **Stop**.
+      - Confirmed by Jamie (2026-12-25): the results put away while it reads; no **Read them now** on an N edition, or when only opening Trovolve again is left; the words of the button, the screen and the messages; "scanned" and its time left out of the bar after such a reading, as no folder was scanned; an ordinary scan on the computer still having no **Stop**.
     - **On Windows, cameras' HEIF files are read too** (issue 177, 2026-12-25, built on `feature/camera-heif` and merged into `feature/os-decoders` the same day):
       - A scan takes in `.hif` beside `.heic` and `.heif`, on every platform.
       - Trovolve's reader now takes a photo in one piece as well as in tiles, 10 bits, 4:2:2 and 4:4:4, crops, and colours named on the tiles only. Where no box names them, the matrix and range come from the HEVC stream (`HevcSequence`); where the two disagree the box is right.
@@ -821,6 +821,14 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
     - Checked: service 1,335 tests at 100% (8,934 lines, 4,961 branches), built with `-warnaserror`; end to end 158 of 160 here, 2 skipped on purpose. No code of the program changed.
   - Not checked: either on a real phone or tablet; the screens in Android's look, seen in the page's tests only; a large library's own waits.
   - Not confirmed by Jamie: the card taking no press, so that nobody has to wait for it; its 0.3 seconds before it shows; its words; what keeps a line of its own (looking up a town as it is typed, the question before emptying the removed files, and Organize once it has suggestions to show); the button in the small map's corner.
+
+- [ ] **As fast as it can be made** (Jamie, 2026-12-25: a standard for all the work, by async, parallel work and whatever else makes it faster, without giving up quality; #191): CLAUDE.md's rule 12, and a line in `trovolve-finish`.
+  - Confirmed by Jamie (2026-12-25): what gains nothing measurable is not kept; accuracy and the safety of photos come before speed.
+  - Reading files in a scan is parallel already (up to 8 at a time, two cores left free).
+  - [x] **Matching pictures on every core, and stoppable** (2026-12-25; `DuplicateAnalysisService`): it compared every pair on one core and could not be stopped. Each picture is now compared on any core, the matches put together in the pictures' own order, off the caller's thread (an iPhone's main one may ask).
+    - Measured on the M2 (8 cores) over made-up libraries, the best of four runs, before and after: 158 to 33 ms for 8,000 pictures, 900 to 185 for 24,000, 3,046 to 569 for 48,000. Asked to stop, it did so within half a millisecond.
+    - Checked: the same groups in the same order as the code before, on 40 made-up libraries full of look-alikes, at 1, 2, 3, 8 and every core; built with `-warnaserror`; service 1,795 tests, 5 skipped, at 100% (10,133 lines, 5,890 branches). One of them, the icon's, failed only as the tests were built outside the repository, and passed from the usual folder. End to end, the duplicates, similar, scan, categories, compare and waiting specs: 31 of 32 on the Mac, the one failure the JPEG and PNG of issue 178's entry, as before.
+    - Not checked: a real library; Windows, an iPhone or an Android phone; the page's tests, as nothing in the page changed.
 
 ### Phone and tablet design (Jamie, 2026-11-10)
 

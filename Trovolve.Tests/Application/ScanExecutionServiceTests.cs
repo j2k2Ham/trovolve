@@ -139,7 +139,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
         await Assert.That(second).IsEqualTo(new ScanSummary(Total: 2, Analyzed: 0, Unchanged: 2, Unreadable: 0, Pruned: 0));
         await Assert.That((await _repo.GetAllAsync(ct)).Select(p => p.Id).OrderBy(i => i.Value)).IsEquivalentTo(firstIds, CollectionOrdering.Matching);
         await Assert.That(_analyzer.Calls).IsEqualTo(2); // unchanged files are not decoded again
-        await Assert.That(DuplicateAnalysisService.Analyze(await _repo.GetAllAsync(ct)).Duplicates).IsEmpty();
+        await Assert.That(DuplicateAnalysisService.Analyze(await _repo.GetAllAsync(ct), ct: ct).Duplicates).IsEmpty();
     }
 
     [Test]
@@ -287,7 +287,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
             await Assert.That(photos.Single(p => p.FileName == "a copy.jpg").ScanRoot).IsEqualTo(backup.FullName);
             var progress = _progress.Get("scan");
             await Assert.That((progress.PrimaryTotal, progress.PrimaryProcessed, progress.SecondaryTotal, progress.SecondaryProcessed)).IsEqualTo((1, 1, 1, 1));
-            var group = DuplicateAnalysisService.Analyze(photos).Duplicates.Single();
+            var group = DuplicateAnalysisService.Analyze(photos, ct: ct).Duplicates.Single();
             await Assert.That(group.Keeper.FileName).IsEqualTo("a.jpg");
         }
         finally { backup.Delete(true); }
@@ -371,7 +371,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
         await Assert.That(_analyzer.Calls).IsEqualTo(1);        // only the picture is decoded
         _thumbnails.Saved.Single();
 
-        var group = DuplicateAnalysisService.Analyze(photos.Values.ToList()).Duplicates.Single();
+        var group = DuplicateAnalysisService.Analyze(photos.Values.ToList(), ct: ct).Duplicates.Single();
         await Assert.That((group.Keeper.FileName, group.Members.Single().Photo.FileName)).IsEqualTo(("a.mp4", "a.mp4"));
 
         await Assert.That((await ScanAsync(ct, instance: "again")).Unchanged).IsEqualTo(5);
@@ -380,7 +380,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
         Write("clip copy.mov", "1234567890");
         var third = await ScanAsync(ct, instance: "third");
         await Assert.That((third.Analyzed, third.Unchanged)).IsEqualTo((2, 4));
-        await Assert.That(DuplicateAnalysisService.Analyze(await _repo.GetAllAsync(ct)).Duplicates.Count).IsEqualTo(2);
+        await Assert.That(DuplicateAnalysisService.Analyze(await _repo.GetAllAsync(ct), ct: ct).Duplicates.Count).IsEqualTo(2);
     }
 
     [Test]
@@ -397,7 +397,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
         await Assert.That(summary.Total).IsEqualTo(4);
         var photos = await _repo.GetAllAsync(ct);
         foreach (var p in photos) await Assert.That(p.ContentHash).IsNull();
-        await Assert.That(DuplicateAnalysisService.Analyze(photos).Duplicates).IsEmpty();
+        await Assert.That(DuplicateAnalysisService.Analyze(photos, ct: ct).Duplicates).IsEmpty();
         await Assert.That((await ScanAsync(ct, instance: "again")).Unchanged).IsEqualTo(4);
     }
 
@@ -429,7 +429,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
         _log.Verify(l => l.Log("scan", "Info", "Scan complete: 1 analyzed, 0 unchanged, 3 waiting, 1 unreadable, 0 no longer present"), Times.Once);
 
         // Copies of one that waits are duplicates of each other, and nothing else is.
-        var found = DuplicateAnalysisService.Analyze([.. photos.Values]);
+        var found = DuplicateAnalysisService.Analyze([.. photos.Values], ct: ct);
         await Assert.That(found.Similar).IsEmpty();
         await Assert.That(found.Duplicates.Single().Members.Append(new(found.Duplicates.Single().Keeper, MatchKind.Identical, 0, 0)).Select(m => m.Photo.FileName)).IsEquivalentTo(["IMG_1.HEIC", "IMG_1.HEIC"]);
     }
@@ -660,7 +660,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
         }
         // Each is a file of its own all the same: one to keep, and three copies of it.
         await Assert.That(copies.Select(p => p.Id).Distinct().Count()).IsEqualTo(4);
-        await Assert.That(DuplicateAnalysisService.Analyze(copies).Duplicates.Single().Members.Count).IsEqualTo(3);
+        await Assert.That(DuplicateAnalysisService.Analyze(copies, ct: ct).Duplicates.Single().Members.Count).IsEqualTo(3);
     }
 
     [Test]

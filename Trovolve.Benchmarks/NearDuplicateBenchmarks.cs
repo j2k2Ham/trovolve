@@ -11,7 +11,7 @@ public class NearDuplicateBenchmarks
     private List<Photo> _photos = null!;
 
     /// <summary>How many photos the library holds.</summary>
-    [Params(2000, 8000)] public int N;
+    [Params(2000, 8000, 48000)] public int N;
 
     /// <summary>Makes the library once, before the runs.</summary>
     [GlobalSetup]
