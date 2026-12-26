@@ -1463,6 +1463,13 @@ export const GUIDE: GuideTopic[] = [
         ],
       },
       {
+        heading: 'A very large picture counts as unreadable',
+        only: IOS,
+        text: [
+          'A picture of more than 100 megapixels, such as a scan or a panorama made in another app, takes more memory than your phone gives Trovolve. It stays where it is, and exact copies of it are still found. Every photo your phone’s own camera takes is smaller than that.',
+        ],
+      },
+      {
         heading: 'The computer is not found',
         text: [
           'Trovolve must be open on the computer, and both must be on the same Wi-Fi. To pair, **Pair a phone** must be open in **Phones** on the computer. If scanning the code does not find it, try **Enter the code instead**.',

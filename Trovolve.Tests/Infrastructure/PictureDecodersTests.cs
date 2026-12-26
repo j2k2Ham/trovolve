@@ -276,13 +276,22 @@ public class PictureDecodersTests
     [MethodDataSource(nameof(Decoders))]
     public async Task A_Heic_With_No_Picture_Inside_Is_Unreadable_Or_Waits_Where_Nothing_Can_Tell(DecoderCase decoder, CancellationToken ct)
     {
-        Skip.When(decoder.Systems && OperatingSystem.IsMacOS(), "ImageIO draws such a picture blank, and does not say that it could not be decoded.");
         // A file sound in every part but the HEVC, so that on Windows its own decoder is asked, or found to be missing.
         var file = new TestHeif { Size = (128, 64), Tile = (64, 64) }.Write();
         var refused = await Assert.ThrowsAsync<UnreadableImageException>(() => decoder.Analyzer.AnalyzeAsync(new MemoryStream(file), ct));
         await Assert.That(refused!.Message).IsNotEmpty();
         // Without an HEVC decoder, as on GitHub's Windows Server, only the decoder to come can say that the HEVC is no picture.
         await Assert.That(refused is WaitingPictureException).IsEqualTo(decoder.Analyzer.Missing is not null);
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Decoders))]
+    public async Task A_Picture_With_Nothing_To_See_In_It_Is_Read_All_The_Same(DecoderCase decoder, CancellationToken ct)
+    {
+        // Transparent all over: nothing is drawn of it, and yet nothing is wrong with it.
+        using var clear = new MagickImage(MagickColors.Transparent, 300, 200);
+        var read = await decoder.Analyzer.AnalyzeAsync(Encode(clear, MagickFormat.Png), ct);
+        await Assert.That((read.Width, read.Height)).IsEqualTo((300, 200));
     }
 
     [Test]

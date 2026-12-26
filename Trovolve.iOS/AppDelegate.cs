@@ -27,6 +27,7 @@ public class AppDelegate : UIApplicationDelegate
         BGTaskScheduler.Shared.Register(Backup, null, BackUp);
         PhoneApp.PutBackUnfinishedChanges();
         _ = AskForBackupAsync();
+        StandInCheck.Start();
         return true;
     }
 

@@ -4,18 +4,23 @@ using Trovolve.Domain.ValueObjects;
 namespace Trovolve.Infrastructure.Imaging;
 
 /// <summary>
-/// Pictures decoded by the system (<see cref="IPictureDecoder"/>: Windows Imaging Component, or ImageIO on a Mac) and
-/// measured here, the same way whichever system decoded them: resized (<see cref="Pixels"/>), fingerprinted
+/// Pictures decoded by the system (<see cref="IPictureDecoder"/>: Windows' own, or ImageIO on a Mac, an iPhone or an iPad)
+/// and measured here, the same way whichever system decoded them: resized (<see cref="Pixels"/>), fingerprinted
 /// (<see cref="ImageFingerprint"/>), and written as previews (<see cref="JpegWriter"/>).
 /// </summary>
 /// <param name="decoder">The system's decoder.</param>
-public sealed class PictureAnalyzer(IPictureDecoder decoder) : IImageAnalyzer
+/// <param name="labeler">What names what is in each picture, on a phone; null on a computer.</param>
+/// <param name="room">How much may be decoded at once, on a phone; null on a computer, where the scan's own limit does.</param>
+public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? labeler = null, DecodingRoom? room = null) : IImageAnalyzer
 {
     /// <summary>The quality a preview is written at.</summary>
     public const int PreviewQuality = 82;
 
     /// <summary>The quality a picture a browser cannot show is written at, to be looked at whole.</summary>
     public const int ViewQuality = 88;
+
+    /// <inheritdoc />
+    public bool LabelsPictures => labeler is not null;
 
     /// <inheritdoc />
     public IReadOnlyCollection<string> DecoderNames => decoder.Names;
@@ -27,25 +32,37 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder) : IImageAnalyzer
     public async Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct)
     {
         var (bytes, format) = await ReadAsync(imageStream, ct);
-        var picture = await decoder.DecodeAsync(bytes, format, ct);
         // Reduced once, at the size sharpness is measured at (ImageFingerprint.SharpnessEdge is WorkEdge); the preview and
         // the signature are made from it.
-        var work = Reduced(picture, ImageFingerprint.WorkEdge);
+        var (width, height, work) = await DecodeAsync(bytes, format, ImageFingerprint.WorkEdge, ct);
         var (across, down) = DecodedPicture.Fit(work.Width, work.Height, ImageFingerprint.ThumbnailEdge);
         var thumbnail = JpegWriter.Write(Pixels.Resize(work.Rgb, work.Width, work.Height, across, down), across, down, PreviewQuality);
         var sharpness = ImageFingerprint.Sharpness(work.Rgb, work.Width, work.Height);
         // Stretched to a square on purpose: aspect ratio is checked separately, and a fixed grid lets two signatures be compared cell by cell.
         var signature = Pixels.Resize(work.Rgb, work.Width, work.Height, ImageFingerprint.SignatureEdge, ImageFingerprint.SignatureEdge);
-        return new ImageAnalysis(picture.Width, picture.Height, format.ToString().ToUpperInvariant(), format == PictureFormat.Jpeg ? JpegQuality.Estimate(bytes) : null,
-            ImageFingerprint.PerceptualHash(signature), picture.MatchesByPixels ? signature : null, thumbnail, picture.ReadBy ?? decoder.Names[0], sharpness);
+        var labels = labeler is null ? null : await labeler.LabelsAsync(work, ct);
+        return new ImageAnalysis(width, height, format.ToString().ToUpperInvariant(), format == PictureFormat.Jpeg ? JpegQuality.Estimate(bytes) : null,
+            ImageFingerprint.PerceptualHash(signature), work.MatchesByPixels ? signature : null, thumbnail, work.ReadBy ?? decoder.Names[0], sharpness, labels);
     }
 
     /// <inheritdoc />
     public async Task<byte[]> RenderJpegAsync(Stream imageStream, int maxEdge, CancellationToken ct)
     {
         var (bytes, format) = await ReadAsync(imageStream, ct);
-        var picture = Reduced(await decoder.DecodeAsync(bytes, format, ct), maxEdge);
+        var (_, _, picture) = await DecodeAsync(bytes, format, maxEdge, ct);
         return JpegWriter.Write(picture.Rgb, picture.Width, picture.Height, ViewQuality);
+    }
+
+    // The picture's full size, and the picture reduced. The whole one is let go of here, before its room is given to another.
+    private Task<(int Width, int Height, DecodedPicture Reduced)> DecodeAsync(byte[] bytes, PictureFormat format, int maxEdge, CancellationToken ct)
+    {
+        return room is not null && decoder.SizeOf(bytes, format) is var (across, down) ? room.WithAsync((long)across * down, Decode, ct) : Decode();
+
+        async Task<(int, int, DecodedPicture)> Decode()
+        {
+            var picture = await decoder.DecodeAsync(bytes, format, ct);
+            return (picture.Width, picture.Height, Reduced(picture, maxEdge));
+        }
     }
 
     // The picture no larger than maxEdge on its long side, reduced here rather than by the decoder: one way for every
@@ -55,7 +72,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder) : IImageAnalyzer
     {
         if (Math.Max(picture.Width, picture.Height) <= maxEdge) return picture;
         var (across, down) = DecodedPicture.Fit(picture.Width, picture.Height, maxEdge);
-        return new DecodedPicture(across, down, Pixels.Resize(picture.Rgb, picture.Width, picture.Height, across, down));
+        return picture with { Width = across, Height = down, Rgb = Pixels.Resize(picture.Rgb, picture.Width, picture.Height, across, down) };
     }
 
     // The picture's bytes, and what its first bytes say it is: it is decoded as that and nothing else, so that a script,

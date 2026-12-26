@@ -25,6 +25,9 @@ public class LastingCheckTests
     /// <summary>The environment variable that makes a system unable to read HEIC fail the check, where it should be able to.</summary>
     public const string NeedsHeicVariable = "TROVOLVE_STAND_IN_NEEDS_HEIC";
 
+    /// <summary>The environment variable naming what the iPhone app read of the set in a simulator, a line of JSON a picture.</summary>
+    public const string PhoneReadingsVariable = "TROVOLVE_STAND_IN_READINGS";
+
     // A whole picture is large in memory, so few are read at once however many processors there are.
     private static readonly int AtOnce = Math.Min(4, Environment.ProcessorCount);
 
@@ -100,6 +103,39 @@ public class LastingCheckTests
         var score = DecoderScore.Of("Trovolve's own HEIF reader on a Mac", [.. pictures.Where(p => !LeftToTheSystem.Contains(p.File))], readings, unread, readsHdr: false);
         Console.WriteLine(score.Report);
         await Assert.That(unread.Where(u => u.Value == WindowsWay.Left).Select(u => u.Key)).IsEquivalentTo(LeftToTheSystem);
+        await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+    }
+
+    [Test, Explicit]
+    public async Task Lay_The_Set_Out_As_Files_For_A_Phones_App_To_Read(CancellationToken ct)
+    {
+        var (set, folder) = await SetAsync(ct);
+        foreach (var picture in Held(set))
+        {
+            var bytes = await set.ReadAsync(picture.File, ct);
+            if (Checksum(bytes) != picture.Sha256) throw new InvalidDataException($"{picture.File} is not the file the yardstick was read from.");
+            var path = Path.Combine(folder, "pictures", picture.File);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, bytes, ct);
+        }
+    }
+
+    [Test]
+    public async Task The_IPhone_App_Finds_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
+    {
+        var from = Environment.GetEnvironmentVariable(PhoneReadingsVariable);
+        Skip.When(string.IsNullOrEmpty(from), $"What the iPhone app read is held to the yardstick where {PhoneReadingsVariable} names it (iphone.yml).");
+        var (set, folder) = await SetAsync(ct);
+        var pictures = Held(set);
+        var (readings, unread) = PhoneReadings.Of(await File.ReadAllLinesAsync(from!, ct));
+        // One the app never came to would be held to nothing.
+        await Assert.That(readings.Keys.Concat(unread.Keys)).IsEquivalentTo(pictures.Select(p => p.File));
+        await Assert.That(readings.Values.Select(r => r.ReadBy).Distinct().Single()!).StartsWith("ImageIO, chip family ");
+
+        // ImageIO in a simulator reads JPEG and HEIC alike in software, unlike on a real iPhone, so nothing is let through for hardware.
+        var score = DecoderScore.Of("The iPhone app in a simulator", pictures, readings, unread, systemConvertsTables: true, onlyRead: AnotherPictureInImageIO);
+        await File.WriteAllTextAsync(Path.Combine(folder, "score-iphone.md"), score.Report, ct);
+        Console.WriteLine(score.Report);
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
     }
 

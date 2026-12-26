@@ -263,4 +263,20 @@ public class StandInSetTests
     [Arguments("other/cameras/IMG_3043.g422s-t.heic", false)]
     [Arguments("other/samples/samsung_hdr.heic", false)]
     public async Task The_Hdr_Files_Are_Known(string file, bool hdr) => await Assert.That(StandInSet.IsHdr(file)).IsEqualTo(hdr);
+
+    [Test]
+    public async Task What_A_Phones_App_Read_Is_Taken_In_With_Why_The_Rest_Was_Not()
+    {
+        var (readings, unread) = PhoneReadings.Of(
+        [
+            """{"File":"originals/IMG_1.HEIC","Unread":null,"Width":4,"Height":3,"Hash":18446744073709551615,"Signature":"AQID","Sharpness":1.5,"ReadBy":"ImageIO, chip family DA33D83D"}""",
+            """{"File":"originals/IMG_2.HEIC","Unread":"The picture could not be decoded.","Width":0,"Height":0,"Hash":0,"Signature":null,"Sharpness":null,"ReadBy":null}""",
+            """{"File":"originals/IMG_3.HEIC","Unread":null,"Width":4,"Height":3,"Hash":1,"Signature":null,"Sharpness":2,"ReadBy":"Another way"}""",
+        ]);
+        var read = readings["originals/IMG_1.HEIC"];
+        await Assert.That((readings.Count, read.Width, read.Height, read.Hash, read.Sharpness, read.ReadBy)).IsEqualTo((1, 4, 3, ulong.MaxValue, 1.5, "ImageIO, chip family DA33D83D"));
+        await Assert.That(read.Signature).IsEquivalentTo(new byte[] { 1, 2, 3 });
+        await Assert.That(unread["originals/IMG_2.HEIC"]).IsEqualTo("The picture could not be decoded.");
+        await Assert.That(unread["originals/IMG_3.HEIC"]).IsEqualTo("Read by Another way, and so matched only as an identical file.");
+    }
 }

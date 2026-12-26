@@ -198,6 +198,189 @@ public class PictureCodingTests
         await Assert.That(analysis.ThumbnailJpeg).IsNotEmpty();
     }
 
+    /// <summary>A decoder that says how large a picture is before decoding it, and notes how many it has decoding at once.</summary>
+    private sealed class Large((int Width, int Height)? says, TaskCompletionSource? hold = null) : IPictureDecoder
+    {
+        private readonly Lock _counting = new();
+        private int _decoding;
+
+        /// <summary>The most pictures it was decoding at once.</summary>
+        public int Most { get; private set; }
+
+        /// <summary>How many it has begun to decode.</summary>
+        public int Begun { get; private set; }
+
+        /// <inheritdoc />
+        public IReadOnlyList<string> Names => ["Large"];
+
+        /// <inheritdoc />
+        public (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format) => says;
+
+        /// <inheritdoc />
+        public async Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
+        {
+            lock (_counting)
+            {
+                Begun++;
+                Most = Math.Max(Most, ++_decoding);
+            }
+            try
+            {
+                if (hold is not null) await hold.Task.WaitAsync(ct);
+                await Task.Delay(5, ct);
+                if (format == PictureFormat.Gif) throw new UnreadableImageException("Broken.");
+                return new DecodedPicture(1024, 2, new byte[1024 * 2 * 3]);
+            }
+            finally
+            {
+                lock (_counting) _decoding--;
+            }
+        }
+    }
+
+    private static readonly byte[] AJpeg = [0xFF, 0xD8, 0xFF, 0xE0, .. new byte[32]], AGif = [.. "GIF89a"u8, .. new byte[32]];
+
+    /// <summary>A phone's own naming of what is in a picture: says what it was told to, and notes the pictures it was shown.</summary>
+    private sealed class StandInLabeler(IReadOnlyList<string>? says) : IPictureLabeler
+    {
+        /// <summary>The pictures shown to it.</summary>
+        public List<DecodedPicture> Shown { get; } = [];
+
+        /// <inheritdoc />
+        public Task<IReadOnlyList<string>?> LabelsAsync(DecodedPicture picture, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Shown.Add(picture);
+            return Task.FromResult(says);
+        }
+    }
+
+    [Test]
+    public async Task What_Is_In_A_Picture_Is_Named_By_The_Phone_From_The_Reduced_Picture(CancellationToken ct)
+    {
+        var labeler = new StandInLabeler(["dog", "beach"]);
+        var analyzer = new PictureAnalyzer(new Large(null), labeler);
+        await Assert.That(analyzer.LabelsPictures).IsTrue();
+        await Assert.That((await analyzer.AnalyzeAsync(new MemoryStream(AJpeg), ct)).Labels!).IsEquivalentTo(["dog", "beach"], CollectionOrdering.Matching);
+        // At the size it is measured at, not whole, and once.
+        await Assert.That(labeler.Shown.Select(p => (p.Width, p.Height))).IsEquivalentTo([(ImageFingerprint.WorkEdge, 1)]);
+        // Shown in the viewer, a picture is not labelled again.
+        await analyzer.RenderJpegAsync(new MemoryStream(AJpeg), 100, ct);
+        await Assert.That(labeler.Shown.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_Phone_That_Cannot_Label_Yet_Leaves_The_Picture_Unlabelled_And_A_Computer_Labels_None(CancellationToken ct)
+    {
+        var notYet = new PictureAnalyzer(new Large(null), new StandInLabeler(null));
+        await Assert.That(notYet.LabelsPictures).IsTrue();
+        await Assert.That((await notYet.AnalyzeAsync(new MemoryStream(AJpeg), ct)).Labels).IsNull();
+        var computer = new PictureAnalyzer(new Large(null));
+        await Assert.That(computer.LabelsPictures).IsFalse();
+        await Assert.That((await computer.AnalyzeAsync(new MemoryStream(AJpeg), ct)).Labels).IsNull();
+    }
+
+    [Test]
+    [Arguments(24, 4)]      // four of 24 megapixels fit in 100
+    [Arguments(48, 2)]
+    [Arguments(200, 1)]     // more than there is room for, and so by itself
+    public async Task Only_As_Many_Pictures_Are_Decoded_At_Once_As_There_Is_Room_For(int megapixels, int atOnce, CancellationToken ct)
+    {
+        var decoder = new Large((megapixels * 1000, 1000));
+        var analyzer = new PictureAnalyzer(decoder, room: new DecodingRoom(100_000_000));
+        await Task.WhenAll(Enumerable.Range(0, 12).Select(i => i % 2 == 0
+            ? analyzer.AnalyzeAsync(new MemoryStream(AJpeg), ct)
+            : (Task)analyzer.RenderJpegAsync(new MemoryStream(AJpeg), 100, ct)));
+        await Assert.That((decoder.Begun, decoder.Most)).IsEqualTo((12, atOnce));
+    }
+
+    [Test]
+    public async Task A_Picture_Too_Large_For_A_Phone_To_Hold_Is_Refused_Before_It_Is_Decoded(CancellationToken ct)
+    {
+        // 63 megapixels, the largest an iPhone takes, is decoded; 200, as some other phones take, would end the app.
+        await new PictureAnalyzer(new Large((16_000, 3_940)), room: new DecodingRoom(DecodingRoom.OnAPhone)).AnalyzeAsync(new MemoryStream(AJpeg), ct);
+        var decoder = new Large((16_320, 12_240));
+        var refused = await Assert.ThrowsExactlyAsync<UnreadableImageException>(
+            () => new PictureAnalyzer(decoder, room: new DecodingRoom(DecodingRoom.OnAPhone)).AnalyzeAsync(new MemoryStream(AJpeg), ct));
+        await Assert.That((refused!.Message, decoder.Begun)).IsEqualTo(("The picture has 199 megapixels, more than this device has the memory to decode.", 0));
+    }
+
+    [Test]
+    public async Task Room_Is_Given_Back_By_A_Picture_That_Cannot_Be_Read_And_By_One_Given_Up_While_It_Waited(CancellationToken ct)
+    {
+        var hold = new TaskCompletionSource();
+        var decoder = new Large((60_000, 1000), hold);
+        var analyzer = new PictureAnalyzer(decoder, room: new DecodingRoom(100_000_000));
+        var broken = analyzer.AnalyzeAsync(new MemoryStream(AGif), ct);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        // The second has part of the room it needs when it is given up, the third none of it.
+        var givenUp = new[] { analyzer.AnalyzeAsync(new MemoryStream(AJpeg), stop.Token), analyzer.AnalyzeAsync(new MemoryStream(AJpeg), stop.Token) };
+        await stop.CancelAsync();
+        foreach (var one in givenUp) await Assert.ThrowsAsync<OperationCanceledException>(() => one);
+        hold.SetResult();
+        await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => broken);
+
+        await Assert.That((await analyzer.AnalyzeAsync(new MemoryStream(AJpeg), ct)).Width).IsEqualTo(1024);
+        await Assert.That((decoder.Begun, decoder.Most)).IsEqualTo((2, 1));
+    }
+
+    [Test]
+    public async Task A_Decoder_That_Does_Not_Say_How_Large_A_Picture_Is_Decodes_Without_Waiting(CancellationToken ct)
+    {
+        IPictureDecoder says = new TwoWays();
+        await Assert.That(says.SizeOf(AJpeg, PictureFormat.Jpeg)).IsNull();
+        var hold = new TaskCompletionSource();
+        var decoder = new Large(null, hold);
+        var analyzer = new PictureAnalyzer(decoder, room: new DecodingRoom(1));
+        var all = Enumerable.Range(0, 3).Select(_ => analyzer.AnalyzeAsync(new MemoryStream(AJpeg), ct)).ToList();
+        await Assert.That(decoder.Begun).IsEqualTo(3);
+        hold.SetResult();
+        await Task.WhenAll(all);
+    }
+
+    // A JPEG with the parts of a profile given, each with its number and how many it says there are, after a segment of another kind.
+    private static byte[] WithParts(params (byte Number, byte Of, byte[] Bytes)[] parts)
+        => [0xFF, 0xD8, 0xFF, 0xE1, 0, 6, 1, 2, 3, 4,
+            .. parts.SelectMany(p => (byte[])[0xFF, 0xE2, (byte)((p.Bytes.Length + 16) >> 8), (byte)(p.Bytes.Length + 16), .. "ICC_PROFILE\0"u8, p.Number, p.Of, .. p.Bytes]),
+            // As cameras add of their own under the same marker; then the picture's data, after which nothing is looked for.
+            0xFF, 0xE2, 0, 6, .. "MPF\0"u8, 0xFF, 0xE2, 0, 22, .. "urn:iso:std:iso:ts:2"u8, 0xFF, 0xDA, 0, 2, 9, 9];
+
+    [Test]
+    public async Task A_Jpegs_Colour_Profile_Is_Read_Whole_From_The_Parts_It_Is_Kept_In()
+    {
+        await Assert.That(JpegProfile.Of(WithParts((1, 1, [1, 2, 3])))!).IsEquivalentTo(new byte[] { 1, 2, 3 }, CollectionOrdering.Matching);
+        // A long one is kept in several, in whatever order.
+        await Assert.That(JpegProfile.Of(WithParts((2, 3, [3, 4]), (3, 3, [5]), (1, 3, [1, 2])))!).IsEquivalentTo(new byte[] { 1, 2, 3, 4, 5 }, CollectionOrdering.Matching);
+        // Any segment may have bytes of 0xFF before it, only to fill room.
+        var filled = WithParts((1, 1, [7, 8])).ToList();
+        filled.InsertRange(10, [0xFF, 0xFF, 0xFF]);
+        await Assert.That(JpegProfile.Of([.. filled])!).IsEquivalentTo(new byte[] { 7, 8 }, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task A_Jpeg_With_No_Whole_Colour_Profile_Says_None()
+    {
+        var whole = WithParts((1, 1, new byte[40]));
+        foreach (var (what, bytes) in new (string, byte[])[]
+        {
+            ("none in it", WithParts()),
+            ("a part missing", WithParts((1, 2, [1]))),
+            ("a part twice", WithParts((1, 2, [1]), (1, 2, [1]))),
+            ("a part numbered past the last", WithParts((3, 2, [1]), (1, 2, [1]))),
+            ("a part numbered nought", WithParts((0, 1, [1]))),
+            ("parts that do not agree how many there are", WithParts((1, 2, [1]), (2, 3, [2]))),
+            ("cut short inside it", whole[..40]),
+            ("cut short before the length of a segment", whole[..13]),
+            ("a segment shorter than its own length", [0xFF, 0xD8, 0xFF, 0xE2, 0, 1, 0xFF, 0xE2]),
+            ("something else where a segment should be", [0xFF, 0xD8, 0, 0, 0, 0, 0, 0]),
+            ("no JPEG", [.. "GIF89a"u8, .. new byte[20]]),
+            ("no JPEG, though it begins as one", [0xFF, 0xD9, .. whole[2..]]),
+            ("next to nothing", [0xFF]),
+            ("nothing but bytes that fill room", [0xFF, 0xD8, .. Enumerable.Repeat((byte)0xFF, 20)]),
+        })
+            await Assert.That(JpegProfile.Of(bytes)).IsNull().Because(what);
+    }
+
     [Test]
     public async Task What_Is_Empty_Or_Not_A_Picture_It_Reads_Is_Refused_Before_The_System_Sees_It(CancellationToken ct)
     {

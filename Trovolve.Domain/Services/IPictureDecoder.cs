@@ -43,10 +43,10 @@ public sealed record DecodedPicture(int Width, int Height, byte[] Rgb)
 }
 
 /// <summary>
-/// Decodes pictures with what the system itself has: Windows Imaging Component on Windows, ImageIO on a Mac. A decoder
-/// only turns a picture's bytes into pixels, at full size; reducing them, measuring them and writing previews is the same
-/// for every decoder (<c>PictureAnalyzer</c>), so that every computer measures a picture alike. A decoder that reduced a
-/// picture itself would set it apart from the same picture decoded elsewhere.
+/// Decodes pictures with what the system itself has: Windows Imaging Component on Windows, ImageIO on a Mac, an iPhone or
+/// an iPad. A decoder only turns a picture's bytes into pixels, at full size; reducing them, measuring them and writing
+/// previews is the same for every decoder (<c>PictureAnalyzer</c>), so that every device measures a picture alike. A decoder
+/// that reduced a picture itself would set it apart from the same picture decoded elsewhere.
 /// </summary>
 public interface IPictureDecoder
 {
@@ -60,6 +60,14 @@ public interface IPictureDecoder
 
     /// <summary>What the person has to add before HEIC can be read (<see cref="IHevcDecoder.Missing"/>); null while it can be.</summary>
     SystemPart? Missing => null;
+
+    /// <summary>
+    /// How large a picture says it is, read from its description alone; null where that cannot be told without decoding it,
+    /// and for a picture that cannot be read, which <see cref="DecodeAsync"/> says.
+    /// </summary>
+    /// <param name="picture">The picture's bytes.</param>
+    /// <param name="format">What its first bytes say it is.</param>
+    (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format) => null;
 
     /// <summary>
     /// Decodes a picture at full size, the right way up, in standard colours.
