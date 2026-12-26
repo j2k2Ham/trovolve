@@ -206,6 +206,32 @@ public sealed class PhonePairingTests : IDisposable
         await Until(() => computer.State.Stage == ComputerPairingStage.Paired, "paired on the computer");
     }
 
+    // A connection left to the garbage collector is cut off, and with it a goodbye the computer has not read yet.
+    [Test]
+    public async Task The_Phone_Closes_Its_Connection_To_Each_Computer_It_Asked(CancellationToken ct)
+    {
+        var other = await Computer("Office PC", new MemoryPairs("computer-2")).OpenAsync(ct);
+        var computer = Computer();
+        var open = await computer.OpenAsync(ct);
+        var connections = new List<Stream>();
+        FoundComputer Kept(string id, int port) => new(id, id, async stop =>
+        {
+            var connection = await Loopback.ConnectAsync(port, stop);
+            connections.Add(connection);
+            return connection;
+        });
+        _finder.Computers.AddRange([Kept("Office PC", PortOf(other)), Kept("Studio iMac", PortOf(open))]);
+
+        _phone.EnterCode(open.Code!);
+        await Until(() => _phone.State.Stage == PhonePairingStage.Comparing && computer.State.Stage == ComputerPairingStage.Comparing, "comparing");
+        computer.Confirm(true);
+        _phone.Confirm(true);
+        await _phone.Running;
+
+        await Assert.That(_phone.State.Stage).IsEqualTo(PhonePairingStage.Paired);
+        await Assert.That(connections.Select(c => c.CanRead)).IsEquivalentTo([false, false]);
+    }
+
     [Test]
     public async Task Numbers_Said_Not_To_Match_Stop_Both_And_Nothing_Is_Kept(CancellationToken ct)
     {
