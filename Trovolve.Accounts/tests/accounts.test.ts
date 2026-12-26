@@ -11,7 +11,7 @@ let made: Accounts;
 
 before(async () => {
   ({ query, transaction } = await madeDatabase());
-  made = accounts(transaction, 3);
+  made = accounts({ query, transaction }, 3);
 });
 beforeEach(() => query('delete from neon_auth."user"; delete from accounts'));
 
@@ -49,8 +49,35 @@ test("a first sign-in makes the account, and its key reads it", async () => {
   const someone = await person();
   const key = await keyFor(someone.pass);
   assert.match(key, /^[\w-]{43}$/);
-  assert.deepEqual(await made.account(key), { email: someone.email, hasPassword: false, signIns: [{ email: someone.email, password: false, google: false, apple: false }] });
+  const { storeId, ...read } = (await made.account(key))!;
+  assert.match(storeId, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(read, { plan: null, email: someone.email, hasPassword: false, signIns: [{ email: someone.email, password: false, google: false, apple: false }] });
   assert.equal((await query("select 1 from accounts")).length, 1);
+});
+
+test("a device reads its account in one trip, and when it was last seen is written once an hour", async () => {
+  const phone = device();
+  const key = await keyFor((await person()).pass, phone);
+  let trips = 0;
+  const counted = accounts({ query: (text, values) => (trips++, query(text, values)), transaction: () => assert.fail("a transaction takes three trips") });
+  const age = (minutes: number) => query("update devices set seen_at = now() - make_interval(mins => $1)", [minutes]);
+  const minutes = async () => (await query<{ minutes: number }>("select round(extract(epoch from now() - seen_at) / 60)::int as minutes from devices"))[0]!.minutes;
+  await age(50);
+  assert.ok(await counted.account(key));
+  assert.equal(await minutes(), 50);
+  await age(70);
+  assert.ok(await counted.account(key));
+  assert.equal(await minutes(), 0);
+  assert.equal(trips, 2);
+});
+
+test("whether a device is signed in is known by its key", async () => {
+  const one = await person();
+  const phone = device();
+  const key = await keyFor(one.pass, phone);
+  assert.equal(await made.isSignedIn(key), true);
+  await made.remove(one.pass, phone.id);
+  assert.equal(await made.isSignedIn(key), false);
 });
 
 test("the key itself is not kept", async () => {
@@ -197,7 +224,7 @@ test("an account deleted as a device signs in gives it no key", async () => {
   const someone = await person();
   await keyFor(someone.pass);
   // As when the deletion finishes between the account being found and being held.
-  const slow = accounts((work) => transaction((on) => work((text, values) => on(text.includes("for update") ? `${text} and false`.replace("for update and false", "and false for update") : text, values))));
+  const slow = accounts({ query, transaction: (work) => transaction((on) => work((text, values) => on(text.includes("for update") ? `${text} and false`.replace("for update and false", "and false for update") : text, values))) });
   assert.equal(await slow.signIn(someone.pass, device()), null);
 });
 
@@ -271,7 +298,7 @@ test("connecting needs both signed in lately, and an account to connect to", asy
 test("an account deleted as another sign-in is connected joins nothing", async () => {
   const [one, other] = [await person(), await person()];
   await keyFor(one.pass);
-  const slow = accounts((work) => transaction((on) => work((text, values) => on(text.includes("for update") ? text.replace("order by", "and false order by") : text, values))));
+  const slow = accounts({ query, transaction: (work) => transaction((on) => work((text, values) => on(text.includes("for update") ? text.replace("order by", "and false order by") : text, values))) });
   assert.equal(await slow.connect(one.pass, other.pass), null);
   assert.equal((await query("select 1 from sign_ins")).length, 1);
 });

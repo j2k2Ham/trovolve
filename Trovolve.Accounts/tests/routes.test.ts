@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Accounts, Device, NewDevice } from "../src/accounts.ts";
+import type { AppleStore } from "../src/apple.ts";
+import type { GoogleStore } from "../src/google.ts";
 import type { Pass } from "../src/passes.ts";
+import type { Purchase } from "../src/plans.ts";
 import { answerDevice } from "../src/routes.ts";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -9,8 +12,13 @@ const PASS: Pass = { userId: "u", issuedAt: new Date(0) };
 const OTHER: Pass = { userId: "o", issuedAt: new Date(0) };
 const phone: Device = { id: ID, kind: "phone", name: "Mine", seenAt: new Date(0) };
 
+/** What the stores say was bought, by the proof given. */
+const purchase = (id: string) => ({ id }) as Purchase;
+const APPLE = { purchase: async (proof, renewal) => (proof === "good" ? purchase(`apple ${renewal}`) : null) } as AppleStore;
+const GOOGLE = { purchase: async (token) => purchase(`google ${token}`) } as GoogleStore;
+
 /** Asks for one thing with the token "pass", the accounts answering as they are told and writing down what they are asked. */
-async function ask(method: string, path: string, answers: Partial<Accounts> = {}, body?: unknown, authorization: string | null = "Bearer pass") {
+async function ask(method: string, path: string, answers: Partial<Accounts> = {}, body?: unknown, authorization: string | null = "Bearer pass", google: GoogleStore | null = null) {
   const asked: unknown[][] = [];
   const accounts = new Proxy(answers, {
     get: (from, name) => (...values: unknown[]) => (asked.push([name, ...values]), (from as Record<string, (...v: unknown[]) => unknown>)[name as string]!(...values)),
@@ -20,7 +28,7 @@ async function ask(method: string, path: string, answers: Partial<Accounts> = {}
     headers: authorization ? { authorization } : {},
     body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
   });
-  const answer = await answerDevice(request, path, { accounts, readPass: async (token) => ({ pass: PASS, other: OTHER })[token] ?? null });
+  const answer = await answerDevice(request, path, { accounts, readPass: async (token) => ({ pass: PASS, other: OTHER })[token] ?? null, apple: APPLE, google });
   return { asked, status: answer?.status, said: answer?.body ? await answer.json() : null, answer };
 }
 
@@ -61,8 +69,8 @@ test("the devices are listed, and one removed", async () => {
 });
 
 test("a device reads its account and signs out with its own key", async () => {
-  const read = await ask("GET", "/account", { account: async () => ({ email: "a@b.c", hasPassword: true, signIns: [] }) }, undefined, "Bearer key");
-  assert.deepEqual([read.status, read.said, read.asked], [200, { email: "a@b.c", hasPassword: true, signIns: [] }, [["account", "key"]]]);
+  const read = await ask("GET", "/account", { account: async () => ({ storeId: "s", plan: null, email: "a@b.c", hasPassword: true, signIns: [] }) }, undefined, "Bearer key");
+  assert.deepEqual([read.status, read.said, read.asked], [200, { storeId: "s", plan: null, email: "a@b.c", hasPassword: true, signIns: [] }, [["account", "key"]]]);
   const out = await ask("DELETE", "/device", { signOut: async () => {} }, undefined, "Bearer key");
   assert.deepEqual([out.status, out.asked], [204, [["signOut", "key"]]]);
 });
@@ -106,4 +114,37 @@ test("a device's key opens nothing that takes a pass", async () => {
 
 test("any other address is not answered", async () => {
   for (const [method, path] of [["GET", "/"], ["PUT", "/devices"], ["GET", "/device"], ["DELETE", "/devices"], ["DELETE", `/devices/${ID}/x`]] as const) assert.equal((await ask(method, path)).answer, null);
+});
+
+const signedIn = { isSignedIn: async () => true };
+
+test("a purchase is given to the account once its store vouches for it", async () => {
+  const linked = await ask("POST", "/purchases", { ...signedIn, link: async () => "linked" }, { store: "apple", proof: "good", renewal: "r" }, "Bearer key");
+  assert.deepEqual([linked.status, linked.asked], [204, [["isSignedIn", "key"], ["link", "key", { id: "apple r" }]]]);
+  const plain = await ask("POST", "/purchases", { ...signedIn, link: async () => "linked" }, { store: "apple", proof: "good", renewal: 1 }, "Bearer key");
+  assert.deepEqual(plain.asked[1], ["link", "key", { id: "apple undefined" }]);
+  const google = await ask("POST", "/purchases", { ...signedIn, link: async () => "linked" }, { store: "google", proof: "t" }, "Bearer key", GOOGLE);
+  assert.deepEqual(google.asked[1], ["link", "key", { id: "google t" }]);
+});
+
+test("a purchase of another account, or a device signed out meanwhile, is told so", async () => {
+  const bought = { store: "apple", proof: "good" };
+  const elsewhere = await ask("POST", "/purchases", { ...signedIn, link: async () => "elsewhere" }, bought);
+  assert.deepEqual([elsewhere.status, elsewhere.said], [409, { error: "linked_elsewhere" }]);
+  assert.equal((await ask("POST", "/purchases", { ...signedIn, link: async () => null }, bought)).status, 401);
+  assert.equal((await ask("POST", "/purchases", { isSignedIn: async () => false }, bought)).status, 401);
+});
+
+test("a purchase nothing vouches for is refused", async () => {
+  for (const body of ["{", "null", { store: "apple" }, { store: "apple", proof: "" }, { store: "apple", proof: "bad" }, { store: "other", proof: "good" }, { store: "apple", proof: "good", more: "x".repeat(70000) }]) {
+    const { status, said } = await ask("POST", "/purchases", signedIn, body);
+    assert.deepEqual([status, said], [400, { error: "bad_proof" }]);
+  }
+  const closed = await ask("POST", "/purchases", signedIn, { store: "google", proof: "t" });
+  assert.deepEqual([closed.status, closed.said], [503, { error: "store_closed" }]);
+});
+
+test("a sign-in with a plan of its own is not connected", async () => {
+  const { status, said } = await ask("POST", "/sign-ins", { connect: async () => "plan" }, { pass: "other" });
+  assert.deepEqual([status, said], [409, { error: "has_plan" }]);
 });

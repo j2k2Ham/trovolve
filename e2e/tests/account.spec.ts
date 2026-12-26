@@ -19,6 +19,9 @@ const test = base.extend<{ servers: AccountServers }>({
   },
 });
 
+/** Pro, bought in the App Store, with most of a year to go. */
+const YEARLY = { tier: 'pro', kind: 'yearly', store: 'apple', started: '2026-12-01T00:00:00Z', until: '2099-12-01T12:00:00Z', renews: true };
+
 const PHONE = { id: 'phone', kind: 'phone', name: "Jo's iPhone", seenAt: '2026-12-20T10:00:00Z' };
 
 async function settings(page: Page) {
@@ -86,6 +89,20 @@ test.describe('the account, in Settings on a computer', () => {
     await expect(window.getByLabel('Email address')).toBeVisible();
     expect(servers.devices.size).toBe(0);
     expect(readdirSync(program.data)).not.toContain('account.sealed');
+  });
+
+  test('has the plan of the account while signed in, and the free plan once signed out', async ({ page, servers }) => {
+    servers.plan = YEARLY;
+    await page.goto('/');
+    await expect(page.getByText('Trovolve Free')).toBeVisible();
+    const window = await signIn(page);
+    await expect(window.getByText('Yearly plan · renews Dec 1, 2099 · bought in the App Store')).toBeVisible();
+    await expect(page.getByTitle('Yearly plan · renews Dec 1, 2099')).toHaveText('Trovolve Pro');
+    await accessible(page, 'Settings, with a plan');
+    await window.getByRole('button', { name: 'Sign out…' }).click();
+    await expect(question(page)).toContainText('Trovolve Pro stops on this computer until you sign in again.');
+    await question(page).getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByText('Trovolve Free')).toBeVisible();
   });
 
   test('makes an account with a password, signs in with it, and changes it, which signs every other device out', async ({ page, program, servers }) => {
@@ -254,6 +271,37 @@ test.describe('the account, in Settings on a computer', () => {
 
 test.describe('the account, on a phone or tablet', () => {
   test.skip(process.platform !== 'win32', 'The sign-in is sealed by Windows here.');
+
+  test('buying a plan has the person sign in first, and turns on the one the account has already @phone', async ({ page, servers }) => {
+    await new Phone().attach(page);
+    servers.plan = YEARLY;
+    // The program here is a computer's, with no store: a phone's says that the person must sign in first.
+    let bought = 0;
+    await page.route('**/api/plan', async route => {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, json: { ...await answer.json() as object, store: 'App Store', offers: [{ kind: 'yearly', price: '$29.99', amount: 29.99, currency: 'USD' }] } });
+    });
+    await page.route('**/api/plan/buy', async route => {
+      bought++;
+      await route.fulfill({ json: { outcome: 'signIn', plan: await (await page.request.get(route.request().url().replace('/buy', ''), { headers: route.request().headers() })).json() } });
+    });
+    await page.goto('/');
+    await (await phoneSettings(page)).getByRole('button', { name: /^Trovolve Free/ }).click();
+    const subscription = page.getByLabel('Subscription', { exact: true });
+    await subscription.getByRole('button', { name: 'Start 7-day free trial' }).click();
+    const screen = page.getByRole('dialog', { name: 'Account' });
+    await expect(screen).toContainText('Sign in, and buying carries on.');
+    await accessible(page, 'Account, before buying', '[role="dialog"][aria-label="Account"]');
+    await screen.getByLabel('Email address').fill('jo@example.com');
+    await screen.getByRole('button', { name: 'Email me a code' }).click();
+    await screen.getByLabel('Code').fill(CODE);
+    await screen.getByRole('button', { name: 'Sign in' }).click();
+    await expect(message(page, 'Signed in. Trovolve Pro is on.')).toBeVisible();
+    await expect(screen).toBeHidden();
+    await expect(subscription).toContainText('RenewsDec 1, 2099');
+    await accessible(page, 'Subscription, with a plan', '[aria-label="Subscription"]');
+    expect(bought).toBe(1);
+  });
 
   test('signs in with a code once another device is signed out to make room, and with Google on the page the phone opens @phone', async ({ page, program, servers, context }) => {
     await new Phone().attach(page);

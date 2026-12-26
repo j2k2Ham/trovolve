@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { cancelBrowserSignIn, connectedByBrowser, connectInBrowser, deleteAccount, leaveFullAccount, makeAccountRoom, refreshAccount, removeAccountDevice, sendAccountCode, sendPasswordCode, setAccountPassword, signedInByBrowser, signInToAccount, signInWithPassword, signOutOfAccount, startBrowserSignIn, useAccount, useAccountDevices, useBrowserSignIn } from '../lib/apiClient';
+import { accountEndingTold, cancelBrowserSignIn, connectedByBrowser, connectInBrowser, deleteAccount, leaveFullAccount, makeAccountRoom, refreshAccount, removeAccountDevice, sendAccountCode, sendPasswordCode, setAccountPassword, signedInByBrowser, signInToAccount, signInWithPassword, signOutOfAccount, startBrowserSignIn, useAccount, useAccountDevices, useBrowserSignIn, usePlan } from '../lib/apiClient';
 import { deviceWord, PhoneContext } from '../lib/phone';
+import { planLine, planTitle, theStore } from '../lib/plan';
 import type { AccountBrowserDto, AccountDeviceDto, AccountDto, AccountProvider, AccountSignInDto } from '../types';
 import { AppleLogo, GoogleLogo } from './AccountLogos';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -67,6 +68,26 @@ const ON_A_PHONE: Omit<Look, 'device'> = {
   actions: 'flex flex-col gap-2', providers: 'mt-1 flex flex-col gap-2 border-t border-sep pt-4',
   heading: 'px-1 text-[15px] font-semibold', list: 'flex flex-col divide-y divide-sep rounded-cell bg-cell', name: 'text-[16px]', small: 'text-[13px] text-t2', text: 'text-[14px] leading-[1.45] text-t2',
 };
+
+/**
+ * Says once that this device was signed out of the account from another, wherever the person is: the service learns it as
+ * it asks for the plan or the devices, and says so until it is told that the person knows.
+ * @param device What this is, as a sentence names it: "computer", "iPhone", "tablet".
+ */
+export function useAccountEnding(device: string, notify: Props['notify']) {
+  const ended = useAccount().data?.endedElsewhere ?? false;
+  const told = useRef(false);
+  const say = useEffectEvent(() => {
+    notify(`This ${device} was signed out of your account from another device.`, 'ok');
+    // Should the service not hear it, it is said again after a reload, which does no harm.
+    accountEndingTold().catch(e => notify(said(e), 'error'));
+  });
+  useEffect(() => {
+    // Once only, though React runs an effect twice in development.
+    if (ended && !told.current) say();
+    told.current = ended;
+  }, [ended]);
+}
 
 /** How the account looks where it is drawn: in a phone's or tablet's frame, or in a computer's window. */
 function useLook(): Look {
@@ -380,7 +401,7 @@ function Devices({ known, onRemove, onSignedOut, notify }: { readonly known: str
   const { data, error, mutate } = useAccountDevices(true);
   const [again, setAgain] = useState(false);
   const heading = useId();
-  // Asking for the devices is how this one learns that it was signed out from another.
+  // Asking for the devices may be how this one learns that it was signed out from another; useAccountEnding then says so.
   const signedOut = useEffectEvent(onSignedOut);
   const state = data?.state;
   useEffect(() => { if (state === 'signedOut') signedOut(); }, [state]);
@@ -460,6 +481,7 @@ function NoRoom({ devices, notify }: { readonly devices: readonly AccountDeviceD
 export function AccountSettings({ notify, onAsking }: Props) {
   const look = useLook();
   const account = useAccount().data;
+  const plan = usePlan().data;
   const opened = useAccountDevices(Boolean(account?.email)).data;
   const hasPassword = opened?.hasPassword ?? undefined;
   const [question, setQuestion] = useState<Question>();
@@ -469,6 +491,9 @@ export function AccountSettings({ notify, onAsking }: Props) {
   const [settingPassword, setSettingPassword] = useState(false);
   if (!account?.available) return null;
   const { email } = account;
+  // One a paired phone gave this computer is not the account's.
+  const own = plan && !plan.sharedBy ? plan : undefined;
+  const pro = own !== undefined && own.tier !== 'free';
 
   function ask(next?: Question) {
     setQuestion(next);
@@ -478,10 +503,6 @@ export function AccountSettings({ notify, onAsking }: Props) {
   async function carryOut(work: () => Promise<void>) {
     setBusy(true);
     try { await work(); } catch (e) { notify(said(e), 'error'); } finally { setBusy(false); ask(); }
-  }
-  function signedOutElsewhere() {
-    notify(`This ${look.device} was signed out of your account from another device.`, 'ok');
-    void refreshAccount();
   }
   async function signOut() {
     const told = await signOutOfAccount();
@@ -494,7 +515,7 @@ export function AccountSettings({ notify, onAsking }: Props) {
     const state = await deleteAccount();
     setDeleting(state === 'signInAgain');
     if (state === 'done') notify('Your Trovolve account was deleted.', 'ok');
-    if (state === 'signedOut') signedOutElsewhere();
+    if (state === 'signedOut') await refreshAccount();
   }
 
   let body: React.ReactNode;
@@ -516,7 +537,13 @@ export function AccountSettings({ notify, onAsking }: Props) {
           <p className={`min-w-0 flex-1 text-t2 ${look.phone ? 'text-[15px]' : 'text-[14px]'}`}>Signed in as <strong className="font-semibold text-t1 [overflow-wrap:anywhere]">{email}</strong></p>
           <button type="button" onClick={() => ask({ about: 'signOut' })} className={look.inLine}>Sign out…</button>
         </div>
-        <Devices known={known} onRemove={device => ask({ about: 'remove', device })} onSignedOut={signedOutElsewhere} notify={notify} />
+        {own && (
+          <div className="flex flex-col gap-0.5">
+            <p className={look.name}>{planTitle(own)}</p>
+            <p className={look.small}>{pro ? `${planLine(own, new Date())}${own.boughtIn ? ` · bought in ${theStore(own.boughtIn)}` : ''}` : 'This account has no plan. Plans are bought in Trovolve on a phone or tablet.'}</p>
+          </div>
+        )}
+        <Devices known={known} onRemove={device => ask({ about: 'remove', device })} onSignedOut={() => void refreshAccount()} notify={notify} />
         <Connections signIns={hasPassword === undefined ? undefined : opened?.signIns} known={known} hasPassword={hasPassword} notify={notify} />
         {hasPassword !== undefined && (settingPassword
           ? (
@@ -543,7 +570,10 @@ export function AccountSettings({ notify, onAsking }: Props) {
       {body}
       {question?.about === 'signOut' && (
         <Ask title={`Sign out on this ${look.device}?`} confirmLabel="Sign out" busy={busy} onCancel={() => ask()} onConfirm={() => void carryOut(signOut)}
-          lines={['Your photos, backups and settings stay as they are. Sign in again whenever you like, as you did before.']} />
+          lines={[
+            ...(pro ? [`${planTitle(own)} stops on this ${look.device} until you sign in again.`] : []),
+            `Your photos, backups and settings stay as they are${pro && look.phone ? ', and so does what is in Hidden' : ''}. Sign in again whenever you like, as you did before.`,
+          ]} />
       )}
       {question?.about === 'remove' && (
         <Ask title={`Sign out ${question.device.name}?`} confirmLabel="Sign out" busy={busy} onCancel={() => ask()} onConfirm={() => void carryOut(() => remove(question.device))}

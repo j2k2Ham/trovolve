@@ -1,12 +1,14 @@
-import { useSyncExternalStore } from 'react';
+import React, { StrictMode, useSyncExternalStore } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAccountEnding } from '../../components/AccountSettings';
 import { SettingsWindow } from '../../components/SettingsWindow';
-import type { AccountAnswer, AccountBrowserDto, AccountDeviceDto, AccountDevicesDto, AccountDto, AccountSignInDto } from '../../types';
+import type { AccountAnswer, AccountBrowserDto, AccountDeviceDto, AccountDevicesDto, AccountDto, AccountSignInDto, PlanDto } from '../../types';
 import { AccountGroup } from '../../components/phone/Account';
 import { frame, inFrame } from './phone/frame';
 import { deferred } from '../deferred';
+import { plan } from '../fixtures';
 
 // The account as the service keeps it, told to the page whenever it changes, as SWR would.
 const store = vi.hoisted(() => {
@@ -15,12 +17,12 @@ const store = vi.hoisted(() => {
   return { at, listeners, subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); } };
 });
 const api = vi.hoisted(() => ({
-  useAccount: vi.fn(), useAccountDevices: vi.fn(), refreshAccount: vi.fn(), sendAccountCode: vi.fn(), signInToAccount: vi.fn(),
+  useAccount: vi.fn(), useAccountDevices: vi.fn(), refreshAccount: vi.fn(), accountEndingTold: vi.fn(), sendAccountCode: vi.fn(), signInToAccount: vi.fn(),
   sendPasswordCode: vi.fn(), signInWithPassword: vi.fn(), setAccountPassword: vi.fn(),
   startBrowserSignIn: vi.fn(), cancelBrowserSignIn: vi.fn(), signedInByBrowser: vi.fn(), useBrowserSignIn: vi.fn(),
   connectInBrowser: vi.fn(), connectedByBrowser: vi.fn(),
   makeAccountRoom: vi.fn(), leaveFullAccount: vi.fn(),
-  signOutOfAccount: vi.fn(), removeAccountDevice: vi.fn(), deleteAccount: vi.fn(), usePlan: vi.fn(() => ({})),
+  signOutOfAccount: vi.fn(), removeAccountDevice: vi.fn(), deleteAccount: vi.fn(), usePlan: vi.fn((): { data?: PlanDto } => ({})),
 }));
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
 
@@ -408,13 +410,37 @@ describe('Account in Settings', () => {
     });
   });
 
-  it('says when this computer was signed out from another device', () => {
+  it('asks for signing in once this computer is found to be signed out', () => {
     accountIs('jo@example.com');
     devicesAre('signedOut');
     api.refreshAccount.mockImplementation(async () => accountIs(null));
     settings();
-    expect(notify).toHaveBeenCalledExactlyOnceWith('This computer was signed out of your account from another device.', 'ok');
+    expect(api.refreshAccount).toHaveBeenCalledOnce();
     expect(button('Email me a code')).toBeInTheDocument();
+  });
+
+  it('says once that this device was signed out from another, wherever the person is', async () => {
+    const Page = () => { useAccountEnding('computer', notify); return null; };
+    const endedIs = (endedElsewhere?: boolean) => act(() => { store.at.account = { available: true, email: null, endedElsewhere }; store.listeners.forEach(l => l()); });
+    endedIs();
+    api.accountEndingTold.mockRejectedValueOnce(new Error('Out of reach.')).mockResolvedValue(undefined);
+    render(<StrictMode><Page /></StrictMode>);
+    expect(notify).not.toHaveBeenCalled();
+    endedIs(true);
+    expect(notify).toHaveBeenCalledExactlyOnceWith('This computer was signed out of your account from another device.', 'ok');
+    await waitFor(() => expect(notify).toHaveBeenLastCalledWith('Out of reach.', 'error'));
+    endedIs();
+    endedIs(true);
+    expect(notify).toHaveBeenLastCalledWith('This computer was signed out of your account from another device.', 'ok');
+    expect(api.accountEndingTold).toHaveBeenCalledTimes(2);
+  });
+
+  it('says it once when the page opens to it, though React runs an effect twice in development', () => {
+    const Page = () => { useAccountEnding('iPhone', notify); return null; };
+    act(() => { store.at.account = { available: true, email: null, endedElsewhere: true }; });
+    api.accountEndingTold.mockResolvedValue(undefined);
+    render(<StrictMode><Page /></StrictMode>);
+    expect(notify).toHaveBeenCalledExactlyOnceWith('This iPhone was signed out of your account from another device.', 'ok');
   });
 
   it.each([
@@ -432,6 +458,31 @@ describe('Account in Settings', () => {
     expect(notify).toHaveBeenCalledWith(words, 'ok');
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(button('Email me a code')).toBeInTheDocument();
+  });
+
+  it('says the account\'s plan and where it was bought, and that signing out stops it here', async () => {
+    accountIs('jo@example.com');
+    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'yearly', store: 'App Store', leftToday: null }) });
+    const { unmount } = settings();
+    expect(screen.getByText('Trovolve Pro').parentElement).toHaveTextContent('Trovolve ProYearly plan · bought in the App Store');
+    await press('Sign out…');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Trovolve Pro stops on this computer until you sign in again.');
+    expect(screen.getByRole('alertdialog')).not.toHaveTextContent('Hidden');
+    unmount();
+
+    // Given, bought by nobody; and none at all.
+    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', boughtIn: null }) });
+    const given = settings();
+    expect(screen.getByText('Trovolve Pro').parentElement).toHaveTextContent(/^Trovolve ProWith your Trovolve account$/);
+    given.unmount();
+    api.usePlan.mockReturnValue({ data: plan() });
+    const free = settings();
+    expect(screen.getByText('Trovolve Free').parentElement).toHaveTextContent('This account has no plan. Plans are bought in Trovolve on a phone or tablet.');
+    free.unmount();
+    // A phone's plan, which this computer has by being paired with it, is not said to be the account's.
+    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', sharedBy: "Jo's iPhone" }) });
+    settings();
+    expect(screen.queryByText('Trovolve Pro')).toBeNull();
   });
 
   it('says why when signing out fails, and stays signed in', async () => {
@@ -471,13 +522,12 @@ describe('Account in Settings', () => {
     expect(button('Email me a code')).toBeInTheDocument();
   });
 
-  it('says so when the account to delete is one this computer was signed out of', async () => {
+  it('asks again how things stand when the account to delete is one this computer was signed out of', async () => {
     accountIs('jo@example.com');
     api.deleteAccount.mockResolvedValue('signedOut');
     settings();
     await press('Delete account…');
     await press('Delete account');
-    expect(notify).toHaveBeenCalledWith('This computer was signed out of your account from another device.', 'ok');
     expect(api.refreshAccount).toHaveBeenCalledOnce();
   });
 });
@@ -550,6 +600,7 @@ describe('Account on a phone or tablet', () => {
   it('asks its questions in a sheet that has Escape to itself, and Back closes the screen', async () => {
     accountIs('jo@example.com');
     devicesAre('done', mine, ipad);
+    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'yearly' }) });
     await open();
     expect(devices()[0]).toHaveTextContent('iPhonePhone · This iPhone');
     await press("Remove Jo's iPad");
@@ -558,6 +609,7 @@ describe('Account on a phone or tablet', () => {
     expect(screen.queryByRole('dialog', { name: /^Sign out/ })).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Account' })).toBeInTheDocument();
     await press('Sign out…');
+    expect(screen.getByRole('dialog', { name: 'Sign out on this iPhone?' })).toHaveTextContent('Trovolve Pro stops on this iPhone until you sign in again.Your photos, backups and settings stay as they are, and so does what is in Hidden.');
     api.signOutOfAccount.mockImplementation(async () => { accountIs(null); return false; });
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Sign out on this iPhone?' })).getByRole('button', { name: 'Sign out' }));
     expect(notify).toHaveBeenCalledWith('Signed out here. Trovolve could not reach your account, which lists this iPhone until you remove it there.', 'ok');
@@ -580,7 +632,7 @@ describe('Account on a phone or tablet', () => {
     expect(screen.getByText('Before your account is deleted, sign in once more, so that nobody else holding this tablet can delete it.')).toBeInTheDocument();
     await press('Cancel');
     await confirm();
-    expect(notify).toHaveBeenLastCalledWith('This tablet was signed out of your account from another device.', 'ok');
+    expect(api.refreshAccount).toHaveBeenCalledOnce();
   });
 
   describe('with no room for it', () => {

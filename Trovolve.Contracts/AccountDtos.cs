@@ -9,6 +9,8 @@ public sealed class AccountDto
     [JsonPropertyName("available")] public bool Available { get; init; }
     /// <summary>The email this device is signed in with; null when it is not.</summary>
     [JsonPropertyName("email")] public string? Email { get; init; }
+    /// <summary>This device was signed out from another, and the person has not been told of it yet; left out otherwise.</summary>
+    [JsonPropertyName("endedElsewhere"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool EndedElsewhere { get; init; }
     /// <summary>The phones and tablets the account is signed in on already, when the person proved who they are but one must be signed out before this device is signed in; left out otherwise.</summary>
     [JsonPropertyName("full"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<AccountDeviceDto>? Full { get; init; }
 }

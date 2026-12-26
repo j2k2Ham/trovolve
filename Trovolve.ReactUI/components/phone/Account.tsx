@@ -28,12 +28,23 @@ export function AccountGroup({ notify }: { notify(message: string, kind: ToastKi
   );
 }
 
-function AccountScreen({ notify, onClose }: { notify(message: string, kind: ToastKind): void; onClose(): void }) {
+interface ScreenProps {
+  /** Why it was opened, when for more than the account itself. */
+  readonly why?: string;
+  notify(message: string, kind: ToastKind): void;
+  onClose(): void;
+}
+
+/** The Account screen, over everything: signing in, and what there is once signed in. */
+export function AccountScreen({ why, notify, onClose }: ScreenProps) {
   const [asking, setAsking] = useState(false);
   return (
     <LayerScreen label="Account" onBack={onClose} frozen={asking}>
       <PushedHeader title="Account" onBack={onClose} />
-      <div className="mx-auto w-full max-w-[560px] px-4 pb-6 pt-2"><AccountSettings notify={notify} onAsking={setAsking} /></div>
+      <div className="mx-auto flex w-full max-w-[560px] flex-col gap-5 px-4 pb-6 pt-2">
+        {why && <p className="rounded-[16px] bg-amber-soft px-4 py-3 text-[14.5px] leading-[1.4]">{why}</p>}
+        <AccountSettings notify={notify} onAsking={setAsking} />
+      </div>
     </LayerScreen>
   );
 }

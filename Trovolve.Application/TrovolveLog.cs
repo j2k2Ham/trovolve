@@ -113,4 +113,8 @@ internal static partial class TrovolveLog
     /// <summary>Something asked of the account failed.</summary>
     [LoggerMessage(EventId = 1703, Level = LogLevel.Warning, Message = "{What} failed")]
     public static partial void AccountFailed(ILogger log, Exception error, string what);
+
+    /// <summary>A purchase was given to the account's server, which said whose it is.</summary>
+    [LoggerMessage(EventId = 1706, Level = LogLevel.Information, Message = "A purchase in {Store} {Whose}")]
+    public static partial void PurchaseLinked(ILogger log, string store, string whose);
 }

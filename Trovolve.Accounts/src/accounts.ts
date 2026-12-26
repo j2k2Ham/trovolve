@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { DEVICES_PER_ACCOUNT, hasRoomFor, type DeviceKind } from "./devices.ts";
 import type { Pass } from "./passes.ts";
-import type { Query, Transaction } from "./postgres.ts";
+import { link, PLAN, planIn, type Plan, type PlanRow, type Purchase } from "./plans.ts";
+import type { Database, Query } from "./postgres.ts";
 
 /** A device signing in: its own lasting id, what it is, and what its person calls it. */
 export interface NewDevice {
@@ -22,6 +23,9 @@ export type SignedIn = { key: string } | { full: Device[] } | null;
 /** How lately a person must have signed in to delete the account, or to connect another sign-in to it. */
 export const FRESH_MINUTES = 10;
 
+/** How old the time a device was last seen may grow before it is written again: devices are listed by the day. */
+const SEEN_MINUTES = 60;
+
 /** One of the sign-ins that open an account: a Neon Auth user, and the ways in it has besides an emailed code. */
 export interface SignIn {
   email: string;
@@ -32,6 +36,10 @@ export interface SignIn {
 
 /** What a device's own key may read of its account. */
 export interface AccountRead {
+  /** What a store is told the account is called, so that a purchase says whose it is. It opens nothing. */
+  storeId: string;
+  /** The plan it has; null on the free plan. */
+  plan: Plan | null;
   /** The email this device signed in with. */
   email: string;
   /** It is signed in to with a password, and so is sent no sign-in codes. */
@@ -51,9 +59,10 @@ export interface Accounts {
   fresh(pass: Pass): Promise<boolean | null>;
   /**
    * Joins the other pass's sign-in to the first's account, so that both open it. An account the other had of its own ends:
-   * its sign-ins come along, and its devices are signed out. "stale" when either must sign in again first.
+   * its sign-ins come along, and its devices are signed out. "stale" when either must sign in again first, and "plan" when
+   * the other has a plan of its own, which would be lost sight of.
    */
-  connect(pass: Pass, other: Pass): Promise<"connected" | "stale" | null>;
+  connect(pass: Pass, other: Pass): Promise<"connected" | "stale" | "plan" | null>;
   /** Signs a device in, making the account at its first. */
   signIn(pass: Pass, device: NewDevice): Promise<SignedIn>;
   /** The devices signed in, latest first; null when the pass opens nothing. */
@@ -62,6 +71,10 @@ export interface Accounts {
   remove(pass: Pass, deviceId: string): Promise<boolean>;
   /** The account a device is signed in to; null once its key has ended. */
   account(key: string): Promise<AccountRead | null>;
+  /** Whether a device's key still works. */
+  isSignedIn(key: string): Promise<boolean>;
+  /** Gives the account of a device a purchase its store vouches for; "elsewhere" when it is another account's, null once the key has ended. */
+  link(key: string, bought: Purchase): Promise<"linked" | "elsewhere" | null>;
   /** Signs out the device whose key this is. */
   signOut(key: string): Promise<void>;
   /** Deletes the account with every sign-in and device; "stale" when the person must sign in again first. */
@@ -77,6 +90,9 @@ const OPEN = `not (coalesce(u.banned, false) and coalesce(u."banExpires", 'infin
 const unchangedSince = (proved: string, users: string) => `not exists (
   select 1 from neon_auth.account a
   where a."userId" in (${users}) and a.password is not null and a."updatedAt" >= ${proved} + interval '1 second')`;
+
+/** The user `u` signs in with this provider. */
+const withProvider = (name: string) => `exists (select 1 from neon_auth.account a where a."userId" = u.id and a."providerId" = '${name}')`;
 
 /** One of these users has a password, on an address its owner confirmed. */
 const withPassword = (users: string) => `exists (
@@ -132,17 +148,16 @@ const listed = (query: Query, accountId: string | null) =>
   query<Device>(`select d.id, d.kind, d.name, d.seen_at as "seenAt" from ${LIVE} and d.account_id = $1 order by d.seen_at desc, d.id`, [accountId]);
 
 /** Accounts over a database. */
-export function accounts(transaction: Transaction, limit = DEVICES_PER_ACCOUNT): Accounts {
+export function accounts({ query: ask, transaction }: Database, limit = DEVICES_PER_ACCOUNT): Accounts {
   return {
-    hasPassword: (email) =>
-      transaction(async (query) => {
-        const found = await query(
-          `select 1 from neon_auth."user" u left join sign_ins mine on mine.user_id = u.id
-           where lower(u.email) = lower($1) and ${withPassword("select u.id union select s.user_id from sign_ins s where s.account_id = mine.account_id")}`,
-          [email],
-        );
-        return found.length > 0;
-      }),
+    async hasPassword(email) {
+      const found = await ask(
+        `select 1 from neon_auth."user" u left join sign_ins mine on mine.user_id = u.id
+         where u.email in ($1, lower($1)) and ${withPassword("select u.id union select s.user_id from sign_ins s where s.account_id = mine.account_id")}`,
+        [email],
+      );
+      return found.length > 0;
+    },
 
     fresh: (pass) =>
       transaction(async (query) => {
@@ -162,7 +177,9 @@ export function accounts(transaction: Transaction, limit = DEVICES_PER_ACCOUNT):
         const both = [mine.accountId, theirs.accountId].filter((id) => id !== null);
         const held = await query("select 1 from accounts where id = any($1::uuid[]) order by id for update", [both]);
         if (held.length < both.length) return null;
-        // Once subscriptions are built (#190), an account with a plan of its own must be refused here, and the person told why.
+        if (theirs.accountId && planIn((await query<PlanRow>(`select ${PLAN.columns} from accounts a ${PLAN.join} where a.id = $1`, [theirs.accountId]))[0]!)) return "plan";
+        // One that has ended may yet be renewed, so it comes along.
+        await query("update subscriptions set account_id = $1 where account_id = $2", [mine.accountId, theirs.accountId]);
         await query("update sign_ins set account_id = $1, joined_at = now() where account_id = $2", [mine.accountId, theirs.accountId]);
         await query("delete from accounts where id = $1", [theirs.accountId]);
         await query("insert into sign_ins (user_id, account_id) values ($1, $2) on conflict (user_id) do nothing", [other.userId, mine.accountId]);
@@ -212,21 +229,31 @@ export function accounts(transaction: Transaction, limit = DEVICES_PER_ACCOUNT):
         return true;
       }),
 
-    account: (key) =>
+    // Asked by every device again and again, so it is one statement: one trip to the database.
+    async account(key) {
+      const [found] = await ask<Omit<AccountRead, "plan" | "hasPassword"> & PlanRow>(
+        `with found as materialized (select u.email, d.account_id, d.id from ${LIVE} and d.key_hash = $1),
+           seen as (update devices d set seen_at = now() from found where d.account_id = found.account_id and d.id = found.id and d.seen_at < now() - interval '${SEEN_MINUTES} minutes')
+         select found.email, a.id as "storeId", ${PLAN.columns}, (
+           select json_agg(json_build_object('email', u.email, 'password', ${withPassword("u.id")}, 'google', ${withProvider("google")}, 'apple', ${withProvider("apple")}) order by s.joined_at, u.email)
+           from sign_ins s join neon_auth."user" u on u.id = s.user_id where s.account_id = a.id) as "signIns"
+         from found join accounts a on a.id = found.account_id ${PLAN.join}`,
+        [hash(key)],
+      );
+      if (!found) return null;
+      const { storeId, email, signIns } = found;
+      return { storeId, plan: planIn(found), email, hasPassword: signIns.some(({ password }) => password), signIns };
+    },
+
+    isSignedIn: async (key) => (await ask(`select 1 from ${LIVE} and d.key_hash = $1`, [hash(key)])).length > 0,
+
+    link: (key, bought) =>
       transaction(async (query) => {
-        const [found] = await query<{ email: string; accountId: string }>(`select u.email, d.account_id as "accountId" from ${LIVE} and d.key_hash = $1`, [hash(key)]);
-        if (!found) return null;
-        await query("update devices set seen_at = now() where key_hash = $1", [hash(key)]);
-        const withProvider = (name: string) => `exists (select 1 from neon_auth.account a where a."userId" = u.id and a."providerId" = '${name}')`;
-        const signIns = await query<SignIn>(
-          `select u.email, ${withPassword("u.id")} as password, ${withProvider("google")} as google, ${withProvider("apple")} as apple
-           from sign_ins s join neon_auth."user" u on u.id = s.user_id where s.account_id = $1 order by s.joined_at, u.email`,
-          [found.accountId],
-        );
-        return { email: found.email, hasPassword: signIns.some(({ password }) => password), signIns };
+        const [found] = await query<{ accountId: string }>(`select d.account_id as "accountId" from ${LIVE} and d.key_hash = $1`, [hash(key)]);
+        return found ? link(query, found.accountId, bought) : null;
       }),
 
-    signOut: (key) => transaction(async (query) => void (await query("delete from devices where key_hash = $1", [hash(key)]))),
+    signOut: async (key) => void (await ask("delete from devices where key_hash = $1", [hash(key)])),
 
     delete: (pass) =>
       transaction(async (query) => {

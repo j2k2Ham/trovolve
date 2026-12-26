@@ -323,14 +323,28 @@ export async function openOrganizeFile(id: string) {
 
 // ---- The plan
 
-/** The plan, how many removals are left today, and the plans for sale with the store's prices. */
+/** The plan, how many removals are left today, and the plans for sale with the store's prices; asked again each minute, as it may be bought on another device of the account. */
 export function usePlan() {
-  return useSWR<PlanDto>(planUrl, json);
+  return useSWR<PlanDto>(planUrl, json, { refreshInterval: 60_000 });
 }
 
 // The plan the service now says, and what follows it: today's set to swipe holds as many as the plan allows, so it is asked again.
 async function planIs(plan: PlanDto) {
-  await Promise.all([mutate(planUrl, plan, { revalidate: false }), mutate(swipeUrl)]);
+  await mutate(planUrl, plan, { revalidate: false });
+  // Nobody who bought waits for it: the service may be reading the library.
+  void mutate(swipeUrl);
+}
+
+// The plan is the account's, so signing in or out may change it. Nobody waits for it: the service may be asking the account's server.
+function planMayChange() {
+  void Promise.all([mutate(planUrl), mutate(swipeUrl)]);
+}
+
+/** Asks for the plan again, as once somebody has signed in, and answers with it. */
+export async function planNow(): Promise<PlanDto> {
+  const plan = await json<PlanDto>(planUrl);
+  await planIs(plan);
+  return plan;
 }
 
 /** Puts the store's own sheet for buying a plan in front of the person, and answers how it ended, with the plan then. */
@@ -368,7 +382,7 @@ const accountDevicesUrl = `${accountUrl}/devices`;
 
 /** Whether there are accounts here, and the email this device is signed in with, as the device itself knows it. */
 export function useAccount() {
-  return useSWR<AccountDto>(accountUrl, json);
+  return useSWR<AccountDto>(accountUrl, json, { refreshInterval: 60_000 });
 }
 
 /** The devices the account is signed in on, asked of its server; nothing is asked until signed in. */
@@ -379,7 +393,14 @@ export function useAccountDevices(signedIn: boolean) {
 
 /** Asks again whether this device is signed in, once something has said that it no longer is. */
 export function refreshAccount() {
+  planMayChange();
   return mutate(accountUrl);
+}
+
+/** Says that the person has been told that this device was signed out from another. */
+export async function accountEndingTold() {
+  await mutate(accountUrl, await json<AccountDto>(`${accountUrl}/ended/told`, { method: 'POST' }), { revalidate: false });
+  planMayChange();
 }
 
 /** Has a sign-in code emailed. */
@@ -414,6 +435,7 @@ async function signedIn(way: string, typed: Record<string, string>): Promise<Acc
 async function nowSignedIn(account: AccountDto): Promise<AccountDto> {
   // Whatever devices were listed before are forgotten, as they may be another account's.
   await Promise.all([mutate(accountUrl, account, { revalidate: false }), mutate(accountDevicesUrl, undefined)]);
+  planMayChange();
   return account;
 }
 
@@ -445,6 +467,8 @@ async function beginInBrowser(wanted: { provider: AccountProvider; connect?: tru
 
 /** Asks again for what opens the account and where it is signed in, once the browser has connected another sign-in. */
 export function connectedByBrowser() {
+  // The other sign-in's account may have brought its plan with it.
+  planMayChange();
   return mutate(accountDevicesUrl);
 }
 
@@ -472,6 +496,7 @@ export async function leaveFullAccount() {
 export async function signOutOfAccount(): Promise<boolean> {
   const { told } = await json<{ told: boolean }>(`${accountUrl}/sign-out`, { method: 'POST' });
   await mutate(accountUrl);
+  planMayChange();
   return told;
 }
 
@@ -485,7 +510,10 @@ export async function removeAccountDevice(id: string): Promise<AccountAnswer> {
 /** Deletes the account; answers whether it was, the person must sign in again first, or this device was signed out already. */
 export async function deleteAccount(): Promise<AccountAnswer> {
   const { state } = await json<AccountDevicesDto>(`${accountUrl}/delete`, { method: 'POST' });
-  if (state !== 'signInAgain') await mutate(accountUrl);
+  if (state !== 'signInAgain') {
+    await mutate(accountUrl);
+    planMayChange();
+  }
   return state;
 }
 

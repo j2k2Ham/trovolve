@@ -1,3 +1,4 @@
+using Trovolve.Domain.Entities;
 using Trovolve.Domain.Services;
 
 namespace Trovolve.Tests;
@@ -176,7 +177,21 @@ internal sealed class FakeAccountServer : IAccountServer
     public Task<AccountRead?> AccountAsync(string key, CancellationToken ct)
     {
         Ask("opens", ct);
-        return Task.FromResult(Devices.ContainsKey(key) ? new AccountRead(Password is not null, [new("jo@example.com", Password is not null, false, false), .. Connected.Select(e => new AccountWay(e, false, true, false))]) : null);
+        return Task.FromResult(Devices.ContainsKey(key) ? new AccountRead(Password is not null, [new("jo@example.com", Password is not null, false, false), .. Connected.Select(e => new AccountWay(e, false, true, false))], "store-id", Plan) : null);
+    }
+
+    /// <summary>The account's plan; null while it has none.</summary>
+    public BoughtPlan? Plan { get; set; }
+    /// <summary>The plan each purchase gives the account, by its proof; one not here is another account's.</summary>
+    public Dictionary<string, BoughtPlan> Purchases { get; } = [];
+
+    /// <inheritdoc />
+    public Task<bool> LinkAsync(string key, PurchaseProof purchase, CancellationToken ct)
+    {
+        Ask($"link {purchase.Text}", ct);
+        if (!Purchases.TryGetValue(purchase.Text, out var plan)) return Task.FromResult(false);
+        Plan = plan;
+        return Task.FromResult(true);
     }
 
     /// <inheritdoc />

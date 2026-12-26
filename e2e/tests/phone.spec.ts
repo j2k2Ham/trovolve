@@ -184,7 +184,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Compressing is part of Pro: this phone has it.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.goto('/');
     await phoneTab(page, 'Clean up');
@@ -354,7 +354,7 @@ test.describe('on a phone', () => {
     phone.towns = [{ ...home, days: 120 }, { ...home, town: 'Butte', days: 12 }];
     await phone.attach(page);
     // Trip folders are part of Pro: this phone has it.
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
     await page.goto('/');
     await phoneTab(page, 'Library');
     const library = page.getByRole('region', { name: 'Library' });
@@ -431,7 +431,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Pro, as fixing is.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.goto('/');
     await phoneTab(page, 'Library');
@@ -470,7 +470,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Pro, as turning the vault on is.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     // Library's ids, which the stand-in vault names what it hides by.
     page.on('response', async answer => {
@@ -520,7 +520,7 @@ test.describe('on a phone', () => {
     // Pro cancelled, three days from its end: said at launch, and in Hidden with Keep Pro.
     await page.unroute(url => url.pathname.endsWith('/api/plan'));
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'monthly', started: null, until: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), renews: false, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'monthly', started: null, until: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), renews: false, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.reload();
     const ending = page.getByRole('dialog', { name: 'Trovolve Pro ends in 3 days' });
@@ -1068,7 +1068,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Organizing by place and date is part of Pro: this phone has it. The program standing in for the phone is a
     // computer's, on the free plan, so the suggestion goes to it as a move of the person's own.
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
     await page.route(url => url.pathname.endsWith('/api/organize/apply'), route => route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), suggested: false }) }));
     await page.goto('/');
     await phoneTab(page, 'Organize');

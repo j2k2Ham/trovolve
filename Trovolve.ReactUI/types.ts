@@ -451,6 +451,10 @@ export interface PlanDto {
   sharedBy: string | null;
   /** "App Store" or "Google Play"; null on a computer. */
   store: string | null;
+  /** The store this plan was bought in; null on the free plan, and when it was given or shared by a phone. */
+  boughtIn: string | null;
+  /** Why a plan bought in this phone's store is not on: not signed in, it belongs to another Trovolve account, or the account could not be asked yet; null otherwise. */
+  waits: 'signIn' | 'otherAccount' | 'account' | null;
   removalsPerDay: number;
   /** How many photos and videos the free plan backs up each day, a Live Photo as one. */
   backupsPerDay: number;
@@ -473,7 +477,8 @@ export interface PlanDto {
 export type TestPlan = 'asBought' | 'free' | 'trial' | 'monthly' | 'yearly' | 'trialCancelled' | 'monthlyCancelled';
 /** How buying a plan ended, and the plan then (Trovolve.Contracts.Plans.PlanBuyResultDto). */
 export interface PlanBuyResultDto {
-  outcome: 'bought' | 'cancelled' | 'pending';
+  /** `signIn`: nothing was asked of the store, as the person must sign in first; `waiting`: bought, but the account could not be told yet; `otherAccount`: it belongs to another Trovolve account. */
+  outcome: 'bought' | 'cancelled' | 'pending' | 'signIn' | 'waiting' | 'otherAccount';
   plan: PlanDto;
 }
 /** Whether the person accepted the note asking for a backup, here or on a device paired with this one (Trovolve.Contracts.Plans.TermsDto). */
@@ -1061,6 +1066,8 @@ export interface AccountDto {
   available: boolean;
   /** The email this device is signed in with; null when it is not. */
   email: string | null;
+  /** This device was signed out from another, and the person has not been told of it yet. */
+  endedElsewhere?: boolean;
   /** The phones and tablets the account is signed in on already, while the person must choose one to sign out before this device is signed in. */
   full?: AccountDeviceDto[];
 }

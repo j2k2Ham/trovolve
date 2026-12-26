@@ -5,6 +5,7 @@ import { BackupNoteDialog } from '../components/BackupNoteDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorsPanel } from '../components/ErrorsPanel';
 import { GroupList } from '../components/GroupList';
+import { useAccountEnding } from '../components/AccountSettings';
 import { AboutWindow, type AboutTopic } from '../components/AboutWindow';
 import { CategoriesView } from '../components/CategoriesView';
 import { HelpWindow } from '../components/HelpWindow';
@@ -37,7 +38,7 @@ import { limitLine, overLimit } from '../lib/plan';
 import type { GuidePlace } from '../lib/guide';
 import { forgetOrganizeRoot, loadLastScan, loadOrganizeRoot, saveLastScan, useLastScan } from '../lib/lastScan';
 import { startsFresh, useAppSettings } from '../lib/settings';
-import { platformOf, type TabId } from '../lib/phone';
+import { deviceWord, platformOf, useForm, type TabId } from '../lib/phone';
 import { useSkin } from '../lib/skin';
 import { tellSystemBars } from '../lib/systemBars';
 import { useTheme } from '../lib/theme';
@@ -92,6 +93,8 @@ export default function HomePage() {
   // Read once, as the app opens: turned off, Continue where you left off has Clean up and Organize start fresh.
   const [fresh] = useState(startsFresh);
   const { toasts, errors, push, remove, clearError, clearErrors } = useToasts(onPhone ? PHONE_TOAST_MS : TOAST_MS);
+  const tablet = useForm() === 'tablet';
+  useAccountEnding(platform ? deviceWord(platform, tablet) : 'computer', push);
   // After a scan on a computer (a phone's never asks), whether to continue where the person left off is asked until it is answered.
   const [askContinue, setAskContinue] = useState(false);
   const askToContinue = () => { if (settings.continueWhereLeftOff === undefined) setAskContinue(true); };

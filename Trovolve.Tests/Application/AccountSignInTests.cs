@@ -232,12 +232,39 @@ public sealed class AccountSignInTests
     }
 
     [Test]
+    public async Task Signing_In_Again_Or_Out_Here_Is_Not_Being_Signed_Out_From_Another_Device(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.Devices.Clear();
+        await account.DevicesAsync(ct);
+        await account.SignInAsync("jo@example.com", "123456", ct);
+        await Assert.That(account.EndedElsewhere).IsFalse();
+        await account.SignOutAsync(ct);
+        await Assert.That(account.EndedElsewhere).IsFalse();
+    }
+
+    [Test]
+    public async Task The_Account_And_The_Pass_Are_Asked_For_At_The_Same_Time(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.Asked.Clear();
+        _server.Fails = "opens";
+        await Assert.ThrowsAsync<AccountException>(() => account.DevicesAsync(ct));
+        // One after the other, no pass would have been asked for once the account had failed.
+        await Assert.That(_server.Asked).IsEquivalentTo(["opens", "pass"], CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task Removed_From_Another_Device_This_One_Forgets_Its_Sign_In_When_It_Next_Asks(CancellationToken ct)
     {
         var account = await SignedInAsync(ct);
         _server.Devices.Clear();
         await Assert.That((await account.DevicesAsync(ct)).Answer).IsEqualTo(AccountAnswer.SignedOut);
         await Assert.That((account.Email, _secrets.Kept)).IsEqualTo((null, null));
+        // Said until the person has been told, or signs in again.
+        await Assert.That(account.EndedElsewhere).IsTrue();
+        account.EndingTold();
+        await Assert.That(account.EndedElsewhere).IsFalse();
         // Signed out, no server is asked.
         _server.Asked.Clear();
         await Assert.That((await account.DevicesAsync(ct)).Answer).IsEqualTo(AccountAnswer.SignedOut);

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Reflection;
 using Trovolve.Domain.Configuration;
+using Trovolve.Domain.Entities;
 using Trovolve.Domain.Services;
 using Trovolve.Infrastructure.Accounts;
 
@@ -135,7 +136,7 @@ public sealed class HttpAccountServerTests
         _network.On(HttpMethod.Post, $"{Server}/devices", _ => FakeNetwork.Json("""{"key":"k"}""", HttpStatusCode.Created))
             .On(HttpMethod.Get, $"{Server}/devices", _ => FakeNetwork.Json("""{"devices":[{"id":"i","kind":"phone","name":"Jo's iPhone","seenAt":"2026-12-24T10:00:00.000Z"}]}"""))
             .On(HttpMethod.Delete, $"{Server}/", _ => FakeNetwork.Status(HttpStatusCode.NoContent))
-            .On(HttpMethod.Get, $"{Server}/account", _ => FakeNetwork.Json("""{"email":"jo@example.com","hasPassword":true,"signIns":[{"email":"jo@example.com","password":true,"google":false,"apple":true}]}"""));
+            .On(HttpMethod.Get, $"{Server}/account", _ => FakeNetwork.Json("""{"storeId":"s","plan":null,"email":"jo@example.com","hasPassword":true,"signIns":[{"email":"jo@example.com","password":true,"google":false,"apple":true}]}"""));
         var accounts = Accounts();
         var added = await accounts.AddDeviceAsync("pass", "id", "computer", "PC", ct);
         await Assert.That((added.Key, added.Full.Count)).IsEqualTo(("k", 0));
@@ -184,6 +185,47 @@ public sealed class HttpAccountServerTests
         var accounts = Accounts();
         await Assert.That((await accounts.IsFreshAsync("mine", ct), await accounts.ConnectAsync("mine", "theirs", ct))).IsEqualTo((true, true));
         await Assert.That(_network.Asked.Select(a => $"{a.Method} {a.Headers["Authorization"]} {a.Body}")).IsEquivalentTo(["GET Bearer mine ", """POST Bearer mine {"pass":"theirs"}"""], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task A_Sign_In_With_A_Plan_Of_Its_Own_Is_Not_Connected_And_Says_Why(CancellationToken ct)
+    {
+        _network.On($"{Server}/sign-ins", """{"error":"has_plan"}""", HttpStatusCode.Conflict);
+        await Assert.That((await Assert.ThrowsAsync<AccountException>(() => Accounts().ConnectAsync("mine", "theirs", ct)))!.Message).StartsWith("That sign-in has a Trovolve account with a plan of its own");
+    }
+
+    [Test]
+    [Arguments("trial", "\"yearly\"", "\"apple\"", PlanTier.Trial, PlanKind.Yearly, "App Store")]
+    [Arguments("pro", "\"monthly\"", "\"google\"", PlanTier.Pro, PlanKind.Monthly, "Google Play")]
+    [Arguments("family", "\"family\"", "\"apple\"", PlanTier.Family, PlanKind.Family, "App Store")]
+    [Arguments("family", "\"familyMonthly\"", "\"apple\"", PlanTier.Family, PlanKind.FamilyMonthly, "App Store")]
+    [Arguments("pro", "null", "null", PlanTier.Pro, PlanKind.None, null)]
+    public async Task The_Accounts_Plan_Is_Read_With_The_Store_It_Was_Bought_In(string tier, string kind, string store, PlanTier isTier, PlanKind isKind, string? boughtIn, CancellationToken ct)
+    {
+        _network.On($"{Server}/account", $$$"""{"storeId":"s","hasPassword":false,"signIns":[],"plan":{"tier":"{{{tier}}}","kind":{{{kind}}},"store":{{{store}}},"started":null,"until":"2027-12-24T10:00:00.000Z","renews":false}}""");
+        var read = await Accounts().AccountAsync("key", ct);
+        await Assert.That((read!.StoreId, read.Plan)).IsEqualTo(("s", new BoughtPlan(new Entitlement(isTier, isKind, null, new DateTimeOffset(2027, 12, 24, 10, 0, 0, TimeSpan.Zero), Renews: false), boughtIn)));
+    }
+
+    [Test]
+    [Arguments("gold", "yearly")]
+    [Arguments("pro", "weekly")]
+    public async Task A_Plan_This_Version_Does_Not_Know_Is_No_Answer(string tier, string kind, CancellationToken ct)
+    {
+        _network.On($"{Server}/account", $$$"""{"storeId":"s","hasPassword":false,"signIns":[],"plan":{"tier":"{{{tier}}}","kind":"{{{kind}}}","store":"apple","started":null,"until":"2027-12-24T10:00:00.000Z","renews":true}}""");
+        await Assert.ThrowsAsync<AccountException>(() => Accounts().AccountAsync("key", ct));
+    }
+
+    [Test]
+    public async Task A_Purchase_Is_Given_With_Its_Proof_And_Refused_When_It_Is_Another_Accounts(CancellationToken ct)
+    {
+        _network.On($"{Server}/purchases", string.Empty, HttpStatusCode.NoContent);
+        await Assert.That(await Accounts().LinkAsync("key", new("apple", "signed", "renewal"), ct)).IsTrue();
+        await Assert.That((_network.Asked[0].Headers["Authorization"], _network.Asked[0].Body)).IsEqualTo(("Bearer key", """{"store":"apple","proof":"signed","renewal":"renewal"}"""));
+        _network.On($"{Server}/purchases", """{"error":"linked_elsewhere"}""", HttpStatusCode.Conflict);
+        await Assert.That(await Accounts().LinkAsync("key", new("google", "token"), ct)).IsFalse();
+        _network.On($"{Server}/purchases", """{"error":"bad_proof"}""", HttpStatusCode.BadRequest);
+        await Assert.ThrowsAsync<AccountException>(() => Accounts().LinkAsync("key", new("google", "token"), ct));
     }
 
     [Test]

@@ -23,7 +23,8 @@ export async function readPass(token: string, fetchKeys: FetchKeys, issuer: stri
 
   // The kind of signature is ours to say, never the pass's own: a pass naming a weaker one would sign itself.
   const kid = read(head)?.kid;
-  const jwk = (await fetchKeys()).keys.find((key) => key.kid === kid && key.kty === "OKP" && key.crv === "Ed25519");
+  if (typeof kid !== "string") return null;
+  const jwk = (await fetchKeys(kid)).keys.find((key) => key.kid === kid && key.kty === "OKP" && key.crv === "Ed25519");
   if (!jwk) return null;
   const key = crypto.createPublicKey({ key: jwk, format: "jwk" });
   if (!crypto.verify(null, Buffer.from(`${head}.${body}`), key, Buffer.from(signature, "base64url"))) return null;

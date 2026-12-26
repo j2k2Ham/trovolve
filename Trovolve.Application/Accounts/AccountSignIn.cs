@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Web;
@@ -112,6 +113,45 @@ public sealed class AccountSignIn
 
     /// <summary>The email this device is signed in with; null when it is not. Answered from this device alone.</summary>
     public string? Email => Current()?.Email;
+
+    /// <summary>
+    /// A mark of this sign-in, to know what was learned with it from what was learned with another; null when signed out. It
+    /// is made from the device's key, which cannot be worked out from it.
+    /// </summary>
+    internal string? Mark => Current()?.Mark;
+
+    /// <summary>
+    /// This device was signed out from another, as learned while asking for the plan or the devices, and the person has not
+    /// been told of it yet.
+    /// </summary>
+    public bool EndedElsewhere { get; private set; }
+
+    /// <summary>The person has been told that this device was signed out from another.</summary>
+    public void EndingTold() => EndedElsewhere = false;
+
+    /// <summary>The account as its server has it; null when this device is signed in to none, or learns now that it no longer is.</summary>
+    /// <exception cref="AccountException">The server could not be reached.</exception>
+    internal async Task<AccountRead?> ReadAsync(CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try { return Current() is { } kept ? await OpenedAsync(kept, ct) : null; }
+        finally { _turn.Release(); }
+    }
+
+    /// <summary>Gives the account a purchase; false when it is another account's.</summary>
+    /// <exception cref="AccountException">It could not be given.</exception>
+    internal async Task<bool> LinkAsync(PurchaseProof purchase, CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try
+        {
+            if (Current() is not { } kept) throw new AccountException("Signed out before the purchase was given to the account.");
+            var linked = await _server.LinkAsync(kept.Key, purchase, ct);
+            TrovolveLog.PurchaseLinked(_log, purchase.Store, linked ? "belongs to the account" : "belongs to another account");
+            return linked;
+        }
+        finally { _turn.Release(); }
+    }
 
     /// <summary>
     /// The phones and tablets the account is signed in on already, when somebody signed in here but there is no room for this
@@ -408,8 +448,7 @@ public sealed class AccountSignIn
             try
             {
                 // Signed out on the server and here, or here at least: not stopped between the two.
-                await _server.SignOutAsync(kept.Key, CancellationToken.None);
-                await _server.EndSessionAsync(kept.Session, CancellationToken.None);
+                await Task.WhenAll(_server.SignOutAsync(kept.Key, CancellationToken.None), _server.EndSessionAsync(kept.Session, CancellationToken.None));
             }
             catch (AccountException ex)
             {
@@ -490,14 +529,22 @@ public sealed class AccountSignIn
     {
         var self = await SelfAsync(ct);
         if (Current() is not { } kept) return new(AccountAnswer.SignedOut, [], self, null);
-        if (await _server.AccountAsync(kept.Key, ct) is not { } account)
-        {
-            Forget();
-            TrovolveLog.AccountSignedOut(_log);
-            return new(AccountAnswer.SignedOut, [], self, null);
-        }
-        var devices = await _server.PassAsync(kept.Session, ct) is { } pass ? await _server.DevicesAsync(pass, ct) : null;
+        // Two servers, and neither needs what the other says.
+        var (opening, passing) = (OpenedAsync(kept, ct), _server.PassAsync(kept.Session, ct));
+        await Task.WhenAll(opening, passing);
+        if (await opening is not { } account) return new(AccountAnswer.SignedOut, [], self, null);
+        var devices = await passing is { } pass ? await _server.DevicesAsync(pass, ct) : null;
         return devices is null ? new(AccountAnswer.SignInAgain, [], self, account) : new(AccountAnswer.Done, devices, self, account);
+    }
+
+    /// <summary>The account this device's key opens; when it opens none any more, the device forgets its sign-in.</summary>
+    private async Task<AccountRead?> OpenedAsync(Kept kept, CancellationToken ct)
+    {
+        if (await _server.AccountAsync(kept.Key, ct) is { } account) return account;
+        Forget();
+        EndedElsewhere = true;
+        TrovolveLog.AccountSignedOut(_log);
+        return null;
     }
 
     /// <summary>Long enough, with a capital letter, a number, and a special character: neither a letter, a number nor a space.</summary>
@@ -543,7 +590,7 @@ public sealed class AccountSignIn
         lock (_reading)
         {
             _secrets.Save(JsonSerializer.Serialize(kept, AccountJson.Default.Kept));
-            (_kept, _read) = (kept, true);
+            (_kept, _read, EndedElsewhere) = (kept, true, false);
         }
     }
 
@@ -576,7 +623,11 @@ public sealed class AccountSignIn
     /// <param name="Key">The device's own key.</param>
     /// <param name="Session">The person's session, which outlives its use by some days.</param>
     /// <param name="Device">The id it signed in with; null in one kept before it was written down.</param>
-    internal sealed record Kept(string Email, string Key, string Session, string? Device = null);
+    internal sealed record Kept(string Email, string Key, string Session, string? Device = null)
+    {
+        /// <summary>A mark of this sign-in, worked out once, as the plan is asked for at every turn.</summary>
+        [JsonIgnore] public string Mark { get; } = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Key)));
+    }
 
     /// <summary>Somebody signed in, on a device their account has no room for.</summary>
     /// <param name="Person">Who.</param>

@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useAccount } from '../lib/apiClient';
 import { contextLine, planLine, planTitle } from '../lib/plan';
 import type { PlanDto } from '../types';
 import { Scrim } from './Scrim';
@@ -21,6 +22,7 @@ interface Props {
  * to get Pro (bought on a phone, it covers this computer too), and the button that removes as many as can go today.
  */
 export function LimitDialog({ plan, count, label, partial, busy, onPartial, onCancel }: Props) {
+  const accounts = useAccount().data?.available;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onCancel(); };
     window.addEventListener('keydown', onKey);
@@ -35,7 +37,7 @@ export function LimitDialog({ plan, count, label, partial, busy, onPartial, onCa
         <h2 className="text-[21px] font-semibold">{title}</h2>
         <div className="space-y-1.5 text-[15px] text-t2">
           <p>{contextLine({ reason: 'limit', count, label }, plan)}</p>
-          <p>Trovolve Pro has no daily limit. Get it in Trovolve on your iPhone or Android phone: one purchase covers this computer too, from the next time the phone sends photos here.</p>
+          <p>Trovolve Pro has no daily limit. Get it in Trovolve on your iPhone or Android phone: one purchase covers this computer too, {accounts ? 'once you sign in here, in Settings, to the account it was bought for, or the phone next backs up here' : 'from the next time the phone sends photos here'}.</p>
         </div>
         <div className="rounded-xl bg-s2 px-4 py-3 text-[13.5px] text-t2">Nothing is removed until you choose. What you remove goes to _Trovolve_Removed, and Undo puts it back.</div>
         <div className="flex flex-wrap justify-end gap-2.5 pt-1">

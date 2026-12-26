@@ -475,7 +475,7 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Trovolve Pro',
         tips: [
           'Pro has no daily limit. It is bought in Trovolve on an iPhone, iPad or Android phone, not on a computer.',
-          'One purchase covers Trovolve on your phone, tablet and computer. This computer learns of it from the phone the next time the phone backs up here, and the plan beside the menu then says **Trovolve Pro**.',
+          'One purchase covers Trovolve on your phone, tablet and computer. This computer has it once you sign in here, in **Settings**, to the Trovolve account the plan was bought for, or, without signing in, once a phone or tablet on Pro next backs up here. The plan beside the menu then says **Trovolve Pro**.',
           'Moving Organize’s suggested folders, by place or by date, is part of Pro. On the free plan you can still see every suggestion and preview it; **Move** says it is part of Pro. Folders of your own, from files you choose, move on any plan.',
         ],
       },
@@ -513,7 +513,7 @@ export const GUIDE: GuideTopic[] = [
     sections: [
       {
         text: [
-          'The free plan needs no account, and a computer paired with a phone or tablet that has Pro does not need to sign in either. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Account**, your version of Trovolve has none yet.',
+          'The free plan needs no account, and a computer paired with a phone or tablet that has Pro does not need to sign in either. Every other plan belongs to an account, and is on wherever you sign in to it. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Account**, your version of Trovolve has none yet.',
         ],
         tips: [
           '**To sign in**, open **Settings**, type your email address under **Account** and press **Email me a code**. Type the code from the email and press **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If you have no account, this makes one. You must be at least 13.',
@@ -523,7 +523,8 @@ export const GUIDE: GuideTopic[] = [
           '**Add a password…** and **Change password…** do the same for the account you are signed in to. Setting a password signs every other device out. Once your account has a password it is sent no more sign-in codes, and the password can be changed but not taken off again. Google and Apple still work.',
           '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted.',
           'You stay signed in when Trovolve closes. A week after you signed in, Trovolve asks you to sign in again before it shows your devices.',
-          '**Sign out…** signs this computer out. Your photos, backups and settings stay as they are.',
+          'Under your email address is the account’s plan, when it renews or ends, and where it was bought.',
+          '**Sign out…** signs this computer out. A plan of the account stops here until you sign in again. Your photos, backups and settings stay as they are.',
           '**Delete account…** deletes the account for good and signs every device out. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. Your photos and backups are not touched. A subscription is not cancelled: cancel it on the phone or tablet you bought it on.',
         ],
       },
@@ -1381,7 +1382,10 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Trovolve Pro',
         tips: [
-          'Pro removes and backs up as many as you like each day, backs up to cloud storage and your own servers as well as your computer, backs up automatically, and organizes by place and date, with trip folders on your computer. One purchase covers every device signed in to the same store account, and the computers you pair with them; a computer learns of it the next time this device backs up to it.',
+          'Pro removes and backs up as many as you like each day, backs up to cloud storage and your own servers as well as your computer, backs up automatically, and organizes by place and date, with trip folders on your computer. One purchase covers every phone, tablet and computer signed in to your Trovolve account, and the computers you pair with them; a paired computer learns of it the next time this device backs up to it.',
+          'A plan belongs to your Trovolve account. If you are not signed in when you choose one, Trovolve asks you to sign in first, then carries on. If your account has a plan already, it is on as soon as you sign in, and nothing is bought. **Sign in**, under the plans in Subscription, turns on a plan you have already. Where your version of Trovolve has no accounts, a plan belongs to your store account instead.',
+          'A plan bought in the other store, on an iPhone for an Android phone or the other way round, is on here too. Subscription says where it was bought, and it is changed or cancelled there.',
+          'If Subscription says you have bought a plan and it is not on, it says why: this device is not signed in (tap **Sign in**), the plan belongs to another Trovolve account (sign out in Settings, then sign in to that one), or Trovolve could not reach your account, which it tries again by itself.',
           'The plans: **Yearly**, with a 7-day free trial, and **Monthly**. **Family yearly** and **Family monthly** cover up to 6 people. A yearly plan says how much it saves over paying monthly. Prices are the store’s own, in your currency.',
           '**Settings** shows your plan at the top; tap it for **Subscription**, with what each plan includes, the free removals left today, and the plans. Every **Get Pro** opens Subscription too, saying why when it was for something only Pro does, and carrying on with it once Pro is on.',
           'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, 5 days before each renewal of a plan paid monthly, and 10 days before each renewal of one paid yearly. **Remind me 2 days before it ends** on a trial, or **Remind me … days before it renews** on a paid plan, in Subscription, turns it off or on again, as **Trial ending** and **Plan renewal** do under **Notifications** in Settings.',
@@ -1448,7 +1452,7 @@ export const GUIDE: GuideTopic[] = [
     sections: [
       {
         text: [
-          'The free plan needs no account. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Trovolve account**, your version of Trovolve has none yet.',
+          'The free plan needs no account. Every other plan, the free trial too, belongs to one, and is on wherever you sign in to it. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Trovolve account**, your version of Trovolve has none yet.',
         ],
         tips: [
           '**To sign in**, open **Settings**, tap **Trovolve account**, type your email address and tap **Email me a code**. Type the code from the email and tap **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If you have no account, this makes one. You must be at least 13.',
@@ -1474,7 +1478,8 @@ export const GUIDE: GuideTopic[] = [
           '**Add a password…** and **Change password…** set a password with a code we email you. Setting one signs every other device out. Once your account has a password it is sent no more sign-in codes, and the password can be changed but not taken off again. Google and Apple still work.',
           '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted.',
           'You stay signed in when Trovolve closes. A week after you signed in, Trovolve asks you to sign in again before it shows your devices.',
-          '**Sign out…** signs this device out. Your photos, backups and settings stay as they are.',
+          'Under your email address is the account’s plan, when it renews or ends, and the store it was bought in.',
+          '**Sign out…** signs this device out. A plan of the account stops here until you sign in again. Your photos, backups and settings stay as they are, and so does what is in Hidden.',
           '**Delete account…** deletes the account for good and signs every device out. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. Your photos and backups are not touched. A subscription is not cancelled: cancel it in the store you bought it from.',
         ],
       },

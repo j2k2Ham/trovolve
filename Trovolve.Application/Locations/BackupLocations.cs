@@ -180,10 +180,12 @@ public sealed class BackupLocations
     /// <summary>The locations, how many a copy must be checked on, and what they are doing. On the free plan those other than the computer are turned off, their sign-ins and keys kept.</summary>
     public async Task<LocationsState> StateAsync(CancellationToken ct)
     {
-        var pro = (await _plan.CurrentAsync(ct)).Pro;
-        if (!pro) await OnlyTheComputerAsync(ct);
+        var now = await _plan.NowAsync(ct);
+        var pro = now.Plan.Pro;
+        if (now.Over) await OnlyTheComputerAsync(ct);
         var views = new List<LocationView>();
-        foreach (var location in await ListAsync(ct)) views.Add(await ViewAsync(location, ct));
+        // Not certain that Pro is over, as while signed out, the others only rest: they are on again with Pro.
+        foreach (var location in await ListAsync(ct)) views.Add(await ViewAsync(pro || location.Kind == LocationKind.Computer ? location : location with { On = false }, ct));
         // With the computer alone, two would never be reached; what was chosen on Pro is kept for when it is back.
         return new LocationsState(views, pro ? await _store.CountAtAsync(ct) : 1, pro, Activity());
     }

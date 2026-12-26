@@ -1,7 +1,34 @@
 import crypto from "node:crypto";
 
-/** The keys Neon signs its notices with, as it publishes them. */
-export type FetchKeys = () => Promise<{ keys: (crypto.JsonWebKey & { kid?: string })[] }>;
+/** The keys somebody signs with, as they publish them. */
+export interface Keys {
+  keys: (crypto.JsonWebKey & { kid?: string })[];
+}
+
+/** Asks for those keys, to find the one of this name among them. */
+export type FetchKeys = (kid?: string) => Promise<Keys>;
+
+/** How long published keys are gone by before they are asked for again, so that one withdrawn is not trusted for long. */
+export const KEYS_KEPT_MS = 10 * 60 * 1000;
+
+/**
+ * Keeps the published keys, as fetching them takes longer than all else a request does. One not among them may be new, so
+ * they are asked for again at once; requests that come together share one answer.
+ */
+export function keptKeys(fetchThem: () => Promise<Keys>, now: () => number): FetchKeys {
+  let kept: { keys: Keys; until: number } | null = null;
+  let asking: Promise<Keys> | null = null;
+  return async (kid) => {
+    if (kept && kept.until > now() && kept.keys.keys.some((key) => key.kid === kid)) return kept.keys;
+    asking ??= fetchThem()
+      .then((keys) => {
+        kept = { keys, until: now() + KEYS_KEPT_MS };
+        return keys;
+      })
+      .finally(() => (asking = null));
+    return asking;
+  };
+}
 
 /** How old, or how far ahead, a notice may be: an older one could be a copy sent again. */
 export const MAX_AGE_MS = 5 * 60 * 1000;
@@ -23,7 +50,7 @@ export async function isFromNeon(body: string, headers: Headers, fetchKeys: Fetc
   const parts = signature.split(".");
   if (parts.length !== 3 || parts[1] !== "") return false;
 
-  const jwk = (await fetchKeys()).keys.find((key) => key.kid === kid);
+  const jwk = (await fetchKeys(kid)).keys.find((key) => key.kid === kid);
   if (!jwk) return false;
 
   // Neon signs the time and the body together, each encoded, as a JWS without its middle part.

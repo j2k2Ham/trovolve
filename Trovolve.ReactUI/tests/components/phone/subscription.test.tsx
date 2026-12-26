@@ -8,7 +8,7 @@ import type { PlanDto } from '../../../types';
 import { OFFERS, plan } from '../../fixtures';
 import { frame, inFrame } from './frame';
 
-const api = vi.hoisted(() => ({ buyPlan: vi.fn(), restorePurchases: vi.fn(), manageSubscription: vi.fn() }));
+const api = vi.hoisted(() => ({ useAccount: vi.fn(), buyPlan: vi.fn(), restorePurchases: vi.fn(), manageSubscription: vi.fn() }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
 const calls = { onRemind: vi.fn(), notify: vi.fn(), onTerms: vi.fn(), onPrivacy: vi.fn(), onBack: vi.fn(), onBought: vi.fn() };
@@ -16,6 +16,7 @@ const calls = { onRemind: vi.fn(), notify: vi.fn(), onTerms: vi.fn(), onPrivacy:
 beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset());
   Object.values(calls).forEach(f => f.mockReset());
+  api.useAccount.mockReturnValue({});
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-12T10:00:00Z') });
 });
 
@@ -206,7 +207,7 @@ describe('on Pro or Family', () => {
     expect(within(page()).getByRole('switch', { name: 'Remind me 5 days before it renews A notification on Dec 12' })).toBeChecked();
     again(<SubscriptionScreen key="family" plan={plan({ tier: 'family', kind: null })} remind {...calls} />);
     expect(page()).toHaveTextContent('Family yearly plan');
-    again(<SubscriptionScreen key="unnamed" plan={plan({ tier: 'pro', kind: null, offers: [], store: null })} remind {...calls} />, frame('android'));
+    again(<SubscriptionScreen key="unnamed" plan={plan({ tier: 'pro', kind: null, offers: [], store: 'Google Play' })} remind {...calls} />, frame('android'));
     expect(page()).toHaveTextContent('Yearly plan');
     expect([...page().querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['Billed throughGoogle Play', 'CoversPhone, tablet and computer']);
     expect(within(page()).getByRole('button', { name: 'Manage in Google Play' })).toBeInTheDocument();
@@ -228,6 +229,63 @@ describe('every state', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Restore purchases' }));
     expect(calls.notify).toHaveBeenLastCalledWith('Checked Google Play. No earlier purchases found for this Google account.', 'info');
     expect(page()).toHaveTextContent('on every phone and tablet signed in to the same Google account, and on the computers you pair with them.');
+  });
+
+  it('says why the store\'s own page could not be opened', async () => {
+    vi.useRealTimers();
+    api.manageSubscription.mockRejectedValueOnce(new Error('The App Store did not open.')).mockRejectedValueOnce('no answer');
+    show(YEARLY);
+    await userEvent.click(screen.getByRole('button', { name: 'Manage in App Store' }));
+    expect(calls.notify).toHaveBeenLastCalledWith('The App Store did not open.', 'error');
+    await userEvent.click(screen.getByRole('button', { name: 'Manage in App Store' }));
+    expect(calls.notify).toHaveBeenLastCalledWith('no answer', 'error');
+  });
+
+  it('offers signing in to somebody not signed in, and covers every device of the account', async () => {
+    vi.useRealTimers();
+    api.useAccount.mockReturnValue({ data: { available: true, email: null } });
+    const { again } = show(plan());
+    expect(page()).toHaveTextContent('One purchase covers Trovolve on every phone, tablet and computer signed in to your Trovolve account, and on the computers you pair with them.');
+    await userEvent.click(within(page()).getByRole('button', { name: 'Sign in' }));
+    expect(screen.getByRole('dialog', { name: 'Account' })).toHaveTextContent('Sign in to your Trovolve account to have its plan on this iPhone.');
+    // Escape is the sign-in screen's alone.
+    await userEvent.keyboard('{Escape}');
+    expect(calls.onBack).not.toHaveBeenCalled();
+    api.useAccount.mockReturnValue({ data: { available: true, email: 'jo@example.com' } });
+    again(<SubscriptionScreen key="in" plan={plan()} remind {...calls} />);
+    expect(within(page()).queryByRole('button', { name: 'Sign in' })).toBeNull();
+  });
+
+  it.each([
+    ['signIn', 'You have bought a plan, but this iPhone is not signed in to your Trovolve account. Sign in, and the plan is on.'],
+    ['otherAccount', 'The plan bought with this Apple Account belongs to another Trovolve account. To use it, sign out in Settings, then sign in to that account.'],
+    ['account', 'You have bought a plan, but Trovolve could not reach your account to turn it on. It tries again by itself.'],
+  ] as const)('says why a plan paid for is not on: %s', async (waits, words) => {
+    vi.useRealTimers();
+    show(plan({ waits }));
+    expect(page()).toHaveTextContent(words);
+    const button = within(page()).queryByRole('button', { name: 'Sign in' });
+    expect(button !== null).toBe(waits === 'signIn');
+    if (button) await userEvent.click(button);
+    expect(screen.queryByRole('dialog', { name: 'Account' }) !== null).toBe(waits === 'signIn');
+  });
+
+  it('sends the person to the store a plan was bought in when that is not this phone\'s, and offers nothing to change here', () => {
+    const { again } = show({ ...YEARLY, boughtIn: 'Google Play' });
+    expect([...page().querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['RenewsNov 17, 2027', 'Billed throughGoogle Play', 'CoversPhone, tablet and computer']);
+    expect(page()).toHaveTextContent('Bought in Google Play. Change or cancel it there, on a device signed in to that store.');
+    expect(within(page()).queryByRole('radiogroup')).toBeNull();
+    expect(within(page()).queryByRole('button', { name: /Manage|Switch/ })).toBeNull();
+    again(<SubscriptionScreen key="trial" plan={{ ...TRIAL, store: 'Google Play', boughtIn: 'App Store' }} remind {...calls} />, frame('android'));
+    expect(page()).toHaveTextContent('Bought in the App Store. Change or cancel it there, on a device signed in to that store.');
+  });
+
+  it('says a plan no store sold comes with the account', () => {
+    show(plan({ tier: 'pro', kind: null, boughtIn: null, leftToday: null }));
+    expect(page()).toHaveTextContent('Trovolve ProWith your Trovolve accountActive');
+    expect([...page().querySelectorAll('dl > div')].map(d => d.textContent)).toEqual(['CoversPhone, tablet and computer']);
+    expect(within(page()).queryByRole('switch')).toBeNull();
+    expect(page()).not.toHaveTextContent('Bought in');
   });
 
   it('opens the terms and the privacy policy, and goes back to Settings by its button or Escape', async () => {

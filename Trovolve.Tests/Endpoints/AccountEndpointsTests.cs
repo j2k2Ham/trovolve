@@ -116,6 +116,17 @@ public sealed class AccountEndpointsTests
     }
 
     [Test]
+    public async Task Signed_Out_From_Another_Device_The_Page_Is_Told_Until_The_Person_Is(CancellationToken ct)
+    {
+        await PostAsync("account/sign-in", ct, new { email = "jo@example.com", code = "123456" });
+        _server.Devices.Clear();
+        await Assert.That(Devices(await GetAsync("account/devices", ct)).State).IsEqualTo("signedOut");
+        await Assert.That((await GetAsync("account", ct)).Text()).IsEqualTo("""{"available":true,"email":null,"endedElsewhere":true}""");
+        await Assert.That((await PostAsync("account/ended/told", ct)).Text()).IsEqualTo("""{"available":true,"email":null}""");
+        await Assert.That((await GetAsync("account", ct)).Text()).IsEqualTo("""{"available":true,"email":null}""");
+    }
+
+    [Test]
     public async Task What_Went_Wrong_Is_Said_In_Words_And_Nothing_Typed_Is_Not_An_Address(CancellationToken ct)
     {
         foreach (var address in new[] { "account/code", "account/sign-in", "account/password/code", "account/password/sign-in", "account/password/set" })

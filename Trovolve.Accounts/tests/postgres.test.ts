@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { migrate } from "../src/migrations.ts";
-import { transactions } from "../src/postgres.ts";
+import { database, transactions } from "../src/postgres.ts";
 import { emptyDatabase } from "./database.ts";
 
 /** A pool whose one connection writes down what it is asked, and fails at the texts given. */
@@ -37,6 +37,18 @@ test("a connection that cannot put its work back is not used again", async () =>
   const { released, transaction } = pool("a", "rollback");
   await assert.rejects(transaction((query) => query("a")), { message: "a failed" });
   assert.deepEqual(released, ["rollback failed"]);
+});
+
+test("one thing asked by itself takes one trip", async () => {
+  const asked: unknown[] = [];
+  const { query, transaction } = database({
+    query: async (text, values) => ({ rows: [asked.push([text, values])] }),
+    connect: async () => ({ query: async (text) => ({ rows: [asked.push(text)] }), release: () => {} }),
+  });
+  assert.deepEqual(await query("a", [1]), [1]);
+  assert.deepEqual(asked, [["a", [1]]]);
+  await transaction((on) => on("b"));
+  assert.deepEqual(asked.slice(1), ["begin", "b", "commit"]);
 });
 
 test("a database is given the changes it has not had, in order, once each", async () => {

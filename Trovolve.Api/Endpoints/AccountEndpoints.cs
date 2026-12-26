@@ -70,6 +70,13 @@ internal sealed class AccountEndpoints(AccountSignIn? account)
         return await StateAsync(req, ct);
     }, ct);
 
+    /// <summary>POST /api/account/ended/told: the person has been told that this device was signed out from another.</summary>
+    public Task<ApiResponse> EndingToldAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, account =>
+    {
+        account.EndingTold();
+        return StateAsync(req, ct);
+    }, ct);
+
     /// <summary>POST /api/account/browser/start: begins a sign-in with Google or Apple, to sign in here or to connect to the account, and says where to send the browser.</summary>
     public Task<ApiResponse> StartBrowserAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, async account =>
     {
@@ -143,7 +150,7 @@ internal sealed class AccountEndpoints(AccountSignIn? account)
         await Answers.JsonAsync(req, new AccountDevicesDto { State = Name(await account.DeleteAsync(ct)) }, ct), ct);
 
     private Task<ApiResponse> StateAsync(ApiRequest req, CancellationToken ct)
-        => Answers.JsonAsync(req, new AccountDto { Available = _account is not null, Email = _account?.Email, Full = _account?.Full is { } full ? [.. full.Select(d => Shown(d, string.Empty))] : null }, ct);
+        => Answers.JsonAsync(req, new AccountDto { Available = _account is not null, Email = _account?.Email, EndedElsewhere = _account?.EndedElsewhere is true, Full = _account?.Full is { } full ? [.. full.Select(d => Shown(d, string.Empty))] : null }, ct);
 
     private async Task<ApiResponse> WithAsync(ApiRequest req, Func<AccountSignIn, Task<ApiResponse>> answer, CancellationToken ct)
     {

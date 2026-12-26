@@ -101,7 +101,9 @@ describe('the guide itself', () => {
     expect(ids('rename by date', 'computer')).toEqual(['phones']);
     expect(ids('unpair', 'computer')).toEqual(['phones']);
     expect(ids('forget this phone', 'computer')).toEqual(['phones']);
-    for (const words of ['login', 'forgot password', 'delete account']) expect(ids(words, 'computer')).toEqual(['account']);
+    for (const words of ['login', 'forgot password']) expect(ids(words, 'computer')).toEqual(['account']);
+    // The plan's topic speaks of deleting and of the account too.
+    expect(ids('delete account', 'computer')).toContain('account');
     expect(ids('report a problem', 'computer')).toEqual(['menu']);
     expect(ids('email support', 'computer')).toEqual(['menu']);
 

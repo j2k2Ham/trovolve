@@ -974,7 +974,15 @@ describe('the plan', () => {
   it('is asked for at its own address', async () => {
     const api = await load();
     api.usePlan();
-    expect(swr.useSWR).toHaveBeenCalledWith(`${API}/plan`, expect.any(Function));
+    expect(swr.useSWR).toHaveBeenCalledWith(`${API}/plan`, expect.any(Function), { refreshInterval: 60_000 });
+  });
+
+  it('is asked for again at once, and kept', async () => {
+    const api = await load();
+    answering(plan);
+    await expect(api.planNow()).resolves.toEqual(plan);
+    expect(lastRequest().url).toBe(`${API}/plan`);
+    expect(swr.mutate.mock.calls).toEqual([[`${API}/plan`, plan, { revalidate: false }], [`${API}/swipe`]]);
   });
 
   it('is bought, restored and managed through the store, and the plan after is kept at once', async () => {
@@ -1174,13 +1182,21 @@ describe('the account', () => {
   it('asks for the devices only once signed in, and for the account again when told it changed', async () => {
     const api = await load();
     api.useAccount();
-    expect(swr.useSWR).toHaveBeenLastCalledWith(`${API}/account`, expect.any(Function));
+    expect(swr.useSWR).toHaveBeenLastCalledWith(`${API}/account`, expect.any(Function), { refreshInterval: 60_000 });
     api.useAccountDevices(false);
     expect(swr.useSWR).toHaveBeenLastCalledWith(null, expect.any(Function), expect.anything());
     api.useAccountDevices(true);
     expect(swr.useSWR).toHaveBeenLastCalledWith(`${API}/account/devices`, expect.any(Function), expect.anything());
     await api.refreshAccount();
     expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account`);
+  });
+
+  it('tells the service that the person knows this device was signed out from another', async () => {
+    const api = await load();
+    answering({ available: true, email: null });
+    await api.accountEndingTold();
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/ended/told`, init: { method: 'POST' } });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/account`, { available: true, email: null }, { revalidate: false });
   });
 
   it('has a code emailed, and signs in with it, forgetting the devices listed before', async () => {
@@ -1194,6 +1210,7 @@ describe('the account', () => {
     expect(lastRequest()).toMatchObject({ url: `${API}/account/sign-in`, init: { method: 'POST', body: '{"email":"jo@example.com","code":"123456"}' } });
     expect(swr.mutate).toHaveBeenCalledWith(`${API}/account`, account, { revalidate: false });
     expect(swr.mutate).toHaveBeenCalledWith(`${API}/account/devices`, undefined);
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/plan`);
   });
 
   it('sends the browser to Google or Apple, asks how it got on while it is away, and reads the account once it is back', async () => {
@@ -1242,6 +1259,7 @@ describe('the account', () => {
     expect((await api.connectInBrowser('apple')).state).toBe('signInAgain');
     await api.connectedByBrowser();
     expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account/devices`);
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/plan`);
   });
 
   it('has a password code emailed, sets the password with it, and signs in with it', async () => {
@@ -1263,7 +1281,7 @@ describe('the account', () => {
     answering({ told: false });
     expect(await api.signOutOfAccount()).toBe(false);
     expect(lastRequest().url).toBe(`${API}/account/sign-out`);
-    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account`);
+    expect(swr.mutate.mock.calls).toEqual([[`${API}/account`], [`${API}/plan`], [`${API}/swipe`]]);
   });
 
   it('removes a device, keeping the list it is answered with', async () => {
@@ -1282,6 +1300,7 @@ describe('the account', () => {
     expect(swr.mutate).not.toHaveBeenCalled();
     answering({ state: 'done', devices: [] });
     expect(await api.deleteAccount()).toBe('done');
-    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account`);
+    // The plan was the account's.
+    expect(swr.mutate.mock.calls).toEqual([[`${API}/account`], [`${API}/plan`], [`${API}/swipe`]]);
   });
 });

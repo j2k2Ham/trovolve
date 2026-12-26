@@ -14,6 +14,8 @@ using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
 using Trovolve.Application.Vault;
 using Trovolve.Desktop.Imaging;
+using Trovolve.Domain.Configuration;
+using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
@@ -73,17 +75,22 @@ public sealed class VaultTests : IDisposable
         public readonly ServiceProvider Services;
         private readonly ApiRouter _router;
 
-        public Phone(string data, string name)
+        /// <param name="data">The phone's own folder.</param>
+        /// <param name="name">What it is called.</param>
+        /// <param name="accounts">The accounts it can sign in to; none unless given.</param>
+        public Phone(string data, string name, FakeAccountServer? accounts = null)
         {
             Root = Path.Combine(data, "Photo Library");
-            Services = new ServiceCollection()
+            var services = new ServiceCollection()
                 .AddTrovolvePhone(Library, new FakePhotoAccess(), new MagickImageAnalyzer(), Path.Combine(data, "Documents"), Path.Combine(data, "Caches"), new FakeAdvertiser(), App,
-                    new FakeCodeScanner(), Computers, new FakeDevice(), new FakeNotifier(), new FakeShareSheet(), Keys, Unlocker, Widgets, new MemoryLocationSecrets(), new FakeWebSignIn(), name, Root, new TcpTransferListener(0))
+                    new FakeCodeScanner(), Computers, new FakeDevice(), new FakeNotifier(), new FakeShareSheet(), Keys, Unlocker, Widgets, new MemoryLocationSecrets(), new FakeWebSignIn(), name, Root, new TcpTransferListener(0),
+                    account: accounts is null ? null : new PhoneAccount(new MemoryAccountSecrets(), new AccountOptions()))
                 .AddTrovolveApi()
                 .AddSingleton(new ProgramInfo("iphone", "1.2.0.57", () => "notices"))
                 .AddStandInStores()
-                .AddSingleton<TimeProvider>(new TestClock())
-                .BuildServiceProvider();
+                .AddSingleton<TimeProvider>(new TestClock());
+            if (accounts is not null) services.AddSingleton<IAccountServer>(accounts).AddSingleton<IPairingStore>(new MemoryPairs("0123456789abcdef0123456789abcdef"));
+            Services = services.BuildServiceProvider();
             _router = Services.GetRequiredService<TrovolveRoutes>().Router;
         }
 
@@ -678,6 +685,30 @@ public sealed class VaultTests : IDisposable
         await Assert.That((await _phone.JsonAsync("POST", "vault/end", ct)).GetProperty("returned").GetInt32()).IsEqualTo(0);
         await Assert.That(_phone.Keys.Kept).IsNull();
         await Assert.That((await _phone.JsonAsync("POST", "vault/end", ct)).GetProperty("returned").ValueKind).IsEqualTo(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task Signing_Out_Of_The_Account_Leaves_What_Is_Hidden_Where_It_Is(CancellationToken ct)
+    {
+        var accounts = new FakeAccountServer { Plan = new(new(PlanTier.Pro, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddYears(1)), "App Store") };
+        var phone = new Phone(In("Jo's iPhone"), "Jo's iPhone", accounts);
+        _phones.Add(phone);
+        Library(phone);
+        Task SignInAsync() => phone.JsonAsync("POST", "account/sign-in", ct, new { email = "jo@example.com", code = "123456" });
+        async Task<int?> EndedAsync() => (await phone.JsonAsync("POST", "vault/end", ct)).GetProperty("returned") is { ValueKind: JsonValueKind.Number } back ? back.GetInt32() : null;
+        await SignInAsync();
+        await phone.JsonAsync("POST", "vault/on", ct);
+        await phone.HiddenAsync(ct, "IMG_0001.JPG", "IMG_0002.JPG");
+
+        // The free plan, as the page has it, but nothing says that Pro is over.
+        await phone.JsonAsync("POST", "account/sign-out", ct);
+        await Assert.That((await phone.JsonAsync("GET", "plan", ct)).GetProperty("tier").GetString()).IsEqualTo("free");
+        await Assert.That((await EndedAsync(), (await phone.JsonAsync("GET", "vault", ct)).GetProperty("count").GetInt32())).IsEqualTo((null, 2));
+
+        // Signed in again, and the account says it has no plan any more.
+        accounts.Plan = null;
+        await SignInAsync();
+        await Assert.That(await EndedAsync()).IsEqualTo(2);
     }
 
     [Test]

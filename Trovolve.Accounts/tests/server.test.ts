@@ -31,6 +31,9 @@ function server(accounts: Partial<Accounts> = {}, change: Partial<Outside> = {})
   const answer = accountsServer({
     fetchKeys: async () => ({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1" }] }),
     accounts: { hasPassword: async () => false, ...accounts } as Accounts,
+    apple: { purchase: async () => null, notice: async () => null },
+    google: null,
+    noticed: async () => "kept",
     issuer: "https://neon",
     send: async (email, id) => void sent.push({ email, id }),
     now: () => NOW,
@@ -104,7 +107,7 @@ test("a browser coming back from Google is handed on", async () => {
 });
 
 test("a device is answered, with Neon's pass checked", async () => {
-  const { answer } = server({ account: async (key) => (key === "k" ? { email: "a@b.c", hasPassword: false, signIns: [] } : null) });
+  const { answer } = server({ account: async (key) => (key === "k" ? { storeId: "s", plan: null, email: "a@b.c", hasPassword: false, signIns: [] } : null) });
   assert.equal((await answer(new Request("https://x/account", { headers: { authorization: "Bearer k" } }))).status, 200);
   assert.equal((await answer(new Request("https://x/devices", { headers: { authorization: "Bearer a.b.c" } }))).status, 401);
 });
@@ -133,4 +136,27 @@ test("Resend is asked once for each notice, and a refusal is an error without th
   assert.equal((asked[0]!.headers as Record<string, string>)["Idempotency-Key"], "e1");
   assert.deepEqual(JSON.parse(asked[0]!.body as string), { from: "me", to: ["a@b.c"], subject: "s", text: "t" });
   await assert.rejects(send(403)(email, "e1"), { message: "Resend answered 403" });
+});
+
+test("the stores' notices are acted on once vouched for, and refused otherwise", async () => {
+  const told = (store: string, body = '{"signedPayload":"signed"}') => new Request(`https://x/stores/${store}`, { method: "POST", body });
+  const about = (store: "apple" | "google") => ({ store, id: "n", kind: "K", purchase: null });
+  const apple = { purchase: async () => null, notice: async (signed: string) => (signed === "signed" ? about("apple") : null) };
+  const google = { purchase: async () => null, notice: async () => about("google") };
+  const { answer, log } = server({}, { apple, google });
+  assert.equal((await answer(told("apple"))).status, 204);
+  assert.equal((await answer(told("google"))).status, 204);
+  assert.deepEqual(log, ["apple notice K: kept", "google notice K: kept"]);
+  for (const body of ["{", "null", "{}", '{"signedPayload":"forged"}']) assert.equal((await answer(told("apple", body))).status, 401);
+  assert.equal((await server().answer(told("google"))).status, 401);
+  assert.equal((await answer(new Request("https://x/stores/apple"))).status, 404);
+});
+
+test("a notice that could not be acted on is sent again by its store", async () => {
+  for (const [error, said] of [[Object.assign(new Error("a@b.c"), { code: "57P01" }), "57P01"], [new TypeError("a@b.c"), "TypeError"]] as const) {
+    const apple = { purchase: async () => null, notice: async () => { throw error; } };
+    const { answer, log } = server({}, { apple });
+    assert.equal((await answer(new Request("https://x/stores/apple", { method: "POST", body: '{"signedPayload":"s"}' }))).status, 503);
+    assert.deepEqual(log, [`apple notice: failed: ${said}`]);
+  }
 });

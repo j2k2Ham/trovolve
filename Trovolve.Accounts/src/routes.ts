@@ -1,17 +1,25 @@
 import type { Accounts, NewDevice } from "./accounts.ts";
+import type { AppleStore } from "./apple.ts";
+import type { GoogleStore } from "./google.ts";
 import type { Pass } from "./passes.ts";
+import type { Purchase } from "./plans.ts";
 
 /** What answering a device needs. */
 export interface AccountRoutes {
   accounts: Accounts;
   /** The pass in a request, or null when it is not Neon's or has run out. */
   readPass: (token: string) => Promise<Pass | null>;
+  apple: AppleStore;
+  /** Null until Trovolve is registered with Google Play. */
+  google: GoogleStore | null;
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const KINDS = ["phone", "tablet", "computer"];
 const LONGEST_NAME = 60;
 const LARGEST_BODY = 4096;
+/** Apple signs a purchase with its whole chain of certificates. */
+const LARGEST_PROOF = 65536;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const done = () => new Response(null, { status: 204 });
@@ -34,6 +42,22 @@ async function describedDevice(request: Request): Promise<NewDevice | null> {
   return shown === "" ? null : { id: id.toLowerCase(), kind: kind as NewDevice["kind"], name: [...shown].slice(0, LONGEST_NAME).join("") };
 }
 
+/** The purchase a device's proof stands for, asked of its store; null when it proves none. */
+async function provenPurchase(request: Request, apple: AppleStore, google: GoogleStore | null): Promise<Purchase | "closed" | null> {
+  const text = await request.text();
+  let said: { store?: unknown; proof?: unknown; renewal?: unknown } | null;
+  try {
+    said = text.length > LARGEST_PROOF ? null : JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const { store, proof, renewal } = said ?? {};
+  if (typeof proof !== "string" || proof === "") return null;
+  if (store === "apple") return apple.purchase(proof, typeof renewal === "string" ? renewal : undefined);
+  if (store !== "google") return null;
+  return google ? google.purchase(proof) : "closed";
+}
+
 /** The other pass in a request to connect a sign-in, or an empty one when there is none. */
 async function otherPass(request: Request): Promise<string> {
   const text = await request.text();
@@ -47,15 +71,26 @@ async function otherPass(request: Request): Promise<string> {
 
 /**
  * Answers a device about its account; null when the address is none of these. Signing in, the list of devices,
- * connecting another sign-in and deleting take Neon's pass; the device's own key reads the account and signs the device out, and does nothing else.
+ * connecting another sign-in and deleting take Neon's pass; the device's own key reads the
+ * account, gives it what was bought on the device, and signs the device out, and does nothing else.
  */
-export async function answerDevice(request: Request, path: string, { accounts, readPass }: AccountRoutes): Promise<Response | null> {
+export async function answerDevice(request: Request, path: string, { accounts, readPass, apple, google }: AccountRoutes): Promise<Response | null> {
   const asked = `${request.method} ${path}`;
   const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
 
   if (asked === "GET /account") {
     const account = await accounts.account(token);
     return account ? json(account) : signedOut();
+  }
+  if (asked === "POST /purchases") {
+    // Asked first, so that nobody signed out can make the server ask the stores.
+    if (!(await accounts.isSignedIn(token))) return signedOut();
+    const bought = await provenPurchase(request, apple, google);
+    if (bought === "closed") return refused(503, "store_closed");
+    if (!bought) return refused(400, "bad_proof");
+    const outcome = await accounts.link(token, bought);
+    if (!outcome) return signedOut();
+    return outcome === "linked" ? done() : refused(409, "linked_elsewhere");
   }
   if (asked === "DELETE /device") {
     await accounts.signOut(token);
@@ -85,6 +120,7 @@ export async function answerDevice(request: Request, path: string, { accounts, r
     const other = await readPass(await otherPass(request));
     const outcome = other && (await accounts.connect(pass, other));
     if (!outcome) return signedOut();
+    if (outcome === "plan") return refused(409, "has_plan");
     return outcome === "connected" ? done() : refused(403, "sign_in_again");
   }
   if (asked === "DELETE /account") {

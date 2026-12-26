@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Trovolve.Domain.Configuration;
+using Trovolve.Domain.Entities;
 using Trovolve.Domain.Services;
 
 namespace Trovolve.Infrastructure.Accounts;
@@ -165,7 +166,26 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
         using var answer = await ServerAsync(HttpMethod.Get, "account", key, null, ct);
         if (answer.StatusCode == HttpStatusCode.Unauthorized) return null;
         if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
-        return await ReadAsync(answer, HttpAccountJson.Default.AccountRead, ct);
+        var read = await ReadAsync(answer, HttpAccountJson.Default.AccountAnswered, ct);
+        return new(read.HasPassword, read.SignIns, read.StoreId, read.Plan is { } plan ? Bought(plan) : null);
+    }
+
+    // A plan this version does not know, as a later one may bring, is an answer it cannot read.
+    private static BoughtPlan Bought(PlanAnswered plan)
+    {
+        PlanTier? tier = plan.Tier switch { "trial" => PlanTier.Trial, "pro" => PlanTier.Pro, "family" => PlanTier.Family, _ => null };
+        PlanKind? kind = plan.Kind switch { null => PlanKind.None, "yearly" => PlanKind.Yearly, "monthly" => PlanKind.Monthly, "family" => PlanKind.Family, "familyMonthly" => PlanKind.FamilyMonthly, _ => null };
+        if (tier is null || kind is null) throw new AccountException(Later);
+        var store = plan.Store switch { "apple" => "App Store", "google" => "Google Play", _ => null };
+        return new(new Entitlement(tier.Value, kind.Value, plan.Started, plan.Until, Renews: plan.Renews), store);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> LinkAsync(string key, PurchaseProof purchase, CancellationToken ct)
+    {
+        using var answer = await ServerAsync(HttpMethod.Post, "purchases", key, Body(new PurchaseGiven(purchase.Store, purchase.Text, purchase.Renewal), HttpAccountJson.Default.PurchaseGiven), ct);
+        if (answer.StatusCode == HttpStatusCode.Conflict) return false;
+        return answer.IsSuccessStatusCode ? true : throw await RefusedAsync(answer, ct);
     }
 
     /// <inheritdoc />
@@ -229,6 +249,7 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
             ("INVALID_EMAIL_OR_PASSWORD", _) => "That password does not go with that email address. Check both. If your account has no password yet, or you forgot it, press Forgot password.",
             ("EMAIL_NOT_VERIFIED", _) => "That email address is not confirmed yet. Press Forgot password, and Trovolve emails you a code.",
             ("INVALID_EMAIL", _) => "Type a whole email address, such as name@example.com.",
+            ("has_plan", _) => "That sign-in has a Trovolve account with a plan of its own, so nothing was connected. Connect it once that plan has ended.",
             (_, HttpStatusCode.TooManyRequests) => "Too many tries. Wait a minute, then try again.",
             _ => Later,
         };
@@ -237,7 +258,7 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
 
     private static string? Code(string said)
     {
-        try { return JsonSerializer.Deserialize(said, HttpAccountJson.Default.Refusal)?.Code; }
+        try { return JsonSerializer.Deserialize(said, HttpAccountJson.Default.Refusal) is { } refusal ? refusal.Code ?? refusal.Error : null; }
         // A refusal that is not JSON, as from a server between: its status is all there is to go by.
         catch (JsonException) { return null; }
     }
@@ -256,7 +277,11 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     internal sealed record NewDevice(string Id, string Kind, string Name);
     internal sealed record KeyGiven(string Key);
     internal sealed record DeviceList(IReadOnlyList<AccountDevice> Devices);
-    internal sealed record Refusal(string? Code);
+    internal sealed record AccountAnswered(bool HasPassword, IReadOnlyList<AccountWay> SignIns, string StoreId, PlanAnswered? Plan);
+    internal sealed record PlanAnswered(string Tier, string? Kind, string? Store, DateTimeOffset? Started, DateTimeOffset Until, bool Renews);
+    internal sealed record PurchaseGiven(string Store, string Proof, string? Renewal);
+    /// <summary>Neon Auth's word for why it refused, or our server's.</summary>
+    internal sealed record Refusal(string? Code = null, string? Error = null);
 }
 
 /// <summary>
@@ -271,7 +296,8 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
 [JsonSerializable(typeof(HttpAccountServer.NewPerson))]
 [JsonSerializable(typeof(HttpAccountServer.BrowserWanted))]
 [JsonSerializable(typeof(HttpAccountServer.BrowserBegun))]
-[JsonSerializable(typeof(AccountRead))]
+[JsonSerializable(typeof(HttpAccountServer.AccountAnswered))]
+[JsonSerializable(typeof(HttpAccountServer.PurchaseGiven))]
 [JsonSerializable(typeof(HttpAccountServer.SignedInPerson))]
 [JsonSerializable(typeof(HttpAccountServer.OtherSignIn))]
 [JsonSerializable(typeof(HttpAccountServer.PassGiven))]

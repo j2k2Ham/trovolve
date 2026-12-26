@@ -1,3 +1,5 @@
+using Trovolve.Domain.Entities;
+
 namespace Trovolve.Domain.Services;
 
 /// <summary>What was asked of a person's account could not be done; the message says why and what to do, for the person to read.</summary>
@@ -27,7 +29,9 @@ public sealed record AccountWay(string Email, bool Password, bool Google, bool A
 /// <summary>What a device's key may read of its account.</summary>
 /// <param name="HasPassword">Whether it is signed in to with a password, and so is sent no sign-in codes.</param>
 /// <param name="SignIns">Every sign-in that opens it, the first joined first.</param>
-public sealed record AccountRead(bool HasPassword, IReadOnlyList<AccountWay> SignIns);
+/// <param name="StoreId">What the stores are told it is called as a plan is bought: an id that says nothing of the person.</param>
+/// <param name="Plan">Its plan; null when it has none that stands.</param>
+public sealed record AccountRead(bool HasPassword, IReadOnlyList<AccountWay> SignIns, string StoreId, BoughtPlan? Plan);
 
 /// <summary>Whose accounts a person can sign in with, in place of a code or a password.</summary>
 public enum AccountProvider
@@ -56,7 +60,7 @@ public sealed record DeviceAdded(string? Key, IReadOnlyList<AccountDevice> Full)
 /// <summary>
 /// The servers that keep accounts, asked by the device's own service and never by the page. A session proves who the
 /// person is; from it comes a pass, good for some minutes, that signs devices in and out; a device's key lasts until it
-/// is signed out, and does no more than read the account.
+/// is signed out, and does no more than read the account and give it a purchase.
 /// </summary>
 /// <remarks>Each method throws <see cref="AccountException"/> when the server cannot be reached or refuses.</remarks>
 public interface IAccountServer
@@ -111,7 +115,7 @@ public interface IAccountServer
 
     /// <summary>
     /// Connects the sign-in of the other pass to this one's account, so that both open it; an account it had of its own
-    /// becomes this one, its devices signed out. False when the person must sign in again first.
+    /// becomes this one, its devices signed out, unless it has a plan, which is refused. False when the person must sign in again first.
     /// </summary>
     Task<bool> ConnectAsync(string pass, string other, CancellationToken ct);
 
@@ -120,6 +124,9 @@ public interface IAccountServer
 
     /// <summary>The account a device's key opens; null when it opens none any more.</summary>
     Task<AccountRead?> AccountAsync(string key, CancellationToken ct);
+
+    /// <summary>Gives the account a purchase, which the server checks with its store; false when it is another account's.</summary>
+    Task<bool> LinkAsync(string key, PurchaseProof purchase, CancellationToken ct);
 
     /// <summary>Signs out the device whose key this is.</summary>
     Task SignOutAsync(string key, CancellationToken ct);

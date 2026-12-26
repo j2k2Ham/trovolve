@@ -29,6 +29,8 @@ export class AccountServers {
   browserOpens = 'jo@example.com';
   /** The answers brought back by a browser that are still unused, each with the secret it needs. */
   private readonly answers = new Map<string, string>();
+  /** The account's plan, as its server says it; none until a test gives it one. */
+  plan: { tier: string; kind: string; store: string; started: string; until: string; renews: boolean } | null = null;
   private made = 0;
   private server!: Server;
 
@@ -95,7 +97,7 @@ export class AccountServers {
       case 'GET /token': return this.lasting ? { status: 200, answer: { token: 'pass' } } : no;
       case 'POST /sign-out': return { status: 200, answer: { success: true } };
       case 'GET /devices': return { status: 200, answer: { devices: [...this.devices.values()] } };
-      case 'GET /account': return this.devices.has(bearer) ? { status: 200, answer: { email: '', hasPassword: this.password !== undefined, signIns: this.signIns() } } : no;
+      case 'GET /account': return this.devices.has(bearer) ? { status: 200, answer: { email: '', hasPassword: this.password !== undefined, signIns: this.signIns(), storeId: '6a1b7c1e-0000-4000-8000-000000000001', plan: this.plan } } : no;
       case 'GET /fresh': return this.fresh ? { status: 204 } : { status: 403, answer: { error: 'sign_in_again' } };
       case 'POST /sign-ins':
         this.connected.set(this.browserOpens, this.provider);

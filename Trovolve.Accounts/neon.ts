@@ -1,5 +1,10 @@
 import { defineConfig } from "@neon/config/v1";
 
+/** The stores' settings, each passed on only once it is there: an empty one would put out one already set. */
+const stores = Object.fromEntries(
+  ["APPLE_APP_NUMBER", "GOOGLE_PLAY_KEY", "GOOGLE_NOTICES_AUDIENCE", "GOOGLE_NOTICES_SENDER"].flatMap((name) => (process.env[name] ? [[name, { value: process.env[name], required: true }]] : [])),
+);
+
 export default defineConfig({
   // Declare your Neon services here
   auth: true,
@@ -10,6 +15,7 @@ export default defineConfig({
       source: "./src/index.ts",
       env: {
         RESEND_API_KEY: { value: process.env.RESEND_API_KEY, required: true },
+        ...stores,
         EMAIL_FROM: "Trovolve <signin@trovolve.com>",
       },
     },
