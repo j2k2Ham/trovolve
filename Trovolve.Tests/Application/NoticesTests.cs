@@ -7,7 +7,6 @@ using Trovolve.Api.About;
 using Trovolve.Api.Hosting;
 using Trovolve.Api.Http;
 using Trovolve.Application.Plans;
-using Trovolve.Desktop.Imaging;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
@@ -38,7 +37,7 @@ public sealed class NoticesTests : IDisposable
     public NoticesTests()
     {
         _phone = new ServiceCollection()
-            .AddTrovolvePhone(_library, new FakePhotoAccess(), new MagickImageAnalyzer(), In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(),
+            .AddTrovolvePhone(_library, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(),
                 new FakeComputerFinder(), _device, _notifier, new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Jamie's iPhone", _root, new TcpTransferListener(0))
             .AddSingleton<IProductSettingsSource>(_settings)
             .AddTrovolveApi()
@@ -199,8 +198,8 @@ public sealed class NoticesTests : IDisposable
         await Assert.That((notice.Title, notice.Body, notice.Opens, at))
             .IsEqualTo(("Your free trial ends in 2 days", "Then $29.99 a year, unless you cancel. Cancel any time in Settings.", Trovolve.Domain.Services.Notices.Subscription, end.AddDays(-2)));
 
-        // The store out of reach, the price is not said.
-        _app.Unreachable = true;
+        // The store out of reach for an hour, the price is not said.
+        (_app.Unreachable, _clock.Now) = (true, _clock.Now.AddHours(1));
         await Notices.RemindAsync(ct);
         await Assert.That(_notifier.Scheduled[Trovolve.Domain.Services.Notices.TrialReminder].Notice.Body)
             .IsEqualTo("Then it renews as the yearly plan, unless you cancel. Cancel any time in Settings.");
@@ -250,8 +249,8 @@ public sealed class NoticesTests : IDisposable
             .IsEqualTo(("Trovolve Pro renews in 5 days", "It renews at $2.99 a month, unless you cancel. Cancel any time in Settings.", Trovolve.Domain.Services.Notices.Subscription, renews.AddDays(-5)));
         await Assert.That(_notifier.Scheduled.ContainsKey(Trovolve.Domain.Services.Notices.TrialReminder)).IsFalse();
 
-        // The store out of reach, the price is not said; within five days of renewing, it is taken back.
-        _app.Unreachable = true;
+        // The store out of reach for an hour, the price is not said; within five days of renewing, it is taken back.
+        (_app.Unreachable, _clock.Now) = (true, _clock.Now.AddHours(1));
         await Notices.RemindAsync(ct);
         await Assert.That(_notifier.Scheduled[Trovolve.Domain.Services.Notices.RenewalReminder].Notice.Body)
             .IsEqualTo("It renews, unless you cancel. Cancel any time in Settings.");

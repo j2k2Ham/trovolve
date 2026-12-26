@@ -28,7 +28,7 @@ internal sealed class ScanProgressEndpoints
         var payload = new ScanProgressAnswer(snap.InstanceId, snap.StartedUtc, snap.CompletedUtc, snap.PrimaryTotal, snap.PrimaryProcessed, snap.PrimaryPercent,
             snap.SecondaryTotal, snap.SecondaryProcessed, snap.SecondaryPercent, snap.OverallPercent,
             // Null until there is something to go by: this scan's own pace, or what earlier scans took.
-            ScanEstimate.SecondsLeft(snap, _time.GetUtcNow().UtcDateTime), snap.Recent);
+            ScanEstimate.SecondsLeft(snap, _time.GetUtcNow().UtcDateTime), snap.Recent, snap.PicturesRead);
         await resp.WriteAsJsonAsync(payload, ct);
         return resp;
     }

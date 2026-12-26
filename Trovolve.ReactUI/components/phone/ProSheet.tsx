@@ -1,10 +1,11 @@
 import React, { createContext, useContext, useState } from 'react';
-import { appIconUrl, buyPlan, usePlan } from '../../lib/apiClient';
-import { contextLine, forSale, isFamily, LOCATION_FEATURES, NOT_FOR_SALE, offeredPlans, overLimit, PRO_FEATURES, type OfferedPlan, type ProAsk, type ProReason } from '../../lib/plan';
+import { appIconUrl, usePlan } from '../../lib/apiClient';
+import { contextLine, LOCATION_FEATURES, offeredPlans, overLimit, PRO_FEATURES, type OfferedPlan, type ProAsk, type ProReason } from '../../lib/plan';
 import type { PlanDto, PlanKind } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { PhoneButton, Radio } from './Controls';
 import { CheckIcon } from './Icons';
+import { usePurchase } from './Purchase';
 import { Sheet } from './Sheet';
 
 /** How a screen asks before it removes, or before a Pro feature: the Pro sheet opens only when the plan calls for it. */
@@ -84,12 +85,6 @@ interface Props {
   onClose(): void;
 }
 
-/** What is said once a purchase has gone through: the trial has started, or Pro or Family is on. */
-export function boughtSaid(kind: PlanKind) {
-  if (kind === 'yearly') return 'Your 7-day trial has started.';
-  return isFamily(kind) ? 'Trovolve Family is on.' : 'Trovolve Pro is on.';
-}
-
 /**
  * The Pro sheet: why it opened, what Pro adds, the plans at the store's prices, the button that buys the one chosen,
  * and, when it opened because too many were chosen, the button that removes the ones the free plan has left today.
@@ -97,30 +92,14 @@ export function boughtSaid(kind: PlanKind) {
 export function ProSheet({ plan, ask, notify, onBought, onPartial, onClose }: Props) {
   const plans = offeredPlans(plan, false);
   const [chosen, setChosen] = useState<PlanKind>('yearly');
-  const [busy, setBusy] = useState(false);
+  const { busy, buy, screen } = usePurchase({ notify, onBought, onLater: onClose });
   // The prices in product.json stand in until the store has priced the plans, so there is always one to choose.
   const selected: OfferedPlan = plans.find(p => p.kind === chosen) ?? plans[0];
   const context = contextLine(ask, plan);
   const left = plan.leftToday ?? 0;
 
-  async function buy() {
-    if (!forSale(plan)) { notify(NOT_FOR_SALE, 'info'); return; }
-    setBusy(true);
-    try {
-      const result = await buyPlan(selected.kind);
-      if (result.outcome === 'bought') {
-        notify(boughtSaid(selected.kind), 'ok');
-        onBought();
-      } else if (result.outcome === 'pending') {
-        notify('The purchase is waiting for approval. Pro turns on once it is approved.', 'info');
-        onClose();
-      }
-    } catch (e) {
-      notify(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBusy(false);
-    }
-  }
+  // In place of the sheet, which is there again should the person come back without signing in.
+  if (screen) return screen;
 
   return (
     <Sheet title="Trovolve Pro" bare onClose={onClose}>
@@ -141,7 +120,7 @@ export function ProSheet({ plan, ask, notify, onBought, onPartial, onClose }: Pr
         </div>
       </div>
       <div className="flex flex-col gap-1 px-4 pt-2">
-        <PhoneButton disabled={busy} onClick={() => void buy()}>{selected.button}</PhoneButton>
+        <PhoneButton disabled={busy} onClick={() => buy(plan, selected.kind)}>{selected.button}</PhoneButton>
         {onPartial && (
           <PhoneButton kind="text" disabled={busy} onClick={onPartial}>{ask.largest ? `Remove the ${left.toLocaleString()} largest now` : `Delete ${left.toLocaleString()} now`}</PhoneButton>
         )}

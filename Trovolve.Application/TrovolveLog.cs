@@ -5,7 +5,8 @@ namespace Trovolve.Application;
 /// <summary>
 /// What Trovolve's own services write to the program's log, each line with an event id of its own. They are written
 /// through LoggerMessage, so that nothing is put together for a level that is off. The ids go by area: scans 1000,
-/// changes 1100, removed files 1200, the plan 1300, backup and pairing 1400, locations 1500, usage 1600.
+/// changes 1100, removed files 1200, the plan 1300, backup and pairing 1400, locations 1500, usage 1600,
+/// the account 1700.
 /// </summary>
 /// <remarks>
 /// A line names files and folders only where the person would need them to find what went wrong; the log stays on the
@@ -88,4 +89,32 @@ internal static partial class TrovolveLog
     /// <summary>The usage server could not be reached; what was not sent waits for the next time.</summary>
     [LoggerMessage(EventId = 1601, Level = LogLevel.Warning, Message = "The usage server could not be reached; {Waiting} uses wait for the next time")]
     public static partial void UsageNotSent(ILogger log, Exception error, int waiting);
+
+    /// <summary>This device was signed in to an account.</summary>
+    [LoggerMessage(EventId = 1700, Level = LogLevel.Information, Message = "Signed in to a Trovolve account")]
+    public static partial void AccountSignedIn(ILogger log);
+
+    /// <summary>Somebody signed in, but the account had no room for this device.</summary>
+    [LoggerMessage(EventId = 1705, Level = LogLevel.Information, Message = "Not signed in yet: the Trovolve account is signed in on {Count} phones and tablets, as many as it may be")]
+    public static partial void AccountFull(ILogger log, int count);
+
+    /// <summary>Another sign-in was connected to the account.</summary>
+    [LoggerMessage(EventId = 1704, Level = LogLevel.Information, Message = "Connected {Provider} to the Trovolve account")]
+    public static partial void AccountConnected(ILogger log, Domain.Services.AccountProvider provider);
+
+    /// <summary>This device was signed out, here or from another device.</summary>
+    [LoggerMessage(EventId = 1701, Level = LogLevel.Information, Message = "Signed out of the Trovolve account")]
+    public static partial void AccountSignedOut(ILogger log);
+
+    /// <summary>The account was deleted from this device.</summary>
+    [LoggerMessage(EventId = 1702, Level = LogLevel.Information, Message = "The Trovolve account was deleted")]
+    public static partial void AccountDeleted(ILogger log);
+
+    /// <summary>Something asked of the account failed.</summary>
+    [LoggerMessage(EventId = 1703, Level = LogLevel.Warning, Message = "{What} failed")]
+    public static partial void AccountFailed(ILogger log, Exception error, string what);
+
+    /// <summary>A purchase was given to the account's server, which said whose it is.</summary>
+    [LoggerMessage(EventId = 1706, Level = LogLevel.Information, Message = "A purchase in {Store} {Whose}")]
+    public static partial void PurchaseLinked(ILogger log, string store, string whose);
 }

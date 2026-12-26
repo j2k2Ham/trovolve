@@ -184,7 +184,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Compressing is part of Pro: this phone has it.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.goto('/');
     await phoneTab(page, 'Clean up');
@@ -200,7 +200,7 @@ test.describe('on a phone', () => {
     const notifications = settings.getByRole('region', { name: 'Notifications' });
     await expect(notifications.getByRole('checkbox', { name: 'Low storage by push' })).toBeChecked();
     await expect(notifications.getByRole('checkbox', { name: 'Plan renewal by email, coming with a Trovolve account' })).toBeDisabled();
-    await expect(settings.getByText('Email and text reminders come with a Trovolve account.')).toBeVisible();
+    await expect(settings.getByText('Email and text reminders are not available yet.')).toBeVisible();
     await notifications.getByRole('checkbox', { name: 'Swipe to clean by push' }).click();
     await expect(notifications.getByRole('checkbox', { name: 'Swipe to clean by push' })).toBeChecked();
     await notifications.getByLabel('Reminder time').fill('08:30');
@@ -354,7 +354,7 @@ test.describe('on a phone', () => {
     phone.towns = [{ ...home, days: 120 }, { ...home, town: 'Butte', days: 12 }];
     await phone.attach(page);
     // Trip folders are part of Pro: this phone has it.
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
     await page.goto('/');
     await phoneTab(page, 'Library');
     const library = page.getByRole('region', { name: 'Library' });
@@ -431,7 +431,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Pro, as fixing is.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.goto('/');
     await phoneTab(page, 'Library');
@@ -470,7 +470,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Pro, as turning the vault on is.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     // Library's ids, which the stand-in vault names what it hides by.
     page.on('response', async answer => {
@@ -520,7 +520,7 @@ test.describe('on a phone', () => {
     // Pro cancelled, three days from its end: said at launch, and in Hidden with Keep Pro.
     await page.unroute(url => url.pathname.endsWith('/api/plan'));
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'monthly', started: null, until: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), renews: false, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'monthly', started: null, until: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), renews: false, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.reload();
     const ending = page.getByRole('dialog', { name: 'Trovolve Pro ends in 3 days' });
@@ -771,7 +771,7 @@ test.describe('on a phone', () => {
     await settings.getByRole('button', { name: 'Help' }).click();
     const help = page.getByRole('dialog', { name: 'Help' });
     const topics = help.getByRole('navigation', { name: 'Topics' }).getByRole('button');
-    await expect(topics).toHaveCount(10);
+    await expect(topics).toHaveCount(11);
     await expect(help.getByRole('article')).toHaveAccessibleName('Getting started');
     await expect(help.getByRole('article')).toContainText('The first launch');
     // An iPhone's words: albums, Trovolve Removed and Recently Deleted; nothing of a computer's screens.
@@ -780,7 +780,7 @@ test.describe('on a phone', () => {
     await expect(help.getByRole('article')).toContainText('Recently Deleted');
     await expect(help.getByRole('article')).not.toContainText('_Trovolve_Removed');
     await help.getByRole('textbox', { name: 'Search the guide' }).fill('cancel subscription');
-    await expect(topics).toHaveCount(1);
+    await expect(topics).toHaveCount(2);
     await expect(help.getByRole('article')).toHaveAccessibleName('The free plan and Pro');
     await expect(help.getByRole('article')).toContainText('Manage in App Store');
   });
@@ -950,6 +950,8 @@ test.describe('on a phone', () => {
     let read!: () => void, answer!: () => void, draw!: () => void;
     const listed = new Promise<void>(done => { read = done; }), answered = new Promise<void>(done => { answer = done; }), drawn = new Promise<void>(done => { draw = done; });
     await page.route(url => url.pathname.endsWith('/api/organize/files'), async route => { await listed; await route.fallback(); });
+    // The stand-in phone lists the library itself for the set to swipe, which would have it read before the hold is let go.
+    await page.route(url => url.pathname.includes('/api/swipe'), async route => { await listed; await route.fallback(); });
     await page.route(url => url.pathname.endsWith('/api/trips'), async route => { await answered; await route.fallback(); });
     await page.route(url => /\/api\/organize\/.*thumbnail/.test(url.pathname), async route => { await drawn; await route.fallback(); });
     await page.goto('/');
@@ -1066,7 +1068,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Organizing by place and date is part of Pro: this phone has it. The program standing in for the phone is a
     // computer's, on the free plan, so the suggestion goes to it as a move of the person's own.
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
     await page.route(url => url.pathname.endsWith('/api/organize/apply'), route => route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), suggested: false }) }));
     await page.goto('/');
     await phoneTab(page, 'Organize');
@@ -1332,7 +1334,8 @@ test.describe('on a phone', () => {
     let handle!: { x: number; y: number; width: number };
     await expect(async () => {
       await page.mouse.up();
-      await box.evaluate(b => { b.scrollTop = 40; });
+      // Somewhere else each try, as the bar comes back only when the screen moves.
+      await box.evaluate(b => { b.scrollTop = b.scrollTop === 40 ? 80 : 40; });
       await expect(bar).toHaveAttribute('data-fast-scroll', 'shown', { timeout: 1000 });
       handle = (await bar.locator('[data-handle]').boundingBox())!;
       await page.mouse.move(handle.x + handle.width - 6, handle.y + 20);

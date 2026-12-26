@@ -2,7 +2,7 @@
 // photos made for that test alone. Tests share nothing, so they run side by side.
 import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
@@ -13,6 +13,8 @@ export { expect };
 
 const here = dirname(fileURLToPath(import.meta.url));
 const program = join(here, '..', '.cache', 'server', 'Trovolve.Server.dll');
+// The temporary folder by its full name, as the program shows folders: Windows may give a short one (RUNNER~1).
+const temporary = realpathSync.native(tmpdir());
 
 /** The program as one test has it. */
 export interface Program {
@@ -128,7 +130,7 @@ export class Service {
   }
 }
 
-export const test = base.extend<{ program: Program; photos: Photos; service: Service; noteAccepted: boolean; launch: boolean; continueAnswered: boolean }>({
+export const test = base.extend<{ program: Program; photos: Photos; service: Service; settings: Record<string, string>; noteAccepted: boolean; launch: boolean; continueAnswered: boolean }>({
   // Nearly every test is of what comes after the note asking for a backup; the note's own tests leave it to be asked.
   noteAccepted: [true, { option: true }],
   // The launch covers the page for minutes when the app first loads; every test but the launch's own starts as a reload
@@ -155,16 +157,18 @@ export const test = base.extend<{ program: Program; photos: Photos; service: Ser
     // counted as the test failing.
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   },
-  program: async ({}, use, testInfo) => {
+  // The program's own settings a test adds, as environment variables.
+  settings: async ({}, use) => use({}),
+  program: async ({ settings }, use, testInfo) => {
     const port = await freePort();
-    const data = mkdtempSync(join(tmpdir(), 'trovolve-e2e-data-'));
+    const data = mkdtempSync(join(temporary, 'trovolve-e2e-data-'));
     const url = `http://localhost:${port}`;
     const said: string[] = [];
     const child = spawn('dotnet', [program, '--urls', url], {
       cwd: dirname(program),
       env: { ...process.env, PhotoStorage__DatabasePath: join(data, 'trovolve.db'), PhotoStorage__ThumbnailPath: join(data, 'thumbnails'), PhotoStorage__BackupPath: join(data, 'backups'),
         // Never into the person's own Recycle Bin: every folder is one with no bin, whose files are erased for good.
-        PhotoStorage__UseRecycleBin: 'false', DOTNET_NOLOGO: '1' },
+        PhotoStorage__UseRecycleBin: 'false', DOTNET_NOLOGO: '1', ...settings },
     });
     child.stdout?.on('data', chunk => said.push(String(chunk)));
     child.stderr?.on('data', chunk => said.push(String(chunk)));
@@ -184,7 +188,7 @@ export const test = base.extend<{ program: Program; photos: Photos; service: Ser
   },
   baseURL: async ({ program }, use) => use(program.url),
   photos: async ({}, use) => {
-    const root = mkdtempSync(join(tmpdir(), 'trovolve-e2e-photos-'));
+    const root = mkdtempSync(join(temporary, 'trovolve-e2e-photos-'));
     await use(new Photos(join(root, 'Phone Pictures')));
     removeAll(root);
   },

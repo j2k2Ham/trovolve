@@ -2,6 +2,7 @@ using System.Globalization;
 using Trovolve.Application.Organizing;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Contracts.Organize;
+using Trovolve.Api.Scanning;
 using Trovolve.Domain.Services;
 
 namespace Trovolve.Api.Endpoints;
@@ -17,9 +18,10 @@ internal sealed class OrganizeListingMapper
     public const int BatchSize = 4000;
     private const string PlacesNote = "places";
     private readonly PlaceLookup _places;
+    private readonly IImageAnalyzer _analyzer;
 
-    /// <summary>Names places through <paramref name="places"/>.</summary>
-    public OrganizeListingMapper(PlaceLookup places) => _places = places;
+    /// <summary>Names places through <paramref name="places"/>, and says which pictures <paramref name="analyzer"/> cannot read yet.</summary>
+    public OrganizeListingMapper(PlaceLookup places, IImageAnalyzer analyzer) { _places = places; _analyzer = analyzer; }
 
     /// <summary>A time as the clock on the wall showed it, with no zone: "2024-06-01T14:05:00".</summary>
     public static string Wall(DateTime clock) => clock.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
@@ -58,7 +60,7 @@ internal sealed class OrganizeListingMapper
     {
         Id = f.Id, Name = f.Name, Folder = f.Folder, SizeBytes = f.SizeBytes, IsVideo = f.IsVideo, Date = Wall(f.Date), DateFromFile = f.DateFromFile,
         Width = f.Details.Width, Height = f.Details.Height, DurationSeconds = f.Details.DurationSeconds,
-        Place = places.NumberOf(_places.At(f.Details.Latitude, f.Details.Longitude)), LivePhoto = livePhoto,
+        Place = places.NumberOf(_places.At(f.Details.Latitude, f.Details.Longitude)), LivePhoto = livePhoto, Waiting = WaitingNames.Now(f.Waits, _analyzer),
     };
 
     private static (string, string, string) PairKey(LibraryFile f)

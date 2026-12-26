@@ -36,6 +36,44 @@ No. The map of the world is part of {{name}} and is drawn on your own device, so
 
 To your own computer. Cloud storage (Google Drive, OneDrive and Dropbox) and your own servers are part of Pro. If Pro ends, {{name}} stops backing up to them, and nothing already there is deleted.
 
+### Do I need an account?
+
+Not for the free version. A free trial and every paid plan need one, so that your plan can follow you to your other devices. A computer paired with a phone or tablet that has Pro does not need to sign in itself.
+
+### How do I sign in?
+
+With a code we email you, with your email address and a password, or with Apple or Google. You choose, in Settings, under Account.
+
+### My Google or Apple Account has another email address. Can it open the same account?
+
+Yes. Sign in, then in Settings, under Account, choose **Connect Google** or **Connect Apple**. From then on both open the one account. If yours had already made a {{name}} account of its own, that one becomes part of the account you are signed in to, and the devices signed in to it are signed out.
+
+### Why did I not get a sign-in code?
+
+If your account has a password, it no longer uses codes, and the email we send says so: sign in with your email address and password instead, or with Apple or Google. Otherwise, look in your junk mail, and check that you typed the address correctly. A code works once, for 5 minutes, so ask for a new one if it is older.
+
+### I forgot my password. What do I do?
+
+Choose **Forgot password** where you sign in. We email you a code, with which you choose a new password. This signs your account out on every device.
+
+### How many devices can I use?
+
+Your account can be signed in on {{devicesPerAccount}} phones and tablets at once. Computers do not count. To use another phone or tablet, sign in on it: {{name}} shows the ones signed in and lets you choose which to sign out. You can also sign out on one of them, or remove it in Settings, under Account.
+
+### What happens if I sign out?
+
+Pro stops on that device until you sign in again, even if you bought it there. Your photos and backups stay where they are.
+
+### How do I delete my account?
+
+In Settings, under Account, choose **Delete account**. If you no longer have {{name}}, write to {{supportEmail}} from the email address of the account. Your photos and backups are not touched. Deleting the account does not cancel a subscription: cancel that in the App Store or Google Play.
+
+If you signed in with Apple, {{name}} also asks Apple to forget that you did. When {{name}} says that Apple still lists it, or you deleted the account by writing to us, remove it yourself: on your iPhone or iPad open Settings, tap your name, then **Sign in with Apple**, choose {{name}} and tap **Delete**.
+
+### Does my account hold my photos?
+
+No. It holds your email address, how you sign in, your devices and your plan. Your photos, their names and places, and your searches never reach us.
+
 ### Why does a video show no picture?
 
 The picture is made by your phone or computer itself, so a video it cannot read shows only a play mark. On a phone, one kept only in iCloud is fetched first. A video {{name}} cannot show may still play in another app.
@@ -44,13 +82,27 @@ The picture is made by your phone or computer itself, so a video it cannot read 
 
 When {{name}} first asked to see your photos, you may have chosen to allow only some. The scan screen then says so: **Choose more photos** opens the phone's own picker, and **Open Settings** goes to where all of them can be allowed, under Privacy & Security, then Photos, then {{name}}.
 
+### What does {{name}} need on a Windows PC?
+
+To read the photos an iPhone saves as HEIC, Microsoft's HEVC Video Extensions: already on many newer PCs, otherwise $0.99 from the Microsoft Store. Without it those photos wait, and an iPhone's videos may show no picture; JPEG photos need nothing more. A Mac reads HEIC as it is.
+
+### Why can {{name}} not read the photos from my iPhone on Windows?
+
+iPhones save photos as HEIC, which Windows reads only with Microsoft's HEVC Video Extensions. Many newer PCs have the extension already; where one does not, the Microsoft Store sells it for $0.99. Until it is installed those photos wait: Clean up says how many, with a button that opens the Store, and exact copies of them are still found, as are JPEGs an iPhone made from them; the HEIC is then the one that stays. Once it is installed, choose **Read them now** in Clean up: only those photos are read, not your whole library. If Clean up says the extension is installed and asks you to open {{name}} again, close it and open it once more.
+
+A Windows edition with N in its name needs its Media Feature Pack first, from Windows Settings, under Optional features. A few HEIC pictures, such as one with see-through parts, need HEIF Image Extensions too, which are free; after installing them, tick **Start over** before you scan. A Mac reads HEIC as it is.
+
+### Does {{name}} read the HEIF photos (.HIF) my camera saves?
+
+Yes: a scan takes in files ending in .hif beside .heic and .heif. On Windows they need HEVC Video Extensions, as an iPhone's photos do. An HDR photo, one a camera saved in PQ or HLG, is shown and compared with its light brought down to what an ordinary screen shows; the file itself is not changed.
+
 ### What is the difference between duplicates and similar shots?
 
 Duplicates are copies of the same file. Similar shots are different pictures that look alike, such as a burst taken a moment apart. {{name}} suggests the best of each set to keep, and you decide.
 
 ### How do I remove {{name}} and everything it keeps?
 
-On an iPhone or iPad, delete the app. On a computer, delete the program and {{name}}'s data folder for your user account. Files you removed but have not erased are still in the `_Trovolve_Removed` folders.
+On a phone or tablet, delete the app. On a computer, delete the program and {{name}}'s data folder for your user account. Files you removed but have not erased are still in the `_Trovolve_Removed` folders. If you made an account, delete it first (see **How do I delete my account?**).
 
 ## Writing to us
 

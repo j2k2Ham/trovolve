@@ -21,6 +21,7 @@ The first release of {{name}} for Windows and Mac.
 
 ### Known issues
 
+- On Windows, photos an iPhone saved as HEIC need Microsoft's HEVC Video Extensions, which many PCs have already and the Microsoft Store otherwise sells for $0.99. Until it is installed, Clean up finds only exact copies of them, and JPEGs an iPhone made from them; afterwards **Read them now** in Clean up reads just those photos.
 - A video the computer itself cannot show has no preview picture.
 - A first scan of many HEIC photos is slow: about 13 minutes for 7,000 on a laptop. Later scans skip files that have not changed.
 - A video's date is shown in this computer's time zone, while a photo's is the time where it was taken.

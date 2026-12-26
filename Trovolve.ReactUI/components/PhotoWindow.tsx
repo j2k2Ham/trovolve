@@ -3,6 +3,7 @@ import { Scrim } from './Scrim';
 import type { GroupMemberDto, GroupMode, PhotoDto } from '../types';
 import { formatBytes, formatCoordinates, formatFile, formatTaken, hasCoordinates, mapUrl, matchLabel, matchMeaning } from '../lib/format';
 import { Differences } from './Differences';
+import { KeptReason } from './KeptReason';
 import { MatchChip } from './MatchChip';
 import { PhotoView } from './PhotoThumb';
 
@@ -181,7 +182,7 @@ export function PhotoWindow({ original, member, index, count, mode, busy, onClos
 
             <div className="rounded-xl bg-amber-bg p-3.5"><Differences original={original} copy={copy} /></div>
 
-            {!similar && <p className="text-[13.5px] text-t2">Original preferred: <span className="font-medium text-keep">{member.keeperReason}</span></p>}
+            {!similar && <p className="text-[13.5px] text-t2"><KeptReason reason={member.keeperReason} /></p>}
 
             <div className="mt-auto flex flex-col gap-2.5">
               <button type="button" disabled={busy} onClick={() => onOpenInViewer(shown)} className="pill-quiet h-11 text-[14px]">Open in default viewer</button>

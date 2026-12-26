@@ -22,7 +22,7 @@ Run what the change touched, and write down the figures it gives.
 - [ ] `Trovolve.ReactUI/lib/guide.ts` when anything on screen was renamed, added or removed.
 - [ ] `README.md` for behaviour and the API table.
 - [ ] CLAUDE.md, or the skill concerned, when a pattern, command or trap changed. Each fact lives in one place.
-- [ ] **The requirement's GitHub issue** (CLAUDE.md, *Every requirement is a GitHub issue*): update the sub-issue of the current release's parent (#98 for 1.0) the change belongs to, or add one under it, with what is now required, Jamie's decisions with their dates, its status label, and the pull request; never close it.
+- [ ] **The requirement's GitHub issue** (CLAUDE.md, *Every requirement is a GitHub issue*): update the sub-issue of the current release's parent (#98 for 1.0) the change belongs to, or add one under it, with what is now required, Jamie's decisions with their dates, its status label, and the pull request; never close it, but for a finished ticket of #169 (CLAUDE.md, the same section).
 
   ```sh
   gh issue list --label requirement --search "<words>" --state all          # find the one it belongs to

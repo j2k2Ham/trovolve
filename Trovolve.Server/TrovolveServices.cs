@@ -1,6 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Trovolve.Api.About;
+using Trovolve.Desktop.Accounts;
 using Trovolve.Desktop.Browsing;
 using Trovolve.Desktop.Imaging;
 using Trovolve.Desktop.Removal;
@@ -10,7 +12,9 @@ using Trovolve.Domain.Entities;
 using Trovolve.Domain.Services;
 using Trovolve.Infrastructure;
 using Trovolve.Infrastructure.Files;
+using Trovolve.Infrastructure.Imaging;
 using Trovolve.Infrastructure.Transfer;
+using Trovolve.Application.Accounts;
 using Trovolve.Application.Changes;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
@@ -31,6 +35,8 @@ internal static class TrovolveServices
         s.Configure<PhotoStorageOptions>(cfg.GetSection("PhotoStorage"));
         // Off unless the settings turn it on (UsageMetrics:Enabled), with the usage server's address.
         s.Configure<UsageMetricsOptions>(cfg.GetSection(UsageMetricsOptions.Section));
+        // No account to sign in to unless the settings name its servers (Accounts:AuthUrl, Accounts:ServerUrl), as dev-start.ps1 does.
+        s.Configure<AccountOptions>(cfg.GetSection(AccountOptions.Section));
         s.AddSingleton<IValidateOptions<PhotoStorageOptions>, PhotoStorageOptionsValidator>();
         // The log goes to the console, as ASP.NET Core sends it, and to a file a day beside the database.
         s.AddTrovolveLogFile(sp => Path.Combine(sp.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.ResolveDatabaseFolder(), "logs"));
@@ -40,12 +46,19 @@ internal static class TrovolveServices
 #endif
         // Where the photos are: this computer's disks. On a phone it is the phone's photo library.
         s.AddSingleton<IPhotoFileSystem, DiskFileSystem>();
-        s.AddSingleton<IImageAnalyzer, MagickImageAnalyzer>();
+        // Pictures are decoded by the system's own decoder, and measured alike whichever it is.
+        // Made as the program starts, not when first asked for: on Windows it notes which extensions were there from the start.
+        s.AddSingleton(ThisComputersDecoder());
+        s.AddSingleton<IImageAnalyzer>(sp => new PictureAnalyzer(sp.GetRequiredService<IPictureDecoder>()));
         s.AddSingleton<ISystemViewer, ShellSystemViewer>();
-        s.AddSingleton<IVideoFrames, ComputerVideoFrames>();
+        // A video's still is written as every other preview is.
+        s.AddSingleton<IVideoFrames>(sp => new ComputerVideoFrames(sp.GetRequiredService<IPictureDecoder>(), p => JpegWriter.Write(p.Rgb, p.Width, p.Height, PictureAnalyzer.PreviewQuality)));
         // The computer's Recycle Bin or Trash; turned off, as by the end-to-end tests, none at all.
         s.AddSingleton<IRecycleBin>(sp => sp.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.UseRecycleBin
             ? new ComputerRecycleBin() : new ComputerRecycleBin(_ => false, () => [], _ => { }));
+        s.AddSingleton<IAccountSecrets>(sp => new ComputerAccountSecrets(sp.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.ResolveDatabaseFolder()));
+        s.AddSingleton(new AccountDeviceKind("computer", Environment.MachineName));
+        s.AddSingleton<AccountSignIn>();
         s.AddSingleton<IFolderBrowser, FileSystemFolderBrowser>();
         s.AddSingleton<IPhotoAccess, FolderAccess>();
         s.AddSingleton(ProgramInfo.From(typeof(TrovolveServices).Assembly, "server"));
@@ -71,4 +84,9 @@ internal static class TrovolveServices
         s.Configure<HostOptions>(o => o.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
         return s.AddTrovolveApplication().AddTrovolveCore();
     }
+
+    // Trovolve's own reading of HEIC and Windows Imaging Component on Windows, ImageIO on a Mac; anywhere else, where only the checks run, none.
+    [ExcludeFromCodeCoverage(Justification = "Chooses the decoder of the system the program runs on; each choice is reached only on that system, where the picture decoders' tests run it.")]
+    private static IPictureDecoder ThisComputersDecoder()
+        => OperatingSystem.IsWindows() ? new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder()) : OperatingSystem.IsMacOS() ? new ImageIOPictureDecoder() : new UnavailablePictureDecoder();
 }

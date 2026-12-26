@@ -2,11 +2,13 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Trovolve.Api.Http;
+using Trovolve.Api.Scanning;
 using Trovolve.Application.Organizing;
 using Trovolve.Application.Transfer;
 using Trovolve.Contracts.Organize;
 using Trovolve.Contracts.Transfer;
 using Trovolve.Domain.Repositories;
+using Trovolve.Domain.Services;
 
 namespace Trovolve.Api.Endpoints;
 
@@ -23,16 +25,19 @@ internal sealed class BackupEndpoints
     private readonly PhoneBackup? _phone;
     private readonly ComputerBackup? _computer;
     private readonly OrganizeLibrary _library;
+    private readonly IImageAnalyzer _analyzer;
 
     /// <summary>The phone's half or the computer's, whichever this program has.</summary>
     /// <param name="phone">The phone's half.</param>
     /// <param name="computer">The computer's half.</param>
     /// <param name="library">Gives the files that arrived on the computer ids, for their previews.</param>
-    public BackupEndpoints(PhoneBackup? phone, ComputerBackup? computer, OrganizeLibrary library)
+    /// <param name="analyzer">Says whether those previews can be made yet.</param>
+    public BackupEndpoints(PhoneBackup? phone, ComputerBackup? computer, OrganizeLibrary library, IImageAnalyzer analyzer)
     {
         _phone = phone;
         _computer = computer;
         _library = library;
+        _analyzer = analyzer;
     }
 
     /// <summary>GET /api/backup: on a phone, how backing up stands, with what waits counted afresh.</summary>
@@ -222,10 +227,11 @@ internal sealed class BackupEndpoints
         ArrivingBackupDto? arriving = null;
         if (_computer.Arriving(phone.Id) is { } now)
         {
-            var ids = new List<string>();
+            var files = new List<LibraryFile>();
             foreach (var path in now.Arrived)
-                if (await _library.DescribeAsync(path, ct) is { } file) ids.Add(file.Id);
-            arriving = new ArrivingBackupDto { Done = now.Done, Total = now.Total, Bytes = now.Bytes, TotalBytes = now.TotalBytes, Started = Time(now.Started)!, Arrived = ids };
+                if (await _library.DescribeAsync(path, ct) is { } file) files.Add(file);
+            arriving = new ArrivingBackupDto { Done = now.Done, Total = now.Total, Bytes = now.Bytes, TotalBytes = now.TotalBytes, Started = Time(now.Started)!, Arrived = [.. files.Select(f => f.Id)],
+                ArrivedWaiting = [.. files.Where(f => WaitingNames.Now(f.Waits, _analyzer) is not null).Select(f => f.Id)] };
         }
         return new BackupPhoneDto
         {

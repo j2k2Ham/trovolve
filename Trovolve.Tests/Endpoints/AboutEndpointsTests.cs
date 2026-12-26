@@ -14,7 +14,7 @@ public class AboutEndpointsTests
 {
     private static readonly ProductInfo Product = new("Trovolve", "Lost Creek Forge, LLC", "© 2026 Lost Creek Forge, LLC", "help@trovolve.example", "https://trovolve.example",
         "https://trovolve.example/privacy", "https://trovolve.example/terms", "https://trovolve.example/support", "the State of Example",
-        "https://trovolve.example/download");
+        "https://trovolve.example/download") { DevicesPerAccount = 5 };
     private static readonly ProductInfo NothingSetYet = Product with { SupportEmail = null, Website = null, PrivacyPolicyUrl = null, TermsUrl = null, SupportUrl = null, GoverningLaw = null, DownloadUrl = null };
     private static readonly ProgramInfo Program = new("iphone", "1.2.0.57", () => "LiteDB 5.0.21 (MIT)");
 
@@ -117,11 +117,29 @@ public class AboutEndpointsTests
     [Test]
     public async Task Reads_Product_Json_Taking_A_Blank_Or_Missing_Value_As_Not_Set_Yet(CancellationToken ct)
     {
-        var product = Read("""{ "name": "Trovolve", "publisher": " Lost Creek Forge, LLC ", "copyright": "© 2026 Lost Creek Forge, LLC", "supportEmail": "  ", "website": "https://trovolve.example", "downloadUrl": "https://trovolve.example/download" }""");
+        var product = Read("""{ "name": "Trovolve", "publisher": " Lost Creek Forge, LLC ", "copyright": "© 2026 Lost Creek Forge, LLC", "supportEmail": "  ", "website": "https://trovolve.example", "downloadUrl": "https://trovolve.example/download", "devicesPerAccount": 3 }""");
 
-        await Assert.That(product).IsEqualTo(new ProductInfo("Trovolve", "Lost Creek Forge, LLC", "© 2026 Lost Creek Forge, LLC", null, "https://trovolve.example", null, null, null, null, "https://trovolve.example/download"));
+        await Assert.That(product).IsEqualTo(new ProductInfo("Trovolve", "Lost Creek Forge, LLC", "© 2026 Lost Creek Forge, LLC", null, "https://trovolve.example", null, null, null, null, "https://trovolve.example/download") { DevicesPerAccount = 3 });
         var error = Assert.Throws<InvalidDataException>(() => Read("""{ "name": "Trovolve", "publisher": "", "copyright": "©" }"""));
         await Assert.That(error!.Message).IsEqualTo("product.json has no publisher.");
+    }
+
+    [Test]
+    public async Task Says_In_The_Terms_And_The_Support_Page_How_Many_Phones_And_Tablets_An_Account_May_Be_Signed_In_On(CancellationToken ct)
+    {
+        await Assert.That((await About(Product).TextAsync(Http.Get("about/terms"), "terms", ct)).Text()).Contains("up to 5 phones and tablets");
+        await Assert.That((await About(Product).TextAsync(Http.Get("about/support"), "support", ct)).Text()).Contains("signed in on 5 phones and tablets");
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments(""", "devicesPerAccount": "3" """)]
+    [Arguments(""", "devicesPerAccount": 2.5 """)]
+    [Arguments(""", "devicesPerAccount": 0 """)]
+    public async Task Refuses_A_Product_Json_Without_A_Whole_Number_Of_Devices_For_An_Account(string devices, CancellationToken ct)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => Read($$"""{ "name": "Trovolve", "publisher": "Lost Creek Forge, LLC", "copyright": "©"{{devices}} }"""));
+        await Assert.That(error!.Message).IsEqualTo("product.json has no devicesPerAccount: a whole number of phones and tablets, one or more.");
     }
 
     [Test]
@@ -214,7 +232,9 @@ public class AboutEndpointsTests
         await Assert.That(program.Version).Matches(@"^\d+\.\d+\.\d+(\.\d+)?$");
         var notices = program.Notices();
         await Assert.That(notices).StartsWith("Third-party notices for Trovolve for Windows and Mac");
-        await Assert.That(notices).Contains("Magick.NET");
+        await Assert.That(notices).Contains("LiteDB");
+        // Pictures are decoded by the system's own decoder: no decoder of anyone else's ships with the program.
+        await Assert.That(notices).DoesNotContain("Magick.NET");
         await Assert.That(notices).Contains("GeoNames");
     }
 

@@ -22,10 +22,15 @@ export interface PhotoDto {
   set: 'Primary' | 'Secondary' | 'Unknown';
   /** Marked to keep by the user; bulk removal skips it. */
   kept: boolean;
+  /** Why the picture cannot be shown yet; absent for one that can be. */
+  waiting?: WaitingReason | null;
 }
 
+/** Why a picture waits: a HEIC on a Windows PC that lacks HEVC Video Extensions. */
+export type WaitingReason = 'hevc';
+
 /** How sure the match between a photo and the one kept is. */
-export type MatchKind = 'identical' | 'samePicture' | 'similar';
+export type MatchKind = 'identical' | 'samePicture' | 'byDetails' | 'similar';
 
 /** A photo matched against the one a group keeps. */
 export interface GroupMemberDto {
@@ -99,6 +104,8 @@ export interface ScanProgressSnapshotDto {
   secondsLeft?: number | null;
   /** The ids of the latest pictures read that have a preview, oldest first. */
   recent?: string[];
+  /** Pictures gone through that have a preview; where only those that waited are read, how many of them have been. */
+  picturesRead: number;
 }
 
 /** A folder on the computer the service runs on. */
@@ -123,6 +130,30 @@ export interface ScanStatusDto {
   completed?: string | null;
   /** Files on record from every scan so far. */
   totalPhotos: number;
+  /** Pictures among them whose record is out of date, as after an update that reads them anew: the next scan reads them again. */
+  picturesToReadAgain: number;
+  /** Videos among them whose record is out of date. */
+  videosToReadAgain: number;
+  /** How pictures are read now, "5 Windows", which changes whenever records go out of date. */
+  readsAs: string;
+  /** The pictures this device could not read, by why. */
+  waiting: WaitingPicturesDto[];
+  /** Whether that scan reads, or read, only the pictures that waited. */
+  onlyWaiting: boolean;
+}
+
+/** What has to be there before the pictures that wait can be read: something to add, or only that Trovolve is opened again. */
+export type WaitingNeeds = 'hevcVideoExtensions' | 'mediaFeaturePack' | 'trovolveOpenedAgain';
+
+/** The pictures that wait being read, by the id of a scan, or what they still need, with nothing started. */
+export type ReadingWaitingDto = { instanceId: string; needs: null } | { instanceId: null; needs: WaitingNeeds };
+
+/** The pictures that wait for one reason. */
+export interface WaitingPicturesDto {
+  reason: WaitingReason;
+  count: number;
+  /** What has to be there first; null once they can be read. */
+  needs: WaitingNeeds | null;
 }
 
 /** The folders to scan, whether their subfolders are looked in, and whether earlier results are forgotten first. */
@@ -167,6 +198,8 @@ export interface OrganizeFileDto {
   place?: number | null;
   /** The video half of a Live Photo whose picture is beside it: it goes wherever the picture goes. Told once the whole folder is read. */
   livePhoto?: boolean;
+  /** Why the picture cannot be shown yet; absent for one that can be. */
+  waiting?: WaitingReason | null;
 }
 
 /** Every picture and video under a folder, once the folder has been read. */
@@ -222,6 +255,8 @@ export interface OrganizeExistingDto {
   placeName?: string | null;
   /** Byte for byte the same file as the one arriving. */
   identical: boolean;
+  /** Why the picture cannot be shown yet; absent for one that can be. */
+  waiting?: WaitingReason | null;
 }
 
 /** A file whose name is taken where it would go. */
@@ -451,6 +486,10 @@ export interface PlanDto {
   sharedBy: string | null;
   /** "App Store" or "Google Play"; null on a computer. */
   store: string | null;
+  /** The store this plan was bought in; null on the free plan, and when it was given or shared by a phone. */
+  boughtIn: string | null;
+  /** Why a plan bought in this phone's store is not on: not signed in, it belongs to another Trovolve account, or the account could not be asked yet; null otherwise. */
+  waits: 'signIn' | 'otherAccount' | 'account' | null;
   removalsPerDay: number;
   /** How many photos and videos the free plan backs up each day, a Live Photo as one. */
   backupsPerDay: number;
@@ -473,7 +512,8 @@ export interface PlanDto {
 export type TestPlan = 'asBought' | 'free' | 'trial' | 'monthly' | 'yearly' | 'trialCancelled' | 'monthlyCancelled';
 /** How buying a plan ended, and the plan then (Trovolve.Contracts.Plans.PlanBuyResultDto). */
 export interface PlanBuyResultDto {
-  outcome: 'bought' | 'cancelled' | 'pending';
+  /** `signIn`: nothing was asked of the store, as the person must sign in first; `waiting`: bought, but the account could not be told yet; `otherAccount`: it belongs to another Trovolve account. */
+  outcome: 'bought' | 'cancelled' | 'pending' | 'signIn' | 'waiting' | 'otherAccount';
   plan: PlanDto;
 }
 /** Whether the person accepted the note asking for a backup, here or on a device paired with this one (Trovolve.Contracts.Plans.TermsDto). */
@@ -609,7 +649,7 @@ export interface BackupPhoneDto {
   tripsPath: string;
   /** How its copies are named here. */
   names: FileNaming;
-  arriving: { done: number; total: number; bytes: number; totalBytes: number; started: string; arrived: string[] } | null;
+  arriving: { done: number; total: number; bytes: number; totalBytes: number; started: string; arrived: string[]; arrivedWaiting: string[] } | null;
   events: { at: string; text: string }[];
 }
 
@@ -1053,4 +1093,68 @@ export interface ServerConnectionDto {
   name: string;
   settings: Record<string, string>;
   secrets: Record<string, string>;
+}
+
+/** The person's Trovolve account on this device. */
+export interface AccountDto {
+  /** Whether there are accounts to sign in to here; while not, none is shown. */
+  available: boolean;
+  /** The email this device is signed in with; null when it is not. */
+  email: string | null;
+  /** This device was signed out from another, and the person has not been told of it yet. */
+  endedElsewhere?: boolean;
+  /** The phones and tablets the account is signed in on already, while the person must choose one to sign out before this device is signed in. */
+  full?: AccountDeviceDto[];
+}
+
+/** What came of asking something of the account: done, the person must sign in again first, or this device is no longer signed in. */
+export type AccountAnswer = 'done' | 'signInAgain' | 'signedOut';
+
+/** What came of deleting the account. */
+export interface AccountDeletedDto {
+  state: AccountAnswer;
+  /** Apple still lists Trovolve among the person's apps, until they remove it there. */
+  appleLeft: boolean;
+}
+
+/** Whose accounts a person can sign in with in the browser. */
+export type AccountProvider = 'google' | 'apple';
+
+/** The latest sign-in in the browser. */
+export interface AccountBrowserDto {
+  /** The person is at Google or Apple, it is done, it ended without signing in, the person closed the phone's sign-in page, or it was not begun as the person must sign in here again before connecting. */
+  state: 'waiting' | 'done' | 'failed' | 'closed' | 'signInAgain';
+  /** Where the browser goes to sign in; null once it is over, and on a phone, which opens the page itself. */
+  url: string | null;
+  /** Why it failed, for the person to read; null when it has not. */
+  problem: string | null;
+}
+
+/** A device signed in to the account. */
+export interface AccountDeviceDto {
+  id: string;
+  kind: 'phone' | 'tablet' | 'computer';
+  name: string;
+  /** When it last asked for the account. */
+  seenAt: string;
+  /** The device this page is on. */
+  thisOne: boolean;
+}
+
+/** One of the sign-ins that open the account: an address, and the ways in it has besides an emailed code. */
+export interface AccountSignInDto {
+  email: string;
+  password: boolean;
+  google: boolean;
+  apple: boolean;
+}
+
+/** The devices signed in to the account; none unless done. */
+export interface AccountDevicesDto {
+  state: AccountAnswer;
+  /** The account has a password, and so is sent no sign-in codes; null when that was not asked, or this device is signed in to none. */
+  hasPassword: boolean | null;
+  /** Every sign-in that opens the account, the first joined first; none when hasPassword is null. */
+  signIns: AccountSignInDto[];
+  devices: AccountDeviceDto[];
 }

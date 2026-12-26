@@ -17,6 +17,7 @@ internal sealed class LiteDbOrganizeBatchStore : IOrganizeBatchStore
         // The items are a type of their own, mapped the first time one is written: that too must not be met half-made.
         LiteDbMapping.Prepare<OrganizeBatchItem>();
         LiteDbMapping.Prepare<OrganizeBatch>();
+        LiteDbMapping.Prepare<CaptureDocument>();
         LiteDbMapping.Prepare<PhotoDocument>();
         LiteDbMapping.Prepare<KeptRecord>();
         _col = db.GetCollection<OrganizeBatch>("organize_batches");

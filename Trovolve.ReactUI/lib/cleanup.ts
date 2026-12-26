@@ -98,6 +98,7 @@ export function matchNote(group: DuplicateGroupDto, member: GroupMemberDto): str
     return `Same bytes, saved ${TIMES[n] ?? `${n.toLocaleString()} times`}.`;
   }
   if (member.match === 'similar') return matchMeaning.similar.split('. ')[0] + '.';
+  if (member.match === 'byDetails') return matchMeaning.byDetails;
   const keeper = group.keeper, copy = member.photo;
   const converted = (copy.format ?? '?') !== (keeper.format ?? '?');
   const resized = copy.width !== keeper.width || copy.height !== keeper.height;

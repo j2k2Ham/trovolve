@@ -16,9 +16,10 @@ internal sealed class ScanStartEndpoints
     private readonly IOptions<PhotoStorageOptions> _options;
     private readonly ScanRunner _runner;
     private readonly IPhotoFileSystem _files;
+    private readonly IImageAnalyzer _analyzer;
 
-    /// <summary>Starts scans through <paramref name="runner"/>, of the folders asked for or, failing that, those set in <paramref name="options"/>.</summary>
-    public ScanStartEndpoints(IOptions<PhotoStorageOptions> options, ScanRunner runner, IPhotoFileSystem files) { _options = options; _runner = runner; _files = files; }
+    /// <summary>Starts scans through <paramref name="runner"/>, of the folders asked for or, failing that, those set in <paramref name="options"/>; and the pictures that wait, once <paramref name="analyzer"/> can read them.</summary>
+    public ScanStartEndpoints(IOptions<PhotoStorageOptions> options, ScanRunner runner, IPhotoFileSystem files, IImageAnalyzer analyzer) { _options = options; _runner = runner; _files = files; _analyzer = analyzer; }
 
     /// <summary>POST /api/scan/start: starts a scan of the folders asked for, and says what it is known by.</summary>
     public async Task<ApiResponse> StartAsync(ApiRequest req, CancellationToken ct)
@@ -37,15 +38,36 @@ internal sealed class ScanStartEndpoints
             return bad;
         }
 
-        if (_runner.Start(request) is not { } instanceId)
-        {
-            var busy = req.CreateResponse(HttpStatusCode.Conflict);
-            await busy.WriteAsJsonAsync(new ErrorAnswer("A scan is already running. Wait for it to finish."), ct);
-            return busy;
-        }
+        if (_runner.Start(request) is not { } instanceId) return await BusyAsync(req, ct);
         var response = req.CreateResponse(HttpStatusCode.Accepted);
         await response.WriteAsJsonAsync(new ScanStartedAnswer(instanceId), ct);
         return response;
+    }
+
+    /// <summary>
+    /// POST /api/scan/waiting: starts reading only the pictures that wait, followed and stopped as a scan is. While the
+    /// system still lacks what reads them nothing starts, and the answer says what it needs.
+    /// </summary>
+    public async Task<ApiResponse> ReadWaitingAsync(ApiRequest req, CancellationToken ct)
+    {
+        if (!RequestGuard.Allows(req.Headers)) return req.CreateResponse(HttpStatusCode.Unauthorized);
+        if (_analyzer.Missing is { } missing)
+        {
+            var notYet = req.CreateResponse(HttpStatusCode.OK);
+            await notYet.WriteAsJsonAsync(new ReadingWaitingAnswer(null, WaitingNames.Of(missing)), ct);
+            return notYet;
+        }
+        if (_runner.StartReadingWaiting() is not { } instanceId) return await BusyAsync(req, ct);
+        var response = req.CreateResponse(HttpStatusCode.Accepted);
+        await response.WriteAsJsonAsync(new ReadingWaitingAnswer(instanceId, null), ct);
+        return response;
+    }
+
+    private static async Task<ApiResponse> BusyAsync(ApiRequest req, CancellationToken ct)
+    {
+        var busy = req.CreateResponse(HttpStatusCode.Conflict);
+        await busy.WriteAsJsonAsync(new ErrorAnswer("A scan is already running. Wait for it to finish."), ct);
+        return busy;
     }
 
     /// <summary>POST /api/scan/stop/{instanceId}: stops that scan, keeping what it has read; 404 when it is not running.</summary>

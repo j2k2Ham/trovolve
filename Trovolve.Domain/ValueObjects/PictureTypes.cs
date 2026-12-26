@@ -20,6 +20,7 @@ public static class PictureTypes
     public static string ExtensionOf(string type) => type switch
     {
         "public.heic" => ".HEIC",
+        "public.heif" => ".HEIF",
         "public.png" => ".PNG",
         "public.tiff" => ".TIF",
         "com.compuserve.gif" => ".GIF",
@@ -31,6 +32,7 @@ public static class PictureTypes
     public static string MimeOf(string type) => type switch
     {
         "public.heic" => "image/heic",
+        "public.heif" => "image/heif",
         "public.png" => "image/png",
         "public.tiff" => "image/tiff",
         "com.compuserve.gif" => "image/gif",

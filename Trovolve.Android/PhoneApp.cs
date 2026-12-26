@@ -1,3 +1,4 @@
+using System.Reflection;
 using Android.Content;
 using Android.OS;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,6 +8,7 @@ using Trovolve.Api.Http;
 using Trovolve.Application.Changes;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Scanning.Interfaces;
+using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
 using Trovolve.Infrastructure.Library;
 using Trovolve.Infrastructure.Transfer;
@@ -48,7 +50,8 @@ public static class PhoneApp
                 new GoogleCodeScanner(), new MdnsComputerFinder(), new AndroidDevice(context), new AndroidNotifier(context), new AndroidShareSheet(context),
                 new KeystoreVaultKeys(context), new DeviceUnlocker(), new AndroidWidgets(context), new KeystoreLocationSecrets(context), new WebSignIn(),
                 $"{Build.Manufacturer} {Build.Model}".Trim(),
-                vaultFolder: Path.Combine(context.NoBackupFilesDir!.AbsolutePath, "Hidden"))
+                vaultFolder: Path.Combine(context.NoBackupFilesDir!.AbsolutePath, "Hidden"),
+                account: new(new KeystoreAccountSecrets(context), AccountOptions.BuiltIn(typeof(PhoneApp).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())))
             .AddTrovolveApi()
             .AddSingleton(ProgramInfo.From(typeof(PhoneApp).Assembly, "android"))
             .AddSingleton(Dev)

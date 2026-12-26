@@ -1,0 +1,4 @@
+# Which Neon project and branch this copy is linked to.
+.neon
+node_modules/
+.env*

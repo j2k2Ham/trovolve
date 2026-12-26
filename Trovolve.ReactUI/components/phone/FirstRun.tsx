@@ -3,18 +3,19 @@ import { Loading } from '../Loading';
 import { appIconUrl } from '../../lib/apiBase';
 import { BACKUP_NOTE, useBackupNote } from '../../lib/backupNote';
 import {
-  askForPhotos, buyPlan, confirmPairing, enterPairingCode, libraryRoot, openPhotoSettings, scanPairing, startScan, stopPairing, useAbout, useFound, usePairing, usePhotoAccess, usePlan,
+  askForPhotos, confirmPairing, enterPairingCode, libraryRoot, openPhotoSettings, scanPairing, startScan, stopPairing, useAbout, useFound, usePairing, usePhotoAccess, usePlan,
 } from '../../lib/apiClient';
 import { formatBytes } from '../../lib/format';
 import { saveLastScan } from '../../lib/lastScan';
-import { forSale, NOT_FOR_SALE, offeredPlans } from '../../lib/plan';
+import { offeredPlans } from '../../lib/plan';
 import { downloadLine, usePhone } from '../../lib/phone';
-import type { FindingsDto, PlanDto, PlanKind, ScanProgressSnapshotDto } from '../../types';
+import type { FindingsDto, PlanKind, ScanProgressSnapshotDto } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { TrovolveWordmark } from '../TrovolveBrand';
 import { PhoneButton } from './Controls';
 import { BackupIcon, CheckIcon, CleanUpIcon, CloseIcon, DoneIcon, LibraryIcon } from './Icons';
-import { boughtSaid, PlanCard } from './ProSheet';
+import { PlanCard } from './ProSheet';
+import { usePurchase } from './Purchase';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
@@ -426,28 +427,14 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
   // None before the plan is known, a moment at most.
   const plans = plan ? offeredPlans(plan, false) : [];
   const [chosen, setChosen] = useState<PlanKind>('yearly');
-  const [busy, setBusy] = useState(false);
+  const { busy, buy, screen } = usePurchase({ notify, onBought: onDone, onLater: onDone });
   const selected = plans.find(p => p.kind === chosen) ?? plans.at(0);
   const freed = (found?.items ?? []).reduce((n, f) => n + f.bytes, 0);
   const computer = paired?.stage === 'paired' && paired.other ? paired.other : 'your computer';
 
-  async function buy(offered: PlanDto, kind: PlanKind) {
-    if (!forSale(offered)) { notify(NOT_FOR_SALE, 'info'); return; }
-    setBusy(true);
-    try {
-      const result = await buyPlan(kind);
-      if (result.outcome === 'bought') { notify(boughtSaid(kind), 'ok'); onDone(); }
-      else if (result.outcome === 'pending') { notify('The purchase is waiting for approval. Pro turns on once it is approved.', 'info'); onDone(); }
-    } catch (e) {
-      notify(said(e), 'error');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <Cover label="Trovolve Pro" foot={<>
-      {plan && selected && <PhoneButton disabled={busy} onClick={() => void buy(plan, selected.kind)}>{selected.button}</PhoneButton>}
+      {plan && selected && <PhoneButton disabled={busy} onClick={() => buy(plan, selected.kind)}>{selected.button}</PhoneButton>}
       <PhoneButton kind="text" disabled={busy} onClick={onDone}>Continue with Free</PhoneButton>
       {selected && <p className="px-2 text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>}
     </>}>
@@ -466,6 +453,7 @@ function Offer({ notify, onDone }: { readonly notify: Notify; onDone(): void }) 
           {plans.map(p => <PlanCard key={p.kind} plan={p} on={p === selected} onChoose={() => setChosen(p.kind)} />)}
         </div>
       </div>
+      {screen}
     </Cover>
   );
 }

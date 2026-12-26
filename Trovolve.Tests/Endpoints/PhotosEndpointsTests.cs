@@ -96,7 +96,7 @@ public sealed class PhotosEndpointsTests : IDisposable
     {
         var photo = await AddAsync("IMG_1.HEIC", ct);
         _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ImageAnalysis(4, 3, "HEIC", null, 0, [], [1, 2]));
+            .ReturnsAsync(new ImageAnalysis(4, 3, "HEIC", null, 0, [], [1, 2], "Stand-in"));
 
         var response = await _api.GetThumbnailAsync(Http.Get("t"), Id(photo), ct);
 
@@ -229,7 +229,7 @@ public sealed class PhotosEndpointsTests : IDisposable
 
         var uncached = await AddAsync("IMG_2.JPG", ct, contentHash: "H2");
         _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
-            .Returns(() => { Moved(uncached); return Task.FromResult(new ImageAnalysis(4, 3, "JPEG", null, 0, [], [1, 2])); });
+            .Returns(() => { Moved(uncached); return Task.FromResult(new ImageAnalysis(4, 3, "JPEG", null, 0, [], [1, 2], "Stand-in")); });
         await Assert.That((await _api.GetThumbnailAsync(Http.Get("t"), Id(uncached), ct)).StatusCode).IsEqualTo(HttpStatusCode.OK);
 
         // A video is read a piece at a time, each read as short as the disk allows; the same opening serves it.

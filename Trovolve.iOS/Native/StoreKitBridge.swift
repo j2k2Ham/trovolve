@@ -46,34 +46,39 @@ public func trovolve_store_products(_ ids: UnsafePointer<CChar>, _ id: Int, _ do
     }
 }
 
-/// What the person has bought and still has, checked by the App Store's own signature.
+/// What the person has bought and still has, checked by the App Store's own signature, which goes along for the account's server.
 @_cdecl("trovolve_store_purchases")
 public func trovolve_store_purchases(_ id: Int, _ done: TrovolveAnswer) {
     Task {
         var bought: [[String: Any]] = []
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result, transaction.revocationDate == nil else { continue }
-            var item: [String: Any] = ["id": transaction.productID, "bought": transaction.purchaseDate.timeIntervalSince1970, "trial": transaction.offerType == .introductory]
+            var item: [String: Any] = ["id": transaction.productID, "bought": transaction.purchaseDate.timeIntervalSince1970, "trial": transaction.offerType == .introductory, "signed": result.jwsRepresentation]
             if let expires = transaction.expirationDate { item["expires"] = expires.timeIntervalSince1970 }
             // Cancelled, a subscription stays until it ends without renewing: the vault is put back then.
-            if let status = await transaction.subscriptionStatus, case .verified(let renewal) = status.renewalInfo { item["renews"] = renewal.willAutoRenew }
+            if let status = await transaction.subscriptionStatus, case .verified(let renewal) = status.renewalInfo {
+                item["renews"] = renewal.willAutoRenew
+                item["signedRenewal"] = status.renewalInfo.jwsRepresentation
+            }
             bought.append(item)
         }
         answer(done, id, ["ok": true, "purchases": bought])
     }
 }
 
-/// Puts the App Store's own sheet for buying a product in front of the person, and answers once it has gone.
+/// Puts the App Store's own sheet for buying a product in front of the person, and answers once it has gone. The App
+/// Store keeps the account's id with the purchase; it is empty where there are no accounts.
 @_cdecl("trovolve_store_buy")
-public func trovolve_store_buy(_ productId: UnsafePointer<CChar>, _ id: Int, _ done: TrovolveAnswer) {
+public func trovolve_store_buy(_ productId: UnsafePointer<CChar>, _ account: UnsafePointer<CChar>, _ id: Int, _ done: TrovolveAnswer) {
     let wanted = String(cString: productId)
+    let options: Set<Product.PurchaseOption> = UUID(uuidString: String(cString: account)).map { [.appAccountToken($0)] } ?? []
     Task {
         do {
             guard let product = try await Product.products(for: [wanted]).first else {
                 answer(done, id, ["ok": false, "error": "The App Store does not sell that plan here."])
                 return
             }
-            switch try await product.purchase() {
+            switch try await product.purchase(options: options) {
             case .success(.verified(let transaction)):
                 await transaction.finish()
                 answer(done, id, ["ok": true, "outcome": "bought"])

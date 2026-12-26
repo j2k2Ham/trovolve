@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Trovolve.Application.Accounts;
 using Trovolve.Api;
 using Trovolve.Api.About;
 using Trovolve.Api.Hosting;
@@ -11,7 +12,7 @@ using Trovolve.Application.Locations;
 using Trovolve.Application.Organizing;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
-using Trovolve.Desktop.Imaging;
+
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
@@ -43,7 +44,7 @@ public sealed class LocationsTests : IDisposable
     public LocationsTests()
     {
         _phone = new ServiceCollection()
-            .AddTrovolvePhone(_library, new FakePhotoAccess(), new MagickImageAnalyzer(), In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(),
+            .AddTrovolvePhone(_library, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(),
                 new FakeComputerFinder(), _device, new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), _secrets, _signIn,
                 "Jamie's iPhone", In("Photo Library"), new TcpTransferListener(0), network: new FakeNetwork())
             .AddTrovolveApi()
@@ -250,6 +251,27 @@ public sealed class LocationsTests : IDisposable
         await SaysAsync("POST", $"locations/{plain}/remove", HttpStatusCode.NoContent, null, ct);
         await Assert.That(_secrets.Kept.ContainsKey(plain)).IsFalse();
         await SaysAsync("POST", "locations/onedrive/remove", HttpStatusCode.Conflict, "Only a location added by Connect to server is removed.", ct);
+    }
+
+    [Test]
+    public async Task Signed_Out_Of_The_Account_The_Others_Rest_And_Are_On_Again_Once_Signed_In(CancellationToken ct)
+    {
+        var server = new FakeAccountServer { Plan = new(new(PlanTier.Pro, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddYears(1)), "App Store") };
+        var account = new AccountSignIn(server, new MemoryAccountSecrets(), new MemoryPairs("0123456789abcdef0123456789abcdef"), new AccountDeviceKind("phone", "iPhone"), NullLogger<AccountSignIn>.Instance);
+        var plans = new MemoryPlanStore();
+        var plan = TestPlans.Subscription(new PlanParts { App = _app, Store = plans, Account = new AccountPlan(account, plans, new TestClock(), NullLogger<AccountPlan>.Instance, _app) });
+        var locations = new BackupLocations(Store, _secrets, _folders, _accounts, _signIn, _phone.GetRequiredService<PhoneBackup>(), _phone.GetRequiredService<IBackupLedger>(),
+            _phone.GetRequiredService<OrganizeLibrary>(), _phone.GetRequiredService<IPhotoFileSystem>(), (IPhotoChangesTogether)_phone.GetRequiredService<IPhotoFileSystem>(),
+            plan, _phone.GetRequiredService<DailyRemovals>(), _device, In("Photo Library"), new TestClock(), NullLogger<BackupLocations>.Instance);
+        async Task<string> OnAsync() => string.Join(",", (await locations.StateAsync(ct)).Locations.Where(l => l.On).Select(l => l.Id));
+        await PairedAsync(ct);
+        await account.SignInAsync("jo@example.com", "123456", ct);
+        await locations.TurnOnAsync("google-drive", ct);
+
+        await account.SignOutAsync(ct);
+        await Assert.That(await OnAsync()).IsEqualTo("computer");
+        await account.SignInAsync("jo@example.com", "123456", ct);
+        await Assert.That(await OnAsync()).IsEqualTo("computer,google-drive");
     }
 
     // Connect to server's check against this folder; what it said, or nothing when it passed.

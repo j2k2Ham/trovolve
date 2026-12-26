@@ -89,7 +89,7 @@ export const GUIDE: GuideTopic[] = [
     title: 'Scanning for duplicates',
     summary: 'Choosing the folders, starting a scan, and what happens while it runs.',
     go: { label: 'Go to the scan screen', place: 'scan' },
-    keywords: ['rescan', 'search', 'find copies', 'folder', 'drive', 'disk', 'backup folder', 'subfolders'],
+    keywords: ['rescan', 'search', 'find copies', 'folder', 'drive', 'disk', 'backup folder', 'subfolders', 'after an update', 'read again'],
     sections: [
       {
         steps: [
@@ -104,8 +104,16 @@ export const GUIDE: GuideTopic[] = [
         heading: 'While it runs',
         text: [
           'The screen shows how far the scan has got, how many files are done and roughly how long is left. **Show full log** shows what it is doing, line by line.',
+          'A scan takes in pictures (JPEG, PNG, GIF, BMP, TIFF, WebP and HEIC, whose files may also end in .heif, or in .hif from a camera) and videos (MOV, MP4, M4V and 3GP).',
           'A first scan reads every file, which takes minutes for some thousands of files; HEIC pictures take the longest. Later scans skip every file that has not changed, so they are much quicker.',
           'A scan runs in the background. You can go to Organize meanwhile, and if the page is loaded again it picks the scan up where it is. When the scan finishes, a message says how many groups it found and the results are shown.',
+        ],
+      },
+      {
+        heading: 'After an update that reads pictures in a new way',
+        text: [
+          'Now and then an update of Trovolve reads and measures pictures better than before. A message then says once that the next scan reads every picture again, so it takes about as long as a first scan. Until you scan, Clean up keeps the results you had, and what you marked keep stays marked.',
+          'While any picture is still to be read again, as when that scan is stopped part way, Clean up says how many above its results: “1,240 pictures still to be read again. Scan again to finish.” **Go to the scan screen**, beside it, takes you there. Until the scan is finished some duplicates may be missing, as pictures read the old way and the new way are matched only when they are exact copies.',
         ],
       },
       {
@@ -130,7 +138,7 @@ export const GUIDE: GuideTopic[] = [
       {
         text: [
           'After a scan, the **Duplicates** tab has a group for every picture or video that has copies. The picture on a tile is the **original**: the best copy, the one that stays. The number on the tile, such as +2, is how many copies it has.',
-          'The best copy is the one with the most detail. Between a HEIC and a JPEG of the same picture, the JPEG is kept, because it opens everywhere. A video counts as a copy only when it is the very same file.',
+          'The best copy is the one with the most detail. Between a HEIC and a JPEG of the same picture, the JPEG is kept, because it opens everywhere, except while the HEIC cannot be read on this computer: then the HEIC stays (see **If something looks wrong**). Of an HDR photo (**PQ** or **HLG**) and an ordinary copy as large, the HDR photo is kept. A video counts as a copy only when it is the very same file.',
         ],
       },
       {
@@ -475,7 +483,7 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Trovolve Pro',
         tips: [
           'Pro has no daily limit. It is bought in Trovolve on an iPhone, iPad or Android phone, not on a computer.',
-          'One purchase covers Trovolve on your phone, tablet and computer. This computer learns of it from the phone the next time the phone backs up here, and the plan beside the menu then says **Trovolve Pro**.',
+          'One purchase covers Trovolve on your phone, tablet and computer. This computer has it once you sign in here, in **Settings**, to the Trovolve account the plan was bought for, or, without signing in, once a phone or tablet on Pro next backs up here. The plan beside the menu then says **Trovolve Pro**.',
           'Moving Organize’s suggested folders, by place or by date, is part of Pro. On the free plan you can still see every suggestion and preview it; **Move** says it is part of Pro. Folders of your own, from files you choose, move on any plan.',
         ],
       },
@@ -495,10 +503,38 @@ export const GUIDE: GuideTopic[] = [
           '**Support** opens beneath itself (or press the right arrow) to show **Errors** and the **Support page**. While there are errors, Support says how many.',
           '**Errors** lists everything that went wrong, with the time, until you clear it. While there are any, a red count shows at the top of the page too.',
           'The **Support page** opens the guide or the errors, and has **Email support**: an email to Trovolve’s support with its version and your system already in it, and the last three errors, if any. **Copy details** copies the same, for a message written elsewhere. Beside them are answers to common questions.',
-          '**Settings** has the switch for the second question before moving files to the Recycle Bin, **Continue where you left off**, and **Distances**: miles, or kilometers, for Organize and its map. Settings are kept in this browser.',
+          '**Settings** has your **Account**, the switch for the second question before moving files to the Recycle Bin, **Continue where you left off**, and **Distances**: miles, or kilometers, for Organize and its map. Settings are kept in this browser.',
           '**Continue where you left off** (on unless you turn it off): when Trovolve opens, Clean up shows your last results and Organize your last folder. Turned off, each time Trovolve opens it forgets the last results, as **Clear results** does, and the folders chosen, and starts on the scan screen; your photos are not touched. A reload of the page carries on where it was either way. After your first scan, or the first folder Organize reads, Trovolve asks which you want, once.',
           '**Help** opens this guide.',
           '**About Trovolve** shows the version of Trovolve you are running and who makes it, and holds the support document too, with answers to frequently asked questions (press a question to open its answer) and **Open Support** to reach the Support page, the **Release notes** (what changed in each version, and what is known not to work yet), the **Privacy policy**, the **Terms of use**, and the **Acknowledgements** of what others made that Trovolve uses.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'account',
+    only: COMPUTER,
+    title: 'Your Trovolve account',
+    summary: 'Signing in with an emailed code, a password, Google or Apple, connecting those two, the devices signed in, signing out, and deleting the account.',
+    go: { label: 'Open Settings', place: 'settings' },
+    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'delete account'],
+    sections: [
+      {
+        text: [
+          'The free plan needs no account, and a computer paired with a phone or tablet that has Pro does not need to sign in either. Every other plan belongs to an account, and is on wherever you sign in to it. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Account**, your version of Trovolve has none yet.',
+        ],
+        tips: [
+          '**To sign in**, open **Settings**, type your email address under **Account** and press **Email me a code**. Type the code from the email and press **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If you have no account, this makes one. You must be at least 13.',
+          '**To sign in with a password**, press **Use a password**, type your email address and password, and press **Sign in**. **Create an account** and **Forgot password** both email you a code, with which you set a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?.',
+          '**To sign in with Google or Apple**, press **Continue with Google** or **Continue with Apple**. Their page opens in a new tab: sign in there, then come back to Trovolve. We never see your Google or Apple password. If no tab opens, or you closed it, press the link to their page that Trovolve shows. If you already have an account with the same email address, this opens that one.',
+          '**Google and Apple**, once you are signed in, shows whether each opens your account. **Connect Google** and **Connect Apple** let yours open it even when its email address is another. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. If your Google or Apple Account already opens a Trovolve account of its own, that one becomes part of this one, and the devices signed in to it are signed out. What is connected stays connected until the account is deleted.',
+          '**Add a password…** and **Change password…** do the same for the account you are signed in to. Setting a password signs every other device out. Once your account has a password it is sent no more sign-in codes, and the password can be changed but not taken off again. Google and Apple still work.',
+          '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted.',
+          'You stay signed in when Trovolve closes. A week after you signed in, Trovolve asks you to sign in again before it shows your devices.',
+          'Under your email address is the account’s plan, when it renews or ends, and where it was bought.',
+          '**Sign out…** signs this computer out. A plan of the account stops here until you sign in again. Your photos, backups and settings stay as they are.',
+          '**Delete account…** deletes the account for good and signs every device out. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. Your photos and backups are not touched. A subscription is not cancelled: cancel it on the phone or tablet you bought it on.',
+          'If you signed in with Apple, deleting the account also tells Apple that you no longer do. When Trovolve says that Apple still lists it, as it does for an Apple sign-in you connected, remove it yourself: on your iPhone or other Apple device open Settings, tap your name, then **Sign in with Apple**, choose Trovolve and tap **Delete**.',
         ],
       },
     ],
@@ -508,8 +544,29 @@ export const GUIDE: GuideTopic[] = [
     only: COMPUTER,
     title: 'If something looks wrong',
     summary: 'What the commonest puzzles mean, and what to do about them.',
-    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing'],
+    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'heic', 'iphone photos', 'extension', 'microsoft store', 'unreadable', 'waiting', 'hevc', 'matched by details', 'media feature pack', 'windows n', 'read them now', 'hif', 'heif', 'camera', 'canon', 'sony', 'fujifilm', 'nikon', 'hdr'],
     sections: [
+      {
+        heading: 'Photos from an iPhone cannot be read on Windows',
+        text: [
+          'iPhones save photos as HEIC, which Windows reads only with **HEVC Video Extensions**, made by Microsoft. Many newer PCs have it already; where one does not, the Microsoft Store sells it for $0.99. A Mac reads HEIC as it is.',
+          'Until it is there, those photos wait. Above its results Clean up says how many (“212 iPhone photos are waiting for HEVC Video Extensions.”), with **Get it from the Microsoft Store**. A tile in Clean up, the comparison window, Organize and Phones says **Waiting for HEVC Video Extensions** where the photo would be.',
+          'Exact copies of a photo that waits are still found, and are in **Delete all duplicates**. So is a JPEG made from it on an iPhone or iPad: Trovolve cannot compare what the two show, but both files name the same shot and say that neither was edited since. The review then says **Matched by details**, and the HEIC is the one that stays. Until it is read, a smaller copy of that JPEG may not be found. A photo that waits is never shown among similar shots, blurry shots or bursts, as Trovolve cannot see what is in it. Organize still sorts it by its date and place.',
+          'Once the extension is installed, choose **Read them now** beside that line. Only the photos that wait are read, not your whole library again: a screen shows how far it has got, and **Stop** ends it, keeping what was read. Your results then come back with those photos among them, and a message says how many were read. One that has been moved or deleted since your last scan is passed over; scan again to find it.',
+          'If the extension is still missing, a message says so and nothing changes. Windows may not give a new extension to a program that is already open; Clean up then says to close Trovolve and open it again.',
+          'An edition of Windows with N in its name comes without media features. Clean up then says to add its **Media Feature Pack** first, in Windows Settings under **Optional features**, and to restart.',
+          'A few HEIC pictures, such as one with see-through parts, need **HEIF Image Extensions** too, free from the Microsoft Store; the scan’s log says so. Once that is installed, tick **Start over** before you scan, as a scan otherwise skips a file it could not read until the file changes. A damaged photo is not one that waits: the log names it as one that could not be decoded.',
+          'WebP and AVIF pictures need extensions of their own, **Webp Image Extensions** and **AV1 Video Extension**, which the log names the same way.',
+        ],
+      },
+      {
+        heading: 'Photos from a camera (.HIF)',
+        text: [
+          'Canon, Sony, Fujifilm, Nikon and other cameras can save photos as HEIF, whose files end in .HIF. Trovolve scans, matches and shows them like any other photo. On Windows they need **HEVC Video Extensions**, as an iPhone’s do.',
+          'An HDR photo (one a camera saved in **PQ** or **HLG**) is shown and compared with its light brought down to what an ordinary screen shows, so it may look a little different from the JPEG the camera saved beside it. The two are then usually found as **similar shots**, for you to choose between. Where they match as copies and are the same size, the HDR photo is kept, and the review says “Kept: the HDR version.” The file itself is never changed.',
+          'On Windows a few HDR photos saved in an unusual way, such as one with see-through parts, cannot be read. They count as unreadable and stay where they are, and the scan’s log says why.',
+        ],
+      },
       {
         heading: 'A card with Trovolve’s mark stays on the screen',
         text: [
@@ -868,7 +925,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'Clean up',
     summary: 'Swipe to clean, a set of photos a day; what Find finds, from copies and similar shots to large videos, screenshots, bursts and blurry shots; compressing videos; Free up space and low-storage alerts.',
-    keywords: ['duplicates', 'copies', 'copy', 'same photo', 'twice', 'dupes', 'similar', 'burst', 'compare', 'keep', 'original', 'free space', 'scan again', 'swipe', 'streak', 'daily', 'tinder', 'left', 'right',
+    keywords: ['duplicates', 'copies', 'copy', 'same photo', 'twice', 'dupes', 'similar', 'burst', 'compare', 'keep', 'original', 'free space', 'scan again', 'after an update', 'read again', 'swipe', 'streak', 'daily', 'tinder', 'left', 'right',
       'screenshot', 'large videos', 'big videos', 'blur', 'out of focus', 'whatsapp', 'telegram', 'storage', 'full', 'space', 'compress', 'shrink', 'smaller', 'hevc',
       'notification', 'alert', 'running out'],
     sections: [
@@ -1002,6 +1059,9 @@ export const GUIDE: GuideTopic[] = [
           'At the top of **Duplicates**, **Delete all duplicates** deletes every copy in every group, keeping the best copy of each, after a question saying how many go and how much they take.',
           'Similar shots are different pictures, so they are never deleted all at once: go through them a group at a time.',
           'The foot of Clean up says when Trovolve last read your library, and **Scan again** reads it again. A scan reads only what has changed since.',
+          'A scan takes in every picture and video in your library, a camera’s HEIF photos (.HIF) among them.',
+          'Now and then an update of Trovolve reads pictures in a new way. A message then says once that the next scan reads every picture again, so it takes longer. Until then Clean up keeps the results you had, and what you marked keep stays marked.',
+          'While any picture is still to be read again, as when that scan is stopped part way, Clean up says how many at its top, with **Scan again** to finish. Until then some duplicates may be missing.',
         ],
       },
       {
@@ -1355,7 +1415,10 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Trovolve Pro',
         tips: [
-          'Pro removes and backs up as many as you like each day, backs up to cloud storage and your own servers as well as your computer, backs up automatically, and organizes by place and date, with trip folders on your computer. One purchase covers every device signed in to the same store account, and the computers you pair with them; a computer learns of it the next time this device backs up to it.',
+          'Pro removes and backs up as many as you like each day, backs up to cloud storage and your own servers as well as your computer, backs up automatically, and organizes by place and date, with trip folders on your computer. One purchase covers every phone, tablet and computer signed in to your Trovolve account, and the computers you pair with them; a paired computer learns of it the next time this device backs up to it.',
+          'A plan belongs to your Trovolve account. If you are not signed in when you choose one, Trovolve asks you to sign in first, then carries on. If your account has a plan already, it is on as soon as you sign in, and nothing is bought. **Sign in**, under the plans in Subscription, turns on a plan you have already. Where your version of Trovolve has no accounts, a plan belongs to your store account instead.',
+          'A plan bought in the other store, on an iPhone for an Android phone or the other way round, is on here too. Subscription says where it was bought, and it is changed or cancelled there.',
+          'If Subscription says you have bought a plan and it is not on, it says why: this device is not signed in (tap **Sign in**), the plan belongs to another Trovolve account (sign out in Settings, then sign in to that one), or Trovolve could not reach your account, which it tries again by itself.',
           'The plans: **Yearly**, with a 7-day free trial, and **Monthly**. **Family yearly** and **Family monthly** cover up to 6 people. A yearly plan says how much it saves over paying monthly. Prices are the store’s own, in your currency.',
           '**Settings** shows your plan at the top; tap it for **Subscription**, with what each plan includes, the free removals left today, and the plans. Every **Get Pro** opens Subscription too, saying why when it was for something only Pro does, and carrying on with it once Pro is on.',
           'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, 5 days before each renewal of a plan paid monthly, and 10 days before each renewal of one paid yearly. **Remind me 2 days before it ends** on a trial, or **Remind me … days before it renews** on a paid plan, in Subscription, turns it off or on again, as **Trial ending** and **Plan renewal** do under **Notifications** in Settings.',
@@ -1387,9 +1450,10 @@ export const GUIDE: GuideTopic[] = [
       {
         tips: [
           'Your plan, at the top, opens **Subscription**.',
+          '**Trovolve account** says who is signed in, or **Not signed in**, and opens **Account**. If it is not there, your version of Trovolve has no accounts yet.',
           '**Locations**: your computer (paired, with its backup folder, or **Not paired yet**: tap it to connect one), Google Drive, OneDrive and Dropbox, each with a switch, and **Connect to server…** to add a server of your own. Tap one for its own page. With Pro, **Safe to delete**: **Checked on** any location, or on 2.',
           '**Theme**: **Auto** follows the phone’s own light or dark setting; **Dark** or **Light** keeps one. **Distances**: miles or kilometers, for Organize and for how far from home trips begin. **Trips**: **Home**, your town and how far from it trips begin.',
-          '**Notifications**: what Trovolve can remind you of, each with a box for **Push** (a notification on this device, which comes even while Trovolve is closed), and for **Email** and **Text**, which come later with a Trovolve account. **Trial ending**, 2 days before a free trial ends; **Plan renewal**, 5 days before the monthly plan renews and 10 before a yearly one; **Swipe to clean**, each day at the **Reminder time** you choose, unless you swiped that day; **Low storage**, when less than a tenth of the storage is free, at most once a week. The first one you turn on, the phone asks whether Trovolve may send notifications.',
+          '**Notifications**: what Trovolve can remind you of, each with a box for **Push** (a notification on this device, which comes even while Trovolve is closed), and for **Email** and **Text**, which are not available yet. **Trial ending**, 2 days before a free trial ends; **Plan renewal**, 5 days before the monthly plan renews and 10 before a yearly one; **Swipe to clean**, each day at the **Reminder time** you choose, unless you swiped that day; **Low storage**, when less than a tenth of the storage is free, at most once a week. The first one you turn on, the phone asks whether Trovolve may send notifications.',
           '**Photo access** says what Trovolve may see, and opens the phone’s own settings for Trovolve to change it. **Scan again** reads your library again.',
           '**Trovolve Removed**, while anything still waits there from before, says how much, and **Move to …** sends it to where the phone keeps deleted photos for 30 days.',
           '**Recently moved** lists what can still be undone.',
@@ -1413,6 +1477,49 @@ export const GUIDE: GuideTopic[] = [
     ],
   },
   {
+    id: 'phone-account',
+    only: PHONES,
+    title: 'Your Trovolve account',
+    summary: 'Signing in with an emailed code, a password, Google or Apple, the devices signed in, signing out, and deleting the account.',
+    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'too many devices', 'three devices', 'delete account'],
+    sections: [
+      {
+        text: [
+          'The free plan needs no account. Every other plan, the free trial too, belongs to one, and is on wherever you sign in to it. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Trovolve account**, your version of Trovolve has none yet.',
+        ],
+        tips: [
+          '**To sign in**, open **Settings**, tap **Trovolve account**, type your email address and tap **Email me a code**. Type the code from the email and tap **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If you have no account, this makes one. You must be at least 13.',
+          '**To sign in with a password**, tap **Use a password**, type your email address and password, and tap **Sign in**. **Create an account** and **Forgot password** both email you a code, with which you set a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?.',
+        ],
+      },
+      {
+        only: IOS,
+        tips: [
+          '**To sign in with Google or Apple**, tap **Continue with Google** or **Continue with Apple**. iOS asks whether Trovolve may use the web site to sign in: tap **Continue**. Their page opens over Trovolve, and closes by itself once you have signed in; close it yourself to give up. For Apple, iOS can show its own panel instead, where Face ID, Touch ID or your passcode is enough. We never see your Google or Apple password. If you already have an account with the same email address, this opens that one.',
+        ],
+      },
+      {
+        only: ANDROID,
+        tips: [
+          '**To sign in with Google or Apple**, tap **Continue with Google** or **Continue with Apple**. Their page opens over Trovolve, and closes by itself once you have signed in; close it yourself to give up. We never see your Google or Apple password. If you already have an account with the same email address, this opens that one.',
+        ],
+      },
+      {
+        tips: [
+          '**Choose what to sign out** shows when your account is already signed in on as many phones and tablets as it can be. Tap **Sign out** beside one of them, and this device is signed in in its place. Nothing on the other device is deleted. Computers do not count.',
+          '**Google and Apple**, once you are signed in, shows whether each opens your account. **Connect Google** and **Connect Apple** let yours open it even when its email address is another. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. If that Google or Apple sign-in already opens a Trovolve account of its own, that one becomes part of this one, and the devices signed in to it are signed out. What is connected stays connected until the account is deleted.',
+          '**Add a password…** and **Change password…** set a password with a code we email you. Setting one signs every other device out. Once your account has a password it is sent no more sign-in codes, and the password can be changed but not taken off again. Google and Apple still work.',
+          '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted.',
+          'You stay signed in when Trovolve closes. A week after you signed in, Trovolve asks you to sign in again before it shows your devices.',
+          'Under your email address is the account’s plan, when it renews or ends, and the store it was bought in.',
+          '**Sign out…** signs this device out. A plan of the account stops here until you sign in again. Your photos, backups and settings stay as they are, and so does what is in Hidden.',
+          '**Delete account…** deletes the account for good and signs every device out. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. Your photos and backups are not touched. A subscription is not cancelled: cancel it in the store you bought it from.',
+          'If you signed in with Apple, deleting the account also tells Apple that you no longer do. When Trovolve says that Apple still lists it, as it does for an Apple sign-in you connected, remove it yourself: on your iPhone or other Apple device open Settings, tap your name, then **Sign in with Apple**, choose Trovolve and tap **Delete**.',
+        ],
+      },
+    ],
+  },
+  {
     id: 'phone-trouble',
     only: PHONES,
     title: 'If something looks wrong',
@@ -1429,6 +1536,20 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Clean up misses copies',
         text: [
           'With access to only some photos, Trovolve checks only those. Allow them all, or **Choose more** in Library. **Scan again**, in Settings, then reads the library again.',
+        ],
+      },
+      {
+        heading: 'A very large picture counts as unreadable',
+        only: IOS,
+        text: [
+          'A picture of more than 100 megapixels, such as a scan or a panorama made in another app, takes more memory than your phone gives Trovolve. It stays where it is, and exact copies of it are still found. Every photo your phone’s own camera takes is smaller than that.',
+        ],
+      },
+      {
+        heading: 'An HDR photo from a camera looks different here',
+        only: IOS,
+        text: [
+          'A photo a camera saved in **PQ** or **HLG** is shown and compared as your phone brings its light down to an ordinary screen’s, so it may look a little different from the JPEG the camera saved beside it. The two are then usually found as **similar shots**, for you to choose between. Where they match as copies and are the same size, the HDR photo is kept. The file itself is never changed.',
         ],
       },
       {

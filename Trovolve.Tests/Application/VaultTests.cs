@@ -13,7 +13,8 @@ using Trovolve.Application.Organizing;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
 using Trovolve.Application.Vault;
-using Trovolve.Desktop.Imaging;
+using Trovolve.Domain.Configuration;
+using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
@@ -73,17 +74,22 @@ public sealed class VaultTests : IDisposable
         public readonly ServiceProvider Services;
         private readonly ApiRouter _router;
 
-        public Phone(string data, string name)
+        /// <param name="data">The phone's own folder.</param>
+        /// <param name="name">What it is called.</param>
+        /// <param name="accounts">The accounts it can sign in to; none unless given.</param>
+        public Phone(string data, string name, FakeAccountServer? accounts = null)
         {
             Root = Path.Combine(data, "Photo Library");
-            Services = new ServiceCollection()
-                .AddTrovolvePhone(Library, new FakePhotoAccess(), new MagickImageAnalyzer(), Path.Combine(data, "Documents"), Path.Combine(data, "Caches"), new FakeAdvertiser(), App,
-                    new FakeCodeScanner(), Computers, new FakeDevice(), new FakeNotifier(), new FakeShareSheet(), Keys, Unlocker, Widgets, new MemoryLocationSecrets(), new FakeWebSignIn(), name, Root, new TcpTransferListener(0))
+            var services = new ServiceCollection()
+                .AddTrovolvePhone(Library, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, Path.Combine(data, "Documents"), Path.Combine(data, "Caches"), new FakeAdvertiser(), App,
+                    new FakeCodeScanner(), Computers, new FakeDevice(), new FakeNotifier(), new FakeShareSheet(), Keys, Unlocker, Widgets, new MemoryLocationSecrets(), new FakeWebSignIn(), name, Root, new TcpTransferListener(0),
+                    account: accounts is null ? null : new PhoneAccount(new MemoryAccountSecrets(), new AccountOptions()))
                 .AddTrovolveApi()
                 .AddSingleton(new ProgramInfo("iphone", "1.2.0.57", () => "notices"))
                 .AddStandInStores()
-                .AddSingleton<TimeProvider>(new TestClock())
-                .BuildServiceProvider();
+                .AddSingleton<TimeProvider>(new TestClock());
+            if (accounts is not null) services.AddSingleton<IAccountServer>(accounts).AddSingleton<IPairingStore>(new MemoryPairs("0123456789abcdef0123456789abcdef"));
+            Services = services.BuildServiceProvider();
             _router = Services.GetRequiredService<TrovolveRoutes>().Router;
         }
 
@@ -458,7 +464,8 @@ public sealed class VaultTests : IDisposable
         {
             await channel.SendAsync(new JsonObject { ["t"] = "file", ["size"] = wrong == "more" ? 2 : bytes.Length }, ct);
             await channel.SendDataAsync(wrong == "damaged" ? "SEALED"u8.ToArray() : bytes, ct);
-            await channel.SendAsync(new JsonObject { ["t"] = "end", ["sha256"] = wrong == "end" ? new string('0', 64) : sha }, ct);
+            // One already found wrong has made the phone hang up, so there may be nobody left to tell.
+            if (wrong is "end" or "well") await channel.SendAsync(new JsonObject { ["t"] = "end", ["sha256"] = wrong == "end" ? new string('0', 64) : sha }, ct);
         }
         if (wrong == "well")
         {
@@ -547,7 +554,7 @@ public sealed class VaultTests : IDisposable
         var app = new FakeAppStore();
         var root = Path.Combine(In("Pixel"), "Phone");
         using var services = new ServiceCollection()
-            .AddTrovolveAndroid(store, new FakePhotoAccess(), new MagickImageAnalyzer(), In("files"), In("cache"), new FakeAdvertiser(), app, new FakeCodeScanner(), new FakeComputerFinder(),
+            .AddTrovolveAndroid(store, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("files"), In("cache"), new FakeAdvertiser(), app, new FakeCodeScanner(), new FakeComputerFinder(),
                 new FakeDevice { Kind = "Android phone" }, new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Pixel 8", root, new TcpTransferListener(0), vaultFolder: In("nobackup"))
             .AddTrovolveApi()
             .AddSingleton(new ProgramInfo("android", "1.2.0.57", () => "notices"))
@@ -681,6 +688,30 @@ public sealed class VaultTests : IDisposable
     }
 
     [Test]
+    public async Task Signing_Out_Of_The_Account_Leaves_What_Is_Hidden_Where_It_Is(CancellationToken ct)
+    {
+        var accounts = new FakeAccountServer { Plan = new(new(PlanTier.Pro, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddYears(1)), "App Store") };
+        var phone = new Phone(In("Jo's iPhone"), "Jo's iPhone", accounts);
+        _phones.Add(phone);
+        Library(phone);
+        Task SignInAsync() => phone.JsonAsync("POST", "account/sign-in", ct, new { email = "jo@example.com", code = "123456" });
+        async Task<int?> EndedAsync() => (await phone.JsonAsync("POST", "vault/end", ct)).GetProperty("returned") is { ValueKind: JsonValueKind.Number } back ? back.GetInt32() : null;
+        await SignInAsync();
+        await phone.JsonAsync("POST", "vault/on", ct);
+        await phone.HiddenAsync(ct, "IMG_0001.JPG", "IMG_0002.JPG");
+
+        // The free plan, as the page has it, but nothing says that Pro is over.
+        await phone.JsonAsync("POST", "account/sign-out", ct);
+        await Assert.That((await phone.JsonAsync("GET", "plan", ct)).GetProperty("tier").GetString()).IsEqualTo("free");
+        await Assert.That((await EndedAsync(), (await phone.JsonAsync("GET", "vault", ct)).GetProperty("count").GetInt32())).IsEqualTo((null, 2));
+
+        // Signed in again, and the account says it has no plan any more.
+        accounts.Plan = null;
+        await SignInAsync();
+        await Assert.That(await EndedAsync()).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task Put_Back_Stopped_By_A_Damaged_Item_Says_How_Many_Before_It_Are_Back(CancellationToken ct)
     {
         Library(_phone);
@@ -711,7 +742,7 @@ public sealed class VaultTests : IDisposable
         var vaultFiles = new MemoryVaultFiles();
         var s = _phone.Services;
         var files = s.GetRequiredService<PhotoLibraryFileSystem>();
-        var vault = new HiddenVault(_phone.Keys, _phone.Unlocker, vaultFiles, files, files, files, s.GetRequiredService<OrganizeLibrary>(), new MagickImageAnalyzer(), files,
+        var vault = new HiddenVault(_phone.Keys, _phone.Unlocker, vaultFiles, files, files, files, s.GetRequiredService<OrganizeLibrary>(), MagickPictureDecoder.Analyzer, files,
             s.GetRequiredService<IPhotoRepository>(), s.GetRequiredService<IThumbnailStore>(), s.GetRequiredService<Subscription>(), s.GetRequiredService<DailyRemovals>(),
             s.GetRequiredService<PhoneBackup>(), _phone.Root, new TestClock());
         await vault.UnlockAsync(ct);

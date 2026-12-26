@@ -1,14 +1,16 @@
 // Makes what the self-check needs in a simulator's library beside the photos iphone.yml makes: a short video with a
-// place and a camera in it, a photo dated on a camera's default day, and two photos ten minutes apart, one with a place.
+// place and a camera in it, a photo dated on a camera's default day, two photos ten minutes apart, one with a place, and
+// two of 48 megapixels, which an iPhone's main camera takes at most: they show what memory a scan needs.
 // Run with `swift SelfCheckSamples.swift <folder>`; no part of the app.
 import AVFoundation
 import ImageIO
 
 let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 
-/// A JPEG of one colour with a square in it, taken when and where said.
-func photo(_ name: String, taken: String, shade: CGFloat, at place: (Double, Double)?) {
-    let context = CGContext(data: nil, width: 640, height: 480, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+/// A photo of one colour with a square in it, taken when and where said: a JPEG, or a HEIC when its name says so.
+func photo(_ name: String, taken: String, shade: CGFloat, at place: (Double, Double)?, scale: CGFloat = 1) {
+    let context = CGContext(data: nil, width: Int(640 * scale), height: Int(480 * scale), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    context.scaleBy(x: scale, y: scale)
     context.setFillColor(CGColor(red: shade, green: 0.5, blue: 1 - shade, alpha: 1))
     context.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
     context.setFillColor(CGColor(red: 1, green: shade, blue: 0, alpha: 1))
@@ -23,7 +25,7 @@ func photo(_ name: String, taken: String, shade: CGFloat, at place: (Double, Dou
             kCGImagePropertyGPSLongitude: abs(longitude), kCGImagePropertyGPSLongitudeRef: longitude < 0 ? "W" : "E",
         ]
     }
-    let file = CGImageDestinationCreateWithURL(folder.appendingPathComponent(name) as CFURL, "public.jpeg" as CFString, 1, nil)!
+    let file = CGImageDestinationCreateWithURL(folder.appendingPathComponent(name) as CFURL, (name.hasSuffix(".HEIC") ? "public.heic" : "public.jpeg") as CFString, 1, nil)!
     CGImageDestinationAddImage(file, context.makeImage()!, details as CFDictionary)
     guard CGImageDestinationFinalize(file) else { fatalError("\(name) could not be written") }
 }
@@ -67,3 +69,5 @@ photo("IMG_0101.JPG", taken: "2000:01:01 00:03:00", shade: 0.2, at: nil)
 photo("IMG_0102.JPG", taken: "2026:05:02 10:00:00", shade: 0.5, at: (46.0038, -112.5348))
 photo("IMG_0103.JPG", taken: "2026:05:02 10:10:00", shade: 0.8, at: nil)
 try video("IMG_0104.MOV")
+photo("IMG_0106.HEIC", taken: "2026:05:03 10:00:00", shade: 0.35, at: nil, scale: 12.6)
+photo("IMG_0107.JPG", taken: "2026:05:04 10:00:00", shade: 0.65, at: nil, scale: 12.6)

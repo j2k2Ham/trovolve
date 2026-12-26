@@ -95,6 +95,16 @@ public static class SelfCheck
             });
             const files = await step('Organize lists the library', async () =>
               (await (await ask('organize/files?root=' + encodeURIComponent(root))).json()).files);
+            // Decoded whole as every picture is, the two take more memory than any other the check has.
+            await step('very large pictures are read', async () => {
+              const large = files.filter(f => f.width * f.height > 40000000);
+              if (large.length < 2) throw new Error(large.length + ' of ' + files.length + ' files are so large, and two were made');
+              for (const f of large) {
+                const answer = await ask('organize/files/' + f.id + '/thumbnail');
+                if (answer.headers.get('Content-Type') !== 'image/jpeg') throw new Error(f.name + ' has no preview');
+              }
+              return large.map(f => f.name + ' ' + f.width + ' x ' + f.height);
+            });
             const moved = await step('Organize puts a picture in an album in a folder', async () => {
               const picture = files.find(f => !f.isVideo);
               const done = await (await ask('organize/apply', { method: 'POST', body: JSON.stringify({
@@ -232,6 +242,18 @@ public static class SelfCheck
               });
               await post('plan/test', { plan: 'asBought' });
             }
+            await step('the account is signed in to with a code, its sign-in kept by the phone, and signed out of', async () => {
+              // Only a build that names the account's servers has any: on GitHub the end-to-end tests' stand-ins.
+              if (!(await (await ask('account')).json()).available) return 'no accounts in this build';
+              await post('account/code', { email: 'jo@example.com' });
+              const signedIn = await (await post('account/sign-in', { email: 'jo@example.com', code: '246810' })).json();
+              const listed = await (await ask('account/devices')).json();
+              const out = await (await post('account/sign-out')).json();
+              const after = await (await ask('account')).json();
+              if (signedIn.email !== 'jo@example.com' || listed.state !== 'done' || !listed.devices.some(d => d.thisOne && d.kind === 'phone') || !out.told || after.email)
+                throw new Error(JSON.stringify({ signedIn, listed, out, after }));
+              return listed.devices.length;
+            });
             report.photos = status.totalPhotos;
             report.passed = true;
           } catch { }

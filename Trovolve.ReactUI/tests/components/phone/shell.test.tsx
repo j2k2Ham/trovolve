@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PhoneApp } from '../../../components/phone/PhoneApp';
 import { PhoneShell } from '../../../components/phone/PhoneShell';
 import { LayerScreen, PlaceContext, PushedHeader, PushedScreen, RootHeader, Screen, SplitView } from '../../../components/phone/Screens';
-import { BY_ACCOUNT, timeSaid } from '../../../components/phone/Notifications';
+import { NOT_YET, timeSaid } from '../../../components/phone/Notifications';
 import { MoveRemoved, SettingsSheet } from '../../../components/phone/SettingsSheet';
 import type { Place, Platform, TabId } from '../../../lib/phone';
 import type { AppSettings } from '../../../lib/settings';
@@ -334,7 +334,7 @@ describe('Settings', () => {
     expect(group.getByText('5 days before the monthly plan renews, 10 days before a yearly one')).toBeInTheDocument();
     expect(group.getByText(`Each day at ${timeSaid('19:00')}, unless you swiped that day`)).toBeInTheDocument();
     expect(group.getByText('When less than 10% is free, at most once a week')).toBeInTheDocument();
-    expect(screen.getByText(BY_ACCOUNT)).toBeInTheDocument();
+    expect(screen.getByText(NOT_YET)).toBeInTheDocument();
     expect(group.getByRole('checkbox', { name: 'Trial ending by push' })).toBeChecked();
     for (const name of ['Trial ending', 'Plan renewal', 'Swipe to clean', 'Low storage']) {
       expect(group.getByRole('checkbox', { name: `${name} by email, coming with a Trovolve account` })).toBeDisabled();
@@ -502,7 +502,7 @@ describe('Trovolve on a phone', () => {
     const [tab, setTab] = React.useState<TabId>(start);
     const [theme, setTheme] = React.useState<'auto' | 'dark' | 'light'>('auto');
     return (
-      <PhoneApp platform={platform} tab={tab} status={{ instanceId: 's', completed: '2026-11-10T16:25:00Z', totalPhotos: 2 }}
+      <PhoneApp platform={platform} tab={tab} status={{ instanceId: 's', completed: '2026-11-10T16:25:00Z', totalPhotos: 2, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [], onlyWaiting: false }}
         toasts={[]} theme={theme} version="1.4.0" timings={{ swipeNextSeconds: 0, yearCardSeconds: 7, holdSeconds: 2 }} errorCount={0} settings={settings} onSettings={onSettings} onTab={setTab} removeToast={vi.fn()} onTheme={setTheme}
         scanning={false} onStarted={vi.fn()} onStopScan={vi.fn()} notify={notify} onErrors={vi.fn()} onSupport={vi.fn()} onHelp={vi.fn()} onAbout={onAbout} />
     );

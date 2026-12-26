@@ -1,3 +1,4 @@
+using System.Reflection;
 using CoreFoundation;
 using Microsoft.Extensions.DependencyInjection;
 using Network;
@@ -10,8 +11,11 @@ using Trovolve.Application.Plans;
 using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Application.Transfer;
 using Trovolve.Application.Usage;
+using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
+using Trovolve.Domain.Services;
+using Trovolve.Infrastructure.Imaging;
 using Trovolve.Infrastructure.Library;
 
 namespace Trovolve.iOS;
@@ -26,10 +30,17 @@ public static class PhoneApp
     private static readonly DevMode Dev = DevMode.Off;
 #endif
 
+    /// <summary>
+    /// Pictures decoded by the phone itself and measured in the code every device shares, so that the same copies are found
+    /// here as on a computer. Only what is in each, for Search, is the phone's own to say.
+    /// </summary>
+    public static IImageAnalyzer Pictures { get; } = new PictureAnalyzer(new ImageIOPictureDecoder(), new VisionLabeler(), new DecodingRoom(DecodingRoom.OnAPhone));
+
     private static readonly Lazy<ServiceProvider> Built = new(() => new ServiceCollection()
-        .AddTrovolvePhone(new PhotoKitLibrary(DataFolder), new PhotoKitAccess(), new ImageIOAnalyzer(), DataFolder, Folder(NSSearchPathDirectory.CachesDirectory), new BonjourAdvertiser(), new StoreKitStore(),
+        .AddTrovolvePhone(new PhotoKitLibrary(DataFolder), new PhotoKitAccess(), Pictures, DataFolder, Folder(NSSearchPathDirectory.CachesDirectory), new BonjourAdvertiser(), new StoreKitStore(),
             new CameraCodeScanner(), new BonjourComputerFinder(), new IosDevice(), IosNotifier.Shared, new IosShareSheet(), new KeychainVaultKeys(), new DeviceUnlocker(),
-            new IosWidgets(), new KeychainLocationSecrets(), new WebSignIn(), UIDevice.CurrentDevice.Name)
+            new IosWidgets(), new KeychainLocationSecrets(), new WebSignIn(), UIDevice.CurrentDevice.Name,
+            account: new(new KeychainAccountSecrets(), AccountOptions.BuiltIn(typeof(PhoneApp).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())))
         .AddTrovolveApi()
         .AddSingleton(ProgramInfo.From(typeof(PhoneApp).Assembly, "iphone"))
         .AddSingleton(Dev)

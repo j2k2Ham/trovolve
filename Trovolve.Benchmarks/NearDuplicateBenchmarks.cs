@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 using Trovolve.Application.Scanning.Services;
 using Trovolve.Domain.Entities;
 
@@ -40,11 +39,4 @@ public class NearDuplicateBenchmarks
     /// <summary>Groups the library, and says how many groups of copies it found.</summary>
     [Benchmark]
     public int Analyze() => DuplicateAnalysisService.Analyze(_photos).Duplicates.Count;
-}
-
-/// <summary>Runs the benchmarks.</summary>
-public static class Program
-{
-    /// <summary>Runs every benchmark and prints how long each took.</summary>
-    public static void Main(string[] args) => BenchmarkRunner.Run<NearDuplicateBenchmarks>();
 }

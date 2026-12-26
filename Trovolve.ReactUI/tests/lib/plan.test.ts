@@ -113,6 +113,8 @@ describe('the plan in Settings', () => {
   it('says the removals left, the days of a trial and its price, or the plan and when it renews', () => {
     expect(planLine(plan(), now)).toBe('38 of 50 free removals left today');
     expect(planLine(plan({ leftToday: null }), now)).toBe('0 of 50 free removals left today');
+    expect(planLine(plan({ waits: 'signIn' }), now)).toBe('Bought. Sign in to turn it on.');
+    expect(planLine(plan({ tier: 'pro', kind: null, boughtIn: null }), now)).toBe('With your Trovolve account');
     expect(planLine(plan({ tier: 'trial', kind: 'yearly', until: '2026-11-17T12:00:00Z' }), now)).toBe('5 days left · then $29.99 a year');
     expect(planLine(plan({ tier: 'trial', kind: 'yearly', until: '2026-11-13T09:00:00Z', offers: [] }), now)).toBe('1 day left');
     expect(planLine(plan({ tier: 'trial', kind: 'yearly' }), now)).toBe('then $29.99 a year');

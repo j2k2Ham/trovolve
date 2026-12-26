@@ -5,7 +5,7 @@ public static class MediaFiles
 {
     private static readonly HashSet<string> Images = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif"
+        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif", ".hif"
     };
 
     // Videos are matched only as identical files; they are never decoded.
@@ -16,6 +16,9 @@ public static class MediaFiles
 
     /// <summary>Whether the file is a picture, by its extension.</summary>
     public static bool IsImage(string path) => Images.Contains(Path.GetExtension(path));
+
+    /// <summary>Whether the file is a HEIC, by its extension: an iPhone's, or a camera's own (.HIF).</summary>
+    public static bool IsHeic(string path) => Path.GetExtension(path).ToUpperInvariant() is ".HEIC" or ".HEIF" or ".HIF";
 
     /// <summary>Whether the file is a video, by its extension.</summary>
     public static bool IsVideo(string path) => Videos.Contains(Path.GetExtension(path));

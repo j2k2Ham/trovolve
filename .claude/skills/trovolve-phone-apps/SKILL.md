@@ -7,7 +7,7 @@ description: Use before changing, building or checking Trovolve's phone apps, th
 
 Both apps are the same page in a web view, with its `/api` requests answered inside the app by the same endpoints the computer serves (`InProcessApi`, `PageFiles`).
 
-- **Only the thin layer over Apple's or Google's frameworks lives in an app project:** the photo library, the picture decoder, Bonjour, permissions and the web view.
+- **Only the thin layer over Apple's or Google's frameworks lives in an app project:** the photo library, Android's picture decoder, naming what is in a picture, Bonjour, permissions and the web view.
 - **Anything that decides goes in shared code, tested to 100%:** `PhotoLibraryFileSystem` for the iPhone, `MediaFileSystem` for Android, `PhoneSending`. How each phone shows photos as folders is in `trovolve-service`'s `reference/patterns.md`.
 - **On real devices** both are checked by hand, as Jamie agreed; nothing has been run on one yet.
 
@@ -21,6 +21,7 @@ Both apps are the same page in a web view, with its `/api` requests answered ins
 | Its self-check | `SelfCheck` (script in `SelfCheck.cs`) | `SelfCheck` (started with the extra `selfcheck`) |
 
 - **Both apps need the page built first:** `NEXT_PUBLIC_API_BASE=/api npm run build` in a copy of `Trovolve.ReactUI` without `.env.local`, then `-p:TrovolvePage=<its out folder>`.
+- **Accounts** show only in a build told where their servers are: `-p:TrovolveAccountsAuthUrl=… -p:TrovolveAccountsServerUrl=…` (README, *Accounts*). Development's are in `Trovolve.Accounts/.env.local`, and never go in a tracked file, as the repository is public. The workflows build with a stand-in's (`e2e/accounts-server.mjs`), which the self-check signs in to.
 - **The workflows run on a push.** Ask Jamie before pushing unless they have said pushes for checks are fine for the work in hand.
 - **Reading a run:** every step of the self-check is an annotation on it:
 

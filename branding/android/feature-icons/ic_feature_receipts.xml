@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trovolve feature icon: Receipts and documents. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#006874" android:fillAlpha="0.35" android:pathData="M14.5 2.5H19A2 2 0 0 1 21 4.5V14.5A2 2 0 0 1 19 16.5H14.5A2 2 0 0 1 12.5 14.5V4.5A2 2 0 0 1 14.5 2.5Z" />
+  <path android:fillColor="#006874" android:fillType="evenOdd" android:pathData="M5.5 6H12.5A2 2 0 0 1 14.5 8V21.5L12.67 20.3L10.83 21.5L9.00 20.3L7.17 21.5L5.33 20.3L3.50 21.5V8A2 2 0 0 1 5.5 6ZM6.7 9.4H11.3A0.8 0.8 0 0 1 12.1 10.2V10.2A0.8 0.8 0 0 1 11.3 11H6.7A0.8 0.8 0 0 1 5.9 10.2V10.2A0.8 0.8 0 0 1 6.7 9.4ZM6.7 12.6H11.3A0.8 0.8 0 0 1 12.1 13.4V13.4A0.8 0.8 0 0 1 11.3 14.2H6.7A0.8 0.8 0 0 1 5.9 13.4V13.4A0.8 0.8 0 0 1 6.7 12.6ZM6.7 15.8H9A0.8 0.8 0 0 1 9.8 16.6V16.6A0.8 0.8 0 0 1 9 17.4H6.7A0.8 0.8 0 0 1 5.9 16.6V16.6A0.8 0.8 0 0 1 6.7 15.8Z" />
+</vector>

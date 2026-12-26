@@ -4,7 +4,9 @@ namespace Trovolve.Application.Scanning.Interfaces;
 public interface IScanProgressStore
 {
     /// <summary>Notes that a scan has begun; it becomes the latest.</summary>
-    void ScanStarted(string instanceId);
+    /// <param name="instanceId">The scan.</param>
+    /// <param name="onlyWaiting">It reads only the pictures that wait (<see cref="IScanExecutionService.ReadWaitingAsync"/>).</param>
+    void ScanStarted(string instanceId, bool onlyWaiting = false);
     /// <summary>Records how many files each folder of the scan holds.</summary>
     void SetTotals(string instanceId, int primaryTotal, int secondaryTotal);
     /// <summary>Records how long the scan is expected to take in all, going by earlier scans; null when they say nothing.</summary>
@@ -40,6 +42,12 @@ public sealed record ScanProgressSnapshot(
 {
     /// <summary>How long earlier scans suggest this one will take in all, when they have anything to say.</summary>
     public double? ExpectedSeconds { get; init; }
+
+    /// <summary>Whether it reads only the pictures that waited, not whole folders.</summary>
+    public bool OnlyWaiting { get; init; }
+
+    /// <summary>How many pictures it has gone through that have a preview; where it reads only those that waited, how many of them it has read.</summary>
+    public int PicturesRead { get; init; }
 
     /// <summary>The ids of the latest pictures gone through that have a preview, oldest first, at most <see cref="RecentKept"/>.</summary>
     public IReadOnlyList<string> Recent { get; init; } = [];

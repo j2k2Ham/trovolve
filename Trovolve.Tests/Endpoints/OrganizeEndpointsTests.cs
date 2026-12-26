@@ -85,6 +85,35 @@ public sealed class OrganizeEndpointsTests : IDisposable
     }
 
     [Test]
+    public async Task Says_Which_Photos_Cannot_Be_Shown_Until_Windows_Has_What_It_Lacks(CancellationToken ct)
+    {
+        // Never scanned, a HEIC is told by its name; scanned, by what the scan found.
+        foreach (var name in new[] { "new.HEIC", "new.heif", "new.HIF", "new.JPG", "clip.MOV", "waits.HEIC", "read.HEIC", "damaged.HEIC" }) _f.Put(name);
+        foreach (var (name, reason, format) in new[] { ("waits.HEIC", (WaitingReason?)WaitingReason.Hevc, "HEIC"), ("read.HEIC", null, "HEIC"), ("damaged.HEIC", null, null) })
+        {
+            var file = new FileInfo(_f.In(name));
+            await _f.Repo.AddOrUpdateAsync(new Trovolve.Domain.Entities.Photo { SourcePath = file.FullName, FileName = name, FileSizeBytes = file.Length, FileModifiedUtc = file.LastWriteTimeUtc, ContentHash = name, Waiting = reason, Format = format }, ct);
+        }
+
+        async Task<Dictionary<string, string?>> Waiting() => (await _api.FilesAsync(Files(_f.Root.FullName), ct)).Json().GetProperty("files").EnumerateArray()
+            .ToDictionary(f => f.GetProperty("name").GetString()!, f => f.GetProperty("waiting").GetString());
+        await Assert.That((await Waiting()).Values.OfType<string>()).IsEmpty();
+
+        _analyzer.Setup(a => a.Missing).Returns(SystemPart.HevcVideoExtensions);
+        await Assert.That((await Waiting()).Where(f => f.Value == "hevc").Select(f => f.Key)).IsEquivalentTo(["new.HEIC", "new.heif", "new.HIF", "waits.HEIC", "read.HEIC"]);
+    }
+
+    [Test]
+    public async Task Says_Whether_The_File_Whose_Name_Is_Taken_Can_Be_Shown(CancellationToken ct)
+    {
+        _analyzer.Setup(a => a.Missing).Returns(SystemPart.MediaFeaturePack);
+        var moving = await _f.IdAsync(_f.Put("IMG_1.HEIC"), ct);
+        _f.Put("Butte/IMG_1.HEIC", "another");
+        var plan = (await _api.PlanAsync(Http.Post("organize/plan", Body(new { basePath = _f.Root.FullName, folderName = "Butte", files = new[] { new { id = moving } } })).FromClient(), ct)).Json();
+        await Assert.That(plan.GetProperty("clashes")[0].GetProperty("existing")[0].GetProperty("waiting").GetString()).IsEqualTo("hevc");
+    }
+
+    [Test]
     public async Task Marks_The_Video_Half_Of_A_Live_Photo_Only_Beside_Its_Own_Picture(CancellationToken ct)
     {
         foreach (var name in new[] { "IMG_1.HEIC", "IMG_1.MOV", "IMG_2.MOV", "IMG_3.MOV", "IMG_4.JPG", "Trip/IMG_1.MOV" }) _f.Put(name);
@@ -251,6 +280,7 @@ public sealed class OrganizeEndpointsTests : IDisposable
         await Assert.That((there.GetProperty("name").GetString(), there.GetProperty("sizeBytes").GetInt64(), there.GetProperty("date").GetString(), there.GetProperty("width").GetInt32(), there.GetProperty("height").GetInt32(),
                 there.GetProperty("isVideo").GetBoolean(), there.GetProperty("placeName").GetString(), there.GetProperty("identical").GetBoolean()))
             .IsEqualTo(("IMG_6435.JPG", 4L, "2019-01-01T12:00:00", 3024, 4032, false, "Anaconda, Montana, US", true));
+        await Assert.That(there.GetProperty("waiting").GetString()).IsNull();
         await Assert.That((await _f.Library.FindAsync(there.GetProperty("id").GetString()!, ct))!.Path).IsEqualTo(_f.In("Anaconda", "IMG_6435.JPG"));
     }
 
@@ -419,7 +449,7 @@ public sealed class OrganizeEndpointsTests : IDisposable
         var unscanned = _f.Put("IMG_2.JPG");
         await _f.ScannedAsync(scanned, ct, contentHash: "ABCDEF");
         _thumbnails.Saved["ABCDEF"] = [9, 8, 7];
-        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ImageAnalysis(4, 3, "JPEG", null, 0, [], [1, 2]));
+        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ImageAnalysis(4, 3, "JPEG", null, 0, [], [1, 2], "Stand-in"));
 
         var cached = await _api.ThumbnailAsync(Http.Get("t"), await _f.IdAsync(scanned, ct), ct);
         await Assert.That(cached.Bytes()).IsEquivalentTo(new byte[] { 9, 8, 7 }, CollectionOrdering.Matching);

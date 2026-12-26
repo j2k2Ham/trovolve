@@ -27,6 +27,19 @@
 - A test that plays one end of a connection keeps that end open until the other side is done (`PairingTests.Holding`). A stream nothing refers to any more is closed by the garbage collector in a full run, and the other side's read fails with "forcibly closed".
 - A test that holds a file open to make it fail has only ever run on Windows; prefer `FailingDisk`.
 
+- A `MagickImage`'s `GetPixels()` is disposed like the image. Left to the garbage collector it kept about 70 MB for each picture read, and a run over the stand-in set reached 10 GB (2026-12-24).
+
+## The lasting check of the decoders
+
+`LastingCheckTests` holds the system's decoder to Magick.NET's stored readings of the stand-in set (ADR 0003). That test is skipped unless `TROVOLVE_STAND_IN` names a folder to keep the set in: about 2.4 GB, downloaded once and checked by checksum at every run. It takes about 2.5 minutes and 2 GB of memory on an M2, and writes `score.md` in that folder. `TROVOLVE_STAND_IN_NEEDS_HEIC` makes a Windows without HEVC Video Extensions a failure.
+
+- `Colours_Trovolve_Converts_…` decodes with Magick.NET and converts with `ColourConversion`, but for HEIC: about 20 seconds here, and the nearest a Mac or Linux comes to what Windows does.
+- `Heic_Read_By_Trovolve_…` reads the whole set as Windows does, with a Mac's HEVC decoder (`MacHevcDecoder`) in place of Windows': about 30 seconds, on a Mac only. After it, only Media Foundation's own part is left to GitHub's Windows 11.
+- `Lay_The_Set_Out_As_Files_For_A_Phones_App_To_Read` (explicit; name it in the filter) writes the set into `pictures` beside its archives, about 2 GB, for the iPhone app in a simulator. `The_IPhone_App_Finds_…` holds what the app read (`TROVOLVE_STAND_IN_READINGS`, a file) to the yardstick, and writes `score-iphone.md`.
+- When the measures, the shared reducing (`Pixels`), Magick.NET or the set changes, make the yardstick again and commit `yardstick.jsonl.br`; it comes out the same, byte for byte, when nothing changed: `--treenode-filter "/*/*/LastingCheckTests/Make_The_Yardstick_Again"`.
+- When a verdict differs, `score.md` gives both decoders' measures. Never loosen a bar to pass: the bars are ADR 0003's, and Jamie's to change.
+- On a real Apple-silicon Mac one pair of made copies breaks the bar (STEPS.md, question 8); GitHub's Mac did not show it in issue 82.
+
 ## Helpers
 
 | Helper | Where | What it gives |
@@ -40,9 +53,16 @@
 | `InMemoryPhotoRepository`, `InMemoryThumbnailStore` | `Tests/` | Scans' records and previews in memory |
 | `FailingDisk` | `Tests/Application/ChangesTesting.cs` | The real `DiskFileSystem`, except that "move", "copy", "make", "remove folder", "delete", "erase", "read" or "create" fail for the paths named, on any OS |
 | `InMemoryFileSystem` | `Tests/InMemoryFileSystem.cs` | Photos in memory only; `PhotosNotOnDiskTests` runs Clean up and Organize on it end to end |
+| `MagickPictureDecoder` | `Tests/MagickPictureDecoder.cs` | Magick.NET as a picture decoder, in the tests only: `Analyzer` is the program's `PictureAnalyzer` with it, what every test measures pictures with |
+| `TestProfiles` | `Tests/TestProfiles.cs` | Colour profiles written part by part: curves, formulas, old and newer tables, grey ones, and damaged ones |
+| `TestHeif`, `StandInHevc` | `Tests/TestHeif.cs` | A HEIC written box by box, in tiles or as one picture, and an HEVC decoder that hands back known samples, or fails |
+| `TestSequence` | `Tests/TestSequence.cs` | What an HEVC picture says of itself (its sequence parameter set), bit by bit, for a HEIC whose colours are named nowhere else |
+| `DecoderScore`, `StandInSet`, `Yardstick` | `Tests/LastingCheck/` | The lasting check of the system's decoder against Magick.NET (below) |
 | `FakePhotoLibrary` | `Tests/FakePhotoLibrary.cs` | An iPhone's library in memory, `Fetching` standing in for iCloud; `PhotosOnAPhoneTests` runs the iPhone stack through `InProcessApi`, with Magick.NET standing in for ImageIO |
 | `FakeMediaStore` | `Tests/FakeMediaStore.cs` | An Android phone's media store in memory; `PhotosOnAndroidTests` runs the Android stack |
-| `MediaSamples` | `Tests/MediaSamples.cs` | A JPEG with an Apple maker note, and a QuickTime movie with the phone's metadata |
+| `MediaSamples` | `Tests/MediaSamples.cs` | A JPEG with an Apple maker note, a capture as iOS 27 saves it (`Capture`), and a QuickTime movie with the phone's metadata |
+| `AppleRecord` | `Tests/AppleRecord.cs` | Apple's record `0x0054`, which an edit changes, whole or damaged |
+| `WaitingAnalyzer` | `Tests/WaitingAnalyzer.cs` | Magick.NET as the analyzer, but the files a test names wait as a HEIC does with no HEVC decoder |
 | `TestFiles` | `Tests/TestFiles.cs` | `Disk`, `LinkFolder`, `DenyAccess`, `Remove` |
 | `MemoryPairs`, `Loopback`, `ScriptedStream`, `HurriedClock` | `Tests/TransferTesting.cs` | Pairings in memory; two ends of a connection over this computer's own network; a stream that answers what was written down; a clock whose timers go off sooner (`HurriedClock.Minute`: a minute in two seconds) |
 | `FakeAdvertiser` | `Tests/FakeAdvertiser.cs` | What a phone would tell the network |

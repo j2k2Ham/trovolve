@@ -35,6 +35,14 @@ public sealed record VaultMeta(string Name, string Folder, DateTime? Taken, doub
 }
 
 /// <summary>
+/// What an item of the hidden vault is, as JSON, written by code made when Trovolve is built rather than found by
+/// reflection as it runs, so that a phone's trimmed app keeps every type it needs. The options are the defaults, as
+/// files sealed before were written with.
+/// </summary>
+[JsonSerializable(typeof(VaultMeta))]
+internal sealed partial class VaultJson : JsonSerializerContext;
+
+/// <summary>
 /// How an item of the hidden vault is sealed in its file. A header says which key sealed it; then what it holds, in
 /// pieces of <see cref="PieceSize"/> bytes, each sealed with AES-GCM under a nonce of its own and marked as the last
 /// or not, so that a piece can be read alone and a file cut short is found out. What it holds is its files, its
@@ -322,7 +330,3 @@ public static class VaultBox
     // The header and whether the piece is the last, so that neither can be changed, nor the file cut short unseen.
     private static byte[] Associated(byte[] header, bool last) => [.. header, last ? (byte)1 : (byte)0];
 }
-
-/// <summary>What an item of the vault is, written by code the compiler writes rather than by reflection, which a phone's trimmed app could break.</summary>
-[JsonSerializable(typeof(VaultMeta))]
-internal sealed partial class VaultJson : JsonSerializerContext;

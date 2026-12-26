@@ -5,6 +5,8 @@ import { relativeFolder, shortDate, type Clash, type FileRef } from '../../lib/o
 import { Segmented } from '../ModeSwitch';
 import { Key, WindowShell } from '../WindowShell';
 import { VideoStill } from '../VideoStill';
+import { WaitingStill } from '../WaitingStill';
+import type { WaitingReason } from '../../types';
 import { BinIcon } from './shared';
 
 type View = 'side' | 'moving' | 'there';
@@ -31,7 +33,7 @@ interface Props {
 }
 
 /** One of the files side by side: as it is listed, and under ownName what it is called where it now is. */
-interface Shown extends FileRef { ownName: string; date: string; width: number; height: number; isVideo: boolean; badge: string; moving: boolean; }
+interface Shown extends FileRef { ownName: string; date: string; width: number; height: number; isVideo: boolean; waiting?: WaitingReason | null; badge: string; moving: boolean; }
 
 const pixels = (f: { width: number; height: number }) => (f.width > 0 ? `${f.width} × ${f.height}` : 'Not known');
 
@@ -41,6 +43,7 @@ function Picture({ file }: { readonly file: Shown }) {
     return (
       <VideoStill src={organizeImageUrl(file.id)} fit="contain" play={14} className="h-full w-full" />
     );
+  if (file.waiting) return <WaitingStill name={file.name} className="h-full w-full" />;
   return (
     <span className="block h-full w-full bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url("${organizeThumbnailUrl(file.id)}")` }}>
       <img key={file.id} src={organizeImageUrl(file.id)} alt={file.name} className="h-full w-full object-contain" />

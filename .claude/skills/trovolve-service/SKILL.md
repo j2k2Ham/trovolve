@@ -14,7 +14,7 @@ The generic .NET skills of installed plugins (minimal APIs, EF Core, xUnit, Flue
 | An entity, value object, an interface to storage or the OS, or a rule that needs nothing else (matching, file names) | `Trovolve.Domain` |
 | What Trovolve decides: scanning, grouping, removal, Organize, erasing, sending | `Trovolve.Application` (`Scanning/`, `Organizing/`, `Changes/`, `Removal/`, `Transfer/`), registered in `AddTrovolveApplication` |
 | An adapter both hosts run: LiteDB stores, hashing, metadata, place names, disks, a phone's library as folders, finding phones | `Trovolve.Infrastructure`, registered in `AddTrovolveCore` |
-| What only a computer has: Magick.NET, the folder browser, `ShellSystemViewer` | `Trovolve.Desktop`, registered in `AddTrovolveComputer` (`Trovolve.Server/TrovolveServices.cs`) |
+| What only a computer has: Windows' own picture decoder, the folder browser, `ShellSystemViewer` | `Trovolve.Desktop`, registered in `AddTrovolveComputer` (`Trovolve.Server/TrovolveServices.cs`) |
 | An endpoint | `Trovolve.Api/Endpoints`, registered in `AddTrovolveApi`, its address in `TrovolveRoutes` |
 | What the page is sent | `Trovolve.Contracts`, mirrored by hand in `Trovolve.ReactUI/types.ts` |
 
@@ -40,7 +40,7 @@ dotnet run --project Trovolve.Tests -c Release                         # every t
 dotnet run --project Trovolve.Tests -c Release -- --treenode-filter "/*/*/ClassName/*"
 ```
 
-- **Coverage:** append `-- --coverlet --coverlet-output-format opencover --coverlet-include "[Trovolve.*]*" --coverlet-exclude "[Trovolve.Tests]*" --coverlet-exclude-by-file "**/*.g.cs" --results-directory Trovolve.Tests/coverage`, then `python -I .claude/skills/trovolve-service/scripts/coverage_gaps.py Trovolve.Tests/coverage`. It prints the totals and every line and branch not yet covered, by file. Report the measured totals.
+- **Coverage:** append `-- --coverlet --coverlet-output-format opencover --coverlet-include "[Trovolve.*]*" --coverlet-exclude "[Trovolve.Tests]*" --coverlet-exclude-by-file "**/*.g.cs" --results-directory Trovolve.Tests/coverage`, then `python -I .claude/skills/trovolve-service/scripts/coverage_gaps.py Trovolve.Tests/coverage`. It prints the totals and every line and branch not yet covered, by file. Report the measured totals. On Windows the report may leave out `Trovolve.Domain` without a word (it did on 2026-12-26): the test program has loaded it before Coverlet can change it, which `--diagnostic` says as "Skipping module … Locked". Check that every project is in the report; if one is not, measure with the `coverlet.console` tool (`dotnet tool install coverlet.console --tool-path <scratch>`) on a copy of the build inside `Trovolve.Tests/bin`, whose branch count is a little stricter, or by `ci.yml` on Linux, which is the gate.
 - **Jamie's app:** if it is running (`Get-NetTCPConnection -LocalPort 7071,3000`), build in Release only and never touch its `bin/Debug`.
 - **Before writing a test,** read `reference/testing.md` for TUnit's rules here, the test helpers and the traps already met.
 - **For sending photos between a phone and a computer** (`Transfer/`), read `reference/transfer.md`.

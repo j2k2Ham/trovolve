@@ -11,7 +11,7 @@ import { ErrorsPanel } from '../../components/ErrorsPanel';
 import { MatchChip } from '../../components/MatchChip';
 import { Segmented } from '../../components/ModeSwitch';
 import { SettingsWindow } from '../../components/SettingsWindow';
-import { ACTION_TOAST_MS, Toaster, TOAST_MS, useToasts } from '../../components/Toaster';
+import { ACTION_TOAST_MS, LETTER_MS, Toaster, TOAST_MS, useToasts } from '../../components/Toaster';
 import { Key, WindowShell } from '../../components/WindowShell';
 import { TopBar } from '../../components/TopBar';
 
@@ -368,7 +368,7 @@ describe('ErrorsPanel', () => {
 describe('MatchChip', () => {
   it.each([
     ['identical', false, 'Identical file', 'text-ident'], ['samePicture', false, 'Same picture', 'text-same'],
-    ['similar', false, 'Similar', 'text-amber'], ['identical', true, 'Keeping', 'text-keep'],
+    ['byDetails', false, 'Matched by details', 'text-same'], ['similar', false, 'Similar', 'text-amber'], ['identical', true, 'Keeping', 'text-keep'],
   ] as const)('labels a %s match (kept: %s) as %s', (match, kept, label, tone) => {
     render(<MatchChip match={match} kept={kept} />);
     expect(screen.getByText(label)).toHaveClass(tone);
@@ -509,6 +509,17 @@ describe('messages', () => {
     expect(result.current.errors.map(e => e.message)).toEqual(['Folder not found: X']);
     act(() => result.current.clearErrors());
     expect(result.current.errors).toEqual([]);
+  });
+
+  it('leaves a long message up for as long as it takes to read', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useToasts());
+    const long = 'x'.repeat(200);
+    act(() => result.current.push(long, 'ok'));
+    act(() => { vi.advanceTimersByTime(200 * LETTER_MS - 1); });
+    expect(result.current.toasts).toHaveLength(1);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(result.current.toasts).toEqual([]);
   });
 
   it('can offer something to do, stay longer for it, and go once it is done', async () => {
