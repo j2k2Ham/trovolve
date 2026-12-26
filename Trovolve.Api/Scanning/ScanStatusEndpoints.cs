@@ -29,7 +29,7 @@ internal sealed class ScanStatusEndpoints
         var snap = _progress.GetLatest();
         var resp = req.CreateResponse(HttpStatusCode.OK);
         var payload = new ScanStatusAnswer(snap.InstanceId, snap.StartedUtc, snap.CompletedUtc, snap.PrimaryTotal, snap.PrimaryProcessed, snap.PrimaryPercent,
-            snap.SecondaryTotal, snap.SecondaryProcessed, snap.SecondaryPercent, snap.OverallPercent, photos.Count, outOfDate.Count - videos, videos, ScanExecutionService.ReadsAs(_analyzer), waiting);
+            snap.SecondaryTotal, snap.SecondaryProcessed, snap.SecondaryPercent, snap.OverallPercent, photos.Count, outOfDate.Count - videos, videos, ScanExecutionService.ReadsAs(_analyzer), waiting, snap.OnlyWaiting);
         await resp.WriteAsJsonAsync(payload, ct);
         return resp;
     }

@@ -10,8 +10,8 @@ namespace Trovolve.Desktop.Imaging;
 /// <param name="time">The clock.</param>
 public sealed class MissingPart(Func<SystemPart?> look, TimeProvider time)
 {
-    /// <summary>How long an answer that something is missing stands, so that what the person adds is soon noticed.</summary>
-    public static readonly TimeSpan LooksEvery = TimeSpan.FromSeconds(5);
+    /// <summary>How long an answer that something is missing stands, so that what the person adds is there by the time they are back from the Store.</summary>
+    public static readonly TimeSpan LooksEvery = TimeSpan.FromSeconds(1);
 
     private readonly Lock _looking = new();
     private DateTimeOffset _lookAgain = DateTimeOffset.MinValue;

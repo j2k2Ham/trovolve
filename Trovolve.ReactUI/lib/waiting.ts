@@ -1,4 +1,4 @@
-import type { PhotoDto, WaitingPicturesDto } from '../types';
+import type { PhotoDto, ScanProgressSnapshotDto, WaitingNeeds, WaitingPicturesDto } from '../types';
 
 /** Where the Microsoft Store sells HEVC Video Extensions, opened by Windows in its own Store app. */
 export const HEVC_IN_STORE = 'ms-windows-store://pdp/?ProductId=9NMZLZ57R3T7';
@@ -12,16 +12,44 @@ export const namedWith = (label: string, photo: Pick<PhotoDto, 'waiting'>) => (p
 /** What Clean up says of the pictures that wait, and what the person can do about it there. */
 export interface WaitingLine {
   readonly says: string;
-  /** Get the extension from the Store, scan again now that it is there, or nothing here, as Windows needs something else first. */
-  readonly offers?: 'store' | 'scan';
+  /** The extension can be got from the Store. */
+  readonly store: boolean;
+  /** What the button that reads them is called; absent while Windows or Trovolve has to be opened again first. */
+  readonly read?: string;
 }
 
-/** "212 iPhone photos are waiting for HEVC Video Extensions.", and what to do; once they can be read, that the next scan reads them. */
+const iPhonePhotos = (count: number) => `${count.toLocaleString()} iPhone photo${count === 1 ? '' : 's'}`;
+
+/** "212 iPhone photos are waiting for HEVC Video Extensions.", and what to do; once they can be read, that they can. */
 export function waitingLine({ count, needs }: WaitingPicturesDto): WaitingLine {
-  const photos = `${count.toLocaleString()} iPhone photo${count === 1 ? '' : 's'}`;
-  if (needs === null) return { says: `${photos} can be read now. Scan again to read ${count === 1 ? 'it' : 'them'}.`, offers: 'scan' };
-  const waiting = `${photos} ${count === 1 ? 'is' : 'are'} waiting for HEVC Video Extensions.`;
-  return needs === 'mediaFeaturePack'
-    ? { says: `${waiting} This edition of Windows needs its Media Feature Pack first: add it in Windows Settings, under Optional features, then restart.` }
-    : { says: waiting, offers: 'store' };
+  const [are, them] = count === 1 ? ['is', 'it'] : ['are', 'them'];
+  const read = `Read ${them} now`;
+  const waiting = `${iPhonePhotos(count)} ${are} waiting for HEVC Video Extensions`;
+  switch (needs) {
+    case null: return { says: `${iPhonePhotos(count)} can be read now.`, store: false, read };
+    case 'hevcVideoExtensions': return { says: `${waiting}.`, store: true, read };
+    case 'mediaFeaturePack': return { says: `${waiting}. This edition of Windows needs its Media Feature Pack first: add it in Windows Settings, under Optional features, then restart.`, store: false };
+    case 'trovolveOpenedAgain': return { says: `${waiting}, which are installed now. Close Trovolve and open it again to read ${them}.`, store: false };
+  }
+}
+
+const NOT_YET: Record<WaitingNeeds, string> = {
+  hevcVideoExtensions: 'HEVC Video Extensions are not installed yet, so nothing was read. Get them from the Microsoft Store, then try again.',
+  mediaFeaturePack: 'This edition of Windows still needs its Media Feature Pack, so nothing was read. Add it in Windows Settings, under Optional features, then restart.',
+  trovolveOpenedAgain: 'HEVC Video Extensions are installed, but Windows gives them to Trovolve only once it is opened again. Close Trovolve and open it again.',
+};
+
+/** Why the pictures that wait could not be read when that was asked for. */
+export const notYetSaid = (needs: WaitingNeeds) => NOT_YET[needs];
+
+/** "212 iPhone photos read.", once that has ended: with how many could not be, or how many it had not come to when it stopped. */
+export function readSaid(progress: Pick<ScanProgressSnapshotDto, 'primaryTotal' | 'primaryProcessed' | 'secondaryTotal' | 'secondaryProcessed' | 'picturesRead'>): string {
+  const { picturesRead } = progress;
+  const total = progress.primaryTotal + progress.secondaryTotal;
+  const left = total - progress.primaryProcessed - progress.secondaryProcessed;
+  if (left > 0) return `Stopped. ${iPhonePhotos(picturesRead)} read, ${left.toLocaleString()} still waiting.`;
+  // None waited any more, or it stopped before they were counted.
+  if (total === 0) return 'No iPhone photos were read.';
+  const unread = total - picturesRead;
+  return `${iPhonePhotos(picturesRead)} read.${unread > 0 ? ` ${unread.toLocaleString()} could not be, or ${unread === 1 ? 'has' : 'have'} moved since the last scan. Scan again to find any that moved.` : ''}`;
 }

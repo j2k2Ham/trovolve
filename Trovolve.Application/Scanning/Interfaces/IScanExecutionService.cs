@@ -26,4 +26,12 @@ public interface IScanExecutionService
     /// <param name="instanceId">Names this scan in its progress and its log.</param>
     /// <param name="ct">Stops the scan between files.</param>
     Task<ScanSummary> RunAsync(ScanRequest request, string instanceId, CancellationToken ct);
+
+    /// <summary>
+    /// Reads the pictures on record that wait, and no other file, now that this device can read them. One moved or gone
+    /// since it was recorded is passed over, its record left for the next scan, and no record is dropped.
+    /// </summary>
+    /// <param name="instanceId">Names this reading in its progress and its log, as a scan's does.</param>
+    /// <param name="ct">Stops it between files; what was read is kept.</param>
+    Task ReadWaitingAsync(string instanceId, CancellationToken ct);
 }

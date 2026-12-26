@@ -113,7 +113,35 @@ public class WindowsPictureDecoderTests
     }
 
     [Test]
-    public async Task What_Is_Missing_Is_Looked_For_Again_Every_Few_Seconds_Until_It_Is_There(CancellationToken ct)
+    public async Task An_Extension_Installed_While_Trovolve_Runs_Is_Used_At_Once_Or_Once_It_Is_Opened_Again(CancellationToken ct)
+    {
+        // Installed before anything was asked of it, but after Trovolve started, it is new all the same.
+        var late = false;
+        var unasked = new HevcExtensions(() => true, () => false, () => late);
+        late = true;
+        await Assert.That(unasked.Missing()).IsEqualTo(SystemPart.TrovolveOpenedAgain);
+
+        bool starts = false, listed = false, installed = false;
+        var windows = new HevcExtensions(() => starts, () => listed, () => installed);
+        await Assert.That(windows.Missing()).IsEqualTo(SystemPart.MediaFeaturePack);
+        starts = true;
+        await Assert.That(windows.Missing()).IsEqualTo(SystemPart.HevcVideoExtensions);
+        installed = true;
+        await Assert.That(windows.Missing()).IsEqualTo(SystemPart.TrovolveOpenedAgain);
+        await Assert.That(new WaitingPictureException(SystemPart.TrovolveOpenedAgain).Message).StartsWith("Close Trovolve and open it again");
+        listed = true;
+        await Assert.That(windows.Missing()).IsNull();
+    }
+
+    [Test]
+    public async Task An_Extension_That_Was_There_From_The_Start_And_Gives_No_Decoder_Is_Missing_However_Often_Trovolve_Is_Opened(CancellationToken ct)
+    {
+        var windows = new HevcExtensions(() => true, () => false, () => true);
+        await Assert.That((windows.Missing(), windows.Missing())).IsEqualTo(((SystemPart?)SystemPart.HevcVideoExtensions, (SystemPart?)SystemPart.HevcVideoExtensions));
+    }
+
+    [Test]
+    public async Task What_Is_Missing_Is_Looked_For_Again_Every_Second_Until_It_Is_There(CancellationToken ct)
     {
         var clock = new TestClock();
         var looked = 0;

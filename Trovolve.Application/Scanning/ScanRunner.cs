@@ -39,19 +39,27 @@ public sealed class ScanRunner
     public static bool IsRunning(ScanProgressSnapshot latest) => latest.InstanceId.Length > 0 && latest.CompletedUtc is null;
 
     /// <summary>Starts a scan and says what it is known by, or returns null when one is running already.</summary>
-    public string? Start(ScanRequest request)
+    public string? Start(ScanRequest request) => Start((id, ct) => _scans.RunAsync(request, id, ct), onlyWaiting: false);
+
+    /// <summary>
+    /// Starts reading only the pictures that wait, followed and stopped as a scan is, and says what it is known by; null
+    /// while a scan runs, as the two would write the same records.
+    /// </summary>
+    public string? StartReadingWaiting() => Start(_scans.ReadWaitingAsync, onlyWaiting: true);
+
+    private string? Start(Func<string, CancellationToken, Task> scan, bool onlyWaiting)
     {
         lock (_gate)
         {
             // Two scans at once would each forget the files the other had found.
             if (IsRunning(_progress.GetLatest())) return null;
             var instanceId = Guid.NewGuid().ToString("N");
-            _progress.ScanStarted(instanceId);
+            _progress.ScanStarted(instanceId, onlyWaiting);
             TrovolveLog.ScanStarted(_logger, instanceId);
             var stop = new CancellationTokenSource();
             (_current, _stop) = (instanceId, stop);
             // A scan runs on its own once started: the request that started it is answered at once, and only Stop ends it part way.
-            Running = Task.Run(() => RunAsync(request, instanceId, stop), CancellationToken.None);
+            Running = Task.Run(() => RunAsync(scan, instanceId, stop), CancellationToken.None);
             return instanceId;
         }
     }
@@ -71,11 +79,11 @@ public sealed class ScanRunner
         }
     }
 
-    private async Task RunAsync(ScanRequest request, string instanceId, CancellationTokenSource stop)
+    private async Task RunAsync(Func<string, CancellationToken, Task> scan, string instanceId, CancellationTokenSource stop)
     {
         try
         {
-            await _scans.RunAsync(request, instanceId, stop.Token);
+            await scan(instanceId, stop.Token);
             TrovolveLog.ScanFinished(_logger, instanceId);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)

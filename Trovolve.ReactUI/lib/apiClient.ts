@@ -1,5 +1,5 @@
 import useSWR, { mutate } from 'swr';
-import type { AboutDocument, AboutDto, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
+import type { AboutDocument, AboutDto, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, ReadingWaitingDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
 
 import { API_BASE } from './apiBase';
 
@@ -248,6 +248,13 @@ export function browseFolders(path?: string) {
 /** Starts a scan of the folders asked for, and gives the id it runs under. */
 export async function startScan(req: StartScanRequest) {
   return json<{ instanceId: string }>(`${API_BASE}/scan/start`, { method: 'POST', body: JSON.stringify(req) });
+}
+
+/** Starts reading only the pictures that wait, under the id it gives; with something still missing nothing starts, and what waits is asked again. */
+export async function readWaiting(): Promise<ReadingWaitingDto> {
+  const answer = await json<ReadingWaitingDto>(`${API_BASE}/scan/waiting`, { method: 'POST' });
+  if (answer.needs) await mutate(`${API_BASE}/scan/status`);
+  return answer;
 }
 
 /** Stops the scan named; what it has read so far is kept, and the next scan carries on from there. */

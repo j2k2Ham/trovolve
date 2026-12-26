@@ -105,7 +105,7 @@ public sealed class ApiRouterTests
             ("GET", $"photos/{id}/image", HttpStatusCode.NotFound), ("GET", $"photos/{id}/video", HttpStatusCode.NotFound), ("POST", $"photos/{id}/open", HttpStatusCode.Unauthorized),
             ("DELETE", $"photos/{id}", HttpStatusCode.Unauthorized), ("POST", $"photos/{id}/keep", HttpStatusCode.Unauthorized),
             ("POST", "photos/bulk/remove-duplicates", HttpStatusCode.Unauthorized), ("GET", "scan/status", HttpStatusCode.OK), ("GET", "scan/groups", HttpStatusCode.Unauthorized),
-            ("POST", "scan/start", HttpStatusCode.Unauthorized), ("POST", "scan/reset", HttpStatusCode.Unauthorized), ("GET", "scan/progress/scan-1", HttpStatusCode.NotFound),
+            ("POST", "scan/start", HttpStatusCode.Unauthorized), ("POST", "scan/waiting", HttpStatusCode.Unauthorized), ("POST", "scan/reset", HttpStatusCode.Unauthorized), ("GET", "scan/progress/scan-1", HttpStatusCode.NotFound),
             ("GET", "scan/logs", HttpStatusCode.Unauthorized),
             ("GET", "organize/files", HttpStatusCode.Unauthorized), ("GET", "organize/progress", HttpStatusCode.Unauthorized), ("POST", "organize/plan", HttpStatusCode.Unauthorized),
             ("POST", "organize/apply", HttpStatusCode.Unauthorized), ("POST", "organize/remove", HttpStatusCode.Unauthorized), ("POST", "organize/undo/b1", HttpStatusCode.Unauthorized),

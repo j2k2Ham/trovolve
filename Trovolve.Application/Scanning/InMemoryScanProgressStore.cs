@@ -14,9 +14,9 @@ public class InMemoryScanProgressStore : IScanProgressStore
     public InMemoryScanProgressStore(TimeProvider time) => _time = time;
 
     /// <inheritdoc />
-    public void ScanStarted(string instanceId)
+    public void ScanStarted(string instanceId, bool onlyWaiting = false)
     {
-        var prog = new MutableProgress { InstanceId = instanceId, StartedUtc = _time.GetUtcNow().UtcDateTime };
+        var prog = new MutableProgress { InstanceId = instanceId, StartedUtc = _time.GetUtcNow().UtcDateTime, OnlyWaiting = onlyWaiting };
         _store[instanceId] = prog;
         _latest = instanceId;
     }
@@ -53,6 +53,7 @@ public class InMemoryScanProgressStore : IScanProgressStore
         if (_store.TryGetValue(instanceId, out var p))
             lock (p.Recent)
             {
+                p.PicturesRead++;
                 p.Recent.Enqueue(photoId);
                 if (p.Recent.Count > ScanProgressSnapshot.RecentKept) p.Recent.Dequeue();
             }
@@ -77,6 +78,8 @@ public class InMemoryScanProgressStore : IScanProgressStore
     {
         /// <summary>The scan.</summary>
         public string InstanceId { get; set; } = "";
+        /// <summary>Whether it reads only the pictures that waited.</summary>
+        public bool OnlyWaiting { get; set; }
         /// <summary>When it began.</summary>
         public DateTime StartedUtc { get; set; }
         /// <summary>When it ended; null while it runs.</summary>
@@ -91,13 +94,15 @@ public class InMemoryScanProgressStore : IScanProgressStore
         public int SecondaryProcessed;
         /// <summary>How long earlier scans suggest it will take in all.</summary>
         public double? ExpectedSeconds;
+        /// <summary>Pictures gone through that have a preview; counted while <see cref="Recent"/> is locked.</summary>
+        public int PicturesRead;
         /// <summary>The latest pictures read that have a preview, oldest first; locked while used, as files are read in parallel.</summary>
         public readonly Queue<string> Recent = new();
         /// <summary>How far it has got, as it stands now.</summary>
         public ScanProgressSnapshot ToSnapshot()
         {
             lock (Recent)
-                return new(InstanceId, StartedUtc, CompletedUtc, PrimaryTotal, PrimaryProcessed, SecondaryTotal, SecondaryProcessed) { ExpectedSeconds = ExpectedSeconds, Recent = [.. Recent] };
+                return new(InstanceId, StartedUtc, CompletedUtc, PrimaryTotal, PrimaryProcessed, SecondaryTotal, SecondaryProcessed) { ExpectedSeconds = ExpectedSeconds, Recent = [.. Recent], OnlyWaiting = OnlyWaiting, PicturesRead = PicturesRead };
         }
     }
 }

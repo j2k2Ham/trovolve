@@ -104,6 +104,8 @@ export interface ScanProgressSnapshotDto {
   secondsLeft?: number | null;
   /** The ids of the latest pictures read that have a preview, oldest first. */
   recent?: string[];
+  /** Pictures gone through that have a preview; where only those that waited are read, how many of them have been. */
+  picturesRead: number;
 }
 
 /** A folder on the computer the service runs on. */
@@ -136,14 +138,22 @@ export interface ScanStatusDto {
   readsAs: string;
   /** The pictures this device could not read, by why. */
   waiting: WaitingPicturesDto[];
+  /** Whether that scan reads, or read, only the pictures that waited. */
+  onlyWaiting: boolean;
 }
+
+/** What has to be there before the pictures that wait can be read: something to add, or only that Trovolve is opened again. */
+export type WaitingNeeds = 'hevcVideoExtensions' | 'mediaFeaturePack' | 'trovolveOpenedAgain';
+
+/** The pictures that wait being read, by the id of a scan, or what they still need, with nothing started. */
+export type ReadingWaitingDto = { instanceId: string; needs: null } | { instanceId: null; needs: WaitingNeeds };
 
 /** The pictures that wait for one reason. */
 export interface WaitingPicturesDto {
   reason: WaitingReason;
   count: number;
-  /** What the person has to add first; null once the next scan can read them. */
-  needs: 'hevcVideoExtensions' | 'mediaFeaturePack' | null;
+  /** What has to be there first; null once they can be read. */
+  needs: WaitingNeeds | null;
 }
 
 /** The folders to scan, whether their subfolders are looked in, and whether earlier results are forgotten first. */

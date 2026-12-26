@@ -100,6 +100,7 @@ public sealed class ScanAndStatusEndpointsTests : IDisposable
             json.GetProperty("primaryProcessed").GetInt32(), json.GetProperty("secondaryTotal").GetInt32(), json.GetProperty("secondaryProcessed").GetInt32())).IsEqualTo(("scan-1", 4, 1, 2, 1));
         await Assert.That(json.GetProperty("primaryPercent").GetDouble()).IsEqualTo(25);
         await Assert.That(json.GetProperty("recent").EnumerateArray().Single().GetString()).IsEqualTo("6f1c1c1e-0000-4000-8000-000000000001");
+        await Assert.That(json.GetProperty("picturesRead").GetInt32()).IsEqualTo(1);
         await Assert.That(json.GetProperty("completedUtc").ValueKind).IsEqualTo(System.Text.Json.JsonValueKind.Null);
         // Nothing to go by yet: no earlier scan, and too little of this one.
         await Assert.That(json.GetProperty("secondsLeft").ValueKind).IsEqualTo(System.Text.Json.JsonValueKind.Null);
@@ -140,6 +141,7 @@ public sealed class ScanAndStatusEndpointsTests : IDisposable
         var json = (await Scans(s => s.AddSingleton<IPhotoRepository>(repo)).GetStatusAsync(Http.Get("scan/status"), ct)).Json();
 
         await Assert.That((json.GetProperty("instanceId").GetString(), json.GetProperty("primaryTotal").GetInt32(), json.GetProperty("totalPhotos").GetInt32())).IsEqualTo(("scan-1", 2, 1));
+        await Assert.That(json.GetProperty("onlyWaiting").GetBoolean()).IsFalse();
         await Assert.That(json.GetProperty("completed").ValueKind).IsNotEqualTo(System.Text.Json.JsonValueKind.Null);
     }
 
@@ -163,6 +165,7 @@ public sealed class ScanAndStatusEndpointsTests : IDisposable
     [Test]
     [Arguments(SystemPart.HevcVideoExtensions, "hevcVideoExtensions")]
     [Arguments(SystemPart.MediaFeaturePack, "mediaFeaturePack")]
+    [Arguments(SystemPart.TrovolveOpenedAgain, "trovolveOpenedAgain")]
     [Arguments(null, null)]
     public async Task Status_Counts_The_Pictures_That_Wait_And_Says_What_They_Need(SystemPart? missing, string? needs, CancellationToken ct)
     {

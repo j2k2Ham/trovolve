@@ -167,6 +167,17 @@ describe('requests that act on photos', () => {
     expect(swr.mutate).toHaveBeenCalledOnce();
   });
 
+  it('read only the photos that wait, asking again what they wait for when something is still missing', async () => {
+    answering({ instanceId: 'read-1', needs: null }, 202);
+    const api = await load();
+    await expect(api.readWaiting()).resolves.toEqual({ instanceId: 'read-1', needs: null });
+    expect(lastRequest()).toEqual({ url: `${API}/scan/waiting`, init: { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-trovolve-client': 'web' } } });
+    expect(swr.mutate).not.toHaveBeenCalled();
+    answering({ instanceId: null, needs: 'trovolveOpenedAgain' });
+    await expect(api.readWaiting()).resolves.toEqual({ instanceId: null, needs: 'trovolveOpenedAgain' });
+    expect(swr.mutate).toHaveBeenCalledExactlyOnceWith(`${API}/scan/status`);
+  });
+
   it('stop a scan by its id, keeping what it read', async () => {
     answering(undefined, 204);
     const api = await load();

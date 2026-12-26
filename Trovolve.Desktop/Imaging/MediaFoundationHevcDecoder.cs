@@ -53,18 +53,20 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
     });
 
     // Looked for once for every decoder there is, as Windows has one answer for them all.
-    private static readonly MissingPart LookedFor = new(Look, TimeProvider.System);
+    private static readonly MissingPart LookedFor = new(new HevcExtensions(() => Started.Value, IsListed, () => WindowsPackages.HevcVideoExtensions.Any(WindowsPackages.IsInstalled)).Missing, TimeProvider.System);
+
+    /// <summary>Looks at once for what is missing, so that an extension installed from now on is known to be new.</summary>
+    public MediaFoundationHevcDecoder() => _ = LookedFor.Now;
 
     /// <inheritdoc />
     public SystemPart? Missing => LookedFor.Now;
 
-    // Told by Media Foundation's own list of decoders, which is what a photo is decoded by.
-    private static SystemPart? Look()
+    // Media Foundation's own list of decoders is what a photo is decoded by.
+    private static bool IsListed()
     {
-        if (!Started.Value) return SystemPart.MediaFeaturePack;
         var decoders = Decoders();
         decoders.ForEach(d => Marshal.ReleaseComObject(d));
-        return decoders.Count > 0 ? null : SystemPart.HevcVideoExtensions;
+        return decoders.Count > 0;
     }
 
     /// <inheritdoc />
@@ -112,9 +114,11 @@ public sealed class MediaFoundationHevcDecoder : IHevcDecoder
         var decoders = Decoders();
         try
         {
-            if (decoders.Count == 0) throw new WaitingPictureException(Look() ?? SystemPart.HevcVideoExtensions);
+            if (decoders.Count == 0) throw new WaitingPictureException(LookedFor.Now ?? SystemPart.HevcVideoExtensions);
             var type = typeof(IMFTransform).GUID;
-            Check(decoders[0].ActivateObject(ref type, out var decoder));
+            // One listed that does not start, as one just installed may not, says nothing against the photo: it goes on waiting.
+            var started = decoders[0].ActivateObject(ref type, out var decoder);
+            if (started < 0) throw new WaitingPictureException(SystemPart.TrovolveOpenedAgain, Marshal.GetExceptionForHR(started));
             var ready = false;
             try
             {

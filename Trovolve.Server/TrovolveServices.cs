@@ -43,7 +43,8 @@ internal static class TrovolveServices
         // Where the photos are: this computer's disks. On a phone it is the phone's photo library.
         s.AddSingleton<IPhotoFileSystem, DiskFileSystem>();
         // Pictures are decoded by the system's own decoder, and measured alike whichever it is.
-        s.AddSingleton(_ => ThisComputersDecoder());
+        // Made as the program starts, not when first asked for: on Windows it notes which extensions were there from the start.
+        s.AddSingleton(ThisComputersDecoder());
         s.AddSingleton<IImageAnalyzer>(sp => new PictureAnalyzer(sp.GetRequiredService<IPictureDecoder>()));
         s.AddSingleton<ISystemViewer, ShellSystemViewer>();
         // A video's still is written as every other preview is.

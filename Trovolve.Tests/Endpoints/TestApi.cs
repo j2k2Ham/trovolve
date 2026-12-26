@@ -116,6 +116,8 @@ internal sealed class ScanApi(TestApi api)
     public Task<ApiResponse> GetDuplicateGroupsAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "scan/groups");
     /// <summary>POST /scan/start.</summary>
     public Task<ApiResponse> StartAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "scan/start");
+    /// <summary>POST /scan/waiting.</summary>
+    public Task<ApiResponse> ReadWaitingAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "scan/waiting");
     /// <summary>POST /scan/stop/{instanceId}.</summary>
     public Task<ApiResponse> StopAsync(ApiRequest r, string instanceId, CancellationToken ct) => api.SendAsync(r, ct, $"scan/stop/{TestApi.Part(instanceId)}");
     /// <summary>POST /scan/reset.</summary>

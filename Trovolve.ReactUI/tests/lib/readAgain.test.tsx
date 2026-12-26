@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { READ_AGAIN_KEY, readAgainLine, useReadAgainSaid } from '../../lib/readAgain';
 
-const status = (picturesToReadAgain: number, videosToReadAgain = 0, readsAs = '4 Windows') => ({ instanceId: '', totalPhotos: 6941, picturesToReadAgain, videosToReadAgain, readsAs, waiting: [] });
+const status = (picturesToReadAgain: number, videosToReadAgain = 0, readsAs = '4 Windows') => ({ instanceId: '', totalPhotos: 6941, picturesToReadAgain, videosToReadAgain, readsAs, waiting: [], onlyWaiting: false });
 
 describe('readAgainLine', () => {
   it.each([

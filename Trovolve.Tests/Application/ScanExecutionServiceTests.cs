@@ -7,6 +7,7 @@ using Trovolve.Domain.Entities;
 using Trovolve.Domain.Matching;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
+using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Hashing;
 using Trovolve.Infrastructure.Persistence;
 
@@ -461,6 +462,119 @@ public sealed class ScanExecutionServiceTests : IDisposable
         _log.Verify(l => l.Log("ready", "Warn", It.IsAny<string>()), Times.Never);
     }
 
+    // Photos scanned while nothing could read them, by name, now that it can be: the first in the base folder, the rest in a second.
+    private async Task<Dictionary<string, Photo>> WaitedForAsync(CancellationToken ct, params string[] names)
+    {
+        _analyzer.Missing = SystemPart.HevcVideoExtensions;
+        foreach (var name in names) Write(Path.Combine(name == names[0] ? "phone" : "backup", name), FakeAnalyzer.Heic + name);
+        await _service.RunAsync(new ScanRequest(Path.Combine(_root.FullName, "phone"), names.Length > 1 ? Path.Combine(_root.FullName, "backup") : null, true), "before", ct);
+        _analyzer.Missing = null;
+        return (await _repo.GetAllAsync(ct)).ToDictionary(p => p.FileName);
+    }
+
+    [Test]
+    public async Task Reading_Those_That_Waited_Reads_Them_And_No_Other_File(CancellationToken ct)
+    {
+        Write(Path.Combine("phone", "a.jpg"), "picture a");
+        Write(Path.Combine("backup", "copy of IMG_1.HEIC"), FakeAnalyzer.Heic + "IMG_1.HEIC");
+        var before = await WaitedForAsync(ct, "IMG_1.HEIC", "IMG_2.HEIC");
+        before["IMG_2.HEIC"].IsKept = true;
+        await _repo.AddOrUpdateAsync(before["IMG_2.HEIC"], ct);
+        // Changed and new since the scan: the next scan's to find.
+        Write(Path.Combine("phone", "a.jpg"), "picture a, edited");
+        Write(Path.Combine("phone", "new.jpg"), "picture b");
+        var decoded = _analyzer.Calls;
+
+        await _service.ReadWaitingAsync("read", ct);
+
+        var after = (await _repo.GetAllAsync(ct)).ToDictionary(p => p.FileName);
+        await Assert.That(after.Keys).IsEquivalentTo(["a.jpg", "IMG_1.HEIC", "copy of IMG_1.HEIC", "IMG_2.HEIC"]);
+        // The two that are the same file are decoded once.
+        await Assert.That(_analyzer.Calls - decoded).IsEqualTo(2);
+        await Assert.That(after["a.jpg"].ContentHash).IsEqualTo(before["a.jpg"].ContentHash);
+        foreach (var name in new[] { "IMG_1.HEIC", "copy of IMG_1.HEIC", "IMG_2.HEIC" })
+            await Assert.That((after[name].Id, after[name].Waiting, after[name].ReadBy, after[name].Set, after[name].ScanRoot, after[name].IsKept))
+                .IsEqualTo((before[name].Id, (WaitingReason?)null, (string?)"Stand-in", before[name].Set, before[name].ScanRoot, name == "IMG_2.HEIC"));
+
+        var progress = _progress.Get("read");
+        await Assert.That((progress.OnlyWaiting, progress.PrimaryTotal, progress.PrimaryProcessed, progress.SecondaryTotal, progress.SecondaryProcessed, progress.PicturesRead, progress.CompletedUtc is not null))
+            .IsEqualTo((true, 1, 1, 2, 2, 3, true));
+        _log.Verify(l => l.Log("read", "Info", "Reading 3 iPhone photos that waited"), Times.Once);
+        _log.Verify(l => l.Log("read", "Info", "Finished: 3 read, 0 still waiting, 0 unreadable, 0 passed over"), Times.Once);
+        _log.Verify(l => l.Log("read", "Warn", It.IsAny<string>()), Times.Never);
+    }
+
+    [Test]
+    public async Task One_That_Waited_And_Has_Moved_Or_Gone_Is_Passed_Over(CancellationToken ct)
+    {
+        var before = await WaitedForAsync(ct, "gone.HEIC", "moved.HEIC", "moving.HEIC", "locked.HEIC", "damaged.HEIC", "IMG_1.HEIC");
+        File.Delete(before["gone.HEIC"].SourcePath);
+        // Organize moves a file and its record together: one while the list is gone through, another while it is being read.
+        async Task Move(string name) => await _repo.AddOrUpdateAsync(before[name].MovedTo(Path.Combine(_root.FullName, "Butte", name)), ct);
+        _disk.Fail("read", before["locked.HEIC"].SourcePath);
+        File.WriteAllText(before["damaged.HEIC"].SourcePath, FakeAnalyzer.Undecodable);
+        var service = new ScanExecutionService(new MovedMeanwhile(_repo, before["moved.HEIC"].SourcePath, () => Move("moved.HEIC")), new Sha256ImageHashingService(), _analyzer,
+            Mock.Of<IPhotoMetadataExtractor>(), _thumbnails, _progress, _disk, _log.Object, parallelism: 1);
+        _analyzer.Meanwhile = content => content == FakeAnalyzer.Heic + "moving.HEIC" ? Move("moving.HEIC") : Task.CompletedTask;
+
+        await service.ReadWaitingAsync("read", ct);
+
+        var after = (await _repo.GetAllAsync(ct)).ToDictionary(p => p.FileName);
+        await Assert.That(after.Count).IsEqualTo(6);
+        // Left as they were, for the next scan to settle.
+        foreach (var name in new[] { "gone.HEIC", "moved.HEIC", "moving.HEIC", "locked.HEIC" }) await Assert.That(after[name].Waiting).IsEqualTo(WaitingReason.Hevc);
+        await Assert.That((Path.GetFileName(Path.GetDirectoryName(after["moved.HEIC"].SourcePath)), Path.GetFileName(Path.GetDirectoryName(after["moving.HEIC"].SourcePath)))).IsEqualTo(("Butte", "Butte"));
+        await Assert.That((after["damaged.HEIC"].Waiting, after["damaged.HEIC"].ReadBy)).IsEqualTo(((WaitingReason?)null, (string?)null));
+        await Assert.That(after["IMG_1.HEIC"].ReadBy).IsEqualTo("Stand-in");
+        await Assert.That((_progress.Get("read").PicturesRead, _progress.Get("read").OverallPercent)).IsEqualTo((1, 100d));
+        _log.Verify(l => l.Log("read", "Warn", "3 iPhone photos passed over: moved or gone since the last scan. Scan again to find any that moved."), Times.Once);
+        _log.Verify(l => l.Log("read", "Info", "Finished: 1 read, 0 still waiting, 2 unreadable, 3 passed over"), Times.Once);
+    }
+
+    [Test]
+    public async Task Stopped_Part_Way_What_Was_Read_Of_Those_That_Waited_Is_Kept(CancellationToken ct)
+    {
+        await WaitedForAsync(ct, "IMG_1.HEIC", "IMG_2.HEIC", "IMG_3.HEIC");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var service = new ScanExecutionService(_repo, new Sha256ImageHashingService(), _analyzer, Mock.Of<IPhotoMetadataExtractor>(), _thumbnails, _progress, _disk, parallelism: 1);
+        var stopAt = _analyzer.Calls + 2;
+        _analyzer.Meanwhile = _ => _analyzer.Calls == stopAt ? stop.CancelAsync() : Task.CompletedTask;
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => service.ReadWaitingAsync("read", stop.Token));
+
+        await Assert.That((await _repo.GetAllAsync(ct)).Count(p => p.Waiting is null)).IsEqualTo(1);
+        await Assert.That((_progress.Get("read").PicturesRead, _progress.Get("read").CompletedUtc is not null)).IsEqualTo((1, true));
+    }
+
+    [Test]
+    public async Task One_That_Still_Cannot_Be_Read_Goes_On_Waiting(CancellationToken ct)
+    {
+        await WaitedForAsync(ct, "IMG_1.HEIC");
+        _analyzer.Missing = SystemPart.HevcVideoExtensions;
+
+        await _service.ReadWaitingAsync("read", ct);
+
+        await Assert.That((await _repo.GetAllAsync(ct)).Single().Waiting).IsEqualTo(WaitingReason.Hevc);
+        await Assert.That(_progress.Get("read").PicturesRead).IsEqualTo(0);
+        _log.Verify(l => l.Log("read", "Info", "Reading 1 iPhone photo that waited"), Times.Once);
+        _log.Verify(l => l.Log("read", "Info", "Finished: 0 read, 1 still waiting, 0 unreadable, 0 passed over"), Times.Once);
+    }
+
+    [Test]
+    public async Task Reading_Those_That_Waited_Says_How_Long_It_Will_Take_And_Is_No_Scan_Of_The_Folders(CancellationToken ct)
+    {
+        var before = await WaitedForAsync(ct, "IMG_1.HEIC", "IMG_2.HEIC");
+        File.Delete(before["IMG_2.HEIC"].SourcePath);
+        var history = new History();
+        history.Scans.Add(new ScanRecord { Seconds = 200, Read = 100, Total = 100 });
+        // Nowhere to write what it does, as a scan may have none.
+        var service = new ScanExecutionService(_repo, new Sha256ImageHashingService(), _analyzer, Mock.Of<IPhotoMetadataExtractor>(), _thumbnails, _progress, _disk, history: history);
+
+        await service.ReadWaitingAsync("read", ct);
+
+        await Assert.That((_progress.Get("read").ExpectedSeconds, history.Scans.Count, (await _repo.GetAllAsync(ct)).Count)).IsEqualTo(((double?)4, 1, 2));
+    }
+
     [Test]
     public async Task A_Photo_An_Earlier_Version_Had_Read_Waits_Too_Where_It_Can_No_Longer_Be(CancellationToken ct)
     {
@@ -808,6 +922,8 @@ public sealed class ScanExecutionServiceTests : IDisposable
         public const string ByFallback = "fallback ";
         /// <inheritdoc />
         public IReadOnlyCollection<string> DecoderNames => Names;
+        /// <summary>What happens elsewhere while a picture is decoded, given what its file holds.</summary>
+        public Func<string, Task>? Meanwhile { get; set; }
         /// <summary>How many pictures were decoded.</summary>
         public int Calls => _calls;
 
@@ -818,6 +934,8 @@ public sealed class ScanExecutionServiceTests : IDisposable
             await Task.Delay(Takes, ct);
             using var reader = new StreamReader(imageStream, leaveOpen: true);
             var content = await reader.ReadToEndAsync(ct);
+            if (Meanwhile is not null) await Meanwhile(content);
+            ct.ThrowIfCancellationRequested();
             if (content.StartsWith(Heic) && Missing is { } missing) throw new WaitingPictureException(missing);
             // Those it never decodes are not counted, as they may come first: each system lists a folder in its own order.
             if (content == Undecodable || Interlocked.Increment(ref _decodable) <= FailsFirst) throw new UnreadableImageException("no decode delegate");
@@ -833,6 +951,37 @@ public sealed class ScanExecutionServiceTests : IDisposable
         public Task<byte[]> RenderJpegAsync(Stream imageStream, int maxEdge, CancellationToken ct) => throw new NotSupportedException();
     }
 
+    /// <summary>Records in which one is moved elsewhere just before it is first asked for by its path.</summary>
+    private sealed class MovedMeanwhile(IPhotoRepository records, string path, Func<Task> move) : IPhotoRepository
+    {
+        private bool _moved;
+        /// <inheritdoc />
+        public long Version => records.Version;
+        /// <inheritdoc />
+        public async Task<Photo?> GetByPathAsync(string asked, CancellationToken ct)
+        {
+            if (asked == path && !_moved) { _moved = true; await move(); }
+            return await records.GetByPathAsync(asked, ct);
+        }
+        /// <inheritdoc />
+        public Task AddOrUpdateAsync(Photo photo, CancellationToken ct) => records.AddOrUpdateAsync(photo, ct);
+        /// <inheritdoc />
+        public Task SaveAllAsync(IReadOnlyList<Photo> photos, CancellationToken ct) => records.SaveAllAsync(photos, ct);
+        /// <inheritdoc />
+        public Task<Photo?> GetAsync(PhotoId id, CancellationToken ct) => records.GetAsync(id, ct);
+        /// <inheritdoc />
+        public Task<IReadOnlyList<Photo>> GetByHashAsync(string hash, CancellationToken ct) => records.GetByHashAsync(hash, ct);
+        /// <inheritdoc />
+        public Task<IReadOnlyList<Photo>> GetAllAsync(CancellationToken ct) => records.GetAllAsync(ct);
+        /// <inheritdoc />
+        public Task DeleteAsync(PhotoId id, CancellationToken ct) => records.DeleteAsync(id, ct);
+        /// <inheritdoc />
+        public Task DeleteAllAsync(IReadOnlyList<PhotoId> ids, CancellationToken ct) => records.DeleteAllAsync(ids, ct);
+        /// <inheritdoc />
+        public Task<int> ClearAsync(CancellationToken ct) => records.ClearAsync(ct);
+    }
+
+    /// <summary>Previews in memory.</summary>
     private sealed class FakeThumbnails : IThumbnailStore
     {
         /// <summary>The previews kept, by hash.</summary>

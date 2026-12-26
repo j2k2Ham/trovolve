@@ -1,19 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { HEVC_IN_STORE, namedWith, waitingLine } from '../../lib/waiting';
+import { HEVC_IN_STORE, namedWith, notYetSaid, readSaid, waitingLine } from '../../lib/waiting';
 
 describe('waitingLine', () => {
   it.each([
-    [212, 'hevcVideoExtensions', '212 iPhone photos are waiting for HEVC Video Extensions.', 'store'],
-    [1, 'hevcVideoExtensions', '1 iPhone photo is waiting for HEVC Video Extensions.', 'store'],
-    [1240, null, '1,240 iPhone photos can be read now. Scan again to read them.', 'scan'],
-    [1, null, '1 iPhone photo can be read now. Scan again to read it.', 'scan'],
-    [2, 'mediaFeaturePack', '2 iPhone photos are waiting for HEVC Video Extensions. This edition of Windows needs its Media Feature Pack first: add it in Windows Settings, under Optional features, then restart.', undefined],
-  ] as const)('says how many wait, for what, and what to do (%i, %s)', (count, needs, says, offers) => {
-    expect(waitingLine({ reason: 'hevc', count, needs })).toEqual({ says, offers });
+    [212, 'hevcVideoExtensions', '212 iPhone photos are waiting for HEVC Video Extensions.', true, 'Read them now'],
+    [1, 'hevcVideoExtensions', '1 iPhone photo is waiting for HEVC Video Extensions.', true, 'Read it now'],
+    [1240, null, '1,240 iPhone photos can be read now.', false, 'Read them now'],
+    [1, null, '1 iPhone photo can be read now.', false, 'Read it now'],
+    [2, 'mediaFeaturePack', '2 iPhone photos are waiting for HEVC Video Extensions. This edition of Windows needs its Media Feature Pack first: add it in Windows Settings, under Optional features, then restart.', false, undefined],
+    [2, 'trovolveOpenedAgain', '2 iPhone photos are waiting for HEVC Video Extensions, which are installed now. Close Trovolve and open it again to read them.', false, undefined],
+    [1, 'trovolveOpenedAgain', '1 iPhone photo is waiting for HEVC Video Extensions, which are installed now. Close Trovolve and open it again to read it.', false, undefined],
+  ] as const)('says how many wait, for what, and what to do (%i, %s)', (count, needs, says, store, read) => {
+    expect(waitingLine({ reason: 'hevc', count, needs })).toEqual({ says, store, read });
   });
 
   it('opens the extension in the Store app', () => {
     expect(HEVC_IN_STORE).toBe('ms-windows-store://pdp/?ProductId=9NMZLZ57R3T7');
+  });
+});
+
+describe('notYetSaid', () => {
+  it.each([
+    ['hevcVideoExtensions', 'HEVC Video Extensions are not installed yet, so nothing was read. Get them from the Microsoft Store, then try again.'],
+    ['mediaFeaturePack', 'This edition of Windows still needs its Media Feature Pack, so nothing was read. Add it in Windows Settings, under Optional features, then restart.'],
+    ['trovolveOpenedAgain', 'HEVC Video Extensions are installed, but Windows gives them to Trovolve only once it is opened again. Close Trovolve and open it again.'],
+  ] as const)('says what is still to do (%s)', (needs, says) => {
+    expect(notYetSaid(needs)).toBe(says);
+  });
+});
+
+describe('readSaid', () => {
+  it.each([
+    [1240, 1240, 1240, '1,240 iPhone photos read.'],
+    [1, 1, 1, '1 iPhone photo read.'],
+    [212, 212, 200, '200 iPhone photos read. 12 could not be, or have moved since the last scan. Scan again to find any that moved.'],
+    [2, 2, 1, '1 iPhone photo read. 1 could not be, or has moved since the last scan. Scan again to find any that moved.'],
+    [212, 46, 45, 'Stopped. 45 iPhone photos read, 166 still waiting.'],
+    [0, 0, 0, 'No iPhone photos were read.'],
+  ])('says how many of %i, %i gone through and %i read', (total, processed, picturesRead, says) => {
+    expect(readSaid({ primaryTotal: total, primaryProcessed: processed, secondaryTotal: 0, secondaryProcessed: 0, picturesRead })).toBe(says);
+  });
+
+  it('counts both folders', () => {
+    expect(readSaid({ primaryTotal: 2, primaryProcessed: 2, secondaryTotal: 3, secondaryProcessed: 3, picturesRead: 5 })).toBe('5 iPhone photos read.');
   });
 });
 

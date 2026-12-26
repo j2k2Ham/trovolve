@@ -3,7 +3,7 @@ using Trovolve.Domain.Services;
 
 namespace Trovolve.Api.Scanning;
 
-/// <summary>What the page is told of pictures that wait: why, and what the person has to add.</summary>
+/// <summary>What the page is told of pictures that wait: why, and what has to be there before they can be read.</summary>
 internal static class WaitingNames
 {
     /// <summary>Why a picture cannot be shown now; null when it can be, as once what was missing is there.</summary>

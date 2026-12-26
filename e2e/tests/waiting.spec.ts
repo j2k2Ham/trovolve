@@ -5,8 +5,8 @@ import { accessible, openOrganize, photoFiles, preview, question, suggestions, t
 
 const WAITING = 'Waiting for HEVC Video Extensions';
 
-/** What Windows is said to lack: null once it lacks nothing and the next scan can read the photos. */
-type Needs = 'hevcVideoExtensions' | 'mediaFeaturePack' | null;
+/** What Windows is said to lack: null once it lacks nothing and the photos can be read. */
+type Needs = 'hevcVideoExtensions' | 'mediaFeaturePack' | 'trovolveOpenedAgain' | null;
 
 /**
  * Stands in for a Windows without HEVC Video Extensions, as the computer running the tests may have it, or be a Mac:
@@ -60,7 +60,7 @@ test.describe('iPhone photos Windows cannot read yet', () => {
     expect(photoFiles(photos)).toHaveLength(1);
   });
 
-  test('on an N edition Clean up says to add the Media Feature Pack first, and once they can be read, to scan again', async ({ page, photos, service }) => {
+  test('on an N edition Clean up says to add the Media Feature Pack first, then to open Trovolve again, and once they can be read, that they can', async ({ page, photos, service }) => {
     photos.picture('IMG_0001.HEIC', { seed: 1 });
     photos.copy('IMG_0001.HEIC', 'Backup/IMG_0001.HEIC');
     await service.scan(photos.root);
@@ -70,12 +70,74 @@ test.describe('iPhone photos Windows cannot read yet', () => {
     await expect(page.getByText(/^1 iPhone photo is waiting for HEVC Video Extensions\. This edition of Windows needs its Media Feature Pack first/)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Get it from the Microsoft Store' })).toHaveCount(0);
 
+    await expect(page.getByRole('button', { name: 'Read it now' })).toHaveCount(0);
+
+    needs = 'trovolveOpenedAgain';
+    await page.reload();
+    await expect(page.getByText('1 iPhone photo is waiting for HEVC Video Extensions, which are installed now. Close Trovolve and open it again to read it.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Read it now' })).toHaveCount(0);
+
     needs = null;
     await page.reload();
-    await expect(page.getByText('1 iPhone photo can be read now. Scan again to read it.')).toBeVisible();
+    await expect(page.getByText('1 iPhone photo can be read now.')).toBeVisible();
     await expect(page.getByText(WAITING)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Go to the scan screen' }).click();
-    await expect(page.getByRole('heading', { name: 'Find duplicate photos and videos' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Read it now' })).toBeEnabled();
+  });
+
+  test('Read them now says what is still missing, then reads only those that wait, with Stop, and says how many were read', async ({ page, photos, service }) => {
+    photos.picture('IMG_0001.HEIC', { seed: 1 });
+    photos.copy('IMG_0001.HEIC', 'Backup/IMG_0001.HEIC');
+    await service.scan(photos.root);
+    let needs: Needs = 'hevcVideoExtensions';
+    let reading: 'not yet' | 'running' | 'stopped' = 'not yet';
+    await withoutHevc(page, ['IMG_0001.HEIC'], () => needs);
+    const id = 'reading-1';
+    const progress = () => ({
+      instanceId: id, startedUtc: '2026-12-25T12:00:00Z', completedUtc: reading === 'stopped' ? '2026-12-25T12:01:00Z' : null, primaryTotal: 40, primaryProcessed: 10, secondaryTotal: 0, secondaryProcessed: 0,
+      primaryPercent: 25, secondaryPercent: 0, overallPercent: 25, secondsLeft: 90, recent: [], picturesRead: 10,
+    });
+    await page.route(url => url.pathname.endsWith('/api/scan/waiting'), route => {
+      if (needs === null) reading = 'running';
+      return route.fulfill({ status: needs === null ? 202 : 200, json: { instanceId: needs === null ? id : null, needs } });
+    });
+    await page.route(url => url.pathname.endsWith(`/api/scan/progress/${id}`), route => route.fulfill({ json: progress() }));
+    await page.route(url => url.pathname.endsWith(`/api/scan/stop/${id}`), route => { reading = 'stopped'; return route.fulfill({ status: 204 }); });
+    await page.goto('/');
+
+    await page.getByRole('button', { name: 'Read it now' }).click();
+    await expect(message(page, /^HEVC Video Extensions are not installed yet, so nothing was read/)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Review' })).toBeVisible();
+
+    // Installed since the page last asked: the same button reads them.
+    needs = null;
+    await page.getByRole('button', { name: 'Read it now' }).click();
+    await expect(page.getByRole('heading', { name: 'Reading your iPhone photos' })).toBeVisible();
+    await expect(page.getByLabel('Reading progress')).toContainText('10 of 40 photos');
+    await expect(page.getByRole('region', { name: 'Review' })).toHaveCount(0);
+    await accessible(page, 'Reading the photos that waited');
+
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(message(page, 'Stopped. 10 iPhone photos read, 30 still waiting.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Review' })).toBeVisible();
+  });
+
+  test('asked of the program itself, Read them now reads what a scan left waiting and no other file', async ({ page, photos, service }) => {
+    photos.picture('IMG_0001.HEIC', { seed: 1 });
+    photos.copy('IMG_0001.HEIC', 'Backup/IMG_0001.HEIC');
+    await service.scan(photos.root);
+    // Only what is said of the first scan is stood in for; the reading is the program's own, which finds that none waits.
+    let said = false;
+    await page.route(url => url.pathname.endsWith('/api/scan/status'), async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), ...(said ? {} : { waiting: [{ reason: 'hevc', count: 1, needs: null }] }) } });
+    });
+    page.on('request', r => { if (r.url().endsWith('/api/scan/waiting')) said = true; });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Read it now' }).click();
+    await expect(message(page, 'No iPhone photos were read.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Review' })).toBeVisible();
+    await expect(page.getByText(/can be read now/)).toHaveCount(0);
+    expect(photoFiles(photos)).toHaveLength(2);
   });
 
   test('Organize names what they need on their tiles and in a preview, and still sorts them by place', async ({ page, photos }) => {

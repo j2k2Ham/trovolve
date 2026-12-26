@@ -103,7 +103,7 @@ const table = (name: string) => within(screen.getByRole('table', { name })).getA
 
 describe('Clean up\'s first screen', () => {
   it.each([true, false])('says what is still to be read again, on its first screen and over a list (first screen: %s)', async home => {
-    const { onScanAgain } = show({ home, status: { instanceId: 's', completed: new Date().toISOString(), totalPhotos: 6941, picturesToReadAgain: 1240, videosToReadAgain: 2, readsAs: '4 Windows', waiting: [] } });
+    const { onScanAgain } = show({ home, status: { instanceId: 's', completed: new Date().toISOString(), totalPhotos: 6941, picturesToReadAgain: 1240, videosToReadAgain: 2, readsAs: '4 Windows', waiting: [], onlyWaiting: false } });
     const left = screen.getByRole('region', { name: 'Still to be read again' });
     expect(left).toHaveTextContent('1,240 pictures and 2 videos still to be read again. Scan again to finish.');
     // One way to scan again, not a second at the foot.
@@ -114,7 +114,7 @@ describe('Clean up\'s first screen', () => {
 
   it('has the free removals left today, Swipe to clean, and Find, each kind with what there is to delete, and when the last scan read the library', async () => {
     planGate = gate({ plan: plan() });
-    const { onScanAgain } = show({ home: true, status: { instanceId: 's', completed: new Date().toISOString(), totalPhotos: 6941, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [] } });
+    const { onScanAgain } = show({ home: true, status: { instanceId: 's', completed: new Date().toISOString(), totalPhotos: 6941, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [], onlyWaiting: false } });
     expect(screen.getByRole('heading', { level: 1, name: 'Clean up' })).toBeInTheDocument();
     expect(screen.getByText('21.0 MB can be freed')).toBeInTheDocument();
     expect(screen.getByText('38 of 50 free removals left today')).toBeInTheDocument();
@@ -234,7 +234,7 @@ describe('Clean up\'s list', () => {
 
   it('says one duplicate as one, and nothing of a scan that has not finished', () => {
     api.useGroupsThrough.mockImplementation((mode: GroupMode) => ({ data: groupsPage(mode, groups[mode], { removableCount: 1, reclaimableBytes: 1024 }) }));
-    show({ status: { instanceId: 's', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [] } });
+    show({ status: { instanceId: 's', totalPhotos: 0, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [], onlyWaiting: false } });
     expect(screen.getByRole('region', { name: 'Duplicates to delete' })).toHaveTextContent('1 duplicateIt takes 1 KB.');
     expect(screen.queryByText(/^Scanned/)).not.toBeInTheDocument();
   });

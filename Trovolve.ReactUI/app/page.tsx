@@ -19,6 +19,7 @@ import { PhoneApp } from '../components/phone/PhoneApp';
 import { PairWindow } from '../components/PairWindow';
 import { PhonesView } from '../components/PhonesView';
 import { PhotoWindow } from '../components/PhotoWindow';
+import { ReadingScreen } from '../components/ReadingScreen';
 import { ResultsLine } from '../components/ResultsLine';
 import { ReviewPanel } from '../components/ReviewPanel';
 import { SettingsWindow } from '../components/SettingsWindow';
@@ -27,7 +28,7 @@ import { SetupScreen } from '../components/SetupScreen';
 import { PHONE_TOAST_MS, Toaster, TOAST_MS, useToasts, type ToastAction } from '../components/Toaster';
 import { TopBar } from '../components/TopBar';
 import {
-  clearResults, connectLogStream, eraseRemoved, fetchGroupTotals, fetchRemoved, openInViewer, prefetchGroups, removeDuplicates, removeGroups, removePhoto, retryNow, setKept, stopScan, undoChange, useGroups,
+  clearResults, connectLogStream, eraseRemoved, fetchGroupTotals, fetchRemoved, openInViewer, prefetchGroups, readWaiting, removeDuplicates, removeGroups, removePhoto, retryNow, setKept, stopScan, undoChange, useGroups,
   useAbout, useCategories, usePlan, useScanProgress, useScanStatus,
 } from '../lib/apiClient';
 import { useBackupNote } from '../lib/backupNote';
@@ -36,7 +37,7 @@ import { fromScanned } from '../lib/organize';
 import { binName, formatBytes, leaf, linkedFiles } from '../lib/format';
 import { limitLine, overLimit } from '../lib/plan';
 import { readAgainLine, useReadAgainSaid } from '../lib/readAgain';
-import { HEVC_IN_STORE, waitingLine } from '../lib/waiting';
+import { HEVC_IN_STORE, notYetSaid, readSaid, waitingLine } from '../lib/waiting';
 import type { GuidePlace } from '../lib/guide';
 import { forgetOrganizeRoot, loadLastScan, loadOrganizeRoot, saveLastScan, useLastScan } from '../lib/lastScan';
 import { startsFresh, useAppSettings } from '../lib/settings';
@@ -135,6 +136,8 @@ export default function HomePage() {
     else setTab(next);
   };
   const [instanceId, setInstanceId] = useState<string>();
+  // The scan that reads only the photos that waited, when the latest is one.
+  const [readingId, setReadingId] = useState<string>();
   // Where the person chose to be; until they choose, the screen follows whether there is anything to show.
   const [chosen, setChosen] = useState<'setup' | 'results'>();
   const [mode, setMode] = useState<GroupMode>('duplicates');
@@ -186,14 +189,17 @@ export default function HomePage() {
   const [followed, setFollowed] = useState<string>();
   if (running !== followed) {
     setFollowed(running);
-    if (running) setInstanceId(running);
+    if (running) {
+      setInstanceId(running);
+      if (status.data!.onlyWaiting) setReadingId(running);
+    }
   }
 
   const scanning = !!instanceId && !progress.data?.completedUtc;
   const hasResults = (status.data?.totalPhotos ?? 0) > 0;
   // Until the service has said whether anything was scanned, neither screen shows: Clean up's results would flash up
   // before the scan page when there are none (Jamie, 2026-11-24).
-  const screen = scanning ? 'setup' : chosen ?? (!status.data ? 'waiting' : hasResults && !fresh ? 'results' : 'setup');
+  const screen = scanning ? (instanceId === readingId ? 'reading' : 'setup') : chosen ?? (!status.data ? 'waiting' : hasResults && !fresh ? 'results' : 'setup');
 
   // An updated Trovolve says once that the next scan takes longer, when the launch no longer covers the message.
   const [launched, setLaunched] = useState(false);
@@ -260,6 +266,7 @@ export default function HomePage() {
     setSelection({ index: 0 });
     setTicked(new Map());
     void retryNow();
+    if (instanceId === readingId) { push(readSaid(progress.data!), 'ok'); return; }
     fetchGroupTotals().then(
       t => {
         if (!onPhone) { push(`Scan finished: ${groupsOf(t.duplicates, 'duplicate')} and ${groupsOf(t.similar, 'similar')}`, 'ok'); scanDone(); return; }
@@ -270,7 +277,7 @@ export default function HomePage() {
         push(found(t), 'ok', t.copies + t.similar > 0 ? { label: 'Review', run: () => { setArea('clean'); setTab('cleanup'); } } : undefined);
       },
       () => push('Scan finished.', 'ok'));
-  }, [finished, instanceId, push, onPhone]);
+  }, [finished, instanceId, readingId, progress.data, push, onPhone]);
 
   // A scan stopped is not announced as finished: the person knows, and is told what was kept.
   async function stop() {
@@ -413,6 +420,14 @@ export default function HomePage() {
     setLogs([]);
   }, []);
 
+  // Only the photos that wait are read, not the folders again; with something still missing, a message says so.
+  const readThoseWaiting = () => run(async () => {
+    const { instanceId: reading, needs } = await readWaiting();
+    if (reading === null) { push(notYetSaid(needs), 'info'); return; }
+    setReadingId(reading);
+    started(reading);
+  });
+
   // Scanning is part of Clean up, wherever it is asked for from.
   const changeFolders = () => { turnTo('clean'); setChosen('setup'); };
   // The guide is put away, and what it was describing is shown.
@@ -439,6 +454,8 @@ export default function HomePage() {
   );
   const cleanScreen = screen === 'waiting' ? (
           <div className="flex-1">{!offline && <Loading says="Loading your results…" />}</div>
+        ) : screen === 'reading' ? (
+          <ReadingScreen instanceId={instanceId!} progress={progress.data} log={logs} notify={push} />
         ) : screen === 'setup' ? (
           <SetupScreen scanning={scanning} progress={progress.data} log={logs} hasResults={hasResults} blank={fresh && chosen === undefined} onStarted={started} onBack={() => setChosen('results')} notify={push} />
         ) : (
@@ -449,10 +466,10 @@ export default function HomePage() {
                 <button type="button" onClick={changeFolders} className="pill-outline h-8 px-4 text-[13px]">Go to the scan screen</button>
               </ResultsLine>
             )}
-            {waiting.map(({ reason, says, offers }) => (
+            {waiting.map(({ reason, says, store, read }) => (
               <ResultsLine key={reason} says={says}>
-                {offers === 'store' && <a href={HEVC_IN_STORE} className="pill-outline h-8 px-4 text-[13px]">Get it from the Microsoft Store</a>}
-                {offers === 'scan' && <button type="button" onClick={changeFolders} className="pill-outline h-8 px-4 text-[13px]">Go to the scan screen</button>}
+                {store && <a href={HEVC_IN_STORE} className="pill-outline h-8 px-4 text-[13px]">Get it from the Microsoft Store</a>}
+                {read && <button type="button" disabled={busy} onClick={() => void readThoseWaiting()} className="pill-outline h-8 px-4 text-[13px]">{read}</button>}
               </ResultsLine>
             ))}
             {/* On a narrow screen the bar wraps: the tabs and the switch, then the search, then what deleting would free. */}
@@ -539,7 +556,7 @@ export default function HomePage() {
           onErrors={() => setErrorsOpen(true)} onSupport={() => setSupportOpen(true)} onHelp={() => setHelpOpen(true)} onAbout={topic => setAboutOpen(topic ?? 'about')} reading={aboutOpen !== undefined} />
       ) : (
         <>
-        <TopBar plan={plan} area={area} fresh={settings.phonesSeen ? [] : ['phones']} onArea={turnTo} showScan={showingResults} folders={folders} files={status.data?.totalPhotos} scanned={status.data?.completed}
+        <TopBar plan={plan} area={area} fresh={settings.phonesSeen ? [] : ['phones']} onArea={turnTo} showScan={showingResults} folders={folders} files={status.data?.totalPhotos} scanned={status.data?.onlyWaiting ? undefined : status.data?.completed}
           errorCount={errors.length} menuOpen={menuOpen} onChangeFolders={changeFolders}
           onToggleErrors={() => { setErrorsOpen(o => !o); setMenuOpen(false); }} onToggleMenu={() => { setMenuOpen(o => !o); setErrorsOpen(false); }}>
           {/* The header holds its own popovers, so that they belong to it for a screen reader. */}
