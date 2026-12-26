@@ -4,7 +4,7 @@ import {
   allGone, allQuestion, copyGone, originalsStay, copyQuestion, detailRows, duplicates, keepSaid, matchNote, scannedLine, useCleanUp, whereOf,
 } from '../../lib/cleanup';
 import { WORDS } from '../../lib/phone';
-import type { DuplicateGroupDto, GroupMode } from '../../types';
+import type { DuplicateGroupDto, GroupMode, MatchKind } from '../../types';
 import { group, groupsPage, photo } from '../components/phone/groups';
 
 const api = vi.hoisted(() => ({ useGroupsThrough: vi.fn() }));
@@ -25,12 +25,13 @@ describe('what Clean up says on a phone', () => {
 
   it('says why a copy is in its group', () => {
     const keeper = photo('IMG_1.JPG');
-    const note = (copy = photo('IMG_1.HEIC'), match: 'identical' | 'samePicture' | 'similar' = 'samePicture', copies = [copy]) => matchNote(group(keeper, copies, match), group(keeper, copies, match).members[0]);
+    const note = (copy = photo('IMG_1.HEIC'), match: MatchKind = 'samePicture', copies = [copy]) => matchNote(group(keeper, copies, match), group(keeper, copies, match).members[0]);
     expect(note(photo('IMG_1 (2).JPG'), 'identical')).toBe('Same bytes, saved twice.');
     expect(note(photo('a.JPG'), 'identical', [photo('a.JPG'), photo('b.JPG')])).toBe('Same bytes, saved three times.');
     expect(note(photo('a.JPG'), 'identical', [photo('a.JPG'), photo('b.JPG'), photo('c.JPG')])).toBe('Same bytes, saved four times.');
     expect(note(photo('a.JPG'), 'identical', ['a', 'b', 'c', 'd'].map(n => photo(`${n}.JPG`)))).toBe('Same bytes, saved 5 times.');
     expect(note(photo('IMG_2.JPG'), 'similar')).toBe('A burst frame or an edited version.');
+    expect(note(photo('IMG_1.JPG'), 'byDetails')).toBe('The HEIC has not been read here, so the two were matched by what the files say of themselves.');
     expect(note(photo('IMG_1.HEIC', { width: 1000 }))).toBe('Converted and resized.');
     expect(note()).toBe('The same picture, as JPG and as HEIC.');
     expect(note(photo('IMG_1 small.JPG', { height: 10 }))).toBe('The same picture, resized.');

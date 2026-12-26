@@ -9,14 +9,14 @@ Cross-platform photo duplicate & near-duplicate detection.
 | `Trovolve.Domain` | Core entities, value objects & services abstractions |
 | `Trovolve.Application` | Application use-cases / orchestration (scanning, grouping) |
 | `Trovolve.Infrastructure` | What both programs run: persistence, hashing, metadata, place names, the computer's disks (`DiskFileSystem`), a phone's photo library as a folder (`Library/`), and the services wired together (`AddTrovolveCore`) |
-| `Trovolve.Desktop` | What only a computer has: Magick.NET to decode pictures, the folder browser, opening a file in another program |
+| `Trovolve.Desktop` | What only a computer has: Windows' own picture decoder (WIC), the folder browser, opening a file in another program, the Recycle Bin |
 | `Trovolve.Api` | The service's endpoints, apart from any one program that serves them, and what a program without a web server needs to answer the page (`Hosting/`) |
 | `Trovolve.Server` | The service as one program for a Windows or Mac computer (ASP.NET Core) |
 | `Trovolve.iOS` | The app for an iPhone or iPad, built on GitHub's Macs; not part of `Trovolve.sln` |
 | `Trovolve.Contracts` | The JSON shapes the service sends to the UI |
 | `Trovolve.ReactUI` | Next.js (React) web client |
 | `Trovolve.Tests` | Automated tests of everything above the UI |
-| `Trovolve.Benchmarks` | Benchmarks of the duplicate analysis and of naming places, run by hand |
+| `Trovolve.Benchmarks` | Benchmarks of the duplicate analysis, of converting a picture's colours, of writing JPEGs and of naming places, run by hand |
 | `Trovolve.Accounts` | The accounts server, in TypeScript on Neon; not part of `Trovolve.sln` (see *Accounts*) |
 
 Beside them:
@@ -108,9 +108,10 @@ The API the UI uses (the service, `http://localhost:7071/api`):
 | `/library/open-settings` | POST | Open Trovolve's page of the phone's settings, where its access to the photos is changed; 204 |
 | `/folders?path=` | GET | The folders inside a folder of the computer the service runs on, each with its full path; without `path`, the places to start from (Pictures, the home folder, each disk) |
 | `/scan/start` | POST | Start a scan. Body `{ primaryLocation, secondaryLocation?, recursive, startOver? }`; returns `{ instanceId }`, or 400 `{ error }` when a folder is not found on the server |
+| `/scan/waiting` | POST | Read only the pictures that wait for something to be installed, as a scan of its own: followed and stopped as one, and never beside one. 202 `{ instanceId, needs: null }`; 200 `{ instanceId: null, needs }` with nothing started while something is still missing, `needs` as on `/scan/status`; 409 `{ error }` while a scan is running |
 | `/scan/stop/{instanceId}` | POST | Stop that scan; what it has read stays on record, and the next scan skips it. 204, or 404 `{ error }` when it is not running |
 | `/scan/reset` | POST | Forget everything earlier scans recorded, previews included; refused while a scan is running. The photos are not touched |
-| `/scan/progress/{instanceId}` | GET | Current `ScanProgressSnapshot`, with `recent`: the ids of the latest pictures read that have a preview, oldest first, at most 12 |
+| `/scan/progress/{instanceId}` | GET | Current `ScanProgressSnapshot`, with `recent`: the ids of the latest pictures read that have a preview, oldest first, at most 12, and `picturesRead`: how many have been gone through so far |
 | `/scan/groups?mode=duplicates\|similar&page=&pageSize=&q=&hideKept=` | GET | Groups: a keeper (the best copy) and the photos matched against it |
 | `/photos/{id}/thumbnail` | GET | Small JPEG preview (cached at scan time); for a video, a still from it (cached once made), 404 when the device can make none |
 | `/photos/{id}/image` | GET | The picture for viewing; HEIC and TIFF are converted to JPEG on the fly; for a video, a large still from it |
@@ -138,7 +139,7 @@ The API the UI uses (the service, `http://localhost:7071/api`):
 | `/backup/library` | GET | On a phone: `{ computer, onComputer: [id], waiting: [id], lastChecked }`, the ids of the pictures and videos on the computer and of those a backup would send |
 | `/backup/safe` | GET | On a phone: Safe to delete: `{ computer, folder, lastChecked, checked, favorites, recent, removable, storageTotal, storageFree, cloudPhotos, settings }`, each count `{ count, bytes }`: every picture and video whose every file the computer confirmed by its SHA-256 at the last backup, those among them that are favorites or from the last 30 days, and those the keep rules leave to delete |
 | `/backup/remove` | POST | On a phone: Safe to delete. Body `{ atMost }` (optional): the most to delete, the largest first. Sends them to the phone's Recently Deleted or bin after the phone's own question, each counting toward the day's free removals; returns `{ removed, bytes, left, storageTotal, storageFreeBefore }`. 409 over the free plan's limit, or when the person said no |
-| `/backup/phones` | GET | On a computer: every phone that backs up to it: `[{ id, name, kind, folder, path, paused, paired, lastBackup, lastChecked, held, heldBytes, safe, safeBytes, tripFolders, tripsFolder, tripsPath, names, arriving, events }]`, `names` being how its copies are named here (`asOnPhone`, `date` or `datePlace`); `arriving` is `{ done, total, bytes, totalBytes, started, arrived: [id] }` while a backup arrives, `events` what happened, the latest first. On a phone 404 |
+| `/backup/phones` | GET | On a computer: every phone that backs up to it: `[{ id, name, kind, folder, path, paused, paired, lastBackup, lastChecked, held, heldBytes, safe, safeBytes, tripFolders, tripsFolder, tripsPath, names, arriving, events }]`, `names` being how its copies are named here (`asOnPhone`, `date` or `datePlace`); `arriving` is `{ done, total, bytes, totalBytes, started, arrived: [id], arrivedWaiting: [id] }` while a backup arrives, `events` what happened, the latest first. On a phone 404 |
 | `/backup/phones/{id}/folder` | POST | On a computer: body `{ folder }`: the phone's backups go there from now on. 400 without one or when it is not there, 404 for a phone not paired |
 | `/backup/phones/{id}/names` | GET | On a computer: `?style=date` or `datePlace`: what naming the phone's copies so would make of the first five, `{ count, rows: [{ now, after }] }`. 400 for another style; 404 for a phone not paired, or on a phone |
 | `/backup/phones/{id}/names` | POST | On a computer: body `{ kind }` (`asOnPhone`, `date` or `datePlace`): names the phone's copies so now, as one change with Undo in Recently moved, and those that arrive from then on; `asOnPhone` keeps the phone's names for those that arrive, renaming nothing. Returns `{ changed }`; 400 for another kind; 404 for a phone not paired; 409 on the free plan (Pro) or when a copy could not be renamed |
@@ -248,6 +249,8 @@ One folder is enough: copies inside it, in the folder itself or in its subfolder
 
 A scan builds on the one before it: files that have not changed since are skipped, files that have gone are forgotten at the end, and copies marked keep stay marked. That makes a second scan of a large library take seconds rather than minutes.
 
+An update of Trovolve may read or measure pictures in a new way. Its next scan then reads every picture again, once, keeping the keep marks; until it does, Clean up shows the results there were. A message says so once, as the updated page first opens. While any record is still out of date, as when that scan is stopped part way, Clean up says so above its results ("1,240 pictures still to be read again. Scan again to finish."), on the computer and the phones, from `picturesToReadAgain` and `videosToReadAgain` on `GET /api/scan/status`, whose `readsAs` says how pictures are read now, so that the message is said once for each change.
+
 To run a scan from nothing instead, tick **Start over** on the setup screen before pressing Scan (it, and **Back to results**, are shown only while there are results): everything recorded by earlier scans is forgotten first, and every file is read again. **Clear results**, in the menu, does the forgetting on its own, without scanning, and Clean up goes back to the scan screen, the last folders still filled in. Either way only Trovolve's record goes, with its previews and keep marks; the photos, and anything already moved to `_Trovolve_Removed`, stay where they are.
 
 A scan runs in the service, not in the page. A page that is loaded again while one is running, or opened in another tab, shows that scan's progress and says when it has finished, as the page that started it does.
@@ -258,7 +261,7 @@ When a scan finds no duplicates, the Duplicates tab, which is the one that opens
 
 While a scan runs, the setup screen says how long is left. The service works that out and sends it with the progress (`secondsLeft` on `GET /api/scan/progress/{id}`):
 
-- At first it goes by earlier scans: what a file took to read in the last three scans that read at least 50 files, for every file this scan has not seen before. Files already on record are mostly skipped and cost next to nothing.
+- At first it goes by earlier scans: what a file took to read in the last three scans that read at least 50 files, for every file this scan has not seen before, or whose record is out of date. The rest are mostly skipped and cost next to nothing.
 - Once the scan has run 10 seconds and has 50 files behind it, it goes by its own pace instead.
 - With no earlier scan and too little of this one, it says it is still working it out.
 
@@ -282,7 +285,7 @@ If the service does stop answering, the page says so in a bar under the header, 
 
 ## How duplicates are found
 
-A scan reads every picture (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC/HEIF) and video (MOV, MP4, M4V, 3GP) under the chosen folders and keeps one record per file path, so scanning again never makes a file a duplicate of itself. Unchanged files are skipped on later scans.
+A scan reads every picture (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC/HEIF: `.heic`, `.heif` and `.hif`, as cameras name theirs) and video (MOV, MP4, M4V, 3GP) under the chosen folders and keeps one record per file path, so scanning again never makes a file a duplicate of itself. Unchanged files are skipped on later scans, unless their record is out of date (below). Of identical files, by the SHA-256 of their bytes, one picture is decoded: the others take its measures and share its preview, in the same scan or a later one, unless it could not be read, or was read another way.
 
 Videos are matched only as identical files and are never decoded. Identical files have identical sizes, so a video is read in full only when another video has exactly its size; the rest are recorded from their headers alone.
 
@@ -291,18 +294,41 @@ Matches are sorted by how certain they are:
 | Tier | What it is | How it is decided | Removed in bulk |
 |------|------------|-------------------|-----------------|
 | Identical file | Same bytes (pictures and videos) | SHA-256 of the file | Yes |
-| Same picture | One shot saved again: converted, resized or re-compressed | A 64-bit DCT perceptual hash nominates pairs (compared bit by bit); each pair is then checked directly: same shape, near-identical pixels at 32×32, and the same capture instant when both files record one | Yes |
+| Matched by details | A HEIC this device cannot read (see *A picture that waits*), and a JPEG an iPhone made from it | What the two files say of themselves (below) | Yes, the JPEG |
+| Same picture | One shot saved again: converted, resized or re-compressed | A 64-bit DCT perceptual hash nominates pairs (compared bit by bit); each pair is then checked directly: same shape, the same edges and near-identical brightness at 32×32, and the same capture instant when both files record one | Yes |
 | Similar | Burst frames and edited versions | Looks alike but fails a check above | No, review only |
 
-Within a group the keeper is chosen by resolution first, then format, then intact capture details, JPEG quality, and file size. The order lives in `PhotoRanking`, which also words the reason shown in the review screen. Every other member of a group was compared with the keeper itself, never chained through a third photo. The thresholds live in `PhotoMatcher` with the measurements they came from.
+Within a group the keeper is chosen by resolution first, then an HDR photo (PQ or HLG) before an ordinary one, then format, then intact capture details, JPEG quality, and file size. The order lives in `PhotoRanking`, which also words the reason shown in the review screen. Every other member of a group was compared with the keeper itself, never chained through a third photo. The thresholds live in `PhotoMatcher` with the measurements they came from.
+
+No two systems' decoders give a photo exactly the same colours, so two pictures are compared by brightness alone (luma), on the 32×32 grid a scan stores of each, with each picture's own average brightness and contrast taken out first (`docs/adr/0002-matching-on-decoder-steady-measures.md`). An even shift of colour or a change of contrast therefore counts for nothing. Two measures decide, both in grey levels:
+
+1. **Edges:** the steps in brightness between neighbouring cells. Over 2.0 the two are unrelated.
+2. **Brightness:** the cells themselves. Up to 0.5 the two are one capture when their capture times agree or only one records a time, and up to 0.2 when neither does; otherwise they are similar shots. This is the difference a group's members carry.
+
+Even so, the same file through two decoders is too far apart to be compared. So each record names how its picture was read: the decoder (`ReadBy`) and the version of the scan's measures (`AnalysisVersion`). A decoder has one name for every format its main way reads, so that a HEIC and its JPEG can be compared ("Windows, Trovolve's HEIC and colours", "Android", or "ImageIO" with the chip's family on a Mac, iPhone or iPad), and a name of its own for any other way it falls back on. Two pictures are compared by their pixels only when both were read the same way; otherwise only by checksum, or by their details (below). A record of an earlier version, or under a name its decoder no longer reads by, is out of date, and the next scan reads its file again.
+
+**A HEIC that waits and its JPEG** are matched without their pixels (`PhotoMatcher.IsMadeFrom`), by what an iPhone or iPad writes into both files (`CaptureDetails`, kept with each record):
+
+- They are of one capture: Apple's `PhotoIdentifier` is equal in both, or where neither has one, as in a panorama, the capture time is, to a part of a second.
+- Neither was edited since: Apple's `SceneFlags`, `CustomRendered`, the orientation, the size EXIF records, the software that wrote the file, and Apple's own record `0x0054` are each equal, or missing from both. iOS 27 no longer writes `SceneFlags`, and writes `CustomRendered` in a panorama only; there `0x0054` alone tells an edit apart, so its content is compared. Where a file has none of the three, nothing would show an edit, and the two are not matched; nor are they where `0x0054` is there and cannot be read.
+- They have the same shape, the HEIC is no smaller than the JPEG, and neither or both are named as an edited version (`IMG_E1234`).
+- The HEIC shows no damage. Nobody can see it, so Trovolve looks through what it holds first; a copy cut off part way, with nothing but noughts for the rest, is unreadable and does not wait. One left to Windows' own reader is not looked through, so it is never matched this way. Damage that leaves the file well formed can only be seen once it is decoded.
+
+The HEIC stays, whatever `KeepFormat` says, and the review says **Matched by details**. This is only for a HEIC that waits, and never for an HDR photo (PQ or HLG), whose ordinary copy is matched by its pixels alone: once it is read, its pixels and the usual ranking decide. Meanwhile a picture that matches only the JPEG, such as a smaller copy of it, is left alone, as nobody can compare it with the HEIC.
+
+Three kinds of picture the measures alone would wrongly call copies are only similar shots, so **Delete all duplicates** never takes one (Jamie, 2026-12-24):
+
+- **A black-and-white version of a colour photo:** one file has less than half the other's colour. An even tint is not counted as colour.
+- **Nearly blank pictures**, such as a black frame and a white one: when either has next to no contrast (under 5 grey levels), the two must be as bright as each other, within 1 level on average.
+- **Frames of one second:** when neither file's capture time has a part of a second, the times must be equal and the brightness within 0.2.
 
 ### HEIC or JPEG
 
 When the same picture exists at the same resolution as both a HEIC and a JPEG, the JPEG is kept, because it opens on anything. A lossless file (PNG, TIFF, BMP) is kept ahead of either.
 
-To keep the HEIC instead, set `PhotoStorage__KeepFormat` to `CameraOriginal` (as an environment variable, or under `PhotoStorage` in `Trovolve.Server/appsettings.json`) and restart the service. The HEIC is the file the phone wrote, the JPEG a conversion made from it, and the HEIC is usually about half the size. The default is `WidelyCompatible`. Nothing needs scanning again; the choice is applied when groups are worked out.
+To keep the HEIC (or a camera's HEIF) instead, set `PhotoStorage__KeepFormat` to `CameraOriginal` (as an environment variable, or under `PhotoStorage` in `Trovolve.Server/appsettings.json`) and restart the service. The HEIC is the file the phone wrote, the JPEG a conversion made from it, and the HEIC is usually about half the size. The default is `WidelyCompatible`. Nothing needs scanning again; the choice is applied when groups are worked out.
 
-Trovolve shows HEIC pictures itself, whatever the computer can open. Outside it, Windows opens HEIC files only once the free "HEIF Image Extensions" and the "HEVC Video Extensions" are installed from the Microsoft Store; without both, Photos and Explorer previews show nothing. macOS and iOS open them as they are.
+Trovolve shows HEIC pictures itself, whatever the computer can open. Outside it, Windows opens HEIC files only once the "HEIF Image Extensions" (free) and the "HEVC Video Extensions" (preinstalled on many PCs, otherwise $0.99) are installed from the Microsoft Store; without both, Photos and Explorer previews show nothing. macOS and iOS open them as they are.
 
 ### Looking at a file before deciding
 
@@ -334,7 +360,7 @@ Beside duplicates and similar shots, Clean up finds kinds of file that are often
 - **Large videos:** videos over 200 MB.
 - **Screenshots:** on an iPhone, what Photos marks as a screenshot; anywhere, a file named "Screenshot…" or "Screen Shot…", or in a folder called Screenshots.
 - **Bursts:** on an iPhone, the two or more shots Photos groups as a burst; anywhere else, three or more pictures taken by one camera no more than a second apart. The sharpest is kept (then the one with the most pixels, then the first).
-- **Blurry:** pictures whose sharpest part is still soft. A scan measures each picture's sharpness: the variance of the Laplacian in the sharpest of a 4 × 4 grid of tiles, at 512 pixels on the long side, so that a sharp subject on a soft background is not called blurry. Below 400 is blurry, about 2% of a sample of 600 of Jamie's photos. Screenshots are never called blurry. The first scan after this was added reads every picture again, to measure it.
+- **Blurry:** pictures whose sharpest part is still soft. A scan measures each picture's sharpness: the variance of the Laplacian in the sharpest of a 4 × 4 grid of tiles, at 512 pixels on the long side, so that a sharp subject on a soft background is not called blurry. Below 170 is blurry: of 97 photos Jamie judged, that finds 21 of the 59 blurry ones and flags 2 of the 38 sharp ones. Screenshots are never called blurry. The first scan after this was added reads every picture again, to measure it.
 - **Messaging apps:** what WhatsApp and Telegram saved, in folders named after them.
 - **Duplicates:** the copies the duplicate groups would let go, for Free up space.
 
@@ -432,7 +458,37 @@ Trovolve is free, with two limits: the free plan removes **10 photos and videos 
 
 ### Decoding pictures safely
 
-On a computer Magick.NET decodes every picture a scan reads. Each is read as the one format its first bytes say (`PictureSignature`: JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC/HEIF, AVIF), never a format Magick guesses, so a file named .jpg that holds SVG, PostScript or ImageMagick's own scripts is refused before Magick sees it, and counted as unreadable. A picture wider or taller than 32,768 pixels, of more than 16 frames, or needing more than 2 GB of disk is refused too. On a phone the system's own decoder reads them.
+Every picture is decoded by the system's own decoder (Jamie, 2026-11-25): on Windows Media Foundation for the HEVC inside a HEIC (`MediaFoundationHevcDecoder`) and Windows Imaging Component for the rest (`WicPictureDecoder`), put together by `WindowsPictureDecoder`; ImageIO on a Mac, an iPhone and an iPad (`ImageIOPictureDecoder`), and on an Android phone its own. No decoder of anyone else's ships with Trovolve, so nothing under the LGPL does, and the licensing of HEVC, which HEIC pictures need, stays with Microsoft and Apple. Each picture is read as the one format its first bytes say (`PictureSignature`: JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC/HEIF, AVIF), so a file named .jpg that holds SVG, PostScript or a script is refused before any decoder sees it, and counted as unreadable. A picture wider or taller than 32,768 pixels is refused too.
+
+A decoder only turns a picture into pixels, whole, the right way up and in standard colours (sRGB) (`IPictureDecoder`); it never reduces a picture itself, as a decoder's own reduction (WIC's scaler, a JPEG decoded at a fraction of its size) would give the same picture different pixels on different systems. Everything after is the same on every computer, iPhone and iPad (`PictureAnalyzer`): reducing it (`Pixels`, each pixel the average of what it covers, to `DecodedPicture.Fit`, several numbers at a time where the processor can and with the very same result where it cannot), its measures (`ImageFingerprint`), its previews and the pictures a browser cannot show, written as baseline JPEG by Trovolve itself (`JpegWriter`), and a JPEG's quality, read from its table (`JpegQuality`).
+
+On Windows, colours in a profile of their own (ICC: Display P3, Adobe RGB, Apple's sharing profiles) are turned to standard ones by Trovolve (`ColourConversion`, in Domain), as Windows' own way sets a photo apart from its copies: profiles of primaries and curves, and of tables, for colour and grey pictures. What it cannot read (a printer's CMYK, a damaged profile) is left to Windows, under a name of its own ("Windows, its own colours"), and such a picture is matched only as an identical file.
+
+**A HEIC on Windows**, or any other HEIF, is read by Trovolve itself (`HeifReader`, in Domain): where the file's coded pictures are, how they are put together, cropped, turned and mirrored, and what their colours are (`HeifFile`). Windows' HEVC decoder is asked only for each one's bare samples (`IHevcDecoder`), which Trovolve makes into red, green and blue (`YcbcrConversion`), each to the nearest level: by the matrix and range the file's colour box names, on the photo or on its tiles, or else the ones the coded picture itself names (`HevcSequence`), and BT.601 when neither names a matrix. Where the two disagree the box is right. Colours a file only names as Display P3 are converted as those of a profile are. Windows' own HEIC reading rounds down and blends colours, which set a photo apart from the JPEG made from it.
+
+- It reads what iPhones, Android phones and cameras save: tiles or one picture, of eight or ten bits, with a colour for each four pixels, each two or each one (4:2:0, 4:2:2, 4:4:4), cropped or not (issue 177). What is left (a picture made of another or of several laid over one another, transparency, other depths, a colour profile Trovolve cannot convert) goes to Windows Imaging Component, under a name of its own ("Windows, its own HEIF"), and is compared by its pixels only with others read that way.
+- An HDR photo (PQ or HLG, by its colour box or else its coded picture) has its light brought to what an ordinary screen shows (`HdrConversion`, in Domain), by BT.2446-1's Method A, from 1,000 nits; HLG first goes through BT.2100's OOTF. Its colours may be named as BT.2020's, Display P3's or standard ones. One saved in a way Trovolve does not read (above) counts as unreadable, and the log says why: Windows would make its own of it. Ten bits or a gain map alone do not make a photo HDR. A record made on a computer says whether its photo is HDR, on a Mac too, where ImageIO shows one Apple's way; the phones' do not yet. It is matched by its pixels alone, as any picture is.
+- A file comes from anywhere, so every place, length and count in it is checked: a damaged or crafted one can only be unreadable.
+- HEIC and every other format share the main name, "Windows, Trovolve's HEIC and colours", so a HEIC and its JPEG are compared.
+
+The same tests hold each decoder to the same measures (`PictureDecodersTests`): Magick.NET, which the tests alone use, on any system, and the system's own on Windows and a Mac.
+
+**The lasting check** (`Trovolve.Tests/LastingCheck`, [ADR 0003](docs/adr/0003-how-each-platform-decodes.md)) holds the system's decoder to Magick.NET on about 60 photos taken for it and copies of them, some made as cameras save theirs or in HDR, and 14 public samples of phones' and cameras' HEIF, 635 pictures in all, so that no change quietly loses duplicates: the same verdict on every pair (but for the few the ADR lets differ, each reported), two files of one capture within 0.40 grey levels unless Magick.NET itself reads them further apart, and sharpness within 10%. The photos are on the pre-release `decoder-stand-in-set` (about 2.4 GB), the samples beside their licences but for one, a Samsung's, which is fetched from whoever gave it away and left out, with a note, once it is gone; and Magick.NET's readings of them in the repository. It runs in `ci.yml`'s `decoders` job on Linux, macOS, Windows Server and Windows 11 on Arm, and anywhere `TROVOLVE_STAND_IN` names a folder to keep the photos in; the other tests run without them:
+
+```bash
+TROVOLVE_STAND_IN=~/stand-in dotnet run --project Trovolve.Tests -c Release -- --treenode-filter "/*/*/LastingCheckTests/*"
+```
+
+What it found is written to `score.md` in that folder. Windows Server has no HEVC extension, so its HEIC part is skipped and said so. Magick.NET's readings of HDR files are its pixels through Trovolve's own `HdrConversion`, whose sums have tests of their own; a Mac and the iPhone app, which show HDR Apple's way, only have to read them. A second check holds Trovolve's own conversion of colours to Magick.NET's on every system, and a third its HEIC reader on a Mac, whose HEVC decoder stands in for Windows' there.
+
+**HEIC on Windows** needs **HEVC Video Extensions** from the Microsoft Store, which decode the picture inside the file. The few HEIC files Trovolve leaves to Windows (above) need **HEIF Image Extensions** too, which read the file. The first is preinstalled on many PCs and otherwise costs $0.99; the second is free. A picture that lacks only the second is unreadable, and the scan's log says which to install; WebP and AVIF have extensions of their own, said the same way. A Mac reads them all as it is. Elsewhere (Linux, where only the checks run) the program has no decoder, and says so for every picture.
+
+**A picture that waits** is one Windows cannot read for want of HEVC Video Extensions (`WaitingPictureException`, kept as `Photo.Waiting`), which is not a damaged one: an iPhone's photo has its tiles looked through first, and one cut short stays unreadable. A HEIC left to Windows itself, as one with see-through parts is, waits whatever is wrong with it, as nothing there can tell.
+- **What is missing** (`SystemPart`) is told by Media Foundation's own list of HEVC decoders, and for HEIF Image Extensions by the package installed, never by Windows Imaging Component's error codes. Where Media Foundation itself is missing or will not start, as on a Windows N edition, it is the Media Feature Pack. While something is missing it is looked for again, at most every second (`MissingPart`), so an extension installed while Trovolve runs is found. Should Windows have it installed and still not list its decoder to the running program, what is missing is only that Trovolve is opened again (`HevcExtensions`).
+- **A scan** records it by its bytes and its details, so its exact copies are duplicates, in **Delete all duplicates** too, and so is a JPEG an iPhone made from it (*Matched by details*); it is never among similar shots, blurry shots or bursts. The scan counts those that wait apart from those it could not read, with one line in its log for them all ("212 iPhone photos wait for HEVC Video Extensions. Exact copies of them are still found."). The first scan once the extension is there reads them; the others stay as they are.
+- **Clean up** says so above its results ("212 iPhone photos are waiting for HEVC Video Extensions."), with **Get it from the Microsoft Store** and **Read them now**; on an N edition, that the Media Feature Pack comes first; and once they can be read, that they can, with **Read them now**. It comes from `waiting` on `GET /api/scan/status`: for each reason (`hevc`) how many (`count`) and what is missing (`needs`: `hevcVideoExtensions`, `mediaFeaturePack`, `trovolveOpenedAgain`, or null once they can be read). `onlyWaiting` there says that the latest scan is one that **Read them now** started.
+- **Read them now** (`POST /api/scan/waiting`, `ScanExecutionService.ReadWaitingAsync`) reads the files recorded as waiting and no others: it lists no folder, forgets no record and is not kept in the scan history. Clean up shows how far it has got in place of its results, with **Stop**, which keeps what was read; then the results come back and a message says how many were read. A file that has gone, or that Organize moved meanwhile, is passed over and left to the next scan. While the extension is still missing a message says so and nothing starts.
+- **Wherever a preview would show** (Clean up, Categories, the comparison window, Organize and its name check, Phones), a tile says **Waiting for HEVC Video Extensions** instead: the photos and files sent to the page carry `waiting: "hevc"` while it is so. A HEIC read while the extension was there, or by an earlier version, says so too until the next scan; a file no scan has read is told by its name.
 
 ### Move to Recycle Bin
 
@@ -485,7 +541,7 @@ Organize also names the landmark or area a picture was taken at, when the positi
 
 Where a picture was taken is shown as the nearest town ("Buxton, North Carolina, US", or "Near Anaconda, Montana, US" when the town is more than 3 km away; nothing beyond 80 km). The lookup uses a list bundled with the application, so positions are never sent anywhere. The list is an extract of [GeoNames](https://www.geonames.org/) data, licensed CC BY 4.0; see `Trovolve.Infrastructure/Places/README.md`.
 
-Decoding is done with Magick.NET. iPhone HEIC files decode slowly (about a second each), so a first scan of a few thousand photos takes several minutes.
+iPhone HEIC files decode slowly on Windows (about a second each, full size), so a first scan of a few thousand photos takes several minutes; every picture that is not a copy of one already read is decoded whole, a JPEG too.
 
 ## Adding New API Fields
 
@@ -577,6 +633,15 @@ The PowerShell helper script builds the service and starts it with the React (Ne
 ./dev-start.ps1 -Clean      # clean then build
 ```
 
+On Windows, `run-site.bat` does the same with a double-click in Explorer, or from a Command Prompt, and opens the page in the browser. It runs `dev-start.ps1 -Open` through PowerShell 7 when it is installed, else Windows PowerShell, whatever the execution policy:
+
+- `run-site.bat`: build, start the service and React UI, then open `http://localhost:3000`
+- `run-site.bat --no-build`: skip the build for a faster restart
+- `run-site.bat --no-open`: do not open the browser
+- `run-site.bat --stop`: stop a copy that is running
+
+Ctrl+C stops it, and running it again restarts it. A window opened by a double-click stays open when it fails, to show why.
+
 To stop Trovolve, press Ctrl+C in the terminal it was started in, or run `./dev-start.ps1 -Stop` from any terminal. To restart it, run `./dev-start.ps1` again: it first stops a copy that is still running, since two cannot share the ports and a running service keeps its program files locked against the build. Only Trovolve's own processes are stopped; if some other program has the UI's port, the UI takes the next free one and the service is told to accept it there.
 
 On a Mac without PowerShell, `./run-site-mac.sh` does the same from Terminal, and opens the page in the browser once it answers:
@@ -629,7 +694,7 @@ Everything else that scrolls on a phone or tablet, every screen, list, sheet and
 
 `Trovolve.iOS` is Trovolve on an iPhone or iPad: the same page, in a web view that fills the screen, with every request the page makes answered inside the app by the same endpoints the service uses. There is no web server on the phone. The page's own files are handed out from the app, and its requests below `/api` go to `TrovolveRoutes` (`PageSchemeHandler`, through `InProcessApi` and `PageFiles` in `Trovolve.Api/Hosting`). What the app records is kept among its own files, and the previews where the phone may clear them when it runs short of space.
 
-The first time it opens, it asks to see the photos: all of them, those picked, or none. The library is then offered as one folder, **Photo Library**, holding every picture and video once under the name it was taken with; a Live Photo is two files there, its picture and its video. Pictures taken under the same name are told apart by the start of each one's own id (`IMG_0001 (1A2B3C4D).HEIC`), so that a name never comes to stand for another picture. Pictures are decoded by the phone itself (`ImageIOAnalyzer`), since Magick.NET has no build for a phone, and measured the same way as on a computer (`ImageFingerprint`).
+The first time it opens, it asks to see the photos: all of them, those picked, or none. The library is then offered as one folder, **Photo Library**, holding every picture and video once under the name it was taken with; a Live Photo is two files there, its picture and its video. Pictures taken under the same name are told apart by the start of each one's own id (`IMG_0001 (1A2B3C4D).HEIC`), so that a name never comes to stand for another picture. Pictures are decoded by the phone itself, whole (`ImageIOPictureDecoder`), and reduced and measured by the very code a computer uses (`PictureAnalyzer`), so that the same copies are found on both. Only what is in each picture is the phone's own to name (`IPictureLabeler`, in the app `VisionLabeler`). As a phone ends an app that takes too much memory, no more than 50 megapixels are decoded at once (`DecodingRoom`): two ordinary photos, or one of 48 megapixels. A larger one, such as a panorama, is decoded by itself, and one of more than 100 megapixels, which no iPhone takes, is counted as unreadable; its identical copies are still found.
 
 A scan finds copies and similar shots, and Clean up and Organize work on the phone's library as they do on a folder, with its albums as folders:
 
@@ -642,7 +707,7 @@ A scan finds copies and similar shots, and Clean up and Organize work on the pho
 
 When only some photos were allowed, Clean up's scan screen says so, with **Choose more photos** for the phone's own picker and **Open Settings** for allowing all of them (`/library/...`, `PhotoKitAccess`). A link to anywhere outside the app (a web site, an email address) opens in Safari or Mail.
 
-Only the parts that talk to Apple's frameworks are in `Trovolve.iOS`: the photo library (`PhotoKitLibrary`), the decoder, the web view and its requests. Everything that decides anything is shared and tested with the rest (`PhotoLibraryFileSystemTests`, `InProcessApiTests`, and `PhotosOnAPhoneTests`, which runs the phone's whole stack but Apple's code on a library held in memory).
+Only the parts that talk to Apple's frameworks are in `Trovolve.iOS`: the photo library (`PhotoKitLibrary`), naming what is in a picture (`VisionLabeler`), the web view and its requests. Everything that decides anything is shared and tested with the rest (`PhotoLibraryFileSystemTests`, `InProcessApiTests`, and `PhotosOnAPhoneTests`, which runs the phone's whole stack but Apple's code on a library held in memory).
 
 ### Pairing a phone with a computer
 
@@ -737,7 +802,7 @@ No longer offered by the page since Backup replaced it (Jamie, 2026-11-13); the 
 
 ### Building it
 
-The app builds only where Apple's tools are. The `iPhone app` workflow (`.github/workflows/iphone.yml`) builds it on GitHub's Macs on every push: first the page, with `NEXT_PUBLIC_API_BASE=/api`, then the app for the simulator. It then starts a simulator, puts a photo, a copy of it and a JPEG of it in the simulator's library, and starts the app with `TROVOLVE_SELF_CHECK=1`. The app then makes the page's own requests from inside its web view: the library offered, a scan started and finished, the copies found, a preview and a whole picture shown, Organize's listing, a removal refused. Each step is reported as a note on the run. On a Mac with Xcode the same build is:
+The app builds only where Apple's tools are. The `iPhone app` workflow (`.github/workflows/iphone.yml`) builds it on GitHub's Macs on every push: first the page, with `NEXT_PUBLIC_API_BASE=/api`, then the app for the simulator. It then starts a simulator, puts a photo, a copy of it and a JPEG of it in the simulator's library, and starts the app with `TROVOLVE_SELF_CHECK=1`. The app then makes the page's own requests from inside its web view: the library offered, a scan started and finished, the copies found, a preview and a whole picture shown, Organize's listing, two 48-megapixel photos read, a removal refused. Each step is reported as a note on the run. Started again with `TROVOLVE_STAND_IN_PICTURES` naming a folder, the app reads the public stand-in set there (`StandInCheck`), and the tests hold what it measured to Magick.NET's readings, as `ci.yml` does each computer's decoder (docs/adr/0003). On a Mac with Xcode the same build is:
 
 ```bash
 cd Trovolve.ReactUI && npm ci && NEXT_PUBLIC_API_BASE=/api npm run build && cd ..

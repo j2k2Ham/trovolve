@@ -37,7 +37,9 @@ jobs:
     # Built for the simulator, which needs no Apple account, and checked there by the app itself: the page's own
     # requests, made from inside its web view, on photos put in the simulator's library.
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
+    env:
+      TROVOLVE_STAND_IN: ${{ github.workspace }}/stand-in
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -60,7 +62,28 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: ${{ env.DOTNET_SDK }}
+          # The app's, and the rest of Trovolve's for the tests that hold what the app reads to Magick.NET.
+          dotnet-version: |
+            ${{ env.DOTNET_SDK }}
+            11.0.x
+
+      # As ci.yml's decoders job keeps it: the same archives under the same name.
+      - name: Name the stand-in set
+        id: set
+        run: echo "key=$(grep -oE '[0-9a-f]{64}' Trovolve.Tests/LastingCheck/StandInSet.cs | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the stand-in set between runs
+        uses: actions/cache@v6
+        with:
+          path: stand-in/*.zip
+          key: stand-in-set-${{ steps.set.outputs.key }}
+          enableCrossOsArchive: true
+
+      - name: Lay out the stand-in set for the app to read
+        run: |
+          # Before global.json is pointed at the older SDK, which cannot build the tests.
+          dotnet build Trovolve.Tests/Trovolve.Tests.csproj --configuration Release
+          dotnet Trovolve.Tests/bin/Release/net11.0/Trovolve.Tests.dll --treenode-filter "/*/*/LastingCheckTests/Lay_The_Set_Out_As_Files_For_A_Phones_App_To_Read"
 
       - name: Use the .NET SDK the iOS workload needs
         run: |
@@ -164,6 +187,7 @@ jobs:
             echo "::error title=simctl launch::$(printf '%s' "$out" | tail -8 | tr '\n' ' ' | cut -c1-900)"; exit 1
           fi
           echo "::notice title=Started::$out"
+          echo "APP_PID=${out##*: }" >> "$GITHUB_ENV"
           report="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents/self-check.json"
           # The app rewrites its report after every step, and marks it finished at the end.
           for i in $(seq 1 600); do
@@ -192,6 +216,14 @@ jobs:
           sys.exit(0 if report['passed'] else 1)
           EOF
 
+      - name: Say how much memory it took
+        if: always()
+        run: |
+          # The most it held, which its largest photos decide. A simulator ends no app for memory, as a
+          # phone does, so this is only said.
+          peak=$(footprint "$APP_PID" 2>/dev/null | grep -i 'phys_footprint_peak' || true)
+          echo "::notice title=Memory::${peak:-not known, as the app has ended}"
+
       - name: See the widgets
         run: |
           # The extension is in the app, iOS took it as a widget, and the app wrote what the widgets show.
@@ -212,6 +244,35 @@ jobs:
             echo "::error title=Widgets::the extension crashed: $(grep -oE '"indicator" *: *"[^"]*"' "$crash" | head -1)"
             exit 1
           done
+
+      # The lasting check (docs/adr/0003): the app reads the public stand-in set as a scan would, and the tests hold what it
+      # measured to Magick.NET's readings.
+      - name: Read the stand-in set in the app
+        run: |
+          xcrun simctl terminate "$UDID" "$BUNDLE" || true
+          if ! out=$(SIMCTL_CHILD_TROVOLVE_STAND_IN_PICTURES="$TROVOLVE_STAND_IN/pictures" xcrun simctl launch --stdout="$PWD/app-stdout-stand-in.txt" --stderr="$PWD/app-stderr-stand-in.txt" "$UDID" "$BUNDLE" 2>&1); then
+            echo "::error title=simctl launch::$(printf '%s' "$out" | tail -8 | tr '\n' ' ' | cut -c1-900)"; exit 1
+          fi
+          readings="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents/stand-in-readings.jsonl"
+          for i in $(seq 1 1500); do
+            [ -f "$readings" ] && break
+            # An app that has ended reads no more.
+            kill -0 "${out##*: }" 2>/dev/null || { echo "::error title=Stand-in set::the app ended before it had read the set. $(grep 'stand-in:' app-stdout-stand-in.txt)"; exit 1; }
+            sleep 1
+          done
+          cp "$readings" stand-in/readings.jsonl
+          echo "::notice title=Stand-in set::$(grep 'stand-in:' app-stdout-stand-in.txt)"
+          echo "::notice title=Memory::$(footprint "${out##*: }" 2>/dev/null | grep -i 'phys_footprint_peak' || echo 'not known')"
+
+      - name: Hold what the app read to Magick.NET
+        run: |
+          TROVOLVE_STAND_IN_READINGS="$PWD/stand-in/readings.jsonl" dotnet Trovolve.Tests/bin/Release/net11.0/Trovolve.Tests.dll \
+            --treenode-filter "/*/*/LastingCheckTests/The_IPhone_App_Finds_What_Magick_Finds_In_The_Stand_In_Set"
+
+      - name: Say what was found
+        if: always()
+        # Cut short of the megabyte a summary may hold; the whole of it is kept with the run.
+        run: if [ -f stand-in/score-iphone.md ]; then head -c 900000 stand-in/score-iphone.md >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: What the app said
         if: failure()
@@ -239,6 +300,7 @@ jobs:
           name: iphone-simulator
           path: |
             self-check.json
+            stand-in/score-iphone.md
             app.log
             app-std*.txt
             Trovolve*.ips

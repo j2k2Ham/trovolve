@@ -52,6 +52,7 @@ public sealed class TrovolveRoutes
             .Get("scan/status", (r, _, ct) => status.GetStatusAsync(r, ct))
             .Get("scan/groups", (r, _, ct) => groups.GetDuplicateGroupsAsync(r, ct))
             .Post("scan/start", (r, _, ct) => start.StartAsync(r, ct))
+            .Post("scan/waiting", (r, _, ct) => start.ReadWaitingAsync(r, ct))
             .Post("scan/stop/{instanceId}", (r, v, ct) => start.StopAsync(r, v["instanceId"], ct))
             .Post("scan/reset", (r, _, ct) => reset.ResetAsync(r, ct))
             .Get("scan/found", (r, _, ct) => found.GetAsync(r, ct))

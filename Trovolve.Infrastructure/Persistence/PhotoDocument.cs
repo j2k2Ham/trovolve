@@ -1,4 +1,5 @@
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.Infrastructure.Persistence;
@@ -21,6 +22,10 @@ internal sealed class PhotoDocument
     public long? FileModifiedUtcTicks { get; set; }
     /// <summary>Which version of the scan wrote the record.</summary>
     public int AnalysisVersion { get; set; }
+    /// <summary>The name of the decoder that read the picture.</summary>
+    public string? ReadBy { get; set; }
+    /// <summary>Why the picture waits, by its number; null for one that does not.</summary>
+    public int? Waiting { get; set; }
     /// <summary>The folder the scan was started on.</summary>
     public string? ScanRoot { get; set; }
     /// <summary>The hash of the file's bytes.</summary>
@@ -35,6 +40,8 @@ internal sealed class PhotoDocument
     public int Height { get; set; }
     /// <summary>The format as the decoder named it.</summary>
     public string? Format { get; set; }
+    /// <summary>Whether it is an HDR photo.</summary>
+    public bool IsHdr { get; set; }
     /// <summary>JPEG quality, where the format records one.</summary>
     public int? EncodedQuality { get; set; }
     /// <summary>The Live Photo identifier it carries.</summary>
@@ -45,6 +52,8 @@ internal sealed class PhotoDocument
     public long? TakenOnTicks { get; set; }
     /// <summary>The camera or phone that took it.</summary>
     public string? CameraModel { get; set; }
+    /// <summary>What an iPhone wrote of the capture; null for a picture from anything else.</summary>
+    public CaptureDocument? Details { get; set; }
     /// <summary>Where it was taken: degrees north.</summary>
     public double? Latitude { get; set; }
     /// <summary>Where it was taken: degrees east.</summary>
@@ -74,6 +83,8 @@ internal sealed class PhotoDocument
         FileSizeBytes = p.FileSizeBytes,
         FileModifiedUtcTicks = p.FileModifiedUtc?.Ticks,
         AnalysisVersion = p.AnalysisVersion,
+        ReadBy = p.ReadBy,
+        Waiting = (int?)p.Waiting,
         ScanRoot = p.ScanRoot,
         ContentHash = p.ContentHash,
         PerceptualHash = p.PerceptualHash,
@@ -81,11 +92,13 @@ internal sealed class PhotoDocument
         Width = p.Width,
         Height = p.Height,
         Format = p.Format,
+        IsHdr = p.IsHdr,
         EncodedQuality = p.EncodedQuality,
         LivePhotoId = p.LivePhotoId,
         DurationSeconds = p.DurationSeconds,
         TakenOnTicks = p.TakenOn?.Ticks,
         CameraModel = p.CameraModel,
+        Details = p.Details is { } d ? CaptureDocument.From(d) : null,
         Latitude = p.Latitude,
         Longitude = p.Longitude,
         Set = (int)p.Set,
@@ -108,6 +121,8 @@ internal sealed class PhotoDocument
             FileSizeBytes = FileSizeBytes,
             FileModifiedUtc = FileModifiedUtcTicks is { } m ? new DateTime(m, DateTimeKind.Utc) : null,
             AnalysisVersion = AnalysisVersion,
+            ReadBy = ReadBy,
+            Waiting = (WaitingReason?)Waiting,
             ScanRoot = ScanRoot,
             ContentHash = ContentHash,
             PerceptualHash = PerceptualHash,
@@ -115,12 +130,14 @@ internal sealed class PhotoDocument
             Width = Width,
             Height = Height,
             Format = Format,
+            IsHdr = IsHdr,
             EncodedQuality = EncodedQuality,
             LivePhotoId = LivePhotoId,
             DurationSeconds = DurationSeconds,
             // Capture time is the wall-clock time where the picture was taken, so it carries no zone.
             TakenOn = TakenOnTicks is { } t ? new DateTime(t, DateTimeKind.Unspecified) : null,
             CameraModel = CameraModel,
+            Details = Details?.ToValue(),
             Latitude = Latitude,
             Longitude = Longitude,
             Set = (PhotoSet)Set,
@@ -133,4 +150,41 @@ internal sealed class PhotoDocument
         entity.LoadCategories(Categories);
         return entity;
     }
+}
+
+/// <summary>What an iPhone wrote of a capture, as the database holds it with the photo's record.</summary>
+internal sealed class CaptureDocument
+{
+    /// <summary>The capture's own identifier.</summary>
+    public string? PhotoIdentifier { get; set; }
+    /// <summary>Apple's flags.</summary>
+    public int? SceneFlags { get; set; }
+    /// <summary>EXIF's word on how the picture was made.</summary>
+    public int? CustomRendered { get; set; }
+    /// <summary>Tells apart what Apple's own record says of the picture.</summary>
+    public string? EditRecord { get; set; }
+    /// <summary>How the picture is turned to be shown.</summary>
+    public int? Orientation { get; set; }
+    /// <summary>Width as EXIF records it.</summary>
+    public int? Width { get; set; }
+    /// <summary>Height as EXIF records it.</summary>
+    public int? Height { get; set; }
+    /// <summary>What wrote the file last.</summary>
+    public string? Software { get; set; }
+
+    /// <summary>The details as the database holds them.</summary>
+    public static CaptureDocument From(CaptureDetails d) => new()
+    {
+        PhotoIdentifier = d.PhotoIdentifier,
+        SceneFlags = d.SceneFlags,
+        CustomRendered = d.CustomRendered,
+        EditRecord = d.EditRecord,
+        Orientation = d.Orientation,
+        Width = d.Width,
+        Height = d.Height,
+        Software = d.Software,
+    };
+
+    /// <summary>The details as the rest of Trovolve knows them.</summary>
+    public CaptureDetails ToValue() => new(PhotoIdentifier, SceneFlags, CustomRendered, EditRecord, Orientation, Width, Height, Software);
 }

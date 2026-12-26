@@ -17,7 +17,24 @@ public class ScanExecutionService : IScanExecutionService
     /// Raised whenever a scan starts recording something new about a file. Records written by an earlier
     /// version are read again rather than trusted as "unchanged".
     /// </summary>
-    public const int AnalysisVersion = 3;
+    public const int AnalysisVersion = 6;
+
+    /// <summary>
+    /// Whether a record is out of date, so that the next scan reads its file again: an earlier version of the scan wrote it,
+    /// its picture was read in a way <paramref name="analyzer"/> no longer reads by, as when the library is now on another chip,
+    /// or it waited for a part of the system that is there now.
+    /// </summary>
+    /// <param name="record">What a scan recorded.</param>
+    /// <param name="analyzer">What reads pictures here now.</param>
+    public static bool IsOutOfDate(Photo record, IImageAnalyzer analyzer)
+        => record.AnalysisVersion != AnalysisVersion || (record.ReadBy is { } name && !analyzer.DecoderNames.Contains(name))
+            || (record.Waiting is not null && analyzer.Missing is null);
+
+    /// <summary>
+    /// How pictures are read here now, "6 Windows": the version of the scan's measures and the decoder's names. It changes
+    /// whenever records go out of date, so that the page says so once for each change.
+    /// </summary>
+    public static string ReadsAs(IImageAnalyzer analyzer) => $"{AnalysisVersion} {string.Join(", ", analyzer.DecoderNames)}";
 
     private readonly IPhotoRepository _repo;
     private readonly IImageHashingService _hash;
@@ -90,12 +107,11 @@ public class ScanExecutionService : IScanExecutionService
             _log?.Log(instanceId, "Info", $"Scanning {primary.Count + secondary.Count} files");
 
             // What a file took to read in earlier scans says how long this one will be: that much for each
-            // file it has not seen before. The files it has seen are mostly skipped, in next to no time.
+            // file it has not seen before, or whose record is out of date. The rest are mostly skipped, in next to no time.
             if (_history is not null)
             {
-                var seen = (await _repo.GetAllAsync(ct)).Select(p => PhotoPath.Key(p.SourcePath)).ToHashSet();
-                var unseen = primary.Concat(secondary).Count(f => !seen.Contains(PhotoPath.Key(f)));
-                _progress.Expect(instanceId, ScanEstimate.SecondsPerFileRead(await _history.RecentAsync(10, ct)) * unseen);
+                var seen = (await _repo.GetAllAsync(ct)).Where(p => !IsOutOfDate(p, _analyzer)).Select(p => PhotoPath.Key(p.SourcePath)).ToHashSet();
+                await ExpectAsync(instanceId, _history, primary.Concat(secondary).Count(f => !seen.Contains(PhotoPath.Key(f))), ct);
             }
 
             // Identical files have identical sizes, so a video whose size no other video shares cannot have a
@@ -110,14 +126,16 @@ public class ScanExecutionService : IScanExecutionService
             var stale = (await _repo.GetAllAsync(ct)).Select(p => p.Id).Where(id => !run.Touched.ContainsKey(id)).ToList();
             if (stale.Count > 0) await _repo.DeleteAllAsync(stale, ct);
 
-            var summary = new ScanSummary(run.Total, run.Analyzed, run.Unchanged, run.Unreadable, stale.Count);
+            var summary = new ScanSummary(run.Total, run.Analyzed, run.Unchanged, run.Unreadable, stale.Count, run.Waiting);
+            // Said once for them all: a library may hold thousands.
+            if (summary.Waiting > 0) _log?.Log(instanceId, "Warn", WaitingLine(summary.Waiting));
             _log?.Log(instanceId, "Info",
-                $"Scan complete: {summary.Analyzed} analyzed, {summary.Unchanged} unchanged, {summary.Unreadable} unreadable, {summary.Pruned} no longer present");
+                $"Scan complete: {summary.Analyzed} analyzed, {summary.Unchanged} unchanged, {summary.Waiting} waiting, {summary.Unreadable} unreadable, {summary.Pruned} no longer present");
             if (_history is not null)
                 await _history.AddAsync(new ScanRecord
                 {
                     StartedUtc = startedUtc, Seconds = _time.GetElapsedTime(began).TotalSeconds,
-                    Total = summary.Total, Read = summary.Analyzed + summary.Unreadable, Unchanged = summary.Unchanged
+                    Total = summary.Total, Read = summary.Total - summary.Unchanged, Unchanged = summary.Unchanged
                 }, ct);
             return summary;
         }
@@ -127,13 +145,50 @@ public class ScanExecutionService : IScanExecutionService
         }
     }
 
+    /// <inheritdoc />
+    public async Task ReadWaitingAsync(string instanceId, CancellationToken ct)
+    {
+        _progress.ScanStarted(instanceId, onlyWaiting: true);
+        try
+        {
+            var waiting = (await _repo.GetAllAsync(ct)).Where(p => p.Waiting is not null).ToList();
+            var primary = waiting.Count(p => p.Set == PhotoSet.Primary);
+            _progress.SetTotals(instanceId, primary, waiting.Count - primary);
+            _log?.Log(instanceId, "Info", $"Reading {Photos(waiting.Count)} that waited");
+            if (_history is not null) await ExpectAsync(instanceId, _history, waiting.Count, ct);
+
+            // Only pictures wait, so there are no videos to compare the sizes of.
+            var run = new Run(instanceId, waiting.Count, [], onlyWaiting: true);
+            foreach (var folder in waiting.GroupBy(p => (p.ScanRoot, p.Set)))
+                await ProcessAsync([.. folder.Select(p => p.SourcePath)], folder.Key.ScanRoot, folder.Key.Set, run, ct);
+
+            // Said once for them all, as a disk that has been unplugged may have held thousands.
+            if (run.PassedOver > 0) _log?.Log(instanceId, "Warn", $"{Photos(run.PassedOver)} passed over: moved or gone since the last scan. Scan again to find any that moved.");
+            _log?.Log(instanceId, "Info", $"Finished: {run.Total - run.Waiting - run.Unreadable - run.PassedOver} read, {run.Waiting} still waiting, {run.Unreadable} unreadable, {run.PassedOver} passed over");
+        }
+        finally
+        {
+            _progress.ScanCompleted(instanceId);
+        }
+    }
+
+    private static string Photos(int count) => count == 1 ? "1 iPhone photo" : $"{count:N0} iPhone photos";
+
+    // How long so many files should take to read, by what earlier scans took.
+    private async Task ExpectAsync(string instanceId, IScanHistory history, int files, CancellationToken ct)
+        => _progress.Expect(instanceId, ScanEstimate.SecondsPerFileRead(await history.RecentAsync(10, ct)) * files);
+
+    private static string WaitingLine(int photos) => photos == 1
+        ? "1 iPhone photo waits for HEVC Video Extensions. Exact copies of it are still found."
+        : $"{Photos(photos)} wait for HEVC Video Extensions. Exact copies of them are still found.";
+
     // A file gone since the folder was listed has no size another can share.
     private long SizeOf(string file) => _files.Describe(file)?.Length ?? -1;
 
     private List<string> Enumerate(string root, bool recursive, HashSet<string> claimed)
         => PhotoFileEnumerator.Enumerate(_files, root, recursive).Where(f => claimed.Add(PhotoPath.Key(f))).ToList();
 
-    private Task ProcessAsync(List<string> files, string root, PhotoSet set, Run run, CancellationToken ct)
+    private Task ProcessAsync(List<string> files, string? root, PhotoSet set, Run run, CancellationToken ct)
         => Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = _parallelism, CancellationToken = ct }, async (file, token) =>
         {
             try
@@ -152,19 +207,24 @@ public class ScanExecutionService : IScanExecutionService
             if (done % 100 == 0) _log?.Log(run.InstanceId, "Info", $"Processed {done}/{run.Total} files");
         });
 
-    private async Task ProcessFileAsync(string file, string root, PhotoSet set, Run run, CancellationToken ct)
+    private async Task ProcessFileAsync(string file, string? root, PhotoSet set, Run run, CancellationToken ct)
     {
+        if (run.OnlyWaiting && (_files.Describe(file) is null || await _repo.GetByPathAsync(file, ct) is null))
+        {
+            Interlocked.Increment(ref run.PassedOver);
+            return;
+        }
         var info = _files.Describe(file) ?? throw new FileNotFoundException("The file is no longer there.", file);
         var isVideo = MediaFiles.IsVideo(file);
         // An empty file (a transfer that never completed) is the same as every other empty file without
         // being a copy of any of them, so it is recorded but never matched.
         var needsHash = info.Length > 0 && (!isVideo || run.SharedVideoSizes.Contains(info.Length));
         var existing = await _repo.GetByPathAsync(file, ct);
-        if (existing is not null && existing.AnalysisVersion == AnalysisVersion
+        if (existing is not null && !IsOutOfDate(existing, _analyzer)
             && existing.FileSizeBytes == info.Length && existing.FileModifiedUtc == info.ModifiedUtc
             && (existing.ContentHash is not null || !needsHash)
             // A phone that labels pictures reads once more a picture measured before it did.
-            && (!_analyzer.LabelsPictures || isVideo || existing.Labels is not null || existing.PerceptualHash is null))
+            && (IsLabelled(existing) || isVideo || existing.PerceptualHash is null))
         {
             if (existing.Set != set || existing.ScanRoot != root)
             {
@@ -174,6 +234,7 @@ public class ScanExecutionService : IScanExecutionService
             }
             run.Touched[existing.Id] = true;
             Interlocked.Increment(ref run.Unchanged);
+            if (existing.Waiting is not null) Interlocked.Increment(ref run.Waiting);
             if (existing.PerceptualHash is not null) _progress.Read(run.InstanceId, existing.Id.ToString());
             return;
         }
@@ -216,34 +277,113 @@ public class ScanExecutionService : IScanExecutionService
             Interlocked.Increment(ref run.Unreadable);
             _log?.Log(run.InstanceId, "Warn", $"Could not decode {file}: it is empty.");
         }
-        else try
+        else
+        {
+            // Identical files take turns, each until its record is kept, so that those after the first find its measures there.
+            var turn = run.Turns.GetOrAdd(photo.ContentHash!, _ => new SemaphoreSlim(1, 1));
+            await turn.WaitAsync(ct);
+            try
+            {
+                var mayBeDamaged = await MeasureAsync(photo, stream, run, ct);
+                await RecordAsync(photo, stream, inLibrary, mayBeDamaged, run, ct);
+            }
+            finally
+            {
+                turn.Release();
+            }
+            return;
+        }
+        await RecordAsync(photo, stream, inLibrary, mayBeDamaged: false, run, ct);
+    }
+
+    // The picture's measures and its preview: an identical file's when one was read already, else its own, decoded. Says
+    // whether the picture waits and may be damaged for all that is known of it.
+    private async Task<bool> MeasureAsync(Photo photo, Stream stream, Run run, CancellationToken ct)
+    {
+        if (await MeasuredAlreadyAsync(photo.ContentHash!, run, ct) is { } identical)
+        {
+            photo.TakeMeasuresOf(identical);
+            Interlocked.Increment(ref run.Analyzed);
+            return false;
+        }
+        try
         {
             stream.Position = 0;
             var analysis = await _analyzer.AnalyzeAsync(stream, ct);
             photo.Width = analysis.Width;
             photo.Height = analysis.Height;
             photo.Format = analysis.Format;
+            photo.IsHdr = analysis.IsHdr;
             photo.EncodedQuality = analysis.EncodedQuality;
             photo.PerceptualHash = analysis.PerceptualHash.ToString("X16");
             photo.Signature = analysis.Signature;
+            photo.ReadBy = analysis.ReadBy;
             photo.Sharpness = analysis.Sharpness;
             photo.Labels = analysis.Labels is { } labels ? [.. labels] : null;
             await _thumbnails.SaveAsync(photo.ContentHash!, analysis.ThumbnailJpeg, ct);
             Interlocked.Increment(ref run.Analyzed);
+        }
+        // Whole, but not to be read here yet: known by its bytes and its details until it can be.
+        catch (WaitingPictureException ex)
+        {
+            photo.Waiting = ex.Reason;
+            photo.IsHdr = ex.IsHdr;
+            photo.Format = nameof(PictureFormat.Heic).ToUpperInvariant();
+            Interlocked.Increment(ref run.Waiting);
+            return !ex.IsLookedThrough;
         }
         // A picture its decoder could not make sense of, or a preview the disk would not keep.
         catch (Exception ex) when (ex is UnreadableImageException or IOException or UnauthorizedAccessException)
         {
             // Recorded anyway: a file that cannot be decoded can still be matched as an identical file.
             Interlocked.Increment(ref run.Unreadable);
-            _log?.Log(run.InstanceId, "Warn", $"Could not decode {file}: {ex.Message}");
+            _log?.Log(run.InstanceId, "Warn", $"Could not decode {photo.SourcePath}: {ex.Message}");
         }
+        return false;
+    }
 
+    // Whether a phone that labels pictures has labelled this one; elsewhere nothing is to be labelled.
+    private bool IsLabelled(Photo photo) => !_analyzer.LabelsPictures || photo.Labels is not null;
+
+    // A record of a file with these very bytes, from this scan or an earlier one, measured as this file would be now. One
+    // that could not be read names no way it was, so the file is tried itself, as a decoder can fail once. One a phone has
+    // not labelled is left too, unless this scan made it: the phone could not label this file now either.
+    private async Task<Photo?> MeasuredAlreadyAsync(string contentHash, Run run, CancellationToken ct)
+    {
+        var identical = (await _repo.GetByHashAsync(contentHash, ct)).FirstOrDefault(p =>
+            p.ReadBy is not null && !IsOutOfDate(p, _analyzer) && (IsLabelled(p) || run.Touched.ContainsKey(p.Id)));
+        if (identical is null) return null;
+        try
+        {
+            return await _thumbnails.GetAsync(contentHash, ct) is null ? null : identical;
+        }
+        // A preview that cannot be opened is as good as none: the file itself can be read, and is.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private async Task RecordAsync(Photo photo, Stream stream, MediaDetails? inLibrary, bool mayBeDamaged, Run run, CancellationToken ct)
+    {
         stream.Position = 0;
         await _meta.ExtractAsync(photo, stream, ct);
+        // Matched by its details it would be the one that stays, and the JPEG that goes may be the only good one.
+        if (mayBeDamaged) photo.Details = null;
         // The library pairs a Live Photo's picture and video by its own id, where their files each name another: a
         // video recorded from the library and its picture read from its file must name the same.
         if (inLibrary is not null) photo.LivePhotoId = inLibrary.LivePhotoId;
+        if (run.OnlyWaiting)
+        {
+            // Organize may have moved the file while it was read, its record with it: written down here, it would be on
+            // record twice. A keep mark made meanwhile stands.
+            if (await _repo.GetByPathAsync(photo.SourcePath, ct) is not { } now)
+            {
+                Interlocked.Increment(ref run.PassedOver);
+                return;
+            }
+            photo.IsKept = now.IsKept;
+        }
         await _repo.AddOrUpdateAsync(photo, ct);
         run.Touched[photo.Id] = true;
         // Only a picture that was decoded has a preview, and only once it is on record, as the preview is asked for by its id.
@@ -254,7 +394,7 @@ public class ScanExecutionService : IScanExecutionService
     // smaller copy is kept: a video of hundreds of megabytes, only for when and where it was taken, which the library
     // says already. A video no other shares a size with is never hashed, so it is recorded from the library alone.
     // The library has a fix of its date or place already, so the fixes' reader is not needed.
-    private async Task RecordFromLibraryAsync(string file, string root, PhotoSet set, StoredFile info, Photo? existing, MediaDetails kept, Run run, CancellationToken ct)
+    private async Task RecordFromLibraryAsync(string file, string? root, PhotoSet set, StoredFile info, Photo? existing, MediaDetails kept, Run run, CancellationToken ct)
     {
         var video = new Photo
         {
@@ -281,7 +421,7 @@ public class ScanExecutionService : IScanExecutionService
         Interlocked.Increment(ref run.Analyzed);
     }
 
-    private sealed class Run(string instanceId, int total, HashSet<long> sharedVideoSizes)
+    private sealed class Run(string instanceId, int total, HashSet<long> sharedVideoSizes, bool onlyWaiting = false)
     {
         /// <summary>The scan.</summary>
         public readonly string InstanceId = instanceId;
@@ -289,9 +429,15 @@ public class ScanExecutionService : IScanExecutionService
         public readonly int Total = total;
         /// <summary>The sizes more than one video has: only those videos can have a copy, and are read in full.</summary>
         public readonly HashSet<long> SharedVideoSizes = sharedVideoSizes;
+        /// <summary>Whether only the pictures that waited are read, and one no longer there is passed over.</summary>
+        public readonly bool OnlyWaiting = onlyWaiting;
         /// <summary>The records this scan found a file for; the rest are dropped at the end.</summary>
         public readonly ConcurrentDictionary<PhotoId, bool> Touched = new();
-        /// <summary>Files gone through, read and measured, skipped as unchanged, and that could not be read.</summary>
-        public int Done, Analyzed, Unchanged, Unreadable;
+        /// <summary>For each picture's checksum, the turn to be measured and recorded: identical files take it one at a time.</summary>
+        public readonly ConcurrentDictionary<string, SemaphoreSlim> Turns = new();
+        /// <summary>Files gone through, read and measured, skipped as unchanged, that could not be read, and that wait, new or unchanged.</summary>
+        public int Done, Analyzed, Unchanged, Unreadable, Waiting;
+        /// <summary>Pictures that waited whose file or record had moved or gone by the time they were read.</summary>
+        public int PassedOver;
     }
 }

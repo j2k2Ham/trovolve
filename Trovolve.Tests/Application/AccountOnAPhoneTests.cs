@@ -250,10 +250,10 @@ public sealed class AccountOnAPhoneTests : IDisposable
         var device = new FakeDevice { Kind = kind };
         var s = new ServiceCollection();
         if (kind.StartsWith("Android", StringComparison.Ordinal))
-            s.AddTrovolveAndroid(new FakeMediaStore(), new FakePhotoAccess(), new MagickImageAnalyzer(), In("files"), In("cache"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(), new FakeComputerFinder(),
+            s.AddTrovolveAndroid(new FakeMediaStore(), new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("files"), In("cache"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(), new FakeComputerFinder(),
                 device, new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), _sheet, "Pixel 8", In("Phone"), new TcpTransferListener(0), account: account);
         else
-            s.AddTrovolvePhone(new FakePhotoLibrary(), new FakePhotoAccess(), new MagickImageAnalyzer(), In("Documents"), In("Caches"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(), new FakeComputerFinder(),
+            s.AddTrovolvePhone(new FakePhotoLibrary(), new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("Documents"), In("Caches"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(), new FakeComputerFinder(),
                 device, new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), _sheet, "iPhone", In("Photo Library"), new TcpTransferListener(0), account: account);
         s.AddTrovolveApi().AddSingleton(new ProgramInfo("iphone", "1.2.0.57", () => "notices")).AddStandInStores(pairs: new MemoryPairs(Self));
         if (account is { Servers.Ready: true }) s.AddSingleton<IAccountServer>(_server);

@@ -21,13 +21,19 @@ public static class ImageFingerprint
     // Low-frequency DCT terms 1..8 of a 32-sample row; term 0 (overall brightness) is left out of the hash.
     private static readonly double[,] Cosines = BuildCosines();
 
+    /// <summary>The brightness of each pixel, as the eye weighs red, green and blue: as many as <paramref name="luma"/> has room for.</summary>
+    internal static void Luma(ReadOnlySpan<byte> rgb, Span<double> luma)
+    {
+        for (int i = 0; i < luma.Length; i++)
+            luma[i] = 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2];
+    }
+
     /// <summary>64-bit DCT hash of a 32x32 RGB grid: one bit per low-frequency term, set when above the median.</summary>
     public static ulong PerceptualHash(ReadOnlySpan<byte> rgb)
     {
         const int n = SignatureEdge;
         Span<double> luma = stackalloc double[n * n];
-        for (int i = 0; i < luma.Length; i++)
-            luma[i] = 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2];
+        Luma(rgb, luma);
 
         Span<double> terms = stackalloc double[64];
         for (int u = 0; u < 8; u++)
@@ -70,8 +76,7 @@ public static class ImageFingerprint
     {
         if (width < SharpnessTiles * 3 || height < SharpnessTiles * 3) return 0;
         var luma = new double[width * height];
-        for (int i = 0; i < luma.Length; i++)
-            luma[i] = 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2];
+        Luma(rgb, luma);
         double sharpest = 0;
         for (int ty = 0; ty < SharpnessTiles; ty++)
             for (int tx = 0; tx < SharpnessTiles; tx++)

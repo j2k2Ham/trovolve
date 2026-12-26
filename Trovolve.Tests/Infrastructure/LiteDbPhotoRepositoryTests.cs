@@ -1,5 +1,6 @@
 using LiteDB;
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.Tests.Infrastructure;
@@ -57,6 +58,18 @@ public sealed class LiteDbPhotoRepositoryTests
     }
 
     [Test]
+    public async Task That_A_Picture_Waits_Is_Read_Back_And_Goes_With_It_When_It_Is_Moved(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        Photo waiting = TestPhotos.Waiting("IMG_0001.HEIC"), plain = TestPhotos.Make("IMG_0002.JPG");
+        await db.Photos().SaveAllAsync([waiting, plain], ct);
+
+        var back = await db.Photos().GetAsync(waiting.Id, ct);
+        await Assert.That((back!.Waiting, back.MovedTo(Path.Combine(Path.GetTempPath(), "Trips", "IMG_0001.HEIC")).Waiting)).IsEqualTo(((WaitingReason?)WaitingReason.Hevc, (WaitingReason?)WaitingReason.Hevc));
+        await Assert.That((await db.Photos().GetAsync(plain.Id, ct))!.Waiting).IsNull();
+    }
+
+    [Test]
     public async Task What_Clean_Ups_Categories_Need_Is_Read_Back_As_It_Was_Saved(CancellationToken ct)
     {
         using var db = new LiteDatabase(new MemoryStream());
@@ -64,16 +77,18 @@ public sealed class LiteDbPhotoRepositoryTests
         photo.Sharpness = 412.5;
         photo.IsScreenshot = true;
         photo.BurstId = "BURST-A";
+        photo.ReadBy = "Windows";
+        photo.IsHdr = true;
         await db.Photos().AddOrUpdateAsync(photo, ct);
         var plain = TestPhotos.Make("IMG_0002.JPG");
         await db.Photos().AddOrUpdateAsync(plain, ct);
 
         var back = await db.Photos().GetAsync(photo.Id, ct);
-        await Assert.That((back!.Sharpness, back.IsScreenshot, back.BurstId)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A"));
+        await Assert.That((back!.Sharpness, back.IsScreenshot, back.BurstId, back.ReadBy, back.IsHdr)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A", (string?)"Windows", true));
         var moved = back.MovedTo(Path.Combine(Path.GetTempPath(), "Trips", "IMG_0001.JPG"));
-        await Assert.That((moved.Sharpness, moved.IsScreenshot, moved.BurstId)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A"));
+        await Assert.That((moved.Sharpness, moved.IsScreenshot, moved.BurstId, moved.ReadBy, moved.IsHdr)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A", (string?)"Windows", true));
         var none = await db.Photos().GetAsync(plain.Id, ct);
-        await Assert.That((none!.Sharpness, none.IsScreenshot, none.BurstId)).IsEqualTo(((double?)null, false, (string?)null));
+        await Assert.That((none!.Sharpness, none.IsScreenshot, none.BurstId, none.IsHdr)).IsEqualTo(((double?)null, false, (string?)null, false));
     }
 
     [Test]
@@ -263,5 +278,21 @@ public sealed class LiteDbPhotoRepositoryTests
             var kept = (await repo.GetAsync(photo.Id, ct))!;
             await Assert.That((kept.IsKept, string.Join(",", kept.Categories))).IsEqualTo((false, "Nature"));
         }
+    }
+
+    [Test]
+    public async Task What_An_IPhone_Wrote_Of_A_Capture_Is_Read_Back_And_Goes_With_It_When_It_Is_Moved(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        Photo photo = TestPhotos.Make("IMG_0001.JPG"), bare = TestPhotos.Make("IMG_0002.JPG"), other = TestPhotos.Make("DSC_0003.JPG");
+        photo.Details = new CaptureDetails("7A1C", 32, 6, "00FF", 3, 4032, 3024, "27.2.1");
+        bare.Details = new CaptureDetails(null, null, null, null, null, null, null, null);
+        await db.Photos().SaveAllAsync([photo, bare, other], ct);
+
+        var back = await db.Photos().GetAsync(photo.Id, ct);
+        await Assert.That(back!.Details).IsEqualTo(photo.Details);
+        await Assert.That(back.MovedTo(Path.Combine(Path.GetTempPath(), "Trips", "IMG_0001.JPG")).Details).IsEqualTo(photo.Details);
+        await Assert.That((await db.Photos().GetAsync(other.Id, ct))!.Details).IsNull();
+        await Assert.That((await db.Photos().GetAsync(bare.Id, ct))!.Details).IsEqualTo(bare.Details);
     }
 }

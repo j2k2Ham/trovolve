@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trovolve control icon: Delete. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#006874" android:fillAlpha="0.45" android:pathData="M5.8 9H18.2L17.2 19.2A2 2 0 0 1 15.2 21H8.8A2 2 0 0 1 6.8 19.2Z" />
+  <path android:fillColor="#00000000" android:strokeColor="#006874" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M4 6.3H20M9.5 6.3V4.8A1 1 0 0 1 10.5 3.8H13.5A1 1 0 0 1 14.5 4.8V6.3" />
+</vector>

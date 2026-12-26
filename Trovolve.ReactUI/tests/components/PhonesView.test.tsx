@@ -42,7 +42,7 @@ const detail = (name = "Alex's iPhone") => screen.getByRole('region', { name });
 
 describe('what the list and the activity say', () => {
   it('says what is arriving, that it is paused, or when it last backed up', () => {
-    expect(phoneStatus(backupPhone({ arriving: { done: 186, total: 380, bytes: 1, totalBytes: 2, started: at(13, 9), arrived: [] } }), now)).toEqual({ text: 'Backing up 186 of 380', live: true });
+    expect(phoneStatus(backupPhone({ arriving: { done: 186, total: 380, bytes: 1, totalBytes: 2, started: at(13, 9), arrived: [], arrivedWaiting: [] } }), now)).toEqual({ text: 'Backing up 186 of 380', live: true });
     expect(phoneStatus(backupPhone({ paused: true }), now)).toEqual({ text: 'Paused on this computer', live: false });
     expect(phoneStatus(backupPhone({ lastBackup: at(13, 8, 2) }), now)).toEqual({ text: 'Backed up today at 8:02 AM', live: true });
     expect(phoneStatus(backupPhone(), now)).toEqual({ text: 'Not backed up yet', live: false });
@@ -101,14 +101,17 @@ describe('Phones, on the computer', () => {
   });
 
   it('shows a backup arriving, with the files checked last, and a phone paused', async () => {
-    phones = [backupPhone({ arriving: { done: 186, total: 380, bytes: 1e9, totalBytes: 2.1e9, started: at(13, 9), arrived: ['f1', 'f2'] } })];
+    phones = [backupPhone({ arriving: { done: 186, total: 380, bytes: 1e9, totalBytes: 2.1e9, started: at(13, 9), arrived: ['f1', 'f2'], arrivedWaiting: ['f2'] } })];
     const { rerender } = render(<PhonesView notify={vi.fn()} onPair={vi.fn()} />);
     expect(detail()).toHaveTextContent('Backing up 186 of 380');
     expect(detail()).toHaveTextContent('1.02 GB left · each file is checked after it arrives');
     expect(within(detail()).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '48');
     expect(within(within(detail()).getByRole('list', { name: 'Arrived and checked' })).getAllByRole('img', { name: 'Checked' })).toHaveLength(2);
+    // One Windows cannot show yet names what it lacks in place of its picture.
+    expect(within(detail()).getByRole('list', { name: 'Arrived and checked' }).querySelectorAll('img')).toHaveLength(1);
+    expect(within(detail()).getByRole('list', { name: 'Arrived and checked' })).toHaveTextContent('Waiting for HEVC Video Extensions');
 
-    phones = [backupPhone({ arriving: { done: 0, total: 3, bytes: 0, totalBytes: 0, started: at(13, 9), arrived: [] } })];
+    phones = [backupPhone({ arriving: { done: 0, total: 3, bytes: 0, totalBytes: 0, started: at(13, 9), arrived: [], arrivedWaiting: [] } })];
     rerender(<PhonesView notify={vi.fn()} onPair={vi.fn()} />);
     expect(within(detail()).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
     expect(within(detail()).queryByRole('list', { name: 'Arrived and checked' })).not.toBeInTheDocument();

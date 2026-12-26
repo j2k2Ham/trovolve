@@ -60,10 +60,10 @@ describe('the guide itself', () => {
 
   it('speaks of each platform in its own words, and of nothing another has', () => {
     const ios = said('ios'), android = said('android'), computer = said('computer');
-    for (const word of ['album', 'Trovolve Removed', 'Recently Deleted', 'App Store', 'Apple Account', 'iCloud', 'iPad', 'Favorites']) expect(ios).toContain(word);
+    for (const word of ['album', 'Trovolve Removed', 'Recently Deleted', 'App Store', 'Apple Account', 'iCloud', 'iPad', 'Favorites', '100 megapixels', 'the HDR photo is kept']) expect(ios).toContain(word);
     for (const word of ['Google Play', 'Pictures/Trovolve Removed', 'DCIM/Camera', 'Google account', 'about once an hour']) expect(ios).not.toContain(word);
     for (const word of ['folder', 'Pictures/Trovolve Removed', 'DCIM/Camera', 'Google Play', 'Google account', 'bin', 'about once an hour']) expect(android).toContain(word);
-    for (const word of ['App Store', 'Apple Account', 'Recently Deleted', 'iCloud', 'iPad', 'album']) expect(android).not.toContain(word);
+    for (const word of ['App Store', 'Apple Account', 'Recently Deleted', 'iCloud', 'iPad', 'album', '100 megapixels']) expect(android).not.toContain(word);
     // A computer's guide has the computer's own screens, and a phone's has none of them.
     for (const word of ['_Trovolve_Removed', 'Browse', 'Recycle Bin', 'Pair a phone', 'Trovolve Free']) expect(computer).toContain(word);
     for (const word of ['App Store', 'Google Play', 'Library', 'Backup folder']) expect(computer).not.toContain(word);
@@ -99,6 +99,7 @@ describe('the guide itself', () => {
     expect(ids('trip folders', 'computer')).toContain('phones');
     expect(ids('file names', 'computer')).toContain('phones');
     expect(ids('rename by date', 'computer')).toEqual(['phones']);
+    expect(ids('after an update', 'computer')).toEqual(['scan']);
     expect(ids('unpair', 'computer')).toEqual(['phones']);
     expect(ids('forget this phone', 'computer')).toEqual(['phones']);
     for (const words of ['login', 'forgot password']) expect(ids(words, 'computer')).toEqual(['account']);
@@ -106,6 +107,7 @@ describe('the guide itself', () => {
     expect(ids('delete account', 'computer')).toContain('account');
     expect(ids('report a problem', 'computer')).toEqual(['menu']);
     expect(ids('email support', 'computer')).toEqual(['menu']);
+    for (const word of ['hevc', 'waiting for hevc', 'media feature pack', 'windows n', 'matched by details']) expect(ids(word, 'computer')).toContain('trouble');
 
     for (const platform of ['ios', 'android'] as const) {
       for (const words of ['login', 'forgot password']) expect(ids(words, platform)).toEqual(['phone-account']);
@@ -115,6 +117,7 @@ describe('the guide itself', () => {
       expect(ids('cancel subscription', platform)).toEqual(['phone-plan', 'phone-account']);
       expect(ids('report a problem', platform)).toEqual(['phone-settings']);
       expect(ids('email support', platform)).toEqual(['phone-settings']);
+      expect(ids('after an update', platform)).toContain('phone-cleanup');
       expect(ids('dupes', platform)).toEqual(['phone-cleanup']);
       expect(ids('trip', platform)).toEqual(['phone-start', 'library', 'phone-organize', 'phone-plan', 'phone-settings']);
       expect(ids('vacation', platform)).toEqual(['library']);

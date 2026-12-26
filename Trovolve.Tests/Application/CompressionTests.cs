@@ -8,7 +8,7 @@ using Trovolve.Api.Hosting;
 using Trovolve.Api.Http;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Removal;
-using Trovolve.Desktop.Imaging;
+
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
@@ -36,7 +36,7 @@ public sealed class CompressionTests : IDisposable
     public CompressionTests()
     {
         _phone = new ServiceCollection()
-            .AddTrovolvePhone(_library, new FakePhotoAccess(), new MagickImageAnalyzer(), In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(),
+            .AddTrovolvePhone(_library, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(),
                 new FakeComputerFinder(), new FakeDevice(), new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Jamie's iPhone", _root, new TcpTransferListener(0))
             .AddTrovolveApi()
             .AddSingleton(new ProgramInfo("iphone", "1.2.0.57", () => "notices"))
@@ -143,9 +143,13 @@ public sealed class CompressionTests : IDisposable
     {
         Pro();
         var videos = await VideosAsync(ct, count: 2);
+        // Held until the answer is read: in memory, both videos can be done before it is written.
+        var answered = new TaskCompletionSource();
+        _library.Compressing = (_, token) => answered.Task.WaitAsync(token);
         var started = await PhoneAsync("POST", "compress/start", ct, new { ids = videos.Select(v => v.Id.Value).ToArray(), quality = "balanced" });
         await Assert.That((started.GetProperty("stage").GetString(), started.GetProperty("quality").GetString(), started.GetProperty("total").GetInt32()))
             .IsEqualTo(("running", "balanced", 2));
+        answered.SetResult();
 
         var done = await FinishedAsync(ct);
         var target = VideoTargets.For(CompressionQuality.Balanced, 3840, 2160);

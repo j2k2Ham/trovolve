@@ -22,10 +22,15 @@ export interface PhotoDto {
   set: 'Primary' | 'Secondary' | 'Unknown';
   /** Marked to keep by the user; bulk removal skips it. */
   kept: boolean;
+  /** Why the picture cannot be shown yet; absent for one that can be. */
+  waiting?: WaitingReason | null;
 }
 
+/** Why a picture waits: a HEIC on a Windows PC that lacks HEVC Video Extensions. */
+export type WaitingReason = 'hevc';
+
 /** How sure the match between a photo and the one kept is. */
-export type MatchKind = 'identical' | 'samePicture' | 'similar';
+export type MatchKind = 'identical' | 'samePicture' | 'byDetails' | 'similar';
 
 /** A photo matched against the one a group keeps. */
 export interface GroupMemberDto {
@@ -99,6 +104,8 @@ export interface ScanProgressSnapshotDto {
   secondsLeft?: number | null;
   /** The ids of the latest pictures read that have a preview, oldest first. */
   recent?: string[];
+  /** Pictures gone through that have a preview; where only those that waited are read, how many of them have been. */
+  picturesRead: number;
 }
 
 /** A folder on the computer the service runs on. */
@@ -123,6 +130,30 @@ export interface ScanStatusDto {
   completed?: string | null;
   /** Files on record from every scan so far. */
   totalPhotos: number;
+  /** Pictures among them whose record is out of date, as after an update that reads them anew: the next scan reads them again. */
+  picturesToReadAgain: number;
+  /** Videos among them whose record is out of date. */
+  videosToReadAgain: number;
+  /** How pictures are read now, "5 Windows", which changes whenever records go out of date. */
+  readsAs: string;
+  /** The pictures this device could not read, by why. */
+  waiting: WaitingPicturesDto[];
+  /** Whether that scan reads, or read, only the pictures that waited. */
+  onlyWaiting: boolean;
+}
+
+/** What has to be there before the pictures that wait can be read: something to add, or only that Trovolve is opened again. */
+export type WaitingNeeds = 'hevcVideoExtensions' | 'mediaFeaturePack' | 'trovolveOpenedAgain';
+
+/** The pictures that wait being read, by the id of a scan, or what they still need, with nothing started. */
+export type ReadingWaitingDto = { instanceId: string; needs: null } | { instanceId: null; needs: WaitingNeeds };
+
+/** The pictures that wait for one reason. */
+export interface WaitingPicturesDto {
+  reason: WaitingReason;
+  count: number;
+  /** What has to be there first; null once they can be read. */
+  needs: WaitingNeeds | null;
 }
 
 /** The folders to scan, whether their subfolders are looked in, and whether earlier results are forgotten first. */
@@ -167,6 +198,8 @@ export interface OrganizeFileDto {
   place?: number | null;
   /** The video half of a Live Photo whose picture is beside it: it goes wherever the picture goes. Told once the whole folder is read. */
   livePhoto?: boolean;
+  /** Why the picture cannot be shown yet; absent for one that can be. */
+  waiting?: WaitingReason | null;
 }
 
 /** Every picture and video under a folder, once the folder has been read. */
@@ -222,6 +255,8 @@ export interface OrganizeExistingDto {
   placeName?: string | null;
   /** Byte for byte the same file as the one arriving. */
   identical: boolean;
+  /** Why the picture cannot be shown yet; absent for one that can be. */
+  waiting?: WaitingReason | null;
 }
 
 /** A file whose name is taken where it would go. */
@@ -614,7 +649,7 @@ export interface BackupPhoneDto {
   tripsPath: string;
   /** How its copies are named here. */
   names: FileNaming;
-  arriving: { done: number; total: number; bytes: number; totalBytes: number; started: string; arrived: string[] } | null;
+  arriving: { done: number; total: number; bytes: number; totalBytes: number; started: string; arrived: string[]; arrivedWaiting: string[] } | null;
   events: { at: string; text: string }[];
 }
 

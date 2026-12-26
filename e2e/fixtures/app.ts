@@ -2,7 +2,7 @@
 // photos made for that test alone. Tests share nothing, so they run side by side.
 import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
@@ -13,6 +13,8 @@ export { expect };
 
 const here = dirname(fileURLToPath(import.meta.url));
 const program = join(here, '..', '.cache', 'server', 'Trovolve.Server.dll');
+// The temporary folder by its full name, as the program shows folders: Windows may give a short one (RUNNER~1).
+const temporary = realpathSync.native(tmpdir());
 
 /** The program as one test has it. */
 export interface Program {
@@ -159,7 +161,7 @@ export const test = base.extend<{ program: Program; photos: Photos; service: Ser
   settings: async ({}, use) => use({}),
   program: async ({ settings }, use, testInfo) => {
     const port = await freePort();
-    const data = mkdtempSync(join(tmpdir(), 'trovolve-e2e-data-'));
+    const data = mkdtempSync(join(temporary, 'trovolve-e2e-data-'));
     const url = `http://localhost:${port}`;
     const said: string[] = [];
     const child = spawn('dotnet', [program, '--urls', url], {
@@ -186,7 +188,7 @@ export const test = base.extend<{ program: Program; photos: Photos; service: Ser
   },
   baseURL: async ({ program }, use) => use(program.url),
   photos: async ({}, use) => {
-    const root = mkdtempSync(join(tmpdir(), 'trovolve-e2e-photos-'));
+    const root = mkdtempSync(join(temporary, 'trovolve-e2e-photos-'));
     await use(new Photos(join(root, 'Phone Pictures')));
     removeAll(root);
   },

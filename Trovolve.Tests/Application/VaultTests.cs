@@ -13,7 +13,6 @@ using Trovolve.Application.Organizing;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
 using Trovolve.Application.Vault;
-using Trovolve.Desktop.Imaging;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
@@ -82,7 +81,7 @@ public sealed class VaultTests : IDisposable
         {
             Root = Path.Combine(data, "Photo Library");
             var services = new ServiceCollection()
-                .AddTrovolvePhone(Library, new FakePhotoAccess(), new MagickImageAnalyzer(), Path.Combine(data, "Documents"), Path.Combine(data, "Caches"), new FakeAdvertiser(), App,
+                .AddTrovolvePhone(Library, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, Path.Combine(data, "Documents"), Path.Combine(data, "Caches"), new FakeAdvertiser(), App,
                     new FakeCodeScanner(), Computers, new FakeDevice(), new FakeNotifier(), new FakeShareSheet(), Keys, Unlocker, Widgets, new MemoryLocationSecrets(), new FakeWebSignIn(), name, Root, new TcpTransferListener(0),
                     account: accounts is null ? null : new PhoneAccount(new MemoryAccountSecrets(), new AccountOptions()))
                 .AddTrovolveApi()
@@ -465,7 +464,8 @@ public sealed class VaultTests : IDisposable
         {
             await channel.SendAsync(new JsonObject { ["t"] = "file", ["size"] = wrong == "more" ? 2 : bytes.Length }, ct);
             await channel.SendDataAsync(wrong == "damaged" ? "SEALED"u8.ToArray() : bytes, ct);
-            await channel.SendAsync(new JsonObject { ["t"] = "end", ["sha256"] = wrong == "end" ? new string('0', 64) : sha }, ct);
+            // One already found wrong has made the phone hang up, so there may be nobody left to tell.
+            if (wrong is "end" or "well") await channel.SendAsync(new JsonObject { ["t"] = "end", ["sha256"] = wrong == "end" ? new string('0', 64) : sha }, ct);
         }
         if (wrong == "well")
         {
@@ -554,7 +554,7 @@ public sealed class VaultTests : IDisposable
         var app = new FakeAppStore();
         var root = Path.Combine(In("Pixel"), "Phone");
         using var services = new ServiceCollection()
-            .AddTrovolveAndroid(store, new FakePhotoAccess(), new MagickImageAnalyzer(), In("files"), In("cache"), new FakeAdvertiser(), app, new FakeCodeScanner(), new FakeComputerFinder(),
+            .AddTrovolveAndroid(store, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("files"), In("cache"), new FakeAdvertiser(), app, new FakeCodeScanner(), new FakeComputerFinder(),
                 new FakeDevice { Kind = "Android phone" }, new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Pixel 8", root, new TcpTransferListener(0), vaultFolder: In("nobackup"))
             .AddTrovolveApi()
             .AddSingleton(new ProgramInfo("android", "1.2.0.57", () => "notices"))
@@ -742,7 +742,7 @@ public sealed class VaultTests : IDisposable
         var vaultFiles = new MemoryVaultFiles();
         var s = _phone.Services;
         var files = s.GetRequiredService<PhotoLibraryFileSystem>();
-        var vault = new HiddenVault(_phone.Keys, _phone.Unlocker, vaultFiles, files, files, files, s.GetRequiredService<OrganizeLibrary>(), new MagickImageAnalyzer(), files,
+        var vault = new HiddenVault(_phone.Keys, _phone.Unlocker, vaultFiles, files, files, files, s.GetRequiredService<OrganizeLibrary>(), MagickPictureDecoder.Analyzer, files,
             s.GetRequiredService<IPhotoRepository>(), s.GetRequiredService<IThumbnailStore>(), s.GetRequiredService<Subscription>(), s.GetRequiredService<DailyRemovals>(),
             s.GetRequiredService<PhoneBackup>(), _phone.Root, new TestClock());
         await vault.UnlockAsync(ct);

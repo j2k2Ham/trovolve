@@ -9,6 +9,7 @@ using Trovolve.Contracts.Organize;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 using Trovolve.Api.Http;
+using Trovolve.Api.Scanning;
 
 namespace Trovolve.Api.Endpoints;
 
@@ -114,7 +115,7 @@ internal sealed class OrganizeEndpoints
                 Existing = c.Existing.Select(e => new OrganizeExistingDto
                 {
                     Id = e.File.Id, Name = e.File.Name, SizeBytes = e.File.SizeBytes, Date = Wall(e.File.Date), Width = e.File.Details.Width, Height = e.File.Details.Height,
-                    IsVideo = e.File.IsVideo, PlaceName = e.PlaceName, Identical = e.Identical,
+                    IsVideo = e.File.IsVideo, PlaceName = e.PlaceName, Identical = e.Identical, Waiting = WaitingNames.Now(e.File.Waits, _analyzer),
                 }).ToList(),
             }).ToList(),
         }, ct);

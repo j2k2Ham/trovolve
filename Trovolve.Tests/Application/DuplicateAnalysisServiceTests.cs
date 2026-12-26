@@ -50,6 +50,25 @@ public class DuplicateAnalysisServiceTests
     }
 
     [Test]
+    public async Task Pictures_Read_Two_Ways_Are_Matched_By_Their_Bytes_Alone(CancellationToken ct)
+    {
+        // One picture four times: a HEIC and its JPEG as an earlier version read them, and the JPEG's copy and another
+        // format of it as this one did. By pixels alone, all four are the same.
+        var heic = Make("a.HEIC", taken: Shot, version: 3);
+        var jpeg = Make("a.JPG", contentHash: "J", taken: Shot, format: "JPEG", version: 3);
+        var copy = Make("a (1).JPG", contentHash: "J", taken: Shot, format: "JPEG", readBy: "Windows", version: 4);
+        var tiff = Make("a.TIF", taken: Shot, readBy: "Windows", version: 4);
+
+        // The earlier results stand among themselves.
+        var earlier = DuplicateAnalysisService.Analyze([heic, jpeg], ct: ct).Duplicates.Single();
+        await Assert.That(earlier.Members.Single().Match).IsEqualTo(MatchKind.SamePicture);
+        // Read two ways, only the bytes tell.
+        await Assert.That(DuplicateAnalysisService.Analyze([heic, tiff], ct: ct).Duplicates).IsEmpty();
+        await Assert.That(DuplicateAnalysisService.Analyze([heic, tiff], ct: ct).Similar).IsEmpty();
+        await Assert.That(DuplicateAnalysisService.Analyze([jpeg, copy], ct: ct).Duplicates.Single().Members.Single().Match).IsEqualTo(MatchKind.Identical);
+    }
+
+    [Test]
     public async Task The_Other_Format_And_An_Identical_Twin_Join_The_Kept_Jpeg(CancellationToken ct)
     {
         var heic = Make("IMG_4198.HEIC", taken: Shot, size: 3_000);
@@ -151,6 +170,18 @@ public class DuplicateAnalysisServiceTests
         var decoded = Make("fine.heic");
         var group = DuplicateAnalysisService.Analyze([a, b, decoded], ct: ct).Duplicates.Single();
         await Assert.That(group.Keeper).IsSameReferenceAs(a);
+    }
+
+    [Test]
+    public async Task Pictures_Not_To_Be_Compared_By_Their_Pixels_Are_Matched_Only_When_Identical(CancellationToken ct)
+    {
+        // Alike in all that was measured, their hashes too, and read the same way.
+        var a = Make("cmyk.jpg", contentHash: "X"); a.Signature = null;
+        var b = Make("cmyk (1).jpg", contentHash: "X"); b.Signature = null;
+        var savedAgain = Make("cmyk-again.jpg", contentHash: "Y"); savedAgain.Signature = null;
+        var analysis = DuplicateAnalysisService.Analyze([a, b, savedAgain], ct: ct);
+        await Assert.That(analysis.Duplicates.Single().Members.Select(m => m.Photo)).IsEquivalentTo([b]);
+        await Assert.That(analysis.Similar).IsEmpty();
     }
 
     [Test]
@@ -319,5 +350,94 @@ public class DuplicateAnalysisServiceTests
 
         await Assert.That(analysis.Duplicates).IsEmpty(); // the video beside its picture is not matched on its own
         await Assert.That(analysis.Similar).IsEmpty();
+    }
+
+    // ---- a HEIC this device cannot read, and the JPEG made from it
+
+    [Test]
+    [Arguments(FormatPreference.WidelyCompatible)]
+    [Arguments(FormatPreference.CameraOriginal)]
+    public async Task A_Heic_That_Waits_Stays_And_The_Jpegs_Made_From_It_Go_Whatever_Format_Is_Preferred(FormatPreference preference, CancellationToken ct)
+    {
+        var (heic, jpeg) = Converted();
+        var heicAgain = Waiting("IMG_0001 (1).HEIC", contentHash: heic.ContentHash, taken: Shot);
+        heicAgain.Details = heic.Details;
+        var jpegAgain = jpeg.MovedTo(Path.Combine("elsewhere", "IMG_0001.JPG"));
+        // The same capture made into a JPEG a second time, at another quality.
+        var second = Make("IMG_0001-2.JPG", taken: Shot, format: "JPEG", quality: 60);
+        second.Details = heic.Details;
+
+        var analysis = DuplicateAnalysisService.Analyze([jpeg, second, heicAgain, jpegAgain, heic], new PhotoRanking(preference), ct: ct);
+
+        var group = analysis.Duplicates.Single();
+        await Assert.That(group.Keeper).IsSameReferenceAs(heic);
+        await Assert.That(group.Members.Select(m => (m.Photo, m.Match))).IsEquivalentTo(
+            [(heicAgain, MatchKind.Identical), (jpeg, MatchKind.ByDetails), (jpegAgain, MatchKind.ByDetails), (second, MatchKind.ByDetails)]);
+        await Assert.That(analysis.Similar).IsEmpty();
+    }
+
+    [Test]
+    public async Task Once_The_Heic_Can_Be_Read_The_Pixels_Decide_And_The_Usual_Choice_Is_Made(CancellationToken ct)
+    {
+        var (heic, jpeg) = Converted();
+        var read = Make(heic.FileName, taken: Shot);
+        read.Details = heic.Details;
+        var group = DuplicateAnalysisService.Analyze([read, jpeg], KeepJpeg, ct: ct).Duplicates.Single();
+        await Assert.That((group.Keeper, group.Members.Single().Match)).IsEqualTo((jpeg, MatchKind.SamePicture));
+
+        // Its details say it is a copy, and its pixels that it is not.
+        var edited = Make(heic.FileName, taken: Shot, signature: Signature(1));
+        edited.Details = heic.Details;
+        await Assert.That(DuplicateAnalysisService.Analyze([edited, jpeg], KeepJpeg, ct: ct).Duplicates).IsEmpty();
+    }
+
+    [Test]
+    public async Task Frames_Of_A_Burst_Are_Matched_Each_With_Its_Own_Jpeg(CancellationToken ct)
+    {
+        var (first, itsJpeg) = Converted("IMG_0001", Details(id: "A"));
+        var (next, nextJpeg) = Converted("IMG_0002", Details(id: "B"));
+        // The next frame's JPEG alone, its HEIC left on the phone.
+        var third = Converted("IMG_0003", Details(id: "C")).Jpeg;
+        var analysis = DuplicateAnalysisService.Analyze([first, itsJpeg, next, nextJpeg, third], ct: ct);
+        await Assert.That(analysis.Duplicates.Select(g => (g.Keeper, g.Members.Single().Photo))).IsEquivalentTo([(first, itsJpeg), (next, nextJpeg)]);
+    }
+
+    [Test]
+    public async Task Panoramas_Which_Name_No_Capture_Are_Matched_By_Their_Moment(CancellationToken ct)
+    {
+        // Each says the very same of itself as the others.
+        var said = Details(id: null, customRendered: 6, editRecord: null);
+        var (first, itsJpeg) = Converted("IMG_0001", said);
+        var (next, nextJpeg) = Converted("IMG_0002", said);
+        next.TakenOn = nextJpeg.TakenOn = Shot.AddMinutes(1);
+        var (untimed, untimedJpeg) = Converted("IMG_0003", said);
+        untimed.TakenOn = untimedJpeg.TakenOn = null;
+        var analysis = DuplicateAnalysisService.Analyze([first, itsJpeg, next, nextJpeg, untimed], ct: ct);
+        await Assert.That(analysis.Duplicates.Select(g => (g.Keeper, g.Members.Single().Photo))).IsEquivalentTo([(first, itsJpeg), (next, nextJpeg)]);
+        await Assert.That(DuplicateAnalysisService.Analyze([untimed, untimedJpeg], ct: ct).Duplicates).IsEmpty();
+    }
+
+    [Test]
+    public async Task The_Jpeg_Of_An_Edited_Version_Is_Not_A_Copy_Of_The_Original(CancellationToken ct)
+    {
+        // As iOS 27 writes them: the edit keeps the capture's identifier and moment, and its JPEG has the original's name.
+        var original = Converted("IMG_0001").Heic;
+        var (edit, jpegOfEdit) = Converted("IMG_E0001", Details(editRecord: "edited"));
+        jpegOfEdit = jpegOfEdit.MovedTo(Path.Combine("photos", "IMG_0001.JPG"));
+        var analysis = DuplicateAnalysisService.Analyze([original, edit, jpegOfEdit], ct: ct);
+        await Assert.That(analysis.Duplicates).IsEmpty();
+        await Assert.That(analysis.Similar).IsEmpty();
+    }
+
+    [Test]
+    public async Task What_Was_Matched_Only_With_The_Jpeg_Is_Left_Alone_While_The_Heic_Waits(CancellationToken ct)
+    {
+        // Nobody can see whether these show what the HEIC does: neither goes with it, nor is offered beside it.
+        var (heic, jpeg) = Converted();
+        var smaller = Make("small.JPG", taken: Shot, format: "JPEG", width: 1600, height: 1200);
+        var nextShot = Make("next.JPG", taken: Shot.AddSeconds(1), format: "JPEG");
+        var analysis = DuplicateAnalysisService.Analyze([jpeg, smaller, nextShot, heic], ct: ct);
+        await Assert.That(analysis.Duplicates.Single().Members.Select(m => m.Photo)).IsEquivalentTo([jpeg]);
+        await Assert.That(analysis.Similar.SelectMany(g => g.Members.Select(m => m.Photo).Append(g.Keeper))).IsEquivalentTo([smaller, nextShot]);
     }
 }
