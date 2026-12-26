@@ -282,6 +282,9 @@ jobs:
           for file in app-stderr.txt app-stdout.txt; do
             [ -s "$file" ] && tail -40 "$file" | while read -r line; do echo "::error title=App said ($file)::${line:0:500}"; done
           done
+          # A crash in Apple's code while the stand-in set was read: what kind, and the library it was in.
+          grep -E '^Got a SIG' app-stdout-stand-in.txt 2>/dev/null | head -1 | while read -r line; do echo "::error title=Stand-in set::$line"; done
+          grep -oE '[A-Za-z]+\.framework/[A-Za-z]+ :' app-stdout-stand-in.txt 2>/dev/null | uniq | head -4 | while read -r line; do echo "::error title=Stand-in set, in::$line"; done
           for crash in ~/Library/Logs/DiagnosticReports/Trovolve*; do
             [ -f "$crash" ] || continue
             cp "$crash" .

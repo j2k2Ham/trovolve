@@ -25,7 +25,9 @@ test.describe('similar shots', () => {
   });
 
   test('ticked groups of similar shots are deleted together, each best shot staying', async ({ page, photos, service }) => {
-    for (const [seed, minute] of [[30, 1], [40, 2]]) {
+    // Pictures whose brighter copy stays well inside what counts as alike through every system's decoder, as 30's does not
+    // through Windows'.
+    for (const [seed, minute] of [[39, 1], [48, 2]]) {
       photos.picture(`Burst/A${seed}.JPG`, { seed, taken: new Date(2023, 1, 2, 9, minute, 1) });
       photos.picture(`Burst/B${seed}.JPG`, { seed, brighter: 1, taken: new Date(2023, 1, 2, 9, minute, 2) });
     }
