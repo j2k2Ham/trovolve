@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Domain.Matching;
 using Trovolve.Domain.Entities;
@@ -35,7 +36,9 @@ public class DuplicateAnalysisService : IDuplicateAnalysisService
             // The version is read first: a change made while analysing leaves the cache stale, never wrongly fresh.
             var version = _repo.Version;
             if (_cached is { } cached && cached.Version == version) return cached.Analysis;
-            var analysis = Analyze(await _repo.GetAllAsync(ct), _ranking);
+            var photos = await _repo.GetAllAsync(ct);
+            // Never on the caller's thread: on an iPhone that may be the main one, whose screen would stand still meanwhile.
+            var analysis = await Task.Run(() => Analyze(photos, _ranking, ct: ct), ct);
             _cached = (version, analysis);
             return analysis;
         }
@@ -48,7 +51,9 @@ public class DuplicateAnalysisService : IDuplicateAnalysisService
     /// </summary>
     /// <param name="photos">The photos to group.</param>
     /// <param name="ranking">Which copy is the best to keep; the usual ranking when none is given.</param>
-    public static DuplicateAnalysis Analyze(IReadOnlyList<Photo> photos, PhotoRanking? ranking = null)
+    /// <param name="atOnce">How many pictures are compared with the rest at once; 0 for one on each of the processor's cores. The answer is the same.</param>
+    /// <param name="ct">Stops the grouping part way, with nothing to show for it.</param>
+    public static DuplicateAnalysis Analyze(IReadOnlyList<Photo> photos, PhotoRanking? ranking = null, int atOnce = 0, CancellationToken ct = default)
     {
         var bestFirst = (ranking ?? new PhotoRanking()).BestFirst;
 
@@ -65,7 +70,7 @@ public class DuplicateAnalysisService : IDuplicateAnalysisService
             .OrderBy(u => u.Best, bestFirst)
             .ToList();
 
-        var links = FindLinks(units);
+        var links = FindLinks(units, atOnce > 0 ? atOnce : Environment.ProcessorCount, ct);
 
         // Best first, each unclaimed picture becomes a keeper and claims the unclaimed pictures confirmed
         // against it. Whatever is claimed was therefore compared with the very photo that is kept, and is
@@ -123,28 +128,44 @@ public class DuplicateAnalysisService : IDuplicateAnalysisService
         return (string.IsNullOrEmpty(folder) ? string.Empty : PhotoPath.Key(folder), PhotoNaming.ItemOf(p.FileName), p.LivePhotoId!.ToUpperInvariant());
     }
 
-    // Every pair of pictures whose hashes are close, checked directly. links[i] holds the pictures matched with i.
-    private static List<(int Other, PhotoMatcher.Verdict Verdict)>[] FindLinks(List<Unit> units)
+    // Every pair of pictures whose hashes are close, checked directly. links[i] holds the pictures matched with i, best first.
+    private static List<(int Other, PhotoMatcher.Verdict Verdict)>[] FindLinks(List<Unit> units, int atOnce, CancellationToken ct)
     {
-        var links = new List<(int, PhotoMatcher.Verdict)>[units.Count];
-        var hashes = new ulong[units.Count];
-        var hashed = new bool[units.Count];
+        // The pictures that can be compared, side by side in memory, as every one's hash is held against every other's.
+        var pictures = new List<int>(units.Count);
+        var hashes = new List<ulong>(units.Count);
         for (int i = 0; i < units.Count; i++)
         {
-            links[i] = [];
-            hashed[i] = units[i].Best.Signature is not null && PhotoMatcher.TryParseHash(units[i].Best.PerceptualHash, out hashes[i]);
+            if (units[i].Best.Signature is null || !PhotoMatcher.TryParseHash(units[i].Best.PerceptualHash, out var hash)) continue;
+            pictures.Add(i);
+            hashes.Add(hash);
         }
-        for (int i = 0; i < units.Count; i++)
+
+        // Each picture against those after it, on every core, each keeping its own matches so that none waits for another.
+        var matches = new List<(int Other, PhotoMatcher.Verdict Verdict)>[pictures.Count];
+        Parallel.For(0, pictures.Count, new ParallelOptions { MaxDegreeOfParallelism = atOnce, CancellationToken = ct }, a =>
         {
-            if (!hashed[i]) continue;
-            for (int j = i + 1; j < units.Count; j++)
+            matches[a] = [];
+            var all = CollectionsMarshal.AsSpan(hashes);
+            var best = units[pictures[a]].Best;
+            for (int b = a + 1; b < all.Length; b++)
             {
-                if (!hashed[j] || PhotoMatcher.HashDistance(hashes[i], hashes[j]) > PhotoMatcher.CandidateBits) continue;
-                if (PhotoMatcher.Compare(units[i].Best, units[j].Best) is not { } verdict) continue;
-                links[i].Add((j, verdict));
-                links[j].Add((i, verdict));
+                if (PhotoMatcher.HashDistance(all[a], all[b]) > PhotoMatcher.CandidateBits) continue;
+                // One picture can look like thousands of others, as blank ones do, so each comparison can be the last.
+                ct.ThrowIfCancellationRequested();
+                if (PhotoMatcher.Compare(best, units[pictures[b]].Best) is { } verdict) matches[a].Add((pictures[b], verdict));
             }
-        }
+        });
+
+        // Put together in the pictures' own order, so that the groups are the same whichever core finished first.
+        var links = new List<(int, PhotoMatcher.Verdict)>[units.Count];
+        for (int i = 0; i < links.Length; i++) links[i] = [];
+        for (int a = 0; a < matches.Length; a++)
+            foreach (var (other, verdict) in matches[a])
+            {
+                links[pictures[a]].Add((other, verdict));
+                links[other].Add((pictures[a], verdict));
+            }
         return links;
     }
 
