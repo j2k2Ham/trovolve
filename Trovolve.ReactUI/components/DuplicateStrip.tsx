@@ -4,6 +4,7 @@ import { matchLabel } from '../lib/format';
 import { namedWith } from '../lib/waiting';
 import { Differences } from './Differences';
 import { useHoverCard } from './HoverCard';
+import { KeptReason } from './KeptReason';
 import { MatchChip } from './MatchChip';
 import { PhotoFacts, PhotoThumb } from './PhotoThumb';
 
@@ -55,7 +56,7 @@ function CopyFacts({ member, original }: { readonly member: GroupMemberDto; read
       <PhotoFacts photo={photo} />
       <div className="mt-3 border-t border-line pt-3"><Differences original={original} copy={photo} /></div>
       <div className="mt-3 border-t border-line pt-3 text-t2">
-        {match === 'similar' ? 'A different shot or an edited version. Never removed along with the duplicates.' : <>Original preferred: <span className="font-medium text-keep">{keeperReason}</span></>}
+        {match === 'similar' ? 'A different shot or an edited version. Never removed along with the duplicates.' : <KeptReason reason={keeperReason} />}
       </div>
     </>
   );

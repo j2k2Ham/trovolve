@@ -243,6 +243,11 @@ public class StandInSetTests
     [Arguments("nclx/12-1-6/IMG_E3045.HEIC", "E3045")]
     [Arguments("other/cameras/IMG_3043.g422s-t.heic", "3043")]
     [Arguments("other/samples/mpeg-C002.heic", "mpeg-C002")]
+    // An HDR photo does not look as its ordinary one does, but its PQ and its HLG are of the same light.
+    [Arguments("other/hdr/IMG_3045.pq.heic", "3045 HDR")]
+    [Arguments("other/hdr/IMG_3045.hlg.heic", "3045 HDR")]
+    [Arguments("other/cameras/IMG_3043.g422pq-t.heic", "3043 PQ")]
+    [Arguments("other/cameras/IMG_3043.g420hlg-t.heic", "3043 HLG")]
     // The control's colours are other colours.
     [Arguments("nclx/1-13-6/IMG_3043.HEIC", null)]
     public async Task Each_File_Knows_The_Capture_It_Was_Saved_From(string file, string? capture)
@@ -258,6 +263,8 @@ public class StandInSetTests
         => await Assert.That(StandInSet.IsInTableProfile(file)).IsEqualTo(tables);
 
     [Test]
+    [Arguments("other/hdr/IMG_3043.pq.heic", true)]
+    [Arguments("other/hdr/IMG_3043.hlg.heic", true)]
     [Arguments("other/cameras/IMG_3043.g422pq-t.heic", true)]
     [Arguments("other/cameras/IMG_3043.g420hlg-t.heic", true)]
     [Arguments("other/cameras/IMG_3043.g422s-t.heic", false)]

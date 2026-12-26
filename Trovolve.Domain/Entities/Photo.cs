@@ -45,6 +45,8 @@ public class Photo
     public int Height { get; set; }
     /// <summary>The picture's format as its decoder names it ("JPEG", "HEIC"); null for a video or a file that could not be decoded. One that waits is "HEIC", as its first bytes say.</summary>
     public string? Format { get; set; }
+    /// <summary>Whether it is an HDR photo (PQ or HLG): of two copies as large, it holds more of the light the camera saw.</summary>
+    public bool IsHdr { get; set; }
     /// <summary>Encoder quality (1-100) when the format records one (JPEG).</summary>
     public int? EncodedQuality { get; set; }
     /// <summary>Identifier an iPhone writes into both halves of a Live Photo: the picture and its short video.</summary>
@@ -96,6 +98,7 @@ public class Photo
         Width = identical.Width;
         Height = identical.Height;
         Format = identical.Format;
+        IsHdr = identical.IsHdr;
         EncodedQuality = identical.EncodedQuality;
         Sharpness = identical.Sharpness;
         Labels = identical.Labels;
@@ -121,6 +124,7 @@ public class Photo
             Width = Width,
             Height = Height,
             Format = Format,
+            IsHdr = IsHdr,
             EncodedQuality = EncodedQuality,
             LivePhotoId = LivePhotoId,
             DurationSeconds = DurationSeconds,

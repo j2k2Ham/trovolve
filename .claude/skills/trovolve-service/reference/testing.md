@@ -31,7 +31,7 @@
 
 ## The lasting check of the decoders
 
-`LastingCheckTests` holds the system's decoder to Magick.NET's stored readings of the stand-in set (ADR 0003). That test is skipped unless `TROVOLVE_STAND_IN` names a folder to keep the set in: about 1.5 GB, downloaded once and checked by checksum at every run. It takes about 2.5 minutes and 2 GB of memory on an M2, and writes `score.md` in that folder. `TROVOLVE_STAND_IN_NEEDS_HEIC` makes a Windows without HEVC Video Extensions a failure.
+`LastingCheckTests` holds the system's decoder to Magick.NET's stored readings of the stand-in set (ADR 0003). That test is skipped unless `TROVOLVE_STAND_IN` names a folder to keep the set in: about 2.4 GB, downloaded once and checked by checksum at every run. It takes about 2.5 minutes and 2 GB of memory on an M2, and writes `score.md` in that folder. `TROVOLVE_STAND_IN_NEEDS_HEIC` makes a Windows without HEVC Video Extensions a failure.
 
 - `Colours_Trovolve_Converts_…` decodes with Magick.NET and converts with `ColourConversion`, but for HEIC: about 20 seconds here, and the nearest a Mac or Linux comes to what Windows does.
 - `Heic_Read_By_Trovolve_…` reads the whole set as Windows does, with a Mac's HEVC decoder (`MacHevcDecoder`) in place of Windows': about 30 seconds, on a Mac only. After it, only Media Foundation's own part is left to GitHub's Windows 11.

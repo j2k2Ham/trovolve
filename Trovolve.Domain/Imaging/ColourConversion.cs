@@ -125,8 +125,8 @@ public sealed class ColourConversion
     private Vector128<float>[] Light(int channel)
         => [.. Enumerable.Range(0, 256).Select(level => _primaries[channel] * (float)_curves[channel].At(level / 255.0))];
 
-    // Clipped: a colour standard ones cannot show becomes the nearest edge of each of the three.
-    private static void Write(Vector128<float> light, Span<byte> to)
+    /// <summary>Writes a standard colour's light as its three bytes, clipped: one that cannot be shown becomes the nearest edge of each of the three.</summary>
+    internal static void Write(Vector128<float> light, Span<byte> to)
     {
         var step = ToneCurve.Step(light);
         to[2] = Written[step.GetElement(2)];

@@ -19,7 +19,7 @@ internal sealed record TheirPicture(string Address, string File);
 
 /// <summary>
 /// The stand-in set: about 60 photos Jamie took on purpose, of nothing private, with the iPhone's JPEGs of them and copies
-/// made in other ways (issues 60, 82 and 93), some as cameras save them (issue 84), with public samples of cameras' and
+/// made in other ways (issues 60, 82 and 93), some as cameras save them (issue 84) or in HDR (issue 92), with public samples of cameras' and
 /// other phones' HEIF, so that anyone's machine can hold a decoder to them. Downloaded once
 /// into a folder and read from the archives there; the nclx twins of its HEIC (issue 65) are made as they are read.
 /// </summary>
@@ -47,6 +47,8 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
         new("cameras84.zip", "a2551512c27e7d2d2caee972bc4da2200f96412f143e64efd21a31a3b35d14e4"),
         // Android's and MPEG's, with their licences.
         new("camera-samples.zip", "c500efba6445de767b085584b7ca8a0b999e36b2fdc66b56d005ccf4dc06f994"),
+        // The iPhone photos as the HDR pictures Apple shows, once in PQ and once in HLG (issue 92).
+        new("hdr92.zip", "38aeb2beae1b841acc0f458f8667984d6c75e7d414c9fde86d9ae90fb85f3229"),
         // A Samsung S25 Ultra's, which its owner gave to libvips (issue 5132 there) without a licence to publish it again.
         new("samsung_hdr.zip", "e10c1a00aa74db644d6d60ef89d4906b293e75563e7d1e636ac87f6eb51a7f46")
         {
@@ -60,7 +62,7 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
     // Long enough for the largest archive on a slow line, and short enough that one that stalls says so.
     private static readonly TimeSpan DownloadLimit = TimeSpan.FromMinutes(20);
 
-    private const string IPhoneJpegs = "iphone-jpeg/";
+    private const string IPhoneJpegs = "iphone-jpeg/", HdrCopies = "other/hdr/";
 
     // Display P3 as an edit saved on iOS 17 names it, Display P3 with its own curve, and the control: the same numbers as sRGB.
     private const string Control = "1-13-6";
@@ -81,7 +83,9 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
 
     /// <summary>
     /// The capture a file was saved from, as it looked: the same for every file that shows it so ("3043", or "E3045" for its
-    /// edited version, which looks otherwise); null for a control twin, whose colours are not the capture's.
+    /// edited version, which looks otherwise); null for a control twin, whose colours are not the capture's. An HDR copy looks
+    /// otherwise than its ordinary photo ("3043 HDR"), and so do those cameras' files made from the ordinary photo alone, whose PQ
+    /// and HLG do not mean the same light.
     /// </summary>
     /// <param name="file">The file's path in the set.</param>
     /// <param name="files">The set's files, which say whether a photo was edited.</param>
@@ -89,6 +93,7 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
     {
         if (file.StartsWith($"{Twins}{Control}/", StringComparison.Ordinal)) return null;
         var capture = file[(file.LastIndexOf('/') + 1)..].Split('.')[0].Replace("IMG_", "", StringComparison.Ordinal);
+        if (IsHdr(file)) return capture + (file.StartsWith(HdrCopies, StringComparison.Ordinal) ? " HDR" : file.Contains("pq-t.", StringComparison.Ordinal) ? " PQ" : " HLG");
         return file.StartsWith(IPhoneJpegs, StringComparison.Ordinal) && files.Contains($"{Originals}IMG_E{capture}.HEIC") ? $"E{capture}" : capture;
     }
 
@@ -99,8 +104,8 @@ internal sealed class StandInSet(string folder, HttpClient http, IReadOnlyList<S
     public static bool IsInTableProfile(string file)
         => file.StartsWith("other/sharing/", StringComparison.Ordinal) || (file.StartsWith("other/profiles/", StringComparison.Ordinal) && file.Contains(".lut", StringComparison.Ordinal));
 
-    /// <summary>Whether a file is an HDR photo (PQ or HLG): those made as cameras save them, none of the samples.</summary>
-    public static bool IsHdr(string file) => file.Contains("pq-t.", StringComparison.Ordinal) || file.Contains("hlg-t.", StringComparison.Ordinal);
+    /// <summary>Whether a file is an HDR photo (PQ or HLG): the iPhone's made so and those made as cameras save them, none of the samples.</summary>
+    public static bool IsHdr(string file) => file.StartsWith(HdrCopies, StringComparison.Ordinal) || file.Contains("pq-t.", StringComparison.Ordinal) || file.Contains("hlg-t.", StringComparison.Ordinal);
 
     /// <summary>Downloads what is not in the folder yet, and checks every archive, those kept from before too.</summary>
     /// <exception cref="IOException">An archive could not be downloaded, or is not the one published; the message says which, and what to do.</exception>

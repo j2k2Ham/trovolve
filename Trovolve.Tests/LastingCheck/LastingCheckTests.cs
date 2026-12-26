@@ -6,6 +6,7 @@ using ImageMagick;
 using Trovolve.Desktop.Imaging;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Imaging;
+using Trovolve.Domain.Matching;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Imaging;
@@ -16,7 +17,7 @@ namespace Trovolve.Tests.LastingCheck;
 /// <summary>
 /// The lasting check (docs/adr/0003): the decoder of the system the tests run on reads the public stand-in set, and is held
 /// to Magick.NET's readings of it, so that no change quietly loses duplicates. That runs only where
-/// <see cref="StandInSet.FolderVariable"/> names a folder to keep the set in (about 1.5 GB, downloaded once), as the
+/// <see cref="StandInSet.FolderVariable"/> names a folder to keep the set in (about 2.4 GB, downloaded once), as the
 /// "decoders" job of ci.yml does. One test at a time, as each fills the memory with whole pictures.
 /// </summary>
 [NotInParallel(nameof(LastingCheckTests))]
@@ -58,14 +59,14 @@ public class LastingCheckTests
             jpegInHardware: OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64,
             heicInSoftware: OperatingSystem.IsMacOS() && IsVirtualMac(),
             systemConvertsTables: OperatingSystem.IsMacOS(),
-            readsHdr: !OperatingSystem.IsWindows(),
+            hdrItsOwnWay: OperatingSystem.IsMacOS(),
             onlyRead: OperatingSystem.IsMacOS() ? AnotherPictureInImageIO : null);
         await File.WriteAllTextAsync(Path.Combine(folder, "score.md"), score.Report, ct);
         Console.WriteLine(score.Report);
 
         if (Environment.GetEnvironmentVariable(NeedsHeicVariable) is not null)
             // Whatever the reason, as a decoder that is there and fails says nothing of an extension.
-            await Assert.That(pictures.Where(p => p.Format == PictureFormat.Heic && !StandInSet.IsHdr(p.File) && unread.ContainsKey(p.File)).Select(p => $"{p.File}: {unread[p.File]}")).IsEmpty()
+            await Assert.That(pictures.Where(p => p.Format == PictureFormat.Heic && unread.ContainsKey(p.File)).Select(p => $"{p.File}: {unread[p.File]}")).IsEmpty()
                 .Because("this machine should read every HEIC, with HEVC Video Extensions, and one not read is held to nothing");
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
         // Only where a file is what it was meant to be, so that none quietly goes back to Windows' own reading.
@@ -97,7 +98,7 @@ public class LastingCheckTests
         var (set, _) = await SetAsync(ct);
         var pictures = Held(set);
         var (readings, unread) = await ReadAsync(set, pictures, new WindowsWay(new HeifReader(new MacHevcDecoder())), ct);
-        var score = DecoderScore.Of("Trovolve's own HEIF reader on a Mac", [.. pictures.Where(p => !LeftToTheSystem.Contains(p.File))], readings, unread, readsHdr: false);
+        var score = DecoderScore.Of("Trovolve's own HEIF reader on a Mac", [.. pictures.Where(p => !LeftToTheSystem.Contains(p.File))], readings, unread);
         Console.WriteLine(score.Report);
         await Assert.That(unread.Where(u => u.Value == WindowsWay.Left).Select(u => u.Key)).IsEquivalentTo(LeftToTheSystem);
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
@@ -145,9 +146,26 @@ public class LastingCheckTests
         var files = Yardstick.Kept().Select(p => p.File).ToList();
         await Assert.That((Under("originals/"), Under("iphone-jpeg/"), Under("made/"), Under("nclx/"), Under("other/profiles/") + Under("other/formats/"), Under("other/sharing/")))
             .IsEqualTo((84, 59, 36, 204, 58, 12));
-        await Assert.That((Under("other/cameras/"), files.Count(StandInSet.IsHdr), Under("other/samples/"))).IsEqualTo((54, 12, 14));
+        await Assert.That((Under("other/cameras/"), files.Count(StandInSet.IsHdr), Under("other/samples/"), Under("other/hdr/"))).IsEqualTo((54, 12 + 114, 14, 114));
 
         int Under(string folder) => files.Count(f => f.StartsWith(folder, StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task By_The_Yardstick_Hdr_Copies_Of_One_Light_Are_Duplicates_And_Each_Is_Found_Beside_Its_Ordinary_Photo()
+    {
+        var kept = Yardstick.Kept().ToDictionary(p => p.File, p => DecoderScore.Record(p, p.Magick));
+        var captures = kept.Keys.Where(f => f.EndsWith(".pq.heic", StringComparison.Ordinal)).Select(f => f["other/hdr/".Length..^".pq.heic".Length]).ToList();
+        await Assert.That(captures.Count).IsEqualTo(57);
+        foreach (var capture in captures)
+        {
+            Photo pq = kept[$"other/hdr/{capture}.pq.heic"], hlg = kept[$"other/hdr/{capture}.hlg.heic"];
+            await Assert.That(PhotoMatcher.Compare(pq, hlg)?.Kind).IsEqualTo(MatchKind.SamePicture).Because(capture);
+            // Never lost sight of, as issue 92 measured it: similar shots, but for the very few near enough to be duplicates.
+            foreach (var hdr in new[] { pq, hlg })
+                await Assert.That(PhotoMatcher.Compare(hdr, kept[$"{StandInSet.Originals}{capture}.HEIC"])).IsNotNull().Because(hdr.FileName);
+        }
+        await Assert.That(captures.Count(c => PhotoMatcher.Compare(kept[$"other/hdr/{c}.pq.heic"], kept[$"{StandInSet.Originals}{c}.HEIC"])!.Kind == MatchKind.Similar)).IsGreaterThanOrEqualTo(56);
     }
 
     [Test]
@@ -198,7 +216,7 @@ public class LastingCheckTests
     private static async Task<(StandInSet Set, string Folder)> SetAsync(CancellationToken ct)
     {
         var folder = Environment.GetEnvironmentVariable(StandInSet.FolderVariable);
-        Skip.When(string.IsNullOrEmpty(folder), $"The lasting check runs where {StandInSet.FolderVariable} names a folder to keep the stand-in set in (about 1.5 GB).");
+        Skip.When(string.IsNullOrEmpty(folder), $"The lasting check runs where {StandInSet.FolderVariable} names a folder to keep the stand-in set in (about 2.4 GB).");
         var set = new StandInSet(folder!, Client, StandInSet.Published);
         await set.FetchAsync(ct);
         return (set, folder!);

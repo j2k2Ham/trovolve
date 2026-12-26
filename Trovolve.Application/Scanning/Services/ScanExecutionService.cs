@@ -17,7 +17,7 @@ public class ScanExecutionService : IScanExecutionService
     /// Raised whenever a scan starts recording something new about a file. Records written by an earlier
     /// version are read again rather than trusted as "unchanged".
     /// </summary>
-    public const int AnalysisVersion = 4;
+    public const int AnalysisVersion = 5;
 
     /// <summary>
     /// Whether a record is out of date, so that the next scan reads its file again: an earlier version of the scan wrote it,
@@ -31,7 +31,7 @@ public class ScanExecutionService : IScanExecutionService
             || (record.Waiting is not null && analyzer.Missing is null);
 
     /// <summary>
-    /// How pictures are read here now, "4 Windows": the version of the scan's measures and the decoder's names. It changes
+    /// How pictures are read here now, "5 Windows": the version of the scan's measures and the decoder's names. It changes
     /// whenever records go out of date, so that the page says so once for each change.
     /// </summary>
     public static string ReadsAs(IImageAnalyzer analyzer) => $"{AnalysisVersion} {string.Join(", ", analyzer.DecoderNames)}";
@@ -316,6 +316,7 @@ public class ScanExecutionService : IScanExecutionService
             photo.Width = analysis.Width;
             photo.Height = analysis.Height;
             photo.Format = analysis.Format;
+            photo.IsHdr = analysis.IsHdr;
             photo.EncodedQuality = analysis.EncodedQuality;
             photo.PerceptualHash = analysis.PerceptualHash.ToString("X16");
             photo.Signature = analysis.Signature;

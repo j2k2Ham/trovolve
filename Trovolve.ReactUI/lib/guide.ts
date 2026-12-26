@@ -138,7 +138,7 @@ export const GUIDE: GuideTopic[] = [
       {
         text: [
           'After a scan, the **Duplicates** tab has a group for every picture or video that has copies. The picture on a tile is the **original**: the best copy, the one that stays. The number on the tile, such as +2, is how many copies it has.',
-          'The best copy is the one with the most detail. Between a HEIC and a JPEG of the same picture, the JPEG is kept, because it opens everywhere. A video counts as a copy only when it is the very same file.',
+          'The best copy is the one with the most detail. Between a HEIC and a JPEG of the same picture, the JPEG is kept, because it opens everywhere; of an HDR photo (**PQ** or **HLG**) and an ordinary copy as large, the HDR photo is. A video counts as a copy only when it is the very same file.',
         ],
       },
       {
@@ -535,7 +535,8 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Photos from a camera (.HIF)',
         text: [
           'Canon, Sony, Fujifilm, Nikon and other cameras can save photos as HEIF, whose files end in .HIF. Trovolve scans, matches and shows them like any other photo. On Windows they need **HEVC Video Extensions**, as an iPhone’s do.',
-          'An HDR photo (one a camera saved in **PQ** or **HLG**) cannot be read on Windows yet. It counts as unreadable, stays where it is, and the scan’s log says why. Set the camera to its standard range, or save a JPEG beside it, to have Trovolve compare such photos.',
+          'An HDR photo (one a camera saved in **PQ** or **HLG**) is shown and compared with its light brought down to what an ordinary screen shows, so it may look a little different from the JPEG the camera saved beside it. The two are then usually found as **similar shots**, for you to choose between. Where they match as copies and are the same size, the HDR photo is kept, and the review says “Kept: the HDR version.” The file itself is never changed.',
+          'On Windows a few HDR photos saved in an unusual way, such as one with see-through parts, cannot be read. They count as unreadable and stay where they are, and the scan’s log says why.',
         ],
       },
       {

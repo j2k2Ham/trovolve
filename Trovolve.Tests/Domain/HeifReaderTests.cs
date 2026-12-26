@@ -307,21 +307,67 @@ public class HeifReaderTests
             yield return () => new($"{name} in the picture's own words", new TestHeif { Kind = "hvc1", Told = new TestSequence { Colours = (9, transfer, 9) }.Write() }.Write());
             yield return () => new($"{name} in its tiles' own words", new TestHeif { Told = new TestSequence { Colours = (9, transfer, 9) }.Write() }.Write());
             yield return () => new($"{name} where its box does not say", new TestHeif { Boxes = [TestHeif.Nclx(9, 2, 9)], Told = new TestSequence { Colours = (9, transfer, 9) }.Write() }.Write());
-            // Left to the system for another reason, were it not for its light.
-            yield return () => new($"{name} in a picture made of another", new TestHeif { Kind = "iden", TileBoxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
-            yield return () => new($"{name} in twelve bits", new TestHeif { Coding = (2, 12, 12), Boxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
-            yield return () => new($"{name} with transparency", new TestHeif { Beside = "urn:mpeg:hevc:2015:auxid:1", Boxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
         }
     }
 
     [Test]
     [MethodDataSource(nameof(Hdr))]
-    public async Task An_Hdr_Photo_Is_Not_Read_And_Not_Left_To_The_System_Either(FileCase file, CancellationToken ct)
+    public async Task An_Hdr_Photo_Is_Read_And_Its_Light_Brought_To_What_An_Ordinary_Screen_Shows(FileCase file, CancellationToken ct)
+    {
+        // Reference white, 203 nits, is 0.58 of what PQ can say and 0.75 of HLG's; read as they are, these would be 148 and 191.
+        var pq = file.Name.StartsWith("PQ", StringComparison.Ordinal);
+        var hevc = new StandInHevc((image, _) =>
+        {
+            int most = (1 << image.Samples.Bits) - 1, middle = 1 << (image.Samples.Bits - 1);
+            return StandInHevc.Even(image.Width, image.Height, (int)Math.Round(most * (pq ? 148 : 192) / 255.0), middle, middle, image.Samples);
+        });
+        var read = new HeifReader(hevc).Read(file.File, ct)!;
+        await Assert.That(read.Rgb.Distinct()).IsEquivalentTo(new[] { (byte)(pq ? 171 : 172) });
+    }
+
+    /// <summary>HDR photos saved in a way the reader leaves to the system when the photo is an ordinary one.</summary>
+    public static IEnumerable<Func<FileCase>> HdrOtherwise()
+    {
+        foreach (var (name, transfer) in new[] { ("PQ", 16), ("HLG", 18) })
+        {
+            yield return () => new($"{name} in a picture made of another", new TestHeif { Kind = "iden", TileBoxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
+            yield return () => new($"{name} in twelve bits", new TestHeif { Coding = (2, 12, 12), Boxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
+            yield return () => new($"{name} with transparency", new TestHeif { Beside = "urn:mpeg:hevc:2015:auxid:1", Boxes = [TestHeif.Nclx(9, transfer, 9)] }.Write());
+            yield return () => new($"{name} in colours not known", new TestHeif { Boxes = [TestHeif.Nclx(5, transfer, 9)] }.Write());
+            yield return () => new($"{name} by a matrix not known", new TestHeif { Boxes = [TestHeif.Nclx(9, transfer, 14)] }.Write());
+        }
+    }
+
+    [Test]
+    [MethodDataSource(nameof(HdrOtherwise))]
+    public async Task An_Hdr_Photo_It_Cannot_Read_Is_Not_Left_To_The_System_Which_Would_Make_Its_Own_Of_It(FileCase file, CancellationToken ct)
     {
         var hevc = StandInHevc.Of(1, 2, 3);
         await Assert.That(() => new HeifReader(hevc).Read(file.File, ct)).ThrowsExactly<UnreadableImageException>().WithMessage(HeifReader.HdrIsNotRead);
         await Assert.That(hevc.Asked).IsEmpty();
+        await Assert.That(HeifFile.IsHdr(file.File)).IsTrue();
     }
+
+    [Test]
+    public async Task An_Hdr_Photo_Waits_As_Any_Other_While_The_System_Has_No_Decoder(CancellationToken ct)
+    {
+        var hevc = new StandInHevc((_, _) => throw new InvalidOperationException("Not to be asked.")) { Missing = SystemPart.HevcVideoExtensions };
+        await Assert.That(() => new HeifReader(hevc).Read(new TestHeif { Boxes = [TestHeif.Nclx(9, 16, 9)] }.Write(), ct)).ThrowsExactly<WaitingPictureException>();
+    }
+
+    [Test]
+    public async Task Whether_A_File_Is_Hdr_Is_Told_Of_Any_File_And_Never_Of_A_Damaged_One(CancellationToken ct)
+    {
+        await Assert.That(HeifFile.IsHdr(new TestHeif { Boxes = [TestHeif.Nclx(9, 18, 9)] }.Write())).IsTrue();
+        await Assert.That(HeifFile.IsHdr(new TestHeif { Coding = (1, 10, 10), Boxes = [TestHeif.Nclx(9, 1, 9)] }.Write())).IsFalse();
+        await Assert.That(HeifFile.IsHdr("not a photo"u8.ToArray())).IsFalse();
+    }
+
+    // The system may read one of these all the same, and its measures are then taken as any other's.
+    [Test]
+    [MethodDataSource(nameof(Refused))]
+    public async Task A_File_Left_To_The_System_Is_No_Hdr_Photo_And_No_Error(FileCase file, CancellationToken ct)
+        => await Assert.That(HeifFile.IsHdr(file.File)).IsFalse();
 
     [Test]
     public async Task Neither_Ten_Bits_Nor_A_Gain_Map_Nor_A_Picture_Its_Box_Speaks_For_Makes_A_Photo_Hdr(CancellationToken ct)

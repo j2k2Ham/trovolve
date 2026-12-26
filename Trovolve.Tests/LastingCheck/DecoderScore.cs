@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
 using Trovolve.Domain.Entities;
-using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Matching;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
@@ -69,17 +68,16 @@ internal sealed class DecoderScore
     /// <param name="jpegInHardware">Whether it reads a JPEG in hardware, and so a little apart from formats read in software, as ImageIO does on Apple silicon.</param>
     /// <param name="heicInSoftware">Whether it reads a HEIC in software all the same, as ImageIO does on a virtual Mac. Never a real one, which reads both in hardware.</param>
     /// <param name="systemConvertsTables">Whether the system converts a colour profile built on tables its own way, as ImageIO does. Never Windows, where Trovolve converts them itself because WIC makes duplicates of such copies (issue 88).</param>
-    /// <param name="readsHdr">Whether it reads HDR photos. Where Trovolve reads HEIF itself it does not yet, and has to say so of each: one read as an ordinary photo has other colours.</param>
+    /// <param name="hdrItsOwnWay">Whether the system brings an HDR photo's light to an ordinary screen's its own way, as ImageIO does: then it need only read one, as the yardstick is by Trovolve's (<see cref="Trovolve.Domain.Imaging.HdrConversion"/>).</param>
     /// <param name="onlyRead">Files it need only read, as it takes another of the pictures in them than Magick.NET does.</param>
     public static DecoderScore Of(string decoder, IReadOnlyList<StandInPicture> pictures, IReadOnlyDictionary<string, Reading> readings,
         IReadOnlyDictionary<string, string> unread, bool jpegInHardware = false, bool heicInSoftware = false, bool systemConvertsTables = false,
-        bool readsHdr = true, IReadOnlySet<string>? onlyRead = null)
+        bool hdrItsOwnWay = false, IReadOnlySet<string>? onlyRead = null)
     {
         var score = new DecoderScore();
-        var skipped = score.HoldReadable(pictures, readings, unread, readsHdr);
+        var skipped = score.HoldReadable(pictures, unread);
         var read = pictures.Where(p => readings.ContainsKey(p.File)).ToList();
-        // Magick.NET shows an HDR photo's numbers as an ordinary one's, so it is no yardstick for those.
-        var held = read.Where(p => !StandInSet.IsHdr(p.File) && onlyRead?.Contains(p.File) != true).ToList();
+        var held = read.Where(p => !(hdrItsOwnWay && StandInSet.IsHdr(p.File)) && onlyRead?.Contains(p.File) != true).ToList();
         var compared = score.HoldPairs(decoder, held, readings, jpegInHardware, heicInSoftware, systemConvertsTables);
         score.HoldSizes(held, readings);
         score.HoldSharpness(held, readings);
@@ -87,13 +85,10 @@ internal sealed class DecoderScore
         return score;
     }
 
-    private List<string> HoldReadable(IReadOnlyList<StandInPicture> pictures, IReadOnlyDictionary<string, Reading> readings, IReadOnlyDictionary<string, string> unread, bool readsHdr)
+    private List<string> HoldReadable(IReadOnlyList<StandInPicture> pictures, IReadOnlyDictionary<string, string> unread)
     {
         var lines = new List<string>();
-        var meant = readsHdr ? [] : pictures.Where(p => StandInSet.IsHdr(p.File) && unread.GetValueOrDefault(p.File) == HeifReader.HdrIsNotRead).ToHashSet();
-        if (meant.Count > 0) lines.Add($"{meant.Count} HDR pictures not read, as is meant for now");
-        if (!readsHdr) _broken.AddRange(pictures.Where(p => StandInSet.IsHdr(p.File) && readings.ContainsKey(p.File)).Select(p => $"{p.File} is HDR, and was read as an ordinary picture"));
-        foreach (var why in pictures.Where(p => unread.ContainsKey(p.File) && !meant.Contains(p)).GroupBy(p => (p.Format, Message: unread[p.File])))
+        foreach (var why in pictures.Where(p => unread.ContainsKey(p.File)).GroupBy(p => (p.Format, Message: unread[p.File])))
         {
             // Windows' decoder says which extension to install; nothing else a decoder says begins so.
             if (why.Key.Message.StartsWith("Install ", StringComparison.Ordinal))
@@ -186,7 +181,7 @@ internal sealed class DecoderScore
         => (a is null && b is null) || (a is { Millisecond: 0 } && b is { Millisecond: 0 }) ? PhotoMatcher.UnconfirmedSameDifference : PhotoMatcher.SameDifference;
 
     // The picture as a scan would record it, for the program's own matcher.
-    private static Photo Record(StandInPicture picture, Reading reading) => new()
+    internal static Photo Record(StandInPicture picture, Reading reading) => new()
     {
         SourcePath = picture.File,
         FileName = picture.File[(picture.File.LastIndexOf('/') + 1)..],
@@ -229,6 +224,7 @@ internal sealed class DecoderScore
     {
         ["nclx", var box, _] => $", nclx {box}",
         ["other", "cameras", var file] => $", camera {file.Split('.')[1]}",
+        ["other", "hdr", var file] => $", HDR {file.Split('.')[1]}",
         ["other", "samples", var file] => $", sample {file}",
         _ => "",
     };

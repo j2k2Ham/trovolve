@@ -26,6 +26,8 @@ public sealed class PhotoRanking
     {
         int c;
         if ((c = b.PixelCount.CompareTo(a.PixelCount)) != 0) return c;
+        // An ordinary copy is made from the HDR photo, whose brightest parts it no longer has.
+        if ((c = b.IsHdr.CompareTo(a.IsHdr)) != 0) return c;
         if ((c = FormatRank(b).CompareTo(FormatRank(a))) != 0) return c;
         if ((c = b.TakenOn.HasValue.CompareTo(a.TakenOn.HasValue)) != 0) return c;
         // A missing quality counts as lowest, so that any three photos rank consistently.
@@ -42,6 +44,7 @@ public sealed class PhotoRanking
     {
         if (keeper.PixelCount != other.PixelCount)
             return $"Higher resolution: {keeper.Width}×{keeper.Height} vs {other.Width}×{other.Height}";
+        if (keeper.IsHdr != other.IsHdr) return "Kept: the HDR version."; // The page puts "Original preferred" before any reason but one that starts "Kept: ".
         if (FormatRank(keeper) != FormatRank(other))
         {
             if (FormatRank(keeper) == Lossless) return $"Lossless format: {keeper.Format} rather than {other.Format}";
