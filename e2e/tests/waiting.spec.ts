@@ -121,10 +121,12 @@ test.describe('iPhone photos Windows cannot read yet', () => {
     await expect(page.getByRole('region', { name: 'Review' })).toBeVisible();
   });
 
-  test('asked of the program itself, Read them now reads what a scan left waiting and no other file', async ({ page, photos, service }) => {
+  test('asked of the program itself, Read them now reads what a scan left waiting and no other file, or says what this computer lacks', async ({ page, photos, service }) => {
     photos.picture('IMG_0001.HEIC', { seed: 1 });
     photos.copy('IMG_0001.HEIC', 'Backup/IMG_0001.HEIC');
     await service.scan(photos.root);
+    // What this computer really lacks: GitHub's Windows Server has no HEVC Video Extensions, and nothing can be read there.
+    const { needs } = await service.post<{ needs: Needs }>('scan/waiting');
     // Only what is said of the first scan is stood in for; the reading is the program's own, which finds that none waits.
     let said = false;
     await page.route(url => url.pathname.endsWith('/api/scan/status'), async route => {
@@ -134,7 +136,7 @@ test.describe('iPhone photos Windows cannot read yet', () => {
     page.on('request', r => { if (r.url().endsWith('/api/scan/waiting')) said = true; });
     await page.goto('/');
     await page.getByRole('button', { name: 'Read it now' }).click();
-    await expect(message(page, 'No iPhone photos were read.')).toBeVisible();
+    await expect(message(page, needs === null ? 'No iPhone photos were read.' : /so nothing was read/)).toBeVisible();
     await expect(page.getByRole('region', { name: 'Review' })).toBeVisible();
     await expect(page.getByText(/can be read now/)).toHaveCount(0);
     expect(photoFiles(photos)).toHaveLength(2);
