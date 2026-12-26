@@ -219,7 +219,7 @@ public sealed class OrganizeLibraryTests : IDisposable
         await _f.AnotherRun().DescribeAsync(alone, ct);
         var moved = _f.In("there", "IMG_2 moved.JPG");
         File.Move(alone, moved);
-        _f.Library.Arrived(alone, moved, copied: false);
+        _f.Library.Arrived([(alone, moved)], copied: false);
         await _f.AnotherRun().DescribeAsync(moved, ct);
         await Assert.That(_f.Reader.Reads.Count).IsEqualTo(4);
     }
@@ -275,7 +275,7 @@ public sealed class OrganizeLibraryTests : IDisposable
         await Assert.That(await _f.Library.HashAsync(file with { ModifiedUtc = file.ModifiedUtc.AddMinutes(1) }, ct)).IsEqualTo(hash);
         await Assert.That(_f.Hasher.Calls).IsEqualTo(3);
         // Nor is one at hand for a file the library was told has gone elsewhere.
-        _f.Library.Arrived(plain, _f.In("elsewhere.JPG"), copied: false);
+        _f.Library.Arrived([(plain, _f.In("elsewhere.JPG"))], copied: false);
         await Assert.That(await _f.Library.HashAsync(file, ct)).IsEqualTo(hash);
         await Assert.That(_f.Hasher.Calls).IsEqualTo(4);
     }
@@ -290,14 +290,14 @@ public sealed class OrganizeLibraryTests : IDisposable
 
         var moved = _f.In("there", "IMG_1 (1).JPG");
         File.Move(from, moved);
-        _f.Library.Arrived(from, moved, copied: false);
+        _f.Library.Arrived([(from, moved)], copied: false);
         var arrived = (await _f.Library.DescribeAsync(moved, ct))!;
         await Assert.That((arrived.Path, arrived.Date, arrived.Details.Width)).IsEqualTo((moved, Taken, 64));
         await Assert.That(_f.Library.PathOf(arrived.Id)).IsEqualTo(moved);
 
         var copy = _f.In("there", "copy.JPG");
         File.Copy(moved, copy);
-        _f.Library.Arrived(moved, copy, copied: true);
+        _f.Library.Arrived([(moved, copy)], copied: true);
         await Assert.That((await _f.Library.DescribeAsync(copy, ct))!.Date).IsEqualTo(Taken);
         await Assert.That((await _f.Library.DescribeAsync(moved, ct))!.Date).IsEqualTo(Taken);
         await Assert.That(_f.Reader.Reads.Count).IsEqualTo(1);
@@ -306,7 +306,7 @@ public sealed class OrganizeLibraryTests : IDisposable
         var unseen = _f.Put("there/unseen.JPG");
         var later = _f.In("there", "later.JPG");
         File.Move(unseen, later);
-        _f.Library.Arrived(unseen, later, copied: false);
+        _f.Library.Arrived([(unseen, later)], copied: false);
         await Assert.That((await _f.Library.DescribeAsync(later, ct))!.DateFromFile).IsTrue();
         await Assert.That(_f.Reader.Reads.Count).IsEqualTo(2);
     }
@@ -529,8 +529,8 @@ public sealed class OrganizePlannerTests : IDisposable
         var numbered = _f.Put("There/IMG_1 (1).JPG");
         var second = _f.Put("There/IMG_2.JPG");
         var ids = await IdsAsync(ct, moving, other);
-        // While the file that has the first name is looked at, its numbered copy and the file that has the second name are taken away.
-        _f.Reader.OnRead = _ => { File.Delete(numbered); File.Delete(second); };
+        // The first name's numbered copy, and the file that has the second name, are taken away just as they are looked at.
+        _f.Disk.BeforeLook = path => { if (path == numbered || path == second) File.Delete(path); };
 
         var plan = await _f.Planner.PlanAsync(To("There"), ids, null, ct);
 
@@ -539,6 +539,29 @@ public sealed class OrganizePlannerTests : IDisposable
         await Assert.That((clash.File.Name, clash.NextFree)).IsEqualTo(("IMG_1.JPG", "IMG_1 (1).JPG"));
         await Assert.That(clash.Existing.Select(e => e.File.Name)).IsEquivalentTo(new[] { "IMG_1.JPG" }, CollectionOrdering.Matching);
         await Assert.That(plan.Taken[_f.In("There")]).IsEquivalentTo(new[] { "IMG_1.JPG" }, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Many_Taken_Names_Are_Looked_At_Several_At_A_Time_And_Told_In_The_Files_Order(CancellationToken ct)
+    {
+        var moving = Enumerable.Range(0, 40).Select(i => _f.Put($"IMG_{i}.JPG", $"picture {i}")).ToArray();
+        foreach (var i in Enumerable.Range(0, 40)) _f.Put($"There/IMG_{i}.JPG", i % 2 == 0 ? $"picture {i}" : $"another {i}");
+        foreach (var i in Enumerable.Range(0, 40).Where(i => i % 4 == 0)) _f.Put($"There/IMG_{i} (1).JPG", "numbered");
+        var ids = await IdsAsync(ct, moving);
+        // The first to be read waits for another: one at a time, neither would ever end.
+        int reading = 0;
+        var together = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _f.Reader.WhileReading = async (_, stop) =>
+        {
+            if (Interlocked.Increment(ref reading) == 2) together.TrySetResult();
+            await together.Task.WaitAsync(TimeSpan.FromSeconds(20), stop);
+        };
+
+        var plan = await _f.Planner.PlanAsync(To("There"), ids, null, ct);
+
+        await Assert.That(plan.Clashes.Select(c => (c.File.Id, c.NextFree, c.Existing.Count, c.Existing[0].Identical))).IsEquivalentTo(
+            ids.Select((id, i) => (id, $"IMG_{i} ({(i % 4 == 0 ? 2 : 1)}).JPG", i % 4 == 0 ? 2 : 1, i % 2 == 0)), CollectionOrdering.Matching);
+        await Assert.That(plan.Taken[_f.In("There")].Count).IsEqualTo(50);
     }
 
     [Test]

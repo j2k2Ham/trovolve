@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Trovolve.Application.Changes;
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Services;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Files;
@@ -19,6 +20,9 @@ internal sealed class FailingDisk : DiskFileSystem
 
     /// <summary>Runs before every move with the file about to go, for a test that looks at that moment.</summary>
     public Action<string>? BeforeMove { get; set; }
+
+    /// <summary>Runs before a file is looked at, for a test in which it goes missing just then.</summary>
+    public Action<string>? BeforeLook { get; set; }
 
     /// <summary>
     /// Makes an operation ("move", "copy", "make", "remove folder", "delete", "erase" or "read") fail for the paths
@@ -43,6 +47,12 @@ internal sealed class FailingDisk : DiskFileSystem
     {
         foreach (var (op, when, reason) in _failing)
             if (op == operation && when(path)) throw new IOException(reason ?? $"The disk would not {operation} {Path.GetFileName(path)}.");
+    }
+
+    public override StoredFile? Describe(string path)
+    {
+        BeforeLook?.Invoke(path);
+        return base.Describe(path);
     }
 
     public override void Move(string from, string to)

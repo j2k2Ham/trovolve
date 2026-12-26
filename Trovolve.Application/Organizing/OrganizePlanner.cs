@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text.RegularExpressions;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 
@@ -152,27 +151,30 @@ public sealed class OrganizePlanner
         });
         var items = found.OfType<PlannedFile>().ToList();
 
-        var taken = new Dictionary<string, List<string>>(PhotoPath.Comparer);
+        var taken = new Dictionary<string, TakenNames>(PhotoPath.Comparer);
         foreach (var folder in items.Select(i => i.Folder).Distinct(PhotoPath.Comparer).Where(_files.FolderExists))
-            taken[folder] = _files.FilesIn(folder).Select(f => Path.GetFileName(f)!).ToList();
+            taken[folder] = new TakenNames(_files.FilesIn(folder).Select(f => Path.GetFileName(f)!));
 
-        var clashes = new List<PlannedClash>();
-        foreach (var (file, folder) in items)
+        // What has each name taken is looked at several files at a time: a second backup going where the first went can
+        // find thousands of its names there, each to be read.
+        var wanted = items.Where(i => taken.TryGetValue(i.Folder, out var names) && names.Has(i.File.Name)).ToList();
+        var there = new List<ExistingFile>[wanted.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, wanted.Count), new ParallelOptions { MaxDegreeOfParallelism = OrganizeLibrary.ReadersAtOnce, CancellationToken = ct }, async (i, token) =>
         {
-            if (!taken.TryGetValue(folder, out var names) || !names.Contains(file.Name, PhotoPath.Comparer)) continue;
-            var family = NameRules.Family(file.Name);
-            var existing = new List<ExistingFile>();
-            // The file with the very name first, then the numbered ones in the order of their numbers.
-            foreach (var name in names.Where(n => family.IsMatch(n)).OrderBy(n => n.Length).ThenBy(n => n, StringComparer.OrdinalIgnoreCase).ToList())
+            var (file, folder) = wanted[i];
+            there[i] = [];
+            foreach (var name in taken[folder].FamilyOf(file.Name))
             {
                 // Gone since the folder was read: its name is free again.
-                if (await _library.DescribeAsync(Path.Combine(folder, name), ct) is not { } there) { names.Remove(name); continue; }
+                if (await _library.DescribeAsync(Path.Combine(folder, name), token) is not { } existing) { taken[folder].Gone(name); continue; }
                 // Files of different sizes cannot be the same; only equal sizes are worth reading through.
-                var identical = there.SizeBytes == file.SizeBytes && await SameBytesAsync(there, file, ct);
-                existing.Add(new ExistingFile(there, _places.Describe(there.Details.Latitude, there.Details.Longitude), identical));
+                var identical = existing.SizeBytes == file.SizeBytes && await SameBytesAsync(existing, file, token);
+                there[i].Add(new ExistingFile(existing, _places.Describe(existing.Details.Latitude, existing.Details.Longitude), identical));
             }
-            if (names.Contains(file.Name, PhotoPath.Comparer)) clashes.Add(new PlannedClash(file, existing, NameRules.NextFree(file.Name, n => names.Contains(n, PhotoPath.Comparer))));
-        }
+        });
+        // Told once every name has been looked at, so that a number is free whichever file was looked at first.
+        var clashes = wanted.Zip(there).Where(w => taken[w.First.Folder].Has(w.First.File.Name))
+            .Select(w => new PlannedClash(w.First.File, w.Second, NameRules.NextFree(w.First.File.Name, taken[w.First.Folder].Has))).ToList();
 
         // Live Photo videos and edit files that would be left behind, not counting any that are going anyway.
         var going = items.Select(i => i.File.Path).ToHashSet(PhotoPath.Comparer);
@@ -185,7 +187,36 @@ public sealed class OrganizePlanner
         });
         var companions = left.Where(c => !going.Contains(c)).Distinct(PhotoPath.Comparer).Count();
 
-        return new OrganizePlan(destination.Folder, _files.FolderExists(destination.Folder), items, clashes, taken, companions);
+        return new OrganizePlan(destination.Folder, _files.FolderExists(destination.Folder), items, clashes, taken.ToDictionary(t => t.Key, t => t.Value.Still(), PhotoPath.Comparer), companions);
+    }
+
+    /// <summary>The names in a folder that files are going to, found without going through them all for each file.</summary>
+    private sealed class TakenNames
+    {
+        private readonly List<string> _names;
+        // Each name under itself, and a numbered one under the name it was made from as well.
+        private readonly ILookup<string, string> _families;
+        private readonly ConcurrentDictionary<string, bool> _gone = new(PhotoPath.Comparer);
+
+        /// <summary>The names, as the folder lists them.</summary>
+        public TakenNames(IEnumerable<string> names)
+        {
+            _names = [.. names];
+            _families = _names.Select(n => (Of: n, Name: n)).Concat(_names.Select(n => (Of: NameRules.WithoutNumber(n)!, Name: n)).Where(n => n.Of is not null))
+                .ToLookup(n => n.Of, n => n.Name, PhotoPath.Comparer);
+        }
+
+        /// <summary>Whether a file there has this name.</summary>
+        public bool Has(string name) => !_gone.ContainsKey(name) && _families[name].Contains(name, PhotoPath.Comparer);
+
+        /// <summary>The name and the same name with a number: the very name first, then the numbered ones in the order of their numbers.</summary>
+        public IEnumerable<string> FamilyOf(string name) => _families[name].OrderBy(n => n.Length).ThenBy(n => n, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The file with this name is no longer there.</summary>
+        public void Gone(string name) => _gone[name] = true;
+
+        /// <summary>The names still there, as the folder lists them.</summary>
+        public List<string> Still() => [.. _names.Where(n => !_gone.ContainsKey(n))];
     }
 
     /// <summary>Whether two files hold the same bytes; false when either has gone or cannot be opened.</summary>

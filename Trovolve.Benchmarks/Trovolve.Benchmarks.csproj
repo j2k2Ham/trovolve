@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Trovolve.Application\Trovolve.Application.csproj" />
     <ProjectReference Include="..\Trovolve.Domain\Trovolve.Domain.csproj" />
+    <ProjectReference Include="..\Trovolve.Infrastructure\Trovolve.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

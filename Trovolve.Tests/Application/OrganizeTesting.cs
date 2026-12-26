@@ -92,7 +92,7 @@ internal sealed class OrganizeFixture : IDisposable
         Details = new MemoryMediaDetailsStore();
         Library = new OrganizeLibrary(Repo, Reader, Hasher, Details, Disk);
         Places = new PlaceLookup(Resolver.Object);
-        Finder = new CompanionFileFinder(Disk, (path, _) => Task.FromResult(ContentAsId(path)));
+        Finder = new CompanionFileFinder((path, _) => Task.FromResult(ContentAsId(path)));
         Planner = new OrganizePlanner(Library, Finder, Places, Disk);
         Batches = new MemoryBatchStore();
         Changes = new FileChanges(Batches, Repo, _audit.Object, Disk, TestPlans.Removals(Plan), NullLogger<FileChanges>.Instance);

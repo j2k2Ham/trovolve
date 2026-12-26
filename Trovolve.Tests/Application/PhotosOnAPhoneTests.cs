@@ -204,6 +204,25 @@ public sealed class PhotosOnAPhoneTests : IDisposable
     }
 
     [Test]
+    public async Task Deleting_Many_Reads_The_Library_No_More_Often_Than_Deleting_One(CancellationToken ct)
+    {
+        // Reading it takes over a second on a real iPhone, and it was read again for every picture that went.
+        for (var i = 0; i < 6; i++) _library.Add($"COPY{i}000-1", (LibraryFileKind.Photo, $"IMG_000{i}.JPG", MediaSamples.Picture("LIVE-1")));
+        for (var i = 0; i < 4; i++) _library.Add($"CLIP{i}000-1", (LibraryFileKind.Video, $"IMG_100{i}.MOV", MediaSamples.Movie($"CLIP-{new string('x', i)}")));
+        await ScanAsync(ct);
+
+        var before = _library.Reads;
+        await Assert.That((await JsonAsync("POST", "photos/bulk/remove-duplicates", ct)).GetProperty("removed").GetInt32()).IsEqualTo(5);
+        await Assert.That(_library.Reads - before).IsLessThanOrEqualTo(2);
+
+        var repo = _services.GetRequiredService<IPhotoRepository>();
+        var videos = (await repo.GetAllAsync(ct)).Where(p => p.FileName.StartsWith("IMG_100", StringComparison.Ordinal)).Select(p => p.Id.Value).ToList();
+        before = _library.Reads;
+        await Assert.That((await JsonAsync("POST", "cleanup/categories/delete", ct, new { ids = videos })).GetProperty("deleted").GetInt32()).IsEqualTo(4);
+        await Assert.That(_library.Reads - before).IsLessThanOrEqualTo(2);
+    }
+
+    [Test]
     public async Task The_Page_Scans_The_Phones_Library_Removes_A_Copy_Into_An_Album_Of_Its_Own_And_Takes_That_Back(CancellationToken ct)
     {
         // A Live Photo, and a copy of it saved again under the same name.
