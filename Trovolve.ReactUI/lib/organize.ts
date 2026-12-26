@@ -73,11 +73,18 @@ export function haversineKm(a: Point, b: Point): number {
 export function clusterPlaces(places: readonly Point[], radiusKm: number): number[][] {
   const parent = places.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-  for (let i = 0; i < places.length; i++)
-    for (let j = i + 1; j < places.length; j++)
-      if (haversineKm(places[i], places[j]) <= radiusKm) parent[find(i)] = find(j);
+  // From south to north, so that each place is measured only against those near enough in latitude alone.
+  const northward = places.map((_, i) => i).sort((a, b) => places[a].latitude - places[b].latitude);
+  const reach = (radiusKm / EARTH_KM) * (180 / Math.PI) + 1e-6;
+  northward.forEach((i, at) => {
+    for (let next = at + 1; next < northward.length && places[northward[next]].latitude - places[i].latitude <= reach; next++)
+      if (haversineKm(places[i], places[northward[next]]) <= radiusKm) parent[find(i)] = find(northward[next]);
+  });
   const groups = new Map<number, number[]>();
-  places.forEach((_, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), i]));
+  places.forEach((_, i) => {
+    const group = groups.get(find(i));
+    if (group) group.push(i); else groups.set(find(i), [i]);
+  });
   return [...groups.values()];
 }
 
@@ -207,6 +214,16 @@ export interface Suggestion {
 /** At most this many of the places combined into a folder are named on its card. */
 const NAMED_PLACES = 3;
 
+// Where each file goes, worked out once for each subfolder: thousands of files share a few.
+function destinations(root: string, name: string, subfolderOf: (f: OrganizeFileDto) => string | undefined) {
+  const known = new Map<string | undefined, string>();
+  return (f: OrganizeFileDto) => {
+    const inside = subfolderOf(f), at = known.get(inside) ?? joinPath(root, name, inside);
+    known.set(inside, at);
+    return at;
+  };
+}
+
 /**
  * The folders to suggest. Files in the person's own folders, files already organized, and files that
  * already sit in the folder they would go to are left out; a suggestion with nothing left is not made.
@@ -243,7 +260,7 @@ export function suggest(listing: OrganizeFilesDto, settings: OrganizeSettings, c
     for (const [g, members] of groups.entries()) {
       const key = keys[g], dominant = dominants[g], at = places[dominant];
       const name = named(key, placeName(at, settings.nameFormat));
-      const destinationOf = (f: OrganizeFileDto) => joinPath(root, name, subfolderOf(f));
+      const destinationOf = destinations(root, name, subfolderOf);
       const others = members.filter(i => i !== dominant)
         .map(i => `${placeLabel(places[i])} (${shortDistance(Math.max(1, Math.round(haversineKm(at, places[i]) / kmPer(settings.unit))), settings.unit)} away)`);
       const more = others.length - NAMED_PLACES;
@@ -272,7 +289,7 @@ export function suggest(listing: OrganizeFilesDto, settings: OrganizeSettings, c
   // The latest first.
   for (const key of [...by.keys()].sort().reverse()) {
     const name = named(key, key.slice(2));
-    const destinationOf = (f: OrganizeFileDto) => joinPath(root, name, subfolderOf(f));
+    const destinationOf = destinations(root, name, subfolderOf);
     out.push({
       key, name, members: [], split, merge: '', fallback: false, subfolderOf, destinationOf,
       files: by.get(key)!.filter(f => !sameFolder(f.folder, destinationOf(f))),
@@ -312,12 +329,13 @@ export function splitName(name: string): { base: string; ext: string } {
   return dot > 0 ? { base: name.slice(0, dot), ext: name.slice(dot) } : { base: name, ext: '' };
 }
 
-/** The first of "name (1).ext", "name (2).ext" and so on that nothing has yet. Names are compared without regard to case. */
-export function nextFreeName(base: string, ext: string, taken: ReadonlySet<string>): string {
-  for (let n = 1; ; n++) {
-    const name = `${base} (${n})${ext}`;
-    if (!taken.has(name.toLowerCase())) return name;
-  }
+const numbered = (base: string, ext: string, n: number) => `${base} (${n})${ext}`;
+
+/** The number of the first of "name (1).ext", "name (2).ext" and so on that nothing has yet, from the one given. Names are compared without regard to case. */
+export function nextFreeNumber(base: string, ext: string, taken: ReadonlySet<string>, from = 1): number {
+  let n = from;
+  while (taken.has(numbered(base, ext, n).toLowerCase())) n++;
+  return n;
 }
 
 /** What to do about a file whose name is taken where it is going, when it is not simply given a number. */
@@ -370,19 +388,26 @@ export function resolveNames(files: readonly OrganizeFileDto[], plan: OrganizePl
   const folderOf = new Map(plan.items.map(i => [i.id, i.folder]));
   const onDisk = new Map(plan.clashes.map(c => [c.id, c.existing]));
   const taken = new Map(Object.entries(plan.taken).map(([folder, names]) => [folder, new Set(names.map(n => n.toLowerCase()))]));
+  // The files arriving in each folder under a name, or under that name with a number.
   const arrived = new Map<string, { file: OrganizeFileDto; name: string }[]>();
+  // The first number each name has free: names are only ever added, so the ones before it stay taken.
+  const free = new Map<string, number>();
   const result: NamePlan = { clashes: [], names: {} };
 
   for (const file of files) {
     const folder = folderOf.get(file.id);
     if (folder === undefined) continue;
-    const names = taken.get(folder) ?? new Set<string>(), arrivals = arrived.get(folder) ?? [];
+    const names = taken.get(folder) ?? new Set<string>();
     taken.set(folder, names);
-    arrived.set(folder, arrivals);
+    const family = (name: string) => `${folder}\n${name.toLowerCase()}`;
     const off = !!excluded[file.id];
     const arrive = (name: string) => {
       names.add(name.toLowerCase());
-      arrivals.push({ file, name });
+      const { base, ext } = splitName(name), plain = base.replace(/ \(\d+\)$/, '');
+      for (const key of new Set([family(name), family(plain + ext)])) {
+        const those = arrived.get(key);
+        if (those) those.push({ file, name }); else arrived.set(key, [{ file, name }]);
+      }
       result.names[file.id] = name;
     };
     if (!names.has(file.name.toLowerCase())) {
@@ -394,11 +419,12 @@ export function resolveNames(files: readonly OrganizeFileDto[], plan: OrganizePl
     const wanted = choice.mode === 'rename' ? choice.name : base;
     const mode = off ? 'skip' : choice.mode;
     const bad = mode === 'rename' && (!wanted.trim() || /[<>:"|?*/\\]/.test(wanted) || names.has((wanted.trim() + ext).toLowerCase()));
-    const auto = nextFreeName(base, ext, names);
+    const own = family(file.name), number = nextFreeNumber(base, ext, names, free.get(own));
+    free.set(own, number);
+    const auto = numbered(base, ext, number);
     const final = off ? undefined : mode === 'rename' && !bad ? wanted.trim() + ext : auto;
     // The same name with a number is the same family: "(1)" being taken as well is why the next is "(2)".
-    const family = new RegExp(`^${escape(base)}( \\(\\d+\\))?${escape(ext)}$`, 'i');
-    const coming = arrivals.filter(a => family.test(a.name)).map(a => ({
+    const coming = (arrived.get(own) ?? []).map(a => ({
       id: a.file.id, name: a.name, sizeBytes: a.file.sizeBytes, date: a.file.date, width: a.file.width, height: a.file.height,
       isVideo: a.file.isVideo, placeName: null, identical: false, incoming: true, folder: a.file.folder, ownName: a.file.name,
     }));
@@ -410,8 +436,6 @@ export function resolveNames(files: readonly OrganizeFileDto[], plan: OrganizePl
   }
   return result;
 }
-
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** "18 get a number · 2 renamed · 1 left where it is": what will happen to the files whose names are taken. */
 export function clashSummary(clashes: readonly Clash[]): string {

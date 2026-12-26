@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkFolderName, clashSummary, clusterPlaces, dateRange, defaultSettings, fileLine, fileTag, haversineKm, joinPath, mapDots, nextFreeName, noChoices, pathOf, placeKey,
+  checkFolderName, clashSummary, clusterPlaces, dateRange, defaultSettings, fileLine, fileTag, haversineKm, joinPath, mapDots, nextFreeNumber, noChoices, pathOf, placeKey,
   fromScanned, placeInFull, placeName, placeOf, relativeFolder, resolveNames, searchText, separatorOf, shortDate, splitName, suggest, totalBytes, unplaced,
   type OrganizeChoices, type OrganizeSettings,
 } from '../../lib/organize';
@@ -44,6 +44,21 @@ describe('distance and clustering', () => {
     expect(haversineKm(row[0], row[2])).toBeGreaterThan(5);
     expect(clusterPlaces(row, 5)).toEqual([[0, 1, 2]]);
     expect(clusterPlaces(row, 4)).toEqual([[0], [1], [2]]);
+  });
+
+  it('groups places anywhere on earth as measuring each against every other does', () => {
+    let seed = 191;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    // Crowded together, some near a pole and some on both sides of the line where east meets west.
+    const places = Array.from({ length: 150 }, (_, i) => ({ latitude: [89.5, 45, 0, -89.5][i % 4] + random() / 3, longitude: (i % 2 ? 179.9 : -179.9) + (random() - 0.5) / 5 }));
+    for (const km of [1, 5, 25]) {
+      const group = places.map((_, i) => i);
+      for (const [i, a] of places.entries())
+        for (const [j, b] of places.entries())
+          if (haversineKm(a, b) <= km && group[i] !== group[j]) { const [from, to] = [group[i], group[j]]; group.forEach((g, at) => { if (g === from) group[at] = to; }); }
+      const plain = [...new Set(group)].map(g => group.flatMap((of, i) => (of === g ? [i] : [])));
+      expect(clusterPlaces(places, km)).toEqual(plain);
+    }
   });
 });
 
@@ -335,8 +350,8 @@ describe('names that are already taken', () => {
     expect(splitName('archive.tar.gz')).toEqual({ base: 'archive.tar', ext: '.gz' });
     expect(splitName('README')).toEqual({ base: 'README', ext: '' });
     expect(splitName('.hidden')).toEqual({ base: '.hidden', ext: '' });
-    expect(nextFreeName('IMG_1', '.JPG', new Set())).toBe('IMG_1 (1).JPG');
-    expect(nextFreeName('IMG_1', '.JPG', new Set(['img_1 (1).jpg', 'img_1 (2).jpg']))).toBe('IMG_1 (3).JPG');
+    expect(nextFreeNumber('IMG_1', '.JPG', new Set())).toBe(1);
+    expect(nextFreeNumber('IMG_1', '.JPG', new Set(['img_1 (1).jpg', 'img_1 (2).jpg']))).toBe(3);
   });
 
   it('lets every file keep its name when none is taken', () => {

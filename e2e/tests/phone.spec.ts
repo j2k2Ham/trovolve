@@ -1400,6 +1400,8 @@ test.describe('on a phone', () => {
     for (let i = 0; i < 96; i++) photos.picture(`IMG_${1000 + i}.JPG`, { seed: i % 5, taken: new Date(2023, 11, 10, 9, 59 - i) });
     const phone = new Phone();
     phone.root = photos.root;
+    // Longer than its own 2 seconds, so that a second on a slow machine is still too short for the menu.
+    phone.timings = { holdSeconds: 5 };
     await phone.attach(page);
     await page.goto('/');
     const library = page.getByRole('region', { name: 'Library' });
@@ -1446,7 +1448,7 @@ test.describe('on a phone', () => {
     await expect(everything).toBeVisible();
     await box.evaluate(b => { b.scrollTop = 0; });
 
-    // A finger that stays 2 seconds on one opens what can be done with it; a second does not.
+    // A finger that stays on one opens what can be done with it; one that stays a second does not.
     const on = await middle(across + 3);
     await page.mouse.move(on.x, on.y);
     await page.mouse.down();

@@ -63,6 +63,14 @@ public class Photo
     /// <summary>Whether the file is a video, by its extension.</summary>
     public bool IsVideo => MediaFiles.IsVideo(FileName);
 
+    /// <summary>A record of its own with the same details, so that changing one leaves the other as it was. Its signature and labels are shared: they are only ever replaced whole.</summary>
+    public Photo Copy()
+    {
+        var copy = (Photo)MemberwiseClone();
+        copy._categories = [.. _categories];
+        return copy;
+    }
+
     /// <summary>The same photo, recorded at the path its file was moved to.</summary>
     public Photo MovedTo(string newPath)
     {
@@ -101,7 +109,7 @@ public class Photo
 
     /// <summary>Words that describe the photo, each once whatever its case.</summary>
     public IReadOnlyCollection<string> Categories => _categories.AsReadOnly();
-    private readonly List<string> _categories = new();
+    private List<string> _categories = new();
 
     /// <summary>Adds a word that describes the photo, unless it is blank or already there.</summary>
     public void AddCategory(string category)
