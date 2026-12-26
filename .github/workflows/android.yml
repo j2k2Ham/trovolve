@@ -14,6 +14,9 @@ permissions:
 env:
   PACKAGE: com.lostcreekforge.trovolve
   DOTNET_SDK: '11.0.100'
+  # The account's stand-in servers (e2e/accounts-server.mjs), which the app is built with and signs in to in its
+  # self-check. The real ones' addresses are never written here, as the repository is public.
+  ACCOUNTS_PORT: '47990'
 
 defaults:
   run:
@@ -97,7 +100,8 @@ jobs:
       - name: Build the app for the emulator
         run: |
           dotnet build Trovolve.Android/Trovolve.Android.csproj --configuration Release -r android-x64 \
-            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:TrovolveSamples="$PWD/samples" 2>&1 | tee build.log
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:TrovolveSamples="$PWD/samples" \
+            -p:TrovolveAccountsAuthUrl="http://127.0.0.1:$ACCOUNTS_PORT" -p:TrovolveAccountsServerUrl="http://127.0.0.1:$ACCOUNTS_PORT" 2>&1 | tee build.log
 
       - name: Say what the build warned of
         if: always()
@@ -127,6 +131,11 @@ jobs:
           if ! out=$(adb install -r -g "$apk" 2>&1); then
             echo "::error title=adb install::$(printf '%s' "$out" | tail -8 | tr '\n' ' ' | cut -c1-900)"; exit 1
           fi
+          # The account's stand-in servers, on this machine, at the same address in the emulator.
+          node e2e/accounts-server.mjs "$ACCOUNTS_PORT" &
+          accounts=$!
+          trap 'kill $accounts' EXIT
+          adb reverse "tcp:$ACCOUNTS_PORT" "tcp:$ACCOUNTS_PORT"
           adb logcat -c
           if ! out=$(adb shell am start -W -n "$PACKAGE/$PACKAGE.MainActivity" --ez selfcheck true 2>&1); then
             echo "::error title=am start::$(printf '%s' "$out" | tail -8 | tr '\n' ' ' | cut -c1-900)"; exit 1
@@ -162,6 +171,8 @@ jobs:
           import json, sys
           report = json.load(open(sys.argv[1]))
           for step in report['steps']:
+              # This build names the account's servers, so having none is a fault of the build.
+              if step.get('value') == 'no accounts in this build': step['ok'] = report['passed'] = False
               said = json.dumps(step.get('value', step.get('error')))[:400]
               kind = 'notice' if step['ok'] else 'error'
               print(f"::{kind} title=Self-check::{step['name']}: {'ok' if step['ok'] else 'FAILED'} in {step.get('ms', 0)} ms: {said}")

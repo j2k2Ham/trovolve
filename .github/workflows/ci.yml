@@ -76,7 +76,7 @@ jobs:
 
       - name: Test the build tools, and that the third-party notices are up to date (fails below 100% coverage)
         run: >-
-          node --test --experimental-test-coverage --test-coverage-include="tools/*.mjs"
+          node --test --experimental-test-coverage --test-coverage-include="tools/*.mjs" --test-coverage-include="tools/agent/r*.mjs"
           --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tools/tests/
 
       - name: Lint React UI (the accessibility rules included)

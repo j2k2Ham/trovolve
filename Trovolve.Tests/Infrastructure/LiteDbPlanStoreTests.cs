@@ -49,6 +49,25 @@ public class LiteDbPlanStoreTests
     }
 
     [Test]
+    public async Task The_Accounts_Plan_Is_Kept_In_Place_Of_The_One_Before(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        await Assert.That(await db.Plan().AccountPlanAsync(ct)).IsNull();
+        foreach (var kept in new KeptAccountPlan[]
+        {
+            new("mark", "store-id", new(new(PlanTier.Family, PlanKind.FamilyMonthly, TestClock.Day, TestClock.Day.AddMonths(1), Renews: false), "Google Play")),
+            new("mark", "store-id", new(new(PlanTier.Pro, PlanKind.None, null, TestClock.Day.AddDays(7)), null)),
+            new("other", "other-id", null),
+        })
+        {
+            await db.Plan().KeepAccountPlanAsync(kept, ct);
+            await Assert.That(await db.Plan().AccountPlanAsync(ct)).IsEqualTo(kept);
+        }
+        await db.Plan().KeepAccountPlanAsync(null, ct);
+        await Assert.That(await db.Plan().AccountPlanAsync(ct)).IsNull();
+    }
+
+    [Test]
     public async Task The_Day_The_Terms_Were_Accepted_Is_Kept_And_Read_Back(CancellationToken ct)
     {
         using var db = new LiteDatabase(new MemoryStream());

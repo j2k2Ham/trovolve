@@ -7,17 +7,17 @@ namespace Trovolve.iOS;
 
 /// <summary>
 /// The app's half of the lasting check of the decoders (docs/adr/0003): started with TROVOLVE_STAND_IN_PICTURES naming a
-/// folder of the Mac the simulator runs on, it reads every picture there as a scan would, but for naming what is in it. It
-/// writes down what it measured, a line of JSON each, in stand-in-readings.jsonl among the app's own files. The tests on
-/// the Mac then hold those readings to Magick.NET's (LastingCheckTests).
+/// folder of the Mac the simulator runs on, it reads every picture there as a scan would and writes down what it measured,
+/// a line of JSON each, in stand-in-readings.jsonl among the app's own files. The tests on the Mac then hold those readings
+/// to Magick.NET's (LastingCheckTests).
 /// </summary>
 public static class StandInCheck
 {
     // As many as a scan reads at once.
     private static readonly int AtOnce = Math.Clamp(Environment.ProcessorCount - 2, 1, 8);
 
-    // As PhoneApp.Pictures, but naming nothing in them: no bar is held to that, and Vision's hundreds of pictures one after
-    // another once cost GitHub's simulator its graphics service, which ends the app. The self-check's scan runs Vision.
+    // Decoded and measured as PhoneApp.Pictures does it, but with nothing named in them: the readings hold no names, and in
+    // a simulator Apple's Vision draws through the Mac's graphics service, whose loss part way ends the whole app.
     private static readonly PictureAnalyzer Pictures = new(new ImageIOPictureDecoder(), room: new DecodingRoom(DecodingRoom.OnAPhone));
 
     /// <summary>Reads the pictures, when the app was started to.</summary>

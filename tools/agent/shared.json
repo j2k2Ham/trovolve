@@ -1,0 +1,13 @@
+{
+  "repo": "j2k2Ham/trovolve",
+  "owner": "jsham324",
+  "atOnce": 2,
+  "workflows": [
+    "Trovolve CI",
+    "CodeQL",
+    "Android app",
+    "iPhone app",
+    "End-to-end"
+  ],
+  "effort": "high"
+}

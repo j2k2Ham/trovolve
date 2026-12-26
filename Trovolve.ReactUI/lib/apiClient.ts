@@ -1,5 +1,5 @@
 import useSWR, { mutate } from 'swr';
-import type { AboutDocument, AboutDto, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, RemovePhotoResultDto, RemovedFilesDto, ReadingWaitingDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
+import type { AboutDocument, AboutDto, AccountAnswer, AccountBrowserDto, AccountDeletedDto, AccountDevicesDto, AccountDto, AccountProvider, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, ReadingWaitingDto, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
 
 import { API_BASE } from './apiBase';
 
@@ -336,14 +336,28 @@ export async function openOrganizeFile(id: string) {
 
 // ---- The plan
 
-/** The plan, how many removals are left today, and the plans for sale with the store's prices. */
+/** The plan, how many removals are left today, and the plans for sale with the store's prices; asked again each minute, as it may be bought on another device of the account. */
 export function usePlan() {
-  return useSWR<PlanDto>(planUrl, json);
+  return useSWR<PlanDto>(planUrl, json, { refreshInterval: 60_000 });
 }
 
 // The plan the service now says, and what follows it: today's set to swipe holds as many as the plan allows, so it is asked again.
 async function planIs(plan: PlanDto) {
-  await Promise.all([mutate(planUrl, plan, { revalidate: false }), mutate(swipeUrl)]);
+  await mutate(planUrl, plan, { revalidate: false });
+  // Nobody who bought waits for it: the service may be reading the library.
+  void mutate(swipeUrl);
+}
+
+// The plan is the account's, so signing in or out may change it. Nobody waits for it: the service may be asking the account's server.
+function planMayChange() {
+  void Promise.all([mutate(planUrl), mutate(swipeUrl)]);
+}
+
+/** Asks for the plan again, as once somebody has signed in, and answers with it. */
+export async function planNow(): Promise<PlanDto> {
+  const plan = await json<PlanDto>(planUrl);
+  await planIs(plan);
+  return plan;
 }
 
 /** Puts the store's own sheet for buying a plan in front of the person, and answers how it ended, with the plan then. */
@@ -372,6 +386,148 @@ export async function chooseTestPlan(plan: TestPlan): Promise<PlanDto> {
 /** Opens the store's own page for changing or cancelling the subscription. */
 export async function manageSubscription() {
   await send(`${planUrl}/manage`, 'POST');
+}
+
+// ---- The person's Trovolve account
+
+const accountUrl = `${API_BASE}/account`;
+const accountDevicesUrl = `${accountUrl}/devices`;
+
+/** Whether there are accounts here, and the email this device is signed in with, as the device itself knows it. */
+export function useAccount() {
+  return useSWR<AccountDto>(accountUrl, json, { refreshInterval: 60_000 });
+}
+
+/** The devices the account is signed in on, asked of its server; nothing is asked until signed in. */
+export function useAccountDevices(signedIn: boolean) {
+  return useSWR<AccountDevicesDto>(signedIn ? accountDevicesUrl : null, json,
+    { revalidateOnFocus: false, shouldRetryOnError: false });
+}
+
+/** Asks again whether this device is signed in, once something has said that it no longer is. */
+export function refreshAccount() {
+  planMayChange();
+  return mutate(accountUrl);
+}
+
+/** Says that the person has been told that this device was signed out from another. */
+export async function accountEndingTold() {
+  await mutate(accountUrl, await json<AccountDto>(`${accountUrl}/ended/told`, { method: 'POST' }), { revalidate: false });
+  planMayChange();
+}
+
+/** Has a sign-in code emailed. */
+export async function sendAccountCode(email: string) {
+  await json<AccountDto>(`${accountUrl}/code`, { method: 'POST', body: JSON.stringify({ email }) });
+}
+
+/** Has a code emailed that sets the account's password: its first, a new one, or a new account's. */
+export async function sendPasswordCode(email: string) {
+  await json<AccountDto>(`${accountUrl}/password/code`, { method: 'POST', body: JSON.stringify({ email }) });
+}
+
+/** Signs this device in with an emailed code, and answers with the account. */
+export function signInToAccount(email: string, code: string) {
+  return signedIn('sign-in', { email, code });
+}
+
+/** Signs this device in with the account's password, and answers with the account. */
+export function signInWithPassword(email: string, password: string) {
+  return signedIn('password/sign-in', { email, password });
+}
+
+/** Sets the account's password with the code emailed for it, which signs every other device out, and answers with the account. */
+export function setAccountPassword(email: string, code: string, password: string) {
+  return signedIn('password/set', { email, code, password });
+}
+
+async function signedIn(way: string, typed: Record<string, string>): Promise<AccountDto> {
+  return nowSignedIn(await json<AccountDto>(`${accountUrl}/${way}`, { method: 'POST', body: JSON.stringify(typed) }));
+}
+
+async function nowSignedIn(account: AccountDto): Promise<AccountDto> {
+  // Whatever devices were listed before are forgotten, as they may be another account's.
+  await Promise.all([mutate(accountUrl, account, { revalidate: false }), mutate(accountDevicesUrl, undefined)]);
+  planMayChange();
+  return account;
+}
+
+const accountBrowserUrl = `${accountUrl}/browser`;
+
+/**
+ * How far a sign-in in the browser has got, asked every second while it is under way: behind the tab the
+ * person signs in on too, so that it is done when they come back.
+ */
+export function useBrowserSignIn() {
+  return useSWR<AccountBrowserDto>(accountBrowserUrl, json, { refreshInterval: latest => (latest?.state === 'waiting' ? 1000 : 0), refreshWhenHidden: true });
+}
+
+/** Begins a sign-in with Google or Apple; answers with where to send the browser, which a phone goes to by itself. */
+export function startBrowserSignIn(provider: AccountProvider): Promise<AccountBrowserDto> {
+  return beginInBrowser({ provider });
+}
+
+/** Begins connecting a Google or Apple Account to the account signed in to, unless the person must sign in here again first. */
+export function connectInBrowser(provider: AccountProvider): Promise<AccountBrowserDto> {
+  return beginInBrowser({ provider, connect: true });
+}
+
+async function beginInBrowser(wanted: { provider: AccountProvider; connect?: true }): Promise<AccountBrowserDto> {
+  const begun = await json<AccountBrowserDto>(`${accountBrowserUrl}/start`, { method: 'POST', body: JSON.stringify(wanted) });
+  await mutate(accountBrowserUrl, begun, { revalidate: false });
+  return begun;
+}
+
+/** Asks again for what opens the account and where it is signed in, once the browser has connected another sign-in. */
+export function connectedByBrowser() {
+  // The other sign-in's account may have brought its plan with it.
+  planMayChange();
+  return mutate(accountDevicesUrl);
+}
+
+/** Gives up the sign-in in the browser, so that it signs nothing in should the person finish it later. */
+export async function cancelBrowserSignIn() {
+  await json<AccountBrowserDto>(`${accountBrowserUrl}/cancel`, { method: 'POST' });
+}
+
+/** The account, once the browser has signed this device in. */
+export async function signedInByBrowser(): Promise<AccountDto> {
+  return nowSignedIn(await json<AccountDto>(accountUrl));
+}
+
+/** Signs a phone or tablet out of an account that has no room for this device, which is signed in instead; answers with the account. */
+export async function makeAccountRoom(id: string): Promise<AccountDto> {
+  return nowSignedIn(await json<AccountDto>(`${accountUrl}/room`, { method: 'POST', body: JSON.stringify({ id }) }));
+}
+
+/** Leaves the account with no room for this device as it is, and this device signed out. */
+export async function leaveFullAccount() {
+  await nowSignedIn(await json<AccountDto>(`${accountUrl}/room/leave`, { method: 'POST' }));
+}
+
+/** Signs this device out; answers whether the account's server was told. */
+export async function signOutOfAccount(): Promise<boolean> {
+  const { told } = await json<{ told: boolean }>(`${accountUrl}/sign-out`, { method: 'POST' });
+  await mutate(accountUrl);
+  planMayChange();
+  return told;
+}
+
+/** Signs another device out of the account; answers what came of it. */
+export async function removeAccountDevice(id: string): Promise<AccountAnswer> {
+  const left = await json<AccountDevicesDto>(`${accountDevicesUrl}/${encodeURIComponent(id)}/remove`, { method: 'POST' });
+  await mutate(accountDevicesUrl, left, { revalidate: false });
+  return left.state;
+}
+
+/** Deletes the account; answers whether it was, the person must sign in again first, or this device was signed out already, and whether Apple still lists Trovolve. */
+export async function deleteAccount(): Promise<AccountDeletedDto> {
+  const deleted = await json<AccountDeletedDto>(`${accountUrl}/delete`, { method: 'POST' });
+  if (deleted.state !== 'signInAgain') {
+    await mutate(accountUrl);
+    planMayChange();
+  }
+  return deleted;
 }
 
 // ---- The note asking for a backup, accepted once per person

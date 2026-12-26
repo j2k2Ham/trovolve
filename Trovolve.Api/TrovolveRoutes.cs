@@ -15,7 +15,7 @@ public sealed class TrovolveRoutes
     /// </summary>
     public static readonly IReadOnlySet<string> NotUses = new HashSet<string>(StringComparer.Ordinal)
     {
-        "GET health", "GET about/icon", "GET library/access", "GET plan", "GET terms", "GET removed", "GET notices/opened",
+        "GET health", "GET about/icon", "GET library/access", "GET plan", "GET terms", "GET account", "GET account/browser", "POST account/ended/told", "GET removed", "GET notices/opened",
         "GET scan/status", "GET scan/progress/{instanceId}", "GET scan/logs", "GET organize/progress",
         "GET backup", "GET compress", "GET pairing/state", "GET send/state", "GET receive/state",
         "GET photos/{id:guid}/thumbnail", "GET photos/{id:guid}/image", "GET photos/{id:guid}/video",
@@ -28,7 +28,7 @@ public sealed class TrovolveRoutes
     internal TrovolveRoutes(ILogger<ApiRouter> log, TimeProvider time, UsageMetrics usage, HealthEndpoints health, AboutEndpoints about, FoldersEndpoints folders, PhotosEndpoints photos, DuplicateGroupsEndpoints groups, ScanStatusEndpoints status,
         ScanStartEndpoints start, ScanResetEndpoints reset, ScanProgressEndpoints progress, ScanLogsEndpoints logs, OrganizeEndpoints organize, LibraryEndpoints library,
         RemovedEndpoints removed, TransferEndpoints transfer, PlanEndpoints plan, ScanFoundEndpoints found, PairingEndpoints pairing, BackupEndpoints backup, SwipeEndpoints swipe, CategoryEndpoints categories,
-        CompressionEndpoints compress, NoticeEndpoints notices, YearEndpoints year, ViewerEndpoints viewer, TripEndpoints trips, FixEndpoints fixes, VaultEndpoints vault, LocationEndpoints locations, MapEndpoints map)
+        CompressionEndpoints compress, NoticeEndpoints notices, YearEndpoints year, ViewerEndpoints viewer, TripEndpoints trips, FixEndpoints fixes, VaultEndpoints vault, LocationEndpoints locations, MapEndpoints map, AccountEndpoints account)
     {
         Router = new ApiRouter(log, time, (route, status, ct) => NotUses.Contains(route) ? Task.CompletedTask : usage.RecordAsync(route, status, ct))
             .Get("health", (r, _, ct) => health.GetAsync(r, ct))
@@ -156,6 +156,23 @@ public sealed class TrovolveRoutes
             .Post("plan/test", (r, _, ct) => plan.TestAsync(r, ct))
             .Get("terms", (r, _, ct) => plan.TermsAsync(r, ct))
             .Post("terms/accept", (r, _, ct) => plan.AcceptAsync(r, ct))
+            .Get("account", (r, _, ct) => account.GetAsync(r, ct))
+            .Post("account/code", (r, _, ct) => account.CodeAsync(r, ct))
+            .Post("account/sign-in", (r, _, ct) => account.SignInAsync(r, ct))
+            .Post("account/password/sign-in", (r, _, ct) => account.PasswordSignInAsync(r, ct))
+            .Post("account/password/code", (r, _, ct) => account.PasswordCodeAsync(r, ct))
+            .Post("account/password/set", (r, _, ct) => account.SetPasswordAsync(r, ct))
+            .Post("account/room", (r, _, ct) => account.MakeRoomAsync(r, ct))
+            .Post("account/room/leave", (r, _, ct) => account.LeaveFullAsync(r, ct))
+            .Post("account/ended/told", (r, _, ct) => account.EndingToldAsync(r, ct))
+            .Get("account/browser", (r, _, ct) => account.BrowserAsync(r, ct))
+            .Post("account/browser/start", (r, _, ct) => account.StartBrowserAsync(r, ct))
+            .Post("account/browser/cancel", (r, _, ct) => account.CancelBrowserAsync(r, ct))
+            .Get("account/browser/back", (r, _, ct) => account.BrowserBackAsync(r, ct))
+            .Post("account/sign-out", (r, _, ct) => account.SignOutAsync(r, ct))
+            .Get("account/devices", (r, _, ct) => account.DevicesAsync(r, ct))
+            .Post("account/devices/{id}/remove", (r, v, ct) => account.RemoveAsync(r, v["id"], ct))
+            .Post("account/delete", (r, _, ct) => account.DeleteAsync(r, ct))
             .Post("pairing/open", (r, _, ct) => pairing.OpenAsync(r, ct))
             .Post("pairing/close", (r, _, ct) => pairing.CloseAsync(r, ct))
             .Post("pairing/name", (r, _, ct) => pairing.NameAsync(r, ct))

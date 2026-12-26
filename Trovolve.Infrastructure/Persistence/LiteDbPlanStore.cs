@@ -4,12 +4,13 @@ using Trovolve.Domain.Repositories;
 
 namespace Trovolve.Infrastructure.Persistence;
 
-/// <summary>Each day's count of removals, what was backed up today, the plan a paired phone shared, the day the terms of use were accepted, and a development build's plan for testing, kept in the database with everything else.</summary>
+/// <summary>Each day's count of removals, what was backed up today, the plan a paired phone shared, the account's plan, the day the terms of use were accepted, and a development build's plan for testing, kept in the database with everything else.</summary>
 /// <remarks>Each method answers at once; its token is checked first, as nothing it does takes long enough to stop part way.</remarks>
 internal sealed class LiteDbPlanStore : IPlanStore
 {
     private readonly ILiteCollection<RemovedDocument> _removed;
     private readonly ILiteCollection<SharedDocument> _shared;
+    private readonly ILiteCollection<AccountPlanDocument> _account;
     private readonly ILiteCollection<CleanedDocument> _cleaned;
     private readonly ILiteCollection<AcceptedDocument> _accepted;
     private readonly ILiteCollection<TestPlanDocument> _test;
@@ -23,6 +24,8 @@ internal sealed class LiteDbPlanStore : IPlanStore
         LiteDbMapping.Prepare<SharedDocument>();
         _removed = db.GetCollection<RemovedDocument>("removals_by_day");
         _shared = db.GetCollection<SharedDocument>("shared_plan");
+        LiteDbMapping.Prepare<AccountPlanDocument>();
+        _account = db.GetCollection<AccountPlanDocument>("account_plan");
         LiteDbMapping.Prepare<CleanedDocument>();
         _cleaned = db.GetCollection<CleanedDocument>("cleaned_by_day");
         LiteDbMapping.Prepare<AcceptedDocument>();
@@ -159,6 +162,33 @@ internal sealed class LiteDbPlanStore : IPlanStore
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc />
+    public Task<KeptAccountPlan?> AccountPlanAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_account.FindById("account") is not { } d) return Task.FromResult<KeptAccountPlan?>(null);
+        var plan = d.Tier == PlanTier.Free ? null : new BoughtPlan(new Entitlement(d.Tier, d.Kind, Time(d.StartedUtcTicks), Time(d.UntilUtcTicks), Renews: d.Renews), d.BoughtIn);
+        return Task.FromResult<KeptAccountPlan?>(new KeptAccountPlan(d.For, d.StoreId, plan));
+    }
+
+    /// <inheritdoc />
+    public Task KeepAccountPlanAsync(KeptAccountPlan? plan, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (plan is null)
+        {
+            _account.Delete("account");
+            return Task.CompletedTask;
+        }
+        var has = plan.Plan?.Plan ?? Entitlement.Free;
+        _account.Upsert(new AccountPlanDocument
+        {
+            Id = "account", For = plan.For, StoreId = plan.StoreId, Tier = has.Tier, Kind = has.Kind, BoughtIn = plan.Plan?.BoughtIn,
+            StartedUtcTicks = has.Started?.UtcTicks, UntilUtcTicks = has.Until?.UtcTicks, Renews = has.Renews,
+        });
+        return Task.CompletedTask;
+    }
+
     private static string Key(DateOnly day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private static DateOnly Day(string key) => DateOnly.ParseExact(key, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
@@ -206,6 +236,28 @@ internal sealed class LiteDbPlanStore : IPlanStore
         [BsonId] public string Id { get; set; } = string.Empty;
         /// <summary>The day the terms of use were accepted: "2026-11-23".</summary>
         public string Day { get; set; } = string.Empty;
+    }
+
+    private sealed class AccountPlanDocument
+    {
+        /// <summary>The one record of the account's plan: "account".</summary>
+        [BsonId] public string Id { get; set; } = string.Empty;
+        /// <summary>A mark of the sign-in it was asked with.</summary>
+        public string For { get; set; } = string.Empty;
+        /// <summary>What the stores are told the account is called.</summary>
+        public string StoreId { get; set; } = string.Empty;
+        /// <summary>Which plan; free when the account had none.</summary>
+        public PlanTier Tier { get; set; }
+        /// <summary>How it is paid for.</summary>
+        public PlanKind Kind { get; set; }
+        /// <summary>The store it was bought in; null when it was given.</summary>
+        public string? BoughtIn { get; set; }
+        /// <summary>When it began, in UTC ticks.</summary>
+        public long? StartedUtcTicks { get; set; }
+        /// <summary>When it renews or ends, in UTC ticks.</summary>
+        public long? UntilUtcTicks { get; set; }
+        /// <summary>It renews then, rather than ending.</summary>
+        public bool Renews { get; set; }
     }
 
     private sealed class SharedDocument

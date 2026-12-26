@@ -182,6 +182,25 @@ public class SubscriptionTests
     }
 
     [Test]
+    public async Task The_Store_Is_Asked_For_Its_Prices_Once_An_Hour(CancellationToken ct)
+    {
+        var clock = new TestClock();
+        var subscription = TestPlans.Subscription(new PlanParts { App = _app, Clock = clock });
+        var products = _app.Products.ToList();
+        async Task<int> OfferedAsync() => (await subscription.OffersAsync(ct)).Count;
+        _app.Products.Clear();
+        await Assert.That(await OfferedAsync()).IsEqualTo(0);
+        // A store that named none is asked again at once.
+        _app.Products.AddRange(products);
+        await Assert.That(await OfferedAsync()).IsEqualTo(4);
+        _app.Products.RemoveAt(0);
+        clock.Now = clock.Now.AddMinutes(59);
+        await Assert.That(await OfferedAsync()).IsEqualTo(4);
+        clock.Now = clock.Now.AddMinutes(1);
+        await Assert.That(await OfferedAsync()).IsEqualTo(3);
+    }
+
+    [Test]
     public async Task Nothing_Is_Offered_On_A_Computer_Or_While_The_Store_Cannot_Be_Reached(CancellationToken ct)
     {
         await Assert.That(await TestPlans.Subscription(_computer).OffersAsync(ct)).IsEmpty();
@@ -194,7 +213,7 @@ public class SubscriptionTests
     {
         var subscription = TestPlans.Subscription(_phone);
 
-        await Assert.That(await subscription.BuyAsync(PlanKind.Monthly, ct)).IsEqualTo(StoreAnswer.Bought);
+        await Assert.That(await subscription.BuyAsync(PlanKind.Monthly, ct)).IsEqualTo(PlanPurchase.Bought);
         await Assert.That(_app.Bought).IsEquivalentTo([PlanProducts.Monthly]);
         await Assert.That((await subscription.CurrentAsync(ct)).Kind).IsEqualTo(PlanKind.Monthly);
     }

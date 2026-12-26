@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "ES2024", "module": "NodeNext", "moduleResolution": "NodeNext", "lib": ["ES2024", "DOM"], "types": ["node"],
+    "resolveJsonModule": true, "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true, "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "skipLibCheck": true
+  },
+  "include": ["src", "tests", "neon.ts", "migrate.ts", "hello.ts"]
+}

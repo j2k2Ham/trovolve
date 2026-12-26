@@ -11,6 +11,7 @@
   "governingLaw": "the United States of America",
   "freeRemovalsPerDay": 10,
   "freeBackupsPerDay": 10,
+  "devicesPerAccount": 3,
   "trialReminderDays": 2,
   "monthlyReminderDays": 5,
   "yearlyReminderDays": 10,

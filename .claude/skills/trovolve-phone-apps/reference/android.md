@@ -53,5 +53,6 @@
 - Builds for `android-x64` with three PNG samples built in (`-p:TrovolveSamples`).
 - Installs the app with `adb install -g`, which grants its permissions, and starts it with `--ez selfcheck true`.
 - The app adds the samples to `DCIM/Camera` as its own, then runs the check.
+- Runs the account's stand-in servers (`node e2e/accounts-server.mjs`) on the machine, reached from the emulator through `adb reverse`.
 - Waits for `/sdcard/Android/data/com.lostcreekforge.trovolve/files/self-check.json` to say `"finished":true`.
 - The emulator step runs one line at a time, so what it does is written out as `self-check.sh` first.

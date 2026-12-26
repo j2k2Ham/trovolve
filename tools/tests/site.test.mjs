@@ -11,7 +11,7 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const made = [];
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
-const product = { name: 'Trovolve', publisher: 'Lost Creek Forge, LLC', copyright: '© 2026 Lost Creek Forge, LLC', supportEmail: 'help@trovolve.example', governingLaw: 'the State of Example' };
+const product = { name: 'Trovolve', publisher: 'Lost Creek Forge, LLC', copyright: '© 2026 Lost Creek Forge, LLC', supportEmail: 'help@trovolve.example', governingLaw: 'the State of Example', devicesPerAccount: 5 };
 
 /** A copy of the site's sources, with product.json as given. */
 function fixture(details) {
@@ -26,10 +26,10 @@ function fixture(details) {
 
 describe('the documents', () => {
   it('are filled in with product.json\'s details, saying what is not set yet', () => {
-    const text = '{{name}} by {{publisher}}: {{supportEmail}}, {{governingLaw}}. {{name}}.';
-    assert.equal(fill(text, product), 'Trovolve by Lost Creek Forge, LLC: help@trovolve.example, the State of Example. Trovolve.');
+    const text = '{{name}} by {{publisher}}: {{supportEmail}}, {{governingLaw}}. {{name}} on {{devicesPerAccount}}.';
+    assert.equal(fill(text, product), 'Trovolve by Lost Creek Forge, LLC: help@trovolve.example, the State of Example. Trovolve on 5.');
     assert.equal(fill(text, { ...product, supportEmail: '', governingLaw: undefined }),
-      'Trovolve by Lost Creek Forge, LLC: (the support address is not set yet), (the place whose law applies is not set yet). Trovolve.');
+      'Trovolve by Lost Creek Forge, LLC: (the support address is not set yet), (the place whose law applies is not set yet). Trovolve on 5.');
   });
 
   it('are written as HTML, every character of the text shown as it is', () => {
@@ -69,6 +69,8 @@ describe('the site', () => {
     assert.match(out('index.html'), /<h1>Trovolve<\/h1>/);
     assert.match(out('privacy.html'), /<h1>Privacy Policy<\/h1>/);
     assert.match(out('privacy.html'), /<a href="mailto:help@trovolve.example">help@trovolve.example<\/a>/);
+    assert.match(out('support.html'), /signed in on 5 phones and tablets/);
+    assert.match(out('terms.html'), /up to 5 phones and tablets/);
     assert.match(out('terms.html'), /governed by the laws of the State of Example/);
     assert.match(out('support.html'), /<h2>Frequently asked questions<\/h2>\n<div class="questions"><details><summary>Where do the files I delete go\?<\/summary>/);
     assert.match(out('support.html'), /<summary>Why does Trovolve not show all my photos on my iPhone or iPad\?<\/summary>/);

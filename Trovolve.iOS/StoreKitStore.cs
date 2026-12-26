@@ -46,13 +46,14 @@ public sealed class StoreKitStore : IAppStore
         return [.. answer.GetProperty("purchases").EnumerateArray().Select(p => new StorePurchase(
             p.GetProperty("id").GetString()!, At(p.GetProperty("bought")),
             p.TryGetProperty("expires", out var expires) ? At(expires) : null, p.GetProperty("trial").GetBoolean(),
-            !p.TryGetProperty("renews", out var renews) || renews.GetBoolean()))];
+            !p.TryGetProperty("renews", out var renews) || renews.GetBoolean(),
+            new PurchaseProof("apple", p.GetProperty("signed").GetString()!, p.TryGetProperty("signedRenewal", out var renewal) ? renewal.GetString() : null)))];
     }
 
     /// <inheritdoc />
-    public async Task<StoreAnswer> BuyAsync(string productId, CancellationToken ct)
+    public async Task<StoreAnswer> BuyAsync(string productId, string? account, CancellationToken ct)
     {
-        var answer = await AskAsync(id => StoreBridge.Buy(productId, id), ct);
+        var answer = await AskAsync(id => StoreBridge.Buy(productId, account ?? string.Empty, id), ct);
         return answer.GetProperty("outcome").GetString() switch
         {
             "bought" => StoreAnswer.Bought,
@@ -80,7 +81,7 @@ internal static unsafe class StoreBridge
     [DllImport("__Internal")] private static extern void trovolve_store_start();
     [DllImport("__Internal")] private static extern void trovolve_store_products([MarshalAs(UnmanagedType.LPUTF8Str)] string ids, nint id, delegate* unmanaged<nint, byte*, void> done);
     [DllImport("__Internal")] private static extern void trovolve_store_purchases(nint id, delegate* unmanaged<nint, byte*, void> done);
-    [DllImport("__Internal")] private static extern void trovolve_store_buy([MarshalAs(UnmanagedType.LPUTF8Str)] string productId, nint id, delegate* unmanaged<nint, byte*, void> done);
+    [DllImport("__Internal")] private static extern void trovolve_store_buy([MarshalAs(UnmanagedType.LPUTF8Str)] string productId, [MarshalAs(UnmanagedType.LPUTF8Str)] string account, nint id, delegate* unmanaged<nint, byte*, void> done);
     [DllImport("__Internal")] private static extern void trovolve_store_restore(nint id, delegate* unmanaged<nint, byte*, void> done);
     [DllImport("__Internal")] private static extern void trovolve_store_manage(nint id, delegate* unmanaged<nint, byte*, void> done);
 
@@ -108,8 +109,8 @@ internal static unsafe class StoreBridge
     /// <summary>Asks for the purchases that stand.</summary>
     public static void Purchases(nint id) => trovolve_store_purchases(id, &Answered);
 
-    /// <summary>Buys a product, through the App Store's own sheet.</summary>
-    public static void Buy(string productId, nint id) => trovolve_store_buy(productId, id, &Answered);
+    /// <summary>Buys a product, through the App Store's own sheet, for the account of that id; empty for none.</summary>
+    public static void Buy(string productId, string account, nint id) => trovolve_store_buy(productId, account, id, &Answered);
 
     /// <summary>Restores purchases made with the same Apple Account.</summary>
     public static void Restore(nint id) => trovolve_store_restore(id, &Answered);

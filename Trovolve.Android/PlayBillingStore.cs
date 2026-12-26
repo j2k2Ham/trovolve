@@ -12,8 +12,8 @@ namespace Trovolve.AndroidApp;
 /// </summary>
 /// <remarks>
 /// Google Play tells an app which subscriptions are active, but not when they renew, nor whether they are in a free trial:
-/// that needs a server, which Trovolve does not have. The next renewal is therefore counted from the purchase, a month
-/// or a year at a time, and a yearly plan bought within the last seven days is taken to be in its trial.
+/// that it tells the account's server alone. In a build without accounts the next renewal is therefore counted from the
+/// purchase, a month or a year at a time, and a yearly plan bought within the last seven days is taken to be in its trial.
 /// </remarks>
 public sealed class PlayBillingStore : Java.Lang.Object, IAppStore, IPurchasesUpdatedListener
 {
@@ -105,7 +105,7 @@ public sealed class PlayBillingStore : Java.Lang.Object, IAppStore, IPurchasesUp
             foreach (var id in purchase.Products)
             {
                 var trial = id == PlanProducts.Yearly && now - at < TimeSpan.FromDays(7);
-                bought.Add(new StorePurchase(id, at, Renewal(id, at, trial, now), trial, purchase.IsAutoRenewing));
+                bought.Add(new StorePurchase(id, at, Renewal(id, at, trial, now), trial, purchase.IsAutoRenewing, new PurchaseProof("google", purchase.PurchaseToken)));
             }
         }
         return bought;
@@ -121,7 +121,7 @@ public sealed class PlayBillingStore : Java.Lang.Object, IAppStore, IPurchasesUp
     }
 
     /// <inheritdoc />
-    public async Task<StoreAnswer> BuyAsync(string productId, CancellationToken ct)
+    public async Task<StoreAnswer> BuyAsync(string productId, string? account, CancellationToken ct)
     {
         var client = await ClientAsync(ct);
         var details = (await DetailsAsync([productId], ct)).FirstOrDefault() ?? throw new StoreException("Google Play does not sell that plan here.");
@@ -129,7 +129,10 @@ public sealed class PlayBillingStore : Java.Lang.Object, IAppStore, IPurchasesUp
         var asking = ProductDetailsParamsFor(details);
         var answer = new TaskCompletionSource<StoreAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
         _buying = answer;
-        var launched = client.LaunchBillingFlow(screen, BillingFlowParams.NewBuilder().SetProductDetailsParamsList([asking]).Build());
+        var flow = BillingFlowParams.NewBuilder().SetProductDetailsParamsList([asking]);
+        // Google Play keeps it with the purchase, and tells the account's server.
+        if (account is not null) flow.SetObfuscatedAccountId(account);
+        var launched = client.LaunchBillingFlow(screen, flow.Build());
         Check(launched);
         using (ct.Register(() => answer.TrySetCanceled(ct)))
             return await answer.Task;

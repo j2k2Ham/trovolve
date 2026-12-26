@@ -183,20 +183,28 @@ describe('swiping', () => {
     expect(card.style.transform).toBe('translate(0px, 0px) rotate(0deg)');
     fireEvent.pointerDown(card, { clientX: 200, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(card, { clientX: 50, clientY: 100 });
-    fireEvent.pointerUp(card);
+    fireEvent.pointerUp(card, { clientX: 50, clientY: 100 });
     await settle();
     expect(api.decideSwipe).toHaveBeenLastCalledWith('a', true);
     // Let go with no finger down is nothing.
     fireEvent.pointerUp(card);
     fireEvent.pointerDown(card, { clientX: 0, clientY: 0, pointerId: 1 });
     fireEvent.pointerMove(card, { clientX: 120, clientY: 0 });
-    fireEvent.pointerUp(card);
+    fireEvent.pointerUp(card, { clientX: 120, clientY: 0 });
     await settle();
     expect(api.decideSwipe).toHaveBeenLastCalledWith('b', false);
     fireEvent.pointerDown(card, { clientX: 0, clientY: 0, pointerId: 1 });
     fireEvent.pointerMove(card, { clientX: 120, clientY: 0 });
     fireEvent.pointerCancel(card);
     expect(card.style.transform).toBe('translate(0px, 0px) rotate(0deg)');
+  });
+
+  it('decides by where the finger lets go, though a quick swipe is over before the card is drawn there', async () => {
+    session();
+    fireEvent.pointerDown(photoCard(), { clientX: 200, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(photoCard(), { clientX: 40, clientY: 100 });
+    await answered();
+    expect(api.decideSwipe).toHaveBeenCalledExactlyOnceWith('a', true);
   });
 
   it('never waits for the phone: the next card comes while it answers, told in order; a decision it refuses brings the card back, said', async () => {

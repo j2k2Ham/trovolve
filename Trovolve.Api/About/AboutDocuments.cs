@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Trovolve.Api.About;
 
 /// <summary>
@@ -25,5 +27,6 @@ internal static class AboutDocuments
         .Replace("{{name}}", product.Name)
         .Replace("{{publisher}}", product.Publisher)
         .Replace("{{supportEmail}}", product.SupportEmail ?? "(the support address is not set yet)")
-        .Replace("{{governingLaw}}", product.GoverningLaw ?? "(the place whose law applies is not set yet)");
+        .Replace("{{governingLaw}}", product.GoverningLaw ?? "(the place whose law applies is not set yet)")
+        .Replace("{{devicesPerAccount}}", product.DevicesPerAccount.ToString(CultureInfo.InvariantCulture));
 }

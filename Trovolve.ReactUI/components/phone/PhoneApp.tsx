@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { useBackLayer } from '../../lib/backStack';
 import { useForm, WORDS, type Place, type Platform, type TabId } from '../../lib/phone';
 import { backUpIfDue, chooseTestPlan, eraseRemoved, locationsIfDue, openedNotice, openPhotoSettings, sendToLocation, startBackup, useBackup, useFixes, useLibraryBackup, useLocations, useOrganizeBatches, usePhotoAccess, useRemoved, useSafeReview, useSwipe, useTrips, useYear } from '../../lib/apiClient';
+import { AccountGroup } from './Account';
 import { LocationsGroup, SendToSheet, SentSheet } from './Locations';
 import type { LocationDto } from '../../types';
 import { formatBytes } from '../../lib/format';
@@ -301,6 +302,7 @@ export function PhoneApp(props: Props) {
       onTheme={props.onTheme} onUnit={distanceUnit => props.onSettings({ distanceUnit })} onPhotoAccess={() => void openPhotoSettings().catch(e => notify(said(e), 'error'))}
       onScanAgain={() => void scan()} onMoveRemoved={() => setSheet('erase')} onRecent={() => setSheet('recent')} onErrors={props.onErrors} onSupport={props.onSupport} onHelp={props.onHelp}
       onAbout={() => props.onAbout()} onPrivacy={() => props.onAbout('privacy')} onClose={closeSheet} beside={tablet ? subscription : undefined}
+      account={<AccountGroup notify={notify} />}
       locations={<LocationsGroup notify={notify} onPair={() => setSheet('pair')} />} home={<HomeGroup unit={props.settings.distanceUnit} notify={notify} />} />
   );
 

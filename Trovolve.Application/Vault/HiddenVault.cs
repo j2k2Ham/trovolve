@@ -206,11 +206,12 @@ public sealed class HiddenVault
     /// items go back to the library rather than staying out of reach (Jamie, 2026-12-22). The page asks this as Trovolve
     /// opens, and whenever the plan it has is not Pro.
     /// </summary>
-    /// <returns>How many items went back; null when nothing changed, as Pro stands or the vault is off.</returns>
+    /// <returns>How many items went back; null when nothing changed, as Pro is not over for certain or the vault is off.</returns>
     /// <exception cref="IOException">An item could not be put back: those before it are back, and the vault stays on.</exception>
     public async Task<int?> EndAsync(CancellationToken ct)
     {
-        if ((await _plan.CurrentAsync(ct)).Pro || await _keys.RecoveryKeyAsync(ct) is not { } kept) return null;
+        // Signed out, or out of reach at a renewal, is not the end of Pro: nothing hidden comes out for that.
+        if (!await _plan.EndedAsync(ct) || await _keys.RecoveryKeyAsync(ct) is not { } kept) return null;
         return await OffAsync(RecoveryKey.Parse(kept)!, ct);
     }
 

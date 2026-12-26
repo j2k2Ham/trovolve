@@ -59,3 +59,14 @@ public sealed record Entitlement(PlanTier Tier, PlanKind Kind, DateTimeOffset? S
     /// <summary>Pro that ends at <see cref="Until"/> rather than renewing: a trial or subscription the person cancelled.</summary>
     public bool Ending => Pro && !Renews && Until is not null;
 }
+
+/// <summary>The plan of a Trovolve account.</summary>
+/// <param name="Plan">The plan; of no kind when it was given and not bought.</param>
+/// <param name="BoughtIn">The store it was bought in: "App Store" or "Google Play"; null when it was given.</param>
+public sealed record BoughtPlan(Entitlement Plan, string? BoughtIn);
+
+/// <summary>The account's plan as its server last said it, kept on this device.</summary>
+/// <param name="For">A mark of the sign-in it was asked with: it counts for no other.</param>
+/// <param name="StoreId">What the stores are told the account is called.</param>
+/// <param name="Plan">The plan; null when the account had none.</param>
+public sealed record KeptAccountPlan(string For, string StoreId, BoughtPlan? Plan);

@@ -19,10 +19,14 @@ namespace Trovolve.Api.About;
 public sealed record ProductInfo(string Name, string Publisher, string Copyright, string? SupportEmail, string? Website,
     string? PrivacyPolicyUrl, string? TermsUrl, string? SupportUrl, string? GoverningLaw, string? DownloadUrl)
 {
+    /// <summary>How many phones and tablets an account may be signed in on at once; computers do not count (Jamie, 2026-12-24). The accounts server holds to it.</summary>
+    public int DevicesPerAccount { get; init; }
+
     /// <summary>product.json as it was built into this program.</summary>
     public static ProductInfo Bundled { get; } = Read(Bundle.Open("product.json"));
 
     /// <summary>product.json; a value left blank there is not set yet.</summary>
+    /// <exception cref="InvalidDataException">The name, the publisher, the copyright line or the number of devices is missing.</exception>
     public static ProductInfo Read(Stream json)
     {
         using var document = JsonDocument.Parse(json);
@@ -30,7 +34,11 @@ public sealed record ProductInfo(string Name, string Publisher, string Copyright
         string? Given(string name) => root.TryGetProperty(name, out var value) && !string.IsNullOrWhiteSpace(value.GetString()) ? value.GetString()!.Trim() : null;
         string Needed(string name) => Given(name) ?? throw new InvalidDataException($"product.json has no {name}.");
         return new ProductInfo(Needed("name"), Needed("publisher"), Needed("copyright"), Given("supportEmail"), Given("website"),
-            Given("privacyPolicyUrl"), Given("termsUrl"), Given("supportUrl"), Given("governingLaw"), Given("downloadUrl"));
+            Given("privacyPolicyUrl"), Given("termsUrl"), Given("supportUrl"), Given("governingLaw"), Given("downloadUrl"))
+        {
+            DevicesPerAccount = root.TryGetProperty("devicesPerAccount", out var devices) && devices.ValueKind == JsonValueKind.Number && devices.TryGetInt32(out var count) && count >= 1
+                ? count : throw new InvalidDataException("product.json has no devicesPerAccount: a whole number of phones and tablets, one or more."),
+        };
     }
 }
 

@@ -1,7 +1,8 @@
-import React, { useEffect, useId } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { chooseTestPlan, usePlan } from '../lib/apiClient';
 import { DISTANCE_UNITS } from '../lib/distance';
 import { binName } from '../lib/format';
+import { AccountSettings } from './AccountSettings';
 import { Segmented } from './ModeSwitch';
 import { Scrim } from './Scrim';
 import type { AppSettings } from '../lib/settings';
@@ -35,16 +36,19 @@ function Switch({ title, about, on, onChange }: { readonly title: string; readon
 /** The settings of Trovolve, each taking effect as it is changed. They are kept in this browser. */
 export function SettingsWindow({ settings, onChange, notify, onClose }: Props) {
   const testing = usePlan().data?.testPlan;
+  // A question over the window has Escape to itself.
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !asking) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [asking, onClose]);
 
   return (
     <Scrim className="fixed inset-0 z-[45] flex items-center justify-center bg-scrim p-3 sm:p-6" onDismiss={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Settings" className="flex max-h-full w-[560px] max-w-full flex-col gap-5 overflow-y-auto rounded-[20px] border border-line bg-pop p-5 shadow-dialog sm:p-7">
         <h2 className="text-[21px] font-semibold">Settings</h2>
+        <AccountSettings notify={notify} onAsking={setAsking} />
         <div className="flex flex-col gap-3">
           <div className="label-caps">Deleting permanently</div>
           <Switch title={`Ask a second time before moving to the ${binName()}`} on={settings.eraseAskTwice} onChange={eraseAskTwice => onChange({ eraseAskTwice })}

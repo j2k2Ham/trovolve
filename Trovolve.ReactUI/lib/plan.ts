@@ -201,11 +201,19 @@ export function planTitle(plan: PlanDto): string {
 /** The price of a plan as the store gives it, if it does. */
 export const priceOf = (plan: PlanDto, kind: PlanKind) => plan.offers.find(o => o.kind === kind)?.price;
 
+/** Whether a plan came with the account rather than from a store, or from a phone paired with this computer. */
+export const isGiven = (plan: PlanDto) => plan.tier !== 'free' && !plan.boughtIn && !plan.sharedBy;
+
+/** Whether a plan can be changed or cancelled here: it was bought in this phone's own store. */
+export const isOurs = (plan: PlanDto) => plan.boughtIn !== null && plan.boughtIn === plan.store;
+
 /**
  * The line under the plan's title in Settings: removals left on Free; days left and what follows on a trial; the plan
- * and when it renews on Pro or Family; and, on a computer, the phone it came from.
+ * and when it renews on Pro or Family, or that it comes with the account when no store sold it; and, on a computer, the
+ * phone it came from.
  */
 export function planLine(plan: PlanDto, now: Date): string {
+  if (plan.waits === 'signIn') return 'Bought. Sign in to turn it on.';
   if (plan.tier === 'free') return `${(plan.leftToday ?? 0).toLocaleString()} of ${plan.removalsPerDay.toLocaleString()} free removals left today`;
   const parts: string[] = [];
   if (plan.tier === 'trial') {
@@ -217,7 +225,7 @@ export function planLine(plan: PlanDto, now: Date): string {
     if (!plan.renews) parts.push('then the free plan');
     else if (yearly) parts.push(`then ${yearly} a year`);
   } else {
-    parts.push(plan.tier === 'family' ? 'Up to 6 people' : `${planName(plan.kind ?? 'yearly')} plan`);
+    parts.push(plan.tier === 'family' ? 'Up to 6 people' : isGiven(plan) ? 'With your Trovolve account' : `${planName(plan.kind ?? 'yearly')} plan`);
     if (plan.until) parts.push(`${plan.renews ? 'renews' : 'ends'} ${planDate(plan.until)}`);
   }
   if (plan.sharedBy) parts.push(`from ${plan.sharedBy}`);

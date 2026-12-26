@@ -7,7 +7,7 @@ import type { BurstDto, CategoryName, CategoryReportDto, PhotoDto } from '../../
 import { plan } from '../fixtures';
 import { photo } from './phone/groups';
 
-const api = vi.hoisted(() => ({ useCategories: vi.fn(), useCategoryPhotos: vi.fn(), useBursts: vi.fn(), deleteChosen: vi.fn(), undoChange: vi.fn(), openInViewer: vi.fn() }));
+const api = vi.hoisted(() => ({ useCategories: vi.fn(), useCategoryPhotos: vi.fn(), useBursts: vi.fn(), deleteChosen: vi.fn(), undoChange: vi.fn(), openInViewer: vi.fn(), useAccount: vi.fn(() => ({ data: { available: true, email: null } })) }));
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
 
 const MB = 1024 ** 2;
@@ -175,6 +175,7 @@ describe('Clean up\'s categories on a computer', () => {
     await userEvent.click(categories().getByRole('button', { name: /^Screenshots/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete 3 files' }));
     expect(question()).toHaveAccessibleName('2 free removals left today');
+    expect(question()).toHaveTextContent('one purchase covers this computer too, once you sign in here, in Settings, to the account it was bought for, or the phone next backs up here.');
     await userEvent.click(within(question()).getByRole('button', { name: 'Delete 2 now' }));
     expect(api.deleteChosen).toHaveBeenCalledWith(['IMG_1.PNG', 'IMG_2.PNG']);
     await userEvent.click(screen.getByRole('button', { name: 'Delete 3 files' }));

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using Trovolve.Domain.Repositories;
 
 namespace Trovolve.Tests;
@@ -48,6 +49,10 @@ internal sealed class MemoryPairs(string self) : IPairingStore
 /// <summary>Two ends of one connection over this computer's own network.</summary>
 internal static class Loopback
 {
+    // Each end lives as long as the other: one nobody refers to any more is closed by the garbage collector, which cuts off
+    // what it said before the other has read it.
+    private static readonly ConditionalWeakTable<Stream, Stream> Ends = [];
+
     /// <summary>Two ends of one connection over this computer's own network.</summary>
     public static async Task<(Stream Near, Stream Far)> PairAsync(CancellationToken ct)
     {
@@ -57,7 +62,10 @@ internal static class Loopback
         {
             var accepting = listener.AcceptTcpClientAsync(ct);
             var near = await ConnectAsync(((IPEndPoint)listener.LocalEndpoint).Port, ct);
-            return (near, (await accepting).GetStream());
+            Stream far = (await accepting).GetStream();
+            Ends.Add(near, far);
+            Ends.Add(far, near);
+            return (near, far);
         }
         finally { listener.Stop(); }
     }

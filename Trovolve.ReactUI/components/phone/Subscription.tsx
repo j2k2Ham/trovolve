@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
-import { appIconUrl, buyPlan, manageSubscription, restorePurchases, useAbout } from '../../lib/apiClient';
-import { comparison, contextLine, daysBefore, daysLeft, every, forSale, NOT_FOR_SALE, offeredPlans, paidMonthly, planDate, planDay, planName, priceOf, theStore, TRIAL_FEATURES, type OfferedPlan } from '../../lib/plan';
-import { downloadLine, usePhone } from '../../lib/phone';
+import { appIconUrl, manageSubscription, useAbout, useAccount } from '../../lib/apiClient';
+import { comparison, contextLine, daysBefore, daysLeft, every, isGiven, isOurs, offeredPlans, paidMonthly, planDate, planDay, planName, priceOf, theStore, TRIAL_FEATURES, type OfferedPlan } from '../../lib/plan';
+import { deviceWord, downloadLine, usePhone } from '../../lib/phone';
 import type { PlanDto, PlanKind } from '../../types';
 import type { ProReason } from '../../lib/plan';
 import type { ToastKind } from '../Toaster';
 import { ListGroup, PhoneButton, PhoneSwitch } from './Controls';
 import { CheckIcon, TickIcon } from './Icons';
-import { boughtSaid, PlanCard } from './ProSheet';
+import { PlanCard } from './ProSheet';
+import { usePurchase } from './Purchase';
 import { LayerScreen, PushedHeader, useInPlace } from './Screens';
 
 interface Props {
@@ -28,22 +29,37 @@ interface Props {
 // What was bought on Pro or Family; a plan the store did not name is taken for the yearly one, as Settings says it.
 const kindOf = (plan: PlanDto): PlanKind => plan.kind ?? (plan.tier === 'family' ? 'family' : 'yearly');
 
+// Why a plan paid for in this phone's store is not on.
+function waitsLine(waits: NonNullable<PlanDto['waits']>, storeAccount: string, device: string) {
+  switch (waits) {
+    case 'signIn': return `You have bought a plan, but this ${device} is not signed in to your Trovolve account. Sign in, and the plan is on.`;
+    case 'otherAccount': return `The plan bought with this ${storeAccount} belongs to another Trovolve account. To use it, sign out in Settings, then sign in to that account.`;
+    case 'account': return 'You have bought a plan, but Trovolve could not reach your account to turn it on. It tries again by itself.';
+  }
+}
+
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * The Subscription page, from the plan at the top of Settings. On the free plan: the removals left today, Free beside
  * Pro, and the plans to choose from. On a trial: the days left, when the reminder comes and when it renews. On Pro or
- * Family: the plan, when it renews and where it is billed, and the other plans to change to.
+ * Family: the plan, when it renews and where it is billed, and the other plans to change to where this phone's store
+ * sold it. The plan is the Trovolve account's, and signing in, where nobody is, brings it here.
  */
 export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onBought, onTerms, onPrivacy, onBack }: Props) {
-  const { words, ios } = usePhone();
+  const { words, ios, platform, tablet } = usePhone();
   const inPlace = useInPlace();
   const download = useAbout().data?.downloadUrl;
-  const store = plan.store ?? words.store;
+  const { store } = words;
+  // A plan bought in the other phones' store, or given, is changed elsewhere or not at all.
+  const ours = isOurs(plan);
   const plans = offeredPlans(plan, true);
   const current: PlanKind | undefined = plan.tier === 'family' || plan.tier === 'pro' ? kindOf(plan) : undefined;
   const [chosen, setChosen] = useState<PlanKind>(current ?? 'yearly');
-  const [busy, setBusy] = useState(false);
+  const account = useAccount().data;
+  const purchase = usePurchase({ notify, onBought });
+  const [asking, setBusy] = useState(false);
+  const busy = asking || purchase.busy;
   // The prices in product.json stand in until the store has priced the plans, so there is always one to choose.
   const selected: OfferedPlan = plans.find(p => p.kind === chosen) ?? plans[0];
 
@@ -51,61 +67,58 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onB
     setBusy(true);
     try { await run(); } catch (e) { notify(said(e), 'error'); } finally { setBusy(false); }
   }
-  const buy = (kind: PlanKind, switching: boolean) => act(async () => {
-    if (!forSale(plan)) { notify(NOT_FOR_SALE, 'info'); return; }
-    const result = await buyPlan(kind);
-    if (result.outcome === 'bought') {
-      notify(switching ? `You are now on the ${planName(kind)} plan.` : boughtSaid(kind), 'ok');
-      onBought?.();
-    }
-    else if (result.outcome === 'pending') notify('The purchase is waiting for approval. Pro turns on once it is approved.', 'info');
-  });
-  const restore = () => act(async () => {
-    const after = await restorePurchases();
-    if (after.tier !== 'free') notify('Purchases restored. Pro is on.', 'ok');
-    else notify(`Checked ${theStore(store)}. No earlier purchases found for this ${words.account}.`, 'info');
-  });
   const manage = () => act(manageSubscription);
 
   let body: React.ReactNode;
   let footer: React.ReactNode;
   const context = reason && contextLine({ reason }, plan);
-  const why = context && <p className="rounded-[16px] bg-amber-soft px-4 py-3 text-[14.5px] leading-[1.4]">{context}</p>;
+  const signedOut = account?.available && !account.email;
+  const why = (context || plan.waits) && (
+    <div className="flex flex-col gap-2.5 rounded-[16px] bg-amber-soft px-4 py-3 text-[14.5px] leading-[1.4]">
+      <p>{plan.waits ? waitsLine(plan.waits, words.account, deviceWord(platform, tablet)) : context}</p>
+      {plan.waits === 'signIn' && <PhoneButton disabled={busy} onClick={purchase.signIn}>Sign in</PhoneButton>}
+    </div>
+  );
   const links = (
     <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-[14px] font-semibold text-acc">
-      <button type="button" disabled={busy} onClick={() => void restore()} className="py-1 disabled:opacity-40">Restore purchases</button>
+      <button type="button" disabled={busy} onClick={purchase.restore} className="py-1 disabled:opacity-40">Restore purchases</button>
+      {signedOut && <button type="button" disabled={busy} onClick={purchase.signIn} className="py-1 disabled:opacity-40">Sign in</button>}
       <button type="button" onClick={onTerms} className="py-1">Terms</button>
       <button type="button" onClick={onPrivacy} className="py-1">Privacy policy</button>
     </div>
   );
-  // Tied to the store's account (Jamie, 2026-11-20); the computer has no store, and is Pro through a phone paired with it.
+  // Tied to the Trovolve account (#190), or in a build with none to the store's (Jamie, 2026-11-20); a computer paired with a phone on Pro has it too.
   const covers = (
     <p className="px-4 text-center text-[13px] leading-[1.45] text-t2">
-      One purchase covers Trovolve on every {ios ? 'iPhone and iPad' : 'phone and tablet'} signed in to the same {words.account}, and on the computers you pair with them. {downloadLine(download)}
+      One purchase covers Trovolve on every {account?.available ? 'phone, tablet and computer signed in to your Trovolve account' : `${ios ? 'iPhone and iPad' : 'phone and tablet'} signed in to the same ${words.account}`}, and on the computers you pair with them. {downloadLine(download)}
     </p>
+  );
+  // Undefined for a plan no store sold, which there is nowhere to change.
+  const elsewhere = plan.boughtIn && (
+    <p className="text-center text-[13px] leading-[1.45] text-t2">Bought in {theStore(plan.boughtIn)}. Change or cancel it there, on a device signed in to that store.</p>
   );
   if (plan.tier === 'free') {
     body = <FreePlan plan={plan} plans={plans} chosen={selected.kind} onChoose={setChosen} />;
     footer = (
       <>
-        <PhoneButton disabled={busy} onClick={() => void buy(selected.kind, false)}>{selected.button}</PhoneButton>
+        <PhoneButton disabled={busy} onClick={() => purchase.buy(plan, selected.kind)}>{selected.button}</PhoneButton>
         <p className="text-center text-[12.5px] leading-[1.4] text-t2">{selected.fine}</p>
       </>
     );
   } else if (plan.tier === 'trial') {
     body = <TrialPlan plan={plan} remind={remind} onRemind={onRemind} />;
-    footer = (
+    footer = !ours ? elsewhere : (
       <>
         <PhoneButton kind="secondary" disabled={busy} onClick={() => void manage()}>Manage in {store}</PhoneButton>
         <p className="text-center text-[12.5px] leading-[1.4] text-t2">To cancel, use Manage.{plan.until ? ` You keep Pro until ${planDay(plan.until)}.` : ''}</p>
       </>
     );
   } else {
-    const switching = selected.kind !== current;
-    body = <PaidPlan plan={plan} store={store} plans={plans} current={current} chosen={selected.kind} onChoose={setChosen} remind={remind} onRemind={onRemind} />;
-    footer = switching ? (
+    const switching = ours && selected.kind !== current;
+    body = <PaidPlan plan={plan} plans={plans} current={current} chosen={selected.kind} onChoose={setChosen} remind={remind} onRemind={onRemind} />;
+    footer = !ours ? elsewhere : switching ? (
       <>
-        <PhoneButton disabled={busy} onClick={() => void buy(selected.kind, true)}>Switch to {selected.name} for {selected.price}</PhoneButton>
+        <PhoneButton disabled={busy} onClick={() => purchase.buy(plan, selected.kind, `You are now on the ${planName(selected.kind)} plan.`)}>Switch to {selected.name} for {selected.price}</PhoneButton>
         <p className="text-center text-[12.5px] leading-[1.4] text-t2">The change is handled by {store}. Unused time on your current plan is credited.</p>
       </>
     ) : (
@@ -121,6 +134,7 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onB
   if (inPlace && plan.tier === 'free') {
     return (
       <LayerScreen label="Subscription" onBack={onBack}>
+        {purchase.screen}
         <PushedHeader title="Subscription" />
         <div className="flex flex-col gap-6 px-4 pb-6 pt-2">
           {why}
@@ -140,7 +154,8 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onB
   }
 
   return (
-    <LayerScreen label="Subscription" onBack={onBack} footer={footer}>
+    <LayerScreen label="Subscription" onBack={onBack} footer={footer} frozen={Boolean(purchase.screen)}>
+      {purchase.screen}
       <PushedHeader title="Subscription" onBack={inPlace ? undefined : onBack} />
       <div className="flex flex-col gap-6 px-4 pb-6 pt-2">
         {why}
@@ -284,16 +299,18 @@ function reminderAt(until: string | null, days: number) {
   return at > Date.now() ? new Date(at).toISOString() : undefined;
 }
 
-function PaidPlan({ plan, store, plans, current, chosen, onChoose, remind, onRemind }: PlansProps & { readonly plan: PlanDto; readonly store: string; readonly current?: PlanKind; readonly remind: boolean; onRemind(on: boolean): void }) {
+function PaidPlan({ plan, plans, current, chosen, onChoose, remind, onRemind }: PlansProps & { readonly plan: PlanDto; readonly current?: PlanKind; readonly remind: boolean; onRemind(on: boolean): void }) {
   const kind = kindOf(plan);
-  const price = priceOf(plan, kind);
+  const given = isGiven(plan);
+  // Another store's price is not this one's.
+  const price = isOurs(plan) ? priceOf(plan, kind) : undefined;
   const covers = plan.tier === 'family' ? 'Up to 6 people' : 'Phone, tablet and computer';
   const remindDays = paidMonthly(kind) ? plan.monthlyReminderDays : plan.yearlyReminderDays;
   const reminder = reminderAt(plan.until, remindDays);
   const rows: [string, string][] = [
     ...(plan.until ? [[plan.renews ? 'Renews' : 'Ends', planDate(plan.until)] as [string, string]] : []),
     ...(price ? [['Price', `${price} ${every(kind)}`] as [string, string]] : []),
-    ['Billed through', store], ['Covers', covers],
+    ...(plan.boughtIn ? [['Billed through', plan.boughtIn] as [string, string]] : []), ['Covers', covers],
   ];
   return (
     <>
@@ -301,7 +318,7 @@ function PaidPlan({ plan, store, plans, current, chosen, onChoose, remind, onRem
         <img src={appIconUrl} alt="" className="h-12 w-12 shrink-0 rounded-[12px]" />
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="text-[18px] font-semibold">{plan.tier === 'family' ? 'Trovolve Family' : 'Trovolve Pro'}</p>
-          <p className="text-[14px] text-t2">{planName(kind)} plan</p>
+          <p className="text-[14px] text-t2">{given ? 'With your Trovolve account' : `${planName(kind)} plan`}</p>
         </div>
         <span className="rounded-full bg-keep-soft px-2.5 py-[2px] text-[12.5px] font-semibold text-keep">Active</span>
       </div>
@@ -312,8 +329,8 @@ function PaidPlan({ plan, store, plans, current, chosen, onChoose, remind, onRem
           </div>
         ))}
       </dl>
-      <PhoneSwitch label={`Remind me ${daysBefore(remindDays)} before it ${plan.renews ? 'renews' : 'ends'}`} detail={reminder ? `A notification on ${planDay(reminder)}` : undefined} on={remind} onChange={onRemind} />
-      <PlanList header="Change plan" plans={plans} chosen={chosen} current={current} onChoose={onChoose} />
+      {plan.until && <PhoneSwitch label={`Remind me ${daysBefore(remindDays)} before it ${plan.renews ? 'renews' : 'ends'}`} detail={reminder ? `A notification on ${planDay(reminder)}` : undefined} on={remind} onChange={onRemind} />}
+      {isOurs(plan) && <PlanList header="Change plan" plans={plans} chosen={chosen} current={current} onChoose={onChoose} />}
     </>
   );
 }

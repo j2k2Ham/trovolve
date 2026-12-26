@@ -217,11 +217,23 @@ function Get-FreePort([int]$start,[int]$count){
 # Determine React port before launching Next.js to avoid its auto-increment log spam
 $reactPort = Get-FreePort -start $ReactBasePort -count $ReactPortScan
 
+# Signing in to a Trovolve account goes to Neon's development branch, whose addresses are in the accounts server's own
+# settings, which git ignores. Without them, or with another branch's, Trovolve shows no account.
+$accountArguments = @()
+$accountSettings = Join-Path $root (Join-Path 'Trovolve.Accounts' '.env.local')
+if(Test-Path $accountSettings){
+  $named = @{}
+  foreach($line in Get-Content $accountSettings){ if($line -match '^(NEON_\w+)="?([^"]*)"?\s*$'){ $named[$Matches[1]] = $Matches[2] } }
+  if($named.NEON_BRANCH -eq 'development'){
+    $accountArguments = @("--Accounts:AuthUrl=$($named.NEON_AUTH_BASE_URL)", "--Accounts:ServerUrl=https://$($named.NEON_BRANCH_ID)-accounts$($named.NEON_FUNCTION_HOST_SUFFIX)")
+  }
+}
+
 # The service answers the page's address only, so it is told which port the page was given.
 $serviceDll = Join-Path $serviceProject (Join-Path 'bin' (Join-Path 'Debug' (Join-Path 'net11.0' 'Trovolve.Server.dll')))
-$serviceProc = Start-ProcessLogged -Name 'SERVICE' -FileName 'dotnet' -WorkingDirectory $root -Color Yellow -Arguments @(
+$serviceProc = Start-ProcessLogged -Name 'SERVICE' -FileName 'dotnet' -WorkingDirectory $root -Color Yellow -Arguments (@(
   $serviceDll, '--urls', "http://localhost:$ServicePort",
-  "--Cors:Origins:0=http://localhost:$reactPort", "--Cors:Origins:1=http://127.0.0.1:$reactPort")
+  "--Cors:Origins:0=http://localhost:$reactPort", "--Cors:Origins:1=http://127.0.0.1:$reactPort") + $accountArguments)
 Wait-Showing 700
 if($serviceProc.HasExited){ Show-Output; throw "The service stopped as it started (code $($serviceProc.ExitCode))." }
 

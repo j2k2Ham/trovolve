@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Trovolve.Api.Http;
 using Trovolve.Application.Usage;
+using Trovolve.Application.Accounts;
 using Trovolve.Domain.Entities;
 using Trovolve.Application.Transfer;
 using Trovolve.Application.Vault;
@@ -77,6 +78,8 @@ public static class TrovolveApiServices
         s.AddSingleton(sp => new VaultEndpoints(sp.GetService<HiddenVault>()));
         // Only a phone backs up to locations.
         s.AddSingleton(sp => new LocationEndpoints(sp.GetService<BackupLocations>()));
+        // A program without what an account needs has none.
+        s.AddSingleton(sp => new AccountEndpoints(sp.GetService<AccountSignIn>()));
         // Only a phone has Trips.
         s.AddSingleton(sp => new TripEndpoints(sp.GetService<Trips>(), sp.GetService<PhoneBackup>(), sp.GetRequiredService<PhotoDtoMapper>()));
         // A phone sends and a computer receives: each program has the one half.
@@ -90,7 +93,7 @@ public static class TrovolveApiServices
             sp.GetRequiredService<RemovedEndpoints>(), sp.GetRequiredService<TransferEndpoints>(), sp.GetRequiredService<PlanEndpoints>(),
             sp.GetRequiredService<ScanFoundEndpoints>(), sp.GetRequiredService<PairingEndpoints>(), sp.GetRequiredService<BackupEndpoints>(), sp.GetRequiredService<SwipeEndpoints>(), sp.GetRequiredService<CategoryEndpoints>(),
             sp.GetRequiredService<CompressionEndpoints>(), sp.GetRequiredService<NoticeEndpoints>(), sp.GetRequiredService<YearEndpoints>(), sp.GetRequiredService<ViewerEndpoints>(),
-            sp.GetRequiredService<TripEndpoints>(), sp.GetRequiredService<FixEndpoints>(), sp.GetRequiredService<VaultEndpoints>(), sp.GetRequiredService<LocationEndpoints>(), sp.GetRequiredService<MapEndpoints>()));
+            sp.GetRequiredService<TripEndpoints>(), sp.GetRequiredService<FixEndpoints>(), sp.GetRequiredService<VaultEndpoints>(), sp.GetRequiredService<LocationEndpoints>(), sp.GetRequiredService<MapEndpoints>(), sp.GetRequiredService<AccountEndpoints>()));
         return s;
     }
 }

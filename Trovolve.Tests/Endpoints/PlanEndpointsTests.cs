@@ -101,6 +101,31 @@ public class PlanEndpointsTests
     }
 
     [Test]
+    public async Task With_Accounts_A_Plan_Is_Bought_Signed_In_And_The_Page_Is_Told_What_Waits(CancellationToken ct)
+    {
+        var server = new FakeAccountServer();
+        var api = new TestApi(s => s.AddSingleton<IAppStore>(_app).AddSingleton<IAccountServer>(server).AddSingleton<IAccountSecrets>(new MemoryAccountSecrets())
+            .AddSingleton<IPairingStore>(new MemoryPairs("0123456789abcdef0123456789abcdef")).AddSingleton(new Trovolve.Application.Accounts.AccountDeviceKind("phone", "iPhone")).AddSingleton<Trovolve.Application.Accounts.AccountSignIn>());
+        async Task<JsonElement> AskedAsync(string path, string? body = null) => (await api.SendAsync(Http.Post(path, body).FromClient(), ct)).Json();
+        const string yearly = "{\"kind\":\"yearly\"}";
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false, Proof: new("apple", "signed")));
+
+        var first = await AskedAsync("plan/buy", yearly);
+        await Assert.That((first.GetProperty("outcome").GetString(), first.GetProperty("plan").GetProperty("waits").GetString())).IsEqualTo(("signIn", "signIn"));
+        await AskedAsync("account/sign-in", "{\"email\":\"jo@example.com\",\"code\":\"123456\"}");
+        var other = await AskedAsync("plan/buy", yearly);
+        await Assert.That((other.GetProperty("outcome").GetString(), other.GetProperty("plan").GetProperty("waits").GetString())).IsEqualTo(("otherAccount", "otherAccount"));
+
+        server.Purchases["signed"] = new(new(PlanTier.Pro, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddYears(1)), "App Store");
+        var plan = await AskedAsync("plan/restore");
+        await Assert.That((plan.GetProperty("tier").GetString(), plan.GetProperty("boughtIn").GetString(), plan.GetProperty("waits").ValueKind)).IsEqualTo(("pro", "App Store", JsonValueKind.Null));
+
+        server.Fails = "opens";
+        var unreachable = await api.SendAsync(Http.Post("plan/buy", yearly).FromClient(), ct);
+        await Assert.That((unreachable.StatusCode, unreachable.Text())).IsEqualTo((HttpStatusCode.Conflict, "Trovolve could not reach your account. Check the internet connection, then try again."));
+    }
+
+    [Test]
     [Arguments("not json")]
     [Arguments("{\"kind\":\"weekly\"}")]
     [Arguments("{\"kind\":\"1\"}")]

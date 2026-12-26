@@ -13,7 +13,14 @@ public sealed record StoreProduct(string Id, string Price, decimal Amount, strin
 /// <param name="Expires">When it renews or runs out; null when it never does.</param>
 /// <param name="Trial">It is in its free trial.</param>
 /// <param name="Renews">It renews at <paramref name="Expires"/>; false once the person has cancelled, so that it ends then.</param>
-public sealed record StorePurchase(string ProductId, DateTimeOffset Bought, DateTimeOffset? Expires, bool Trial, bool Renews = true);
+/// <param name="Proof">What the account's server asks the store about it with; null when the store gives none.</param>
+public sealed record StorePurchase(string ProductId, DateTimeOffset Bought, DateTimeOffset? Expires, bool Trial, bool Renews = true, PurchaseProof? Proof = null);
+
+/// <summary>What proves a purchase to the account's server, which never takes an app's word for one.</summary>
+/// <param name="Store">The store, as the server calls it: "apple" or "google".</param>
+/// <param name="Text">Apple's signed transaction, or Google Play's purchase token.</param>
+/// <param name="Renewal">Apple's signed word on whether it renews; null when there is none.</param>
+public sealed record PurchaseProof(string Store, string Text, string? Renewal = null);
 
 /// <summary>How a purchase ended.</summary>
 public enum StoreAnswer
@@ -41,8 +48,11 @@ public interface IAppStore
     /// <summary>What the person has bought and still has.</summary>
     Task<IReadOnlyList<StorePurchase>> PurchasesAsync(CancellationToken ct);
 
-    /// <summary>Puts the store's own sheet for buying <paramref name="productId"/> in front of the person, and answers once it has gone.</summary>
-    Task<StoreAnswer> BuyAsync(string productId, CancellationToken ct);
+    /// <summary>
+    /// Puts the store's own sheet for buying <paramref name="productId"/> in front of the person, and answers once it has
+    /// gone. The store keeps with the purchase what <paramref name="account"/> is called; null where there are no accounts.
+    /// </summary>
+    Task<StoreAnswer> BuyAsync(string productId, string? account, CancellationToken ct);
 
     /// <summary>Asks the store again for what the person has bought, on this or any other device with the same account.</summary>
     Task RestoreAsync(CancellationToken ct);

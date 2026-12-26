@@ -199,6 +199,24 @@ internal sealed class MemoryPlanStore : IPlanStore
     }
     private Entitlement? _shared;
 
+    /// <summary>The account's plan as it was last kept.</summary>
+    public KeptAccountPlan? Account { get; private set; }
+
+    /// <inheritdoc />
+    public Task<KeptAccountPlan?> AccountPlanAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(Account);
+    }
+
+    /// <inheritdoc />
+    public Task KeepAccountPlanAsync(KeptAccountPlan? plan, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Account = plan;
+        return Task.CompletedTask;
+    }
+
     /// <inheritdoc />
     public Task<int> RemovedOnAsync(DateOnly day, CancellationToken ct)
     {

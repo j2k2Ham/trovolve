@@ -15,6 +15,8 @@ using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 
+using Trovolve.Application.Accounts;
+
 namespace Trovolve.Application;
 
 /// <summary>What Trovolve decides, registered once for every program: scanning, matching, Organize, changes and removal.</summary>
@@ -38,7 +40,11 @@ public static class TrovolveApplicationServices
         // registers DevMode on, before or after this, to offer plans for testing; every other build has it off.
         s.TryAddSingleton(DevMode.Off);
         s.AddSingleton(sp => new Subscription(sp.GetRequiredService<IPlanStore>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IAppStore>(), sp.GetRequiredService<ILogger<Subscription>>(),
-            sp.GetRequiredService<DevMode>()));
+            sp.GetRequiredService<DevMode>(),
+            // Where there are accounts the plan is the account's.
+            sp.GetService<AccountSignIn>() is { } account
+                ? new AccountPlan(account, sp.GetRequiredService<IPlanStore>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<AccountPlan>>(), sp.GetService<IAppStore>())
+                : null));
         s.AddSingleton<DailyRemovals>();
         s.AddSingleton<DailyBackups>();
         // The note asking for a backup is accepted once per person; a phone and its computer tell each other.

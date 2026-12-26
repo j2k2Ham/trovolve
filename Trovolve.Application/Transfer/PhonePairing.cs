@@ -170,7 +170,9 @@ public sealed class PhonePairing
 
     private async Task PairAsync(Stream connection, PairingTicket ticket, CancellationToken ct)
     {
-        await using var stream = new TimedConnection(connection, _clock);
+        // Closed here, once the goodbye is sent: left to the garbage collector it is cut off, maybe before the computer has read it.
+        await using var closing = connection;
+        var stream = new TimedConnection(connection, _clock);
         var linked = await Pairing.PhoneAsync(stream, new Device(await _pairs.SelfIdAsync(ct), _name), _pairs, AskAsync, ticket, ct);
         using var channel = linked.Channel;
         var paired = await channel.ReceiveAsync(ct, "paired");

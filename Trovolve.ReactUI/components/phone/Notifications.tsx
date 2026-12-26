@@ -4,7 +4,7 @@ import type { NoticeChange, NoticeStateDto, PlanDto } from '../../types';
 import { ListGroup } from './Controls';
 
 /** Said under Notifications while email and text wait for the service to send them. */
-export const BY_ACCOUNT = 'Email and text reminders come with a Trovolve account.';
+export const NOT_YET = 'Email and text reminders are not available yet.';
 
 /** How the reminder to swipe's time is said: "7:00 PM" by the phone's own clock. */
 export function timeSaid(at: string) {
@@ -54,7 +54,7 @@ export function NotificationsGroup({ state, plan, onChange }: Props) {
         )}
         <Reminder name="Low storage" detail="When less than 10% is free, at most once a week" on={state.lowStorage} onChange={on => onChange({ lowStorage: on })} />
       </ListGroup>
-      <p className="px-1 text-[13px] text-t2">{BY_ACCOUNT}</p>
+      <p className="px-1 text-[13px] text-t2">{NOT_YET}</p>
     </div>
   );
 }

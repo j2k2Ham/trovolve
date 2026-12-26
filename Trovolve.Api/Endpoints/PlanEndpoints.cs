@@ -72,12 +72,13 @@ internal sealed class PlanEndpoints
         var request = await req.ReadJsonAsync<PlanBuyRequest>(Json, ct);
         if (request is null || !Enum.TryParse<PlanKind>(request.Kind, ignoreCase: true, out var kind) || !string.Equals(kind.ToString(), request.Kind, StringComparison.OrdinalIgnoreCase))
             return await RefuseAsync(req, HttpStatusCode.BadRequest, "Choose a plan first.", ct);
-        StoreAnswer answer;
+        PlanPurchase answer;
         try { answer = await _subscription.BuyAsync(kind, ct); }
         catch (InvalidOperationException ex) { return await RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
+        catch (AccountException ex) { return await RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
         catch (StoreException ex) { return await RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
         var resp = req.CreateResponse();
-        await resp.WriteAsJsonAsync(new PlanBuyResultDto { Outcome = answer.ToString().ToLowerInvariant(), Plan = await DtoAsync(ct) }, ct);
+        await resp.WriteAsJsonAsync(new PlanBuyResultDto { Outcome = JsonNamingPolicy.CamelCase.ConvertName(answer.ToString()), Plan = await DtoAsync(ct) }, ct);
         return resp;
     }
 
@@ -125,9 +126,11 @@ internal sealed class PlanEndpoints
 
     private async Task<PlanDto> DtoAsync(CancellationToken ct)
     {
-        var plan = await _subscription.CurrentAsync(ct);
+        // Both may wait for the phone's store, and neither needs the other's answer.
+        var (standing, offering) = (StandingAsync(ct), _subscription.OffersAsync(ct));
+        await Task.WhenAll(standing, offering);
+        var (((plan, boughtIn, _), waits), offers) = (await standing, await offering);
         var today = await _removals.TodayAsync(ct);
-        var offers = await _subscription.OffersAsync(ct);
         var product = await _settings.GetAsync(ct);
         return new PlanDto
         {
@@ -138,6 +141,8 @@ internal sealed class PlanEndpoints
             Renews = plan.Renews,
             SharedBy = plan.SharedBy,
             Store = _subscription.StoreName,
+            BoughtIn = boughtIn,
+            Waits = waits == PlanWaits.No ? null : JsonNamingPolicy.CamelCase.ConvertName(waits.ToString()),
             RemovalsPerDay = today.PerDay,
             BackupsPerDay = (await _backups.TodayAsync(ct)).PerDay,
             TrialReminderDays = product.TrialReminderDays,
@@ -149,6 +154,13 @@ internal sealed class PlanEndpoints
             ListPrices = [.. product.Prices.Listed.Select(p => new PlanOfferDto { Kind = Name(p.Kind), Price = p.Price.ToString("$0.00", CultureInfo.InvariantCulture), Amount = p.Price, Currency = "USD" })],
             TestPlan = await _subscription.TestPlanAsync(ct) is { } test ? JsonNamingPolicy.CamelCase.ConvertName(test.ToString()) : null,
         };
+    }
+
+    /// <summary>The plan, and why what was bought is not on.</summary>
+    private async Task<(PlanNow Now, PlanWaits Waits)> StandingAsync(CancellationToken ct)
+    {
+        var now = await _subscription.NowAsync(ct);
+        return (now, await _subscription.WaitsAsync(now, ct));
     }
 
     // As the page names it: "yearly", "familyMonthly".

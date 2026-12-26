@@ -58,6 +58,12 @@
     <!-- Shown under About: what this app ships that others made (node tools/notices.mjs writes it). -->
     <EmbeddedResource Include="..\notices\android.txt" LogicalName="Trovolve.ThirdPartyNotices.txt" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The servers people's accounts are on (AccountOptions.BuiltIn): named only by a build made to try accounts, as in
+         -p:TrovolveAccountsAuthUrl=… -p:TrovolveAccountsServerUrl=…; without them the app shows no account. -->
+    <AssemblyMetadata Include="Accounts:AuthUrl" Value="$(TrovolveAccountsAuthUrl)" Condition="'$(TrovolveAccountsAuthUrl)' != ''" />
+    <AssemblyMetadata Include="Accounts:ServerUrl" Value="$(TrovolveAccountsServerUrl)" Condition="'$(TrovolveAccountsServerUrl)' != ''" />
+  </ItemGroup>
   <Target Name="RequireThePage" BeforeTargets="Build" Condition="!Exists('$(TrovolvePage)\index.html')">
     <Error Text="Build the page first: in Trovolve.ReactUI, run npm ci, then npm run build with NEXT_PUBLIC_API_BASE set to /api." />
   </Target>
