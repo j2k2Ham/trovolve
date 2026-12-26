@@ -279,4 +279,20 @@ public sealed class LiteDbPhotoRepositoryTests
             await Assert.That((kept.IsKept, string.Join(",", kept.Categories))).IsEqualTo((false, "Nature"));
         }
     }
+
+    [Test]
+    public async Task What_An_IPhone_Wrote_Of_A_Capture_Is_Read_Back_And_Goes_With_It_When_It_Is_Moved(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        Photo photo = TestPhotos.Make("IMG_0001.JPG"), bare = TestPhotos.Make("IMG_0002.JPG"), other = TestPhotos.Make("DSC_0003.JPG");
+        photo.Details = new CaptureDetails("7A1C", 32, 6, "00FF", 3, 4032, 3024, "27.2.1");
+        bare.Details = new CaptureDetails(null, null, null, null, null, null, null, null);
+        await db.Photos().SaveAllAsync([photo, bare, other], ct);
+
+        var back = await db.Photos().GetAsync(photo.Id, ct);
+        await Assert.That(back!.Details).IsEqualTo(photo.Details);
+        await Assert.That(back.MovedTo(Path.Combine(Path.GetTempPath(), "Trips", "IMG_0001.JPG")).Details).IsEqualTo(photo.Details);
+        await Assert.That((await db.Photos().GetAsync(other.Id, ct))!.Details).IsNull();
+        await Assert.That((await db.Photos().GetAsync(bare.Id, ct))!.Details).IsEqualTo(bare.Details);
+    }
 }

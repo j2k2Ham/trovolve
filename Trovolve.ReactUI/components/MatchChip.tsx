@@ -5,6 +5,7 @@ import { matchLabel } from '../lib/format';
 const tone: Record<MatchKind | 'keeping', string> = {
   identical: 'bg-ident-bg text-ident',
   samePicture: 'bg-same-bg text-same',
+  byDetails: 'bg-same-bg text-same',
   similar: 'bg-amber-bg text-amber',
   keeping: 'bg-keep-bg text-keep',
 };

@@ -126,6 +126,7 @@ public class WindowsPictureDecoderTests
         hevc.Missing = SystemPart.HevcVideoExtensions;
         var waits = await Assert.ThrowsExactlyAsync<WaitingPictureException>(() => decoder.DecodeAsync(file, PictureFormat.Heic, ct));
         await Assert.That(waits!.InnerException).IsTypeOf<UnreadableImageException>();
+        await Assert.That(waits.IsLookedThrough).IsFalse();
         // Anything but a HEIC never waits for it, nor one Windows reads after all.
         await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => decoder.DecodeAsync([1], PictureFormat.WebP, ct));
         await Assert.That((await new WindowsPictureDecoder(hevc, new StandInWic()).DecodeAsync(file, PictureFormat.Heic, ct)).ReadBy).IsEqualTo("Windows, its own HEIF");

@@ -50,7 +50,7 @@ To read the photos an iPhone saves as HEIC, Microsoft's HEVC Video Extensions: a
 
 ### Why can {{name}} not read the photos from my iPhone on Windows?
 
-iPhones save photos as HEIC, which Windows reads only with Microsoft's HEVC Video Extensions. Many newer PCs have the extension already; where one does not, the Microsoft Store sells it for $0.99. Until it is installed those photos wait: Clean up says how many, with a button that opens the Store, and exact copies of them are still found. Once it is installed, choose **Read them now** in Clean up: only those photos are read, not your whole library. If Clean up says the extension is installed and asks you to open {{name}} again, close it and open it once more.
+iPhones save photos as HEIC, which Windows reads only with Microsoft's HEVC Video Extensions. Many newer PCs have the extension already; where one does not, the Microsoft Store sells it for $0.99. Until it is installed those photos wait: Clean up says how many, with a button that opens the Store, and exact copies of them are still found, as are JPEGs an iPhone made from them; the HEIC is then the one that stays. Once it is installed, choose **Read them now** in Clean up: only those photos are read, not your whole library. If Clean up says the extension is installed and asks you to open {{name}} again, close it and open it once more.
 
 A Windows edition with N in its name needs its Media Feature Pack first, from Windows Settings, under Optional features. A few HEIC pictures, such as one with see-through parts, need HEIF Image Extensions too, which are free; after installing them, tick **Start over** before you scan. A Mac reads HEIC as it is.
 

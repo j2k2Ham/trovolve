@@ -1,0 +1,41 @@
+using Trovolve.Domain.Services;
+using Trovolve.Infrastructure.Imaging;
+
+namespace Trovolve.Tests;
+
+/// <summary>
+/// Measures pictures with Magick.NET, but for those a test says are HEIC, which wait as on a device with no HEVC decoder.
+/// Such a file need not be a HEIC: what it holds is read for its details only.
+/// </summary>
+internal sealed class WaitingAnalyzer : IImageAnalyzer
+{
+    private readonly PictureAnalyzer _pictures = MagickPictureDecoder.Analyzer;
+
+    /// <summary>The files that are HEIC, whole.</summary>
+    public List<byte[]> Heic { get; } = [];
+
+    /// <summary>Whether they were looked through for damage, as all but those left to Windows are.</summary>
+    public bool LooksThrough { get; set; } = true;
+
+    /// <summary>Whether they are HDR photos.</summary>
+    public bool IsHdr { get; set; }
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<string> DecoderNames => _pictures.DecoderNames;
+
+    /// <inheritdoc />
+    public SystemPart? Missing => Heic.Count > 0 ? SystemPart.HevcVideoExtensions : null;
+
+    /// <inheritdoc />
+    public async Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct)
+    {
+        var file = new MemoryStream();
+        await imageStream.CopyToAsync(file, ct);
+        if (Heic.Any(h => h.AsSpan().SequenceEqual(file.ToArray()))) throw new WaitingPictureException(SystemPart.HevcVideoExtensions) { IsLookedThrough = LooksThrough, IsHdr = IsHdr };
+        file.Position = 0;
+        return await _pictures.AnalyzeAsync(file, ct);
+    }
+
+    /// <inheritdoc />
+    public Task<byte[]> RenderJpegAsync(Stream imageStream, int maxEdge, CancellationToken ct) => _pictures.RenderJpegAsync(imageStream, maxEdge, ct);
+}

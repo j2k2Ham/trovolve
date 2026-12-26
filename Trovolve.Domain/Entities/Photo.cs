@@ -57,6 +57,8 @@ public class Photo
     public DateTime? TakenOn { get; set; }
     /// <summary>The camera or phone that took it, as the file records it.</summary>
     public string? CameraModel { get; set; }
+    /// <summary>What an iPhone or iPad wrote of the capture, for telling a HEIC that waits and its JPEG as one; null for a picture from anything else, and a video.</summary>
+    public CaptureDetails? Details { get; set; }
     /// <summary>Where it was taken: degrees north, negative for south.</summary>
     public double? Latitude { get; set; }
     /// <summary>Where it was taken: degrees east, negative for west.</summary>
@@ -138,6 +140,7 @@ public class Photo
             DurationSeconds = DurationSeconds,
             TakenOn = TakenOn,
             CameraModel = CameraModel,
+            Details = Details,
             Latitude = Latitude,
             Longitude = Longitude,
             Set = Set,

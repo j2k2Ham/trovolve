@@ -17,7 +17,7 @@ public class ScanExecutionService : IScanExecutionService
     /// Raised whenever a scan starts recording something new about a file. Records written by an earlier
     /// version are read again rather than trusted as "unchanged".
     /// </summary>
-    public const int AnalysisVersion = 5;
+    public const int AnalysisVersion = 6;
 
     /// <summary>
     /// Whether a record is out of date, so that the next scan reads its file again: an earlier version of the scan wrote it,
@@ -31,7 +31,7 @@ public class ScanExecutionService : IScanExecutionService
             || (record.Waiting is not null && analyzer.Missing is null);
 
     /// <summary>
-    /// How pictures are read here now, "5 Windows": the version of the scan's measures and the decoder's names. It changes
+    /// How pictures are read here now, "6 Windows": the version of the scan's measures and the decoder's names. It changes
     /// whenever records go out of date, so that the page says so once for each change.
     /// </summary>
     public static string ReadsAs(IImageAnalyzer analyzer) => $"{AnalysisVersion} {string.Join(", ", analyzer.DecoderNames)}";
@@ -284,8 +284,8 @@ public class ScanExecutionService : IScanExecutionService
             await turn.WaitAsync(ct);
             try
             {
-                await MeasureAsync(photo, stream, run, ct);
-                await RecordAsync(photo, stream, inLibrary, run, ct);
+                var mayBeDamaged = await MeasureAsync(photo, stream, run, ct);
+                await RecordAsync(photo, stream, inLibrary, mayBeDamaged, run, ct);
             }
             finally
             {
@@ -293,17 +293,18 @@ public class ScanExecutionService : IScanExecutionService
             }
             return;
         }
-        await RecordAsync(photo, stream, inLibrary, run, ct);
+        await RecordAsync(photo, stream, inLibrary, mayBeDamaged: false, run, ct);
     }
 
-    // The picture's measures and its preview: an identical file's when one was read already, else its own, decoded.
-    private async Task MeasureAsync(Photo photo, Stream stream, Run run, CancellationToken ct)
+    // The picture's measures and its preview: an identical file's when one was read already, else its own, decoded. Says
+    // whether the picture waits and may be damaged for all that is known of it.
+    private async Task<bool> MeasureAsync(Photo photo, Stream stream, Run run, CancellationToken ct)
     {
         if (await MeasuredAlreadyAsync(photo.ContentHash!, run, ct) is { } identical)
         {
             photo.TakeMeasuresOf(identical);
             Interlocked.Increment(ref run.Analyzed);
-            return;
+            return false;
         }
         try
         {
@@ -326,8 +327,10 @@ public class ScanExecutionService : IScanExecutionService
         catch (WaitingPictureException ex)
         {
             photo.Waiting = ex.Reason;
+            photo.IsHdr = ex.IsHdr;
             photo.Format = nameof(PictureFormat.Heic).ToUpperInvariant();
             Interlocked.Increment(ref run.Waiting);
+            return !ex.IsLookedThrough;
         }
         // A picture its decoder could not make sense of, or a preview the disk would not keep.
         catch (Exception ex) when (ex is UnreadableImageException or IOException or UnauthorizedAccessException)
@@ -336,6 +339,7 @@ public class ScanExecutionService : IScanExecutionService
             Interlocked.Increment(ref run.Unreadable);
             _log?.Log(run.InstanceId, "Warn", $"Could not decode {photo.SourcePath}: {ex.Message}");
         }
+        return false;
     }
 
     // Whether a phone that labels pictures has labelled this one; elsewhere nothing is to be labelled.
@@ -360,10 +364,12 @@ public class ScanExecutionService : IScanExecutionService
         }
     }
 
-    private async Task RecordAsync(Photo photo, Stream stream, MediaDetails? inLibrary, Run run, CancellationToken ct)
+    private async Task RecordAsync(Photo photo, Stream stream, MediaDetails? inLibrary, bool mayBeDamaged, Run run, CancellationToken ct)
     {
         stream.Position = 0;
         await _meta.ExtractAsync(photo, stream, ct);
+        // Matched by its details it would be the one that stays, and the JPEG that goes may be the only good one.
+        if (mayBeDamaged) photo.Details = null;
         // The library pairs a Live Photo's picture and video by its own id, where their files each name another: a
         // video recorded from the library and its picture read from its file must name the same.
         if (inLibrary is not null) photo.LivePhotoId = inLibrary.LivePhotoId;

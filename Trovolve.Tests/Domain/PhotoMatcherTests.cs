@@ -1,4 +1,6 @@
+using Trovolve.Domain.Entities;
 using Trovolve.Domain.Matching;
+using Trovolve.Domain.ValueObjects;
 using static Trovolve.Tests.TestPhotos;
 
 namespace Trovolve.Tests.Domain;
@@ -319,5 +321,105 @@ public class PhotoMatcherTests
         var other = Make("a.JPG", taken: Shot, readBy: readBy, version: version);
         await Assert.That(PhotoMatcher.Compare(one, other) is not null).IsEqualTo(compared);
         await Assert.That(PhotoMatcher.Compare(other, one) is not null).IsEqualTo(compared);
+    }
+
+    // ---- a HEIC this device cannot read, and the JPEG made from it
+
+    [Test]
+    public async Task A_Jpeg_Is_Known_To_Be_Made_From_A_Heic_That_Waits_By_Their_Identifier_Or_Their_Moment(CancellationToken ct)
+    {
+        var (heic, jpeg) = Converted();
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, jpeg)).IsTrue();
+        // One identifier is enough, whatever became of the time.
+        jpeg.TakenOn = null;
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, jpeg)).IsTrue();
+
+        // A panorama has no identifier: the moment stands for it, and only one known to a part of a second.
+        var (panorama, itsJpeg) = Converted("IMG_0002", Details(id: null, customRendered: 6, editRecord: null));
+        await Assert.That(PhotoMatcher.IsMadeFrom(panorama, itsJpeg)).IsTrue();
+        itsJpeg.TakenOn = Shot.AddMilliseconds(1);
+        await Assert.That(PhotoMatcher.IsMadeFrom(panorama, itsJpeg)).IsFalse();
+        panorama.TakenOn = itsJpeg.TakenOn = Shot.AddMilliseconds(-Shot.Millisecond);
+        await Assert.That(PhotoMatcher.IsMadeFrom(panorama, itsJpeg)).IsFalse();
+        panorama.TakenOn = Shot;
+        itsJpeg.TakenOn = null;
+        await Assert.That(PhotoMatcher.IsMadeFrom(panorama, itsJpeg)).IsFalse();
+        panorama.TakenOn = null;
+        await Assert.That(PhotoMatcher.IsMadeFrom(panorama, itsJpeg)).IsFalse();
+    }
+
+    /// <summary>What an edit, or another capture, changes of a photo's details, one at a time.</summary>
+    public static IEnumerable<Func<(string What, CaptureDetails? Changed)>> OtherDetails()
+    {
+        var details = Details(sceneFlags: 0, customRendered: 2);
+        yield return () => ("another capture's identifier", details with { PhotoIdentifier = "9F00" });
+        yield return () => ("an identifier lost", details with { PhotoIdentifier = null });
+        yield return () => ("Apple's flags", details with { SceneFlags = 32 });
+        yield return () => ("Apple's flags lost", details with { SceneFlags = null });
+        yield return () => ("how it was made", details with { CustomRendered = 1 });
+        yield return () => ("iOS 27's record", details with { EditRecord = "edited" });
+        yield return () => ("iOS 27's record lost", details with { EditRecord = null });
+        yield return () => ("its turn", details with { Orientation = 6 });
+        yield return () => ("its width", details with { Width = 3024 });
+        yield return () => ("its height", details with { Height = 4032 });
+        yield return () => ("the program that saved it", details with { Software = "Photo Editor" });
+        yield return () => ("all of them lost", null);
+    }
+
+    [Test]
+    [MethodDataSource(nameof(OtherDetails))]
+    public async Task A_Jpeg_Whose_Details_Say_Anything_Else_Is_Not_Taken_For_One_Made_From_It(string what, CaptureDetails? changed, CancellationToken ct)
+    {
+        var (heic, jpeg) = Converted(details: Details(sceneFlags: 0, customRendered: 2));
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, jpeg)).IsTrue();
+        jpeg.Details = changed;
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, jpeg)).IsFalse().Because(what);
+    }
+
+    [Test]
+    [Arguments(0, null, null, true)]
+    [Arguments(null, 6, null, true)]
+    [Arguments(null, null, "unedited", true)]
+    [Arguments(null, null, null, false)] // an edit would look just like the photo it was made from
+    public async Task A_Jpeg_Is_Matched_By_Its_Details_Only_Where_They_Would_Show_An_Edit(int? sceneFlags, int? customRendered, string? editRecord, bool matched, CancellationToken ct)
+    {
+        var (heic, jpeg) = Converted(details: Details(sceneFlags: sceneFlags, customRendered: customRendered, editRecord: editRecord));
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, jpeg)).IsEqualTo(matched);
+    }
+
+    [Test]
+    public async Task Only_A_Heic_That_Waits_And_A_Jpeg_Of_Its_Shape_Are_Matched_By_Their_Details(CancellationToken ct)
+    {
+        var (heic, jpeg) = Converted();
+        // Read, its pixels decide; and nothing but a JPEG is made from it.
+        var read = Make("IMG_0001.HEIC", taken: Shot);
+        read.Details = heic.Details;
+        await Assert.That(PhotoMatcher.IsMadeFrom(read, jpeg)).IsFalse();
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, read)).IsFalse();
+        // Cropped by a program that left the details as they were.
+        var cropped = Make("IMG_0001 crop.JPG", taken: Shot, format: "JPEG", width: 3000, height: 3000);
+        cropped.Details = heic.Details;
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, cropped)).IsFalse();
+        // An edited version by its name, whatever its details say; its own JPEG is a copy of it.
+        var edited = Make("IMG_E0001.JPG", taken: Shot, format: "JPEG");
+        edited.Details = heic.Details;
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, edited)).IsFalse();
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic.MovedTo(Path.Combine("photos", "IMG_E0001.HEIC")), edited)).IsTrue();
+        // Made smaller by a program that left the details as they were: the JPEG is then the better of the two.
+        (heic.Width, heic.Height) = (jpeg.Width / 2, jpeg.Height / 2);
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, jpeg)).IsFalse();
+        (heic.Width, heic.Height, jpeg.Width, jpeg.Height) = (jpeg.Width, jpeg.Height, heic.Width, heic.Height);
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, jpeg)).IsTrue();
+        // One whose file does not say how large it is.
+        heic.Width = heic.Height = 0;
+        await Assert.That(PhotoMatcher.IsMadeFrom(heic, jpeg)).IsFalse();
+        // An HDR photo, whose ordinary copy is matched by its pixels alone.
+        var (hdr, ordinary) = Converted("IMG_0004");
+        hdr.IsHdr = true;
+        await Assert.That(PhotoMatcher.IsMadeFrom(hdr, ordinary)).IsFalse();
+        // Two from anything but an iPhone, which say nothing of themselves.
+        var (camera, itsJpeg) = Converted("DSC_0001");
+        camera.Details = itsJpeg.Details = null;
+        await Assert.That(PhotoMatcher.IsMadeFrom(camera, itsJpeg)).IsFalse();
     }
 }

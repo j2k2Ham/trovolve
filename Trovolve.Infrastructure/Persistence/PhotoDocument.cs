@@ -52,6 +52,8 @@ internal sealed class PhotoDocument
     public long? TakenOnTicks { get; set; }
     /// <summary>The camera or phone that took it.</summary>
     public string? CameraModel { get; set; }
+    /// <summary>What an iPhone wrote of the capture; null for a picture from anything else.</summary>
+    public CaptureDocument? Details { get; set; }
     /// <summary>Where it was taken: degrees north.</summary>
     public double? Latitude { get; set; }
     /// <summary>Where it was taken: degrees east.</summary>
@@ -96,6 +98,7 @@ internal sealed class PhotoDocument
         DurationSeconds = p.DurationSeconds,
         TakenOnTicks = p.TakenOn?.Ticks,
         CameraModel = p.CameraModel,
+        Details = p.Details is { } d ? CaptureDocument.From(d) : null,
         Latitude = p.Latitude,
         Longitude = p.Longitude,
         Set = (int)p.Set,
@@ -134,6 +137,7 @@ internal sealed class PhotoDocument
             // Capture time is the wall-clock time where the picture was taken, so it carries no zone.
             TakenOn = TakenOnTicks is { } t ? new DateTime(t, DateTimeKind.Unspecified) : null,
             CameraModel = CameraModel,
+            Details = Details?.ToValue(),
             Latitude = Latitude,
             Longitude = Longitude,
             Set = (PhotoSet)Set,
@@ -146,4 +150,41 @@ internal sealed class PhotoDocument
         entity.LoadCategories(Categories);
         return entity;
     }
+}
+
+/// <summary>What an iPhone wrote of a capture, as the database holds it with the photo's record.</summary>
+internal sealed class CaptureDocument
+{
+    /// <summary>The capture's own identifier.</summary>
+    public string? PhotoIdentifier { get; set; }
+    /// <summary>Apple's flags.</summary>
+    public int? SceneFlags { get; set; }
+    /// <summary>EXIF's word on how the picture was made.</summary>
+    public int? CustomRendered { get; set; }
+    /// <summary>Tells apart what Apple's own record says of the picture.</summary>
+    public string? EditRecord { get; set; }
+    /// <summary>How the picture is turned to be shown.</summary>
+    public int? Orientation { get; set; }
+    /// <summary>Width as EXIF records it.</summary>
+    public int? Width { get; set; }
+    /// <summary>Height as EXIF records it.</summary>
+    public int? Height { get; set; }
+    /// <summary>What wrote the file last.</summary>
+    public string? Software { get; set; }
+
+    /// <summary>The details as the database holds them.</summary>
+    public static CaptureDocument From(CaptureDetails d) => new()
+    {
+        PhotoIdentifier = d.PhotoIdentifier,
+        SceneFlags = d.SceneFlags,
+        CustomRendered = d.CustomRendered,
+        EditRecord = d.EditRecord,
+        Orientation = d.Orientation,
+        Width = d.Width,
+        Height = d.Height,
+        Software = d.Software,
+    };
+
+    /// <summary>The details as the rest of Trovolve knows them.</summary>
+    public CaptureDetails ToValue() => new(PhotoIdentifier, SceneFlags, CustomRendered, EditRecord, Orientation, Width, Height, Software);
 }

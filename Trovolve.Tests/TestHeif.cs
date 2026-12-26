@@ -49,8 +49,8 @@ internal sealed class TestHeif
     public bool InPieces { get; set; }
     /// <summary>Whether the last property of the photo and of its tiles must be understood.</summary>
     public bool Essential { get; set; } = true;
-    /// <summary>The coded picture of a tile, by its number from nought.</summary>
-    public Func<int, byte[]> Coded { get; set; } = tile => [(byte)tile];
+    /// <summary>The coded picture of a tile, by its number from nought: never a nought alone, which no coded picture is.</summary>
+    public Func<int, byte[]> Coded { get; set; } = tile => [(byte)(tile + 1)];
 
     /// <summary>A box with this name and content.</summary>
     public static byte[] Box(string name, params byte[][] content)

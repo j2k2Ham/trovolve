@@ -158,6 +158,7 @@ export function groupSummary(group: DuplicateGroupDto, mode: GroupMode): { text:
 export const matchLabel: Record<MatchKind, string> = {
   identical: 'Identical file',
   samePicture: 'Same picture',
+  byDetails: 'Matched by details',
   similar: 'Similar',
 };
 
@@ -165,5 +166,6 @@ export const matchLabel: Record<MatchKind, string> = {
 export const matchMeaning: Record<MatchKind, string> = {
   identical: 'Byte-for-byte the same file.',
   samePicture: 'The same shot converted, resized or re-compressed.',
+  byDetails: 'The HEIC has not been read here, so the two were matched by what the files say of themselves.',
   similar: 'A burst frame or an edited version. Never removed along with the duplicates.',
 };

@@ -30,7 +30,7 @@ export interface PhotoDto {
 export type WaitingReason = 'hevc';
 
 /** How sure the match between a photo and the one kept is. */
-export type MatchKind = 'identical' | 'samePicture' | 'similar';
+export type MatchKind = 'identical' | 'samePicture' | 'byDetails' | 'similar';
 
 /** A photo matched against the one a group keeps. */
 export interface GroupMemberDto {
@@ -134,7 +134,7 @@ export interface ScanStatusDto {
   picturesToReadAgain: number;
   /** Videos among them whose record is out of date. */
   videosToReadAgain: number;
-  /** How pictures are read now, "4 Windows", which changes whenever records go out of date. */
+  /** How pictures are read now, "5 Windows", which changes whenever records go out of date. */
   readsAs: string;
   /** The pictures this device could not read, by why. */
   waiting: WaitingPicturesDto[];

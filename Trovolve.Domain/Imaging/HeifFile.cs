@@ -125,6 +125,9 @@ public sealed class HeifFile
     private const int MostDescribed = 16 << 20, MostTold = 0xFFFF;
     // How far a photo may be from the coded picture under it: a photo of one made of tiles is three.
     private const int MostUnder = 4;
+
+    // More noughts after a part than any writer fills it out with: Android's makes each a round number of bytes.
+    private const int MostPadding = 64;
     // Longer than the name of any picture beside a photo that is looked for.
     private const int LongestName = 64;
 
@@ -293,7 +296,7 @@ public sealed class HeifFile
     }
 
     /// <summary>A coded picture as a decoder takes it: each of its parts after a start code, in place of its length.</summary>
-    /// <exception cref="InvalidDataException">A part is longer than what is left of the picture.</exception>
+    /// <exception cref="InvalidDataException">A part is longer than what is left of the picture, or is none that HEVC can hold.</exception>
     internal static byte[] WithStartCodes(HeifTile tile)
     {
         var coded = tile.Pieces.Count == 1 ? tile.Pieces[0].Span : tile.Pieces.SelectMany(p => p.ToArray()).ToArray();
@@ -304,11 +307,26 @@ public sealed class HeifFile
             long size = 0;
             for (var i = 0; i < length; i++) size = size << 8 | (i < coded.Length ? coded[i] : 0L);
             if (length + size > coded.Length) throw new InvalidDataException("A part of the photo is cut short.");
+            var part = coded.Slice(length, (int)size);
+            if (!IsWritten(part)) throw new InvalidDataException("A part of the photo was never written, or was written over.");
             parts.Write([0, 0, 0, 1]);
-            parts.Write(coded.Slice(length, (int)size));
+            parts.Write(part);
             coded = coded[(length + (int)size)..];
         }
         return parts.ToArray();
+    }
+
+    // A copy cut off part way can have the file's whole length, with noughts for what never came. HEVC has no part of
+    // nothing, and never two noughts with less than a 3 after them, which it keeps for where a part starts.
+    private static bool IsWritten(ReadOnlySpan<byte> part)
+    {
+        var written = part.TrimEnd((byte)0);
+        if (written.IsEmpty || part.Length - written.Length > MostPadding) return false;
+        ReadOnlySpan<byte> noughts = [0, 0];
+        // What is written ends in no nought, so there is always something after two of them.
+        for (int at; (at = written.IndexOf(noughts)) >= 0; written = written[(at + 2)..])
+            if (written[at + 2] < 3) return false;
+        return true;
     }
 
     private static void CheckSize(long width, long height, int largestEdge)

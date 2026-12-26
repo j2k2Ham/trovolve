@@ -10,13 +10,17 @@ type Needs = 'hevcVideoExtensions' | 'mediaFeaturePack' | 'trovolveOpenedAgain' 
 
 /**
  * Stands in for a Windows without HEVC Video Extensions, as the computer running the tests may have it, or be a Mac:
- * the program's own answers, with these files said to wait.
+ * the program's own answers, with these files said to wait, and what was matched with one that stays said to be
+ * matched by its details, as nothing else could have.
  */
 async function withoutHevc(page: Page, names: readonly string[], needs: () => Needs = () => 'hevcVideoExtensions') {
   const wait = (said: unknown): unknown => {
     if (Array.isArray(said)) return said.map(wait);
     if (said === null || typeof said !== 'object') return said;
     const all = Object.fromEntries(Object.entries(said).map(([key, value]) => [key, wait(value)]));
+    const { keeper, members } = all as { keeper?: { fileName: string }; members?: { photo: { fileName: string } }[] };
+    if (keeper && members && needs() && names.includes(keeper.fileName))
+      return { ...all, members: members.map(m => (names.includes(m.photo.fileName) ? m : { ...m, match: 'byDetails', keeperReason: "The camera's own HEIC, rather than a JPEG made from it" })) };
     return 'waiting' in all && names.includes(String(all.fileName ?? all.name)) ? { ...all, waiting: needs() && 'hevc' } : all;
   };
   await page.route(url => /\/api\/(scan\/groups|organize\/(files|plan))$/.test(url.pathname), async route => {
@@ -58,6 +62,35 @@ test.describe('iPhone photos Windows cannot read yet', () => {
     await question(page).getByRole('button', { name: 'Delete 1 file' }).click();
     await expect(message(page, /^Moved 1 duplicate/)).toBeVisible();
     expect(photoFiles(photos)).toHaveLength(1);
+  });
+
+  test('a JPEG made from one is matched with it by their details, the question and the message name both, and Undo brings it back', async ({ page, photos, service }) => {
+    // The best of the two as this computer reads them, so that the one that stays here is the one that stays on such a Windows.
+    photos.picture('Phone/IMG_0001.HEIC', { seed: 1, quality: 98, width: 1280, height: 960 });
+    photos.picture('Backup/IMG_0001.JPG', { seed: 1, quality: 92, width: 1280, height: 960 });
+    const before = photoFiles(photos);
+    await service.scan(photos.root);
+    await withoutHevc(page, ['IMG_0001.HEIC']);
+    await page.goto('/');
+
+    const review = page.getByRole('region', { name: 'Review' });
+    await expect(review.getByText('Matched by details').first()).toBeVisible();
+    await expect(review.getByText("The camera's own HEIC, rather than a JPEG made from it")).toBeVisible();
+    await accessible(page, 'A review of a JPEG matched by its details');
+    await review.getByRole('button', { name: 'Compare IMG_0001.JPG' }).first().click();
+    const compare = page.getByRole('dialog', { name: /^Compare IMG_0001\.JPG/ });
+    await expect(compare.getByText('The HEIC has not been read here, so the two were matched by what the files say of themselves.')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await review.getByRole('button', { name: /^Delete this duplicate/ }).click();
+    await expect(question(page)).toContainText('IMG_0001.JPG');
+    await expect(question(page)).toContainText('IMG_0001.HEIC');
+    await question(page).getByRole('button', { name: /^Delete/ }).click();
+    await expect(message(page, /IMG_0001\.JPG.*IMG_0001\.HEIC/)).toBeVisible();
+    expect(photoFiles(photos)).toEqual(['Phone/IMG_0001.HEIC']);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(() => photoFiles(photos)).toEqual(before);
+    await expect(review.getByText('Matched by details').first()).toBeVisible();
   });
 
   test('on an N edition Clean up says to add the Media Feature Pack first, then to open Trovolve again, and once they can be read, that they can', async ({ page, photos, service }) => {

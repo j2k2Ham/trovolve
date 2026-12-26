@@ -9,6 +9,8 @@ public enum MatchKind
     Identical,
     /// <summary>Confirmed to be the same shot: a converted, resized or re-saved copy.</summary>
     SamePicture,
+    /// <summary>A JPEG and the HEIC it was made from, which this device cannot read: known by what the files say of themselves, and not by their pixels.</summary>
+    ByDetails,
     /// <summary>Looks alike but is not confirmed to be the same shot (a burst frame or an edited version). Review only.</summary>
     Similar
 }
@@ -16,8 +18,8 @@ public enum MatchKind
 /// <summary>A photo matched against the one being kept, with how closely it matched.</summary>
 /// <param name="Photo">The matched photo.</param>
 /// <param name="Match">How sure the match is.</param>
-/// <param name="HashDistance">Bits by which the perceptual hashes differ (0-64).</param>
-/// <param name="Difference">How far apart the two are in brightness, each one's own brightness and contrast taken out (<see cref="PhotoMatcher.LumaDifference"/>), in grey levels.</param>
+/// <param name="HashDistance">Bits by which the perceptual hashes differ (0-64); 0 where they were not compared.</param>
+/// <param name="Difference">How far apart the two are in brightness, each one's own brightness and contrast taken out (<see cref="PhotoMatcher.LumaDifference"/>), in grey levels; 0 where <paramref name="Match"/> says the pixels were not compared.</param>
 public sealed record DuplicateMember(Photo Photo, MatchKind Match, int HashDistance, double Difference);
 
 /// <summary>A photo to keep and the photos matched against it. Every member was compared with the keeper itself.</summary>
@@ -36,6 +38,6 @@ public sealed record DuplicateGroup(Photo Keeper, IReadOnlyList<DuplicateMember>
 }
 
 /// <summary>Every group a scan found, split by how sure the matches are.</summary>
-/// <param name="Duplicates">Groups whose members are identical to, or confirmed copies of, the keeper. Safe to remove in bulk.</param>
+/// <param name="Duplicates">Groups whose members are identical to, confirmed copies of, or by their details made from, the keeper. Safe to remove in bulk.</param>
 /// <param name="Similar">Groups of look-alike photos that are different shots or edits. For review only.</param>
 public sealed record DuplicateAnalysis(IReadOnlyList<DuplicateGroup> Duplicates, IReadOnlyList<DuplicateGroup> Similar);

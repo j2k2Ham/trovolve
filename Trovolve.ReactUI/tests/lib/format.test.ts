@@ -225,6 +225,6 @@ describe('groupSummary', () => {
 });
 
 describe('matchLabel', () => {
-  it('names each kind of match', () => expect(matchLabel).toEqual({ identical: 'Identical file', samePicture: 'Same picture', similar: 'Similar' }));
-  it('says what each kind means', () => expect(Object.keys(matchMeaning)).toEqual(['identical', 'samePicture', 'similar']));
+  it('names each kind of match', () => expect(matchLabel).toEqual({ identical: 'Identical file', samePicture: 'Same picture', byDetails: 'Matched by details', similar: 'Similar' }));
+  it('says what each kind means', () => expect(Object.keys(matchMeaning)).toEqual(['identical', 'samePicture', 'byDetails', 'similar']));
 });

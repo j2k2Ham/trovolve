@@ -57,6 +57,16 @@ public class ScanGroupingFacadeTests
     }
 
     [Test]
+    public async Task A_Jpeg_Matched_With_A_Heic_By_Their_Details_Says_So_And_Why_The_Heic_Stays(CancellationToken ct)
+    {
+        var (heic, jpeg) = Converted();
+        var page = await Facade([new DuplicateGroup(heic, [new DuplicateMember(jpeg, MatchKind.ByDetails, 0, 0)])]).BuildAsync(similar: false, q: null, hideKept: false, page: 1, pageSize: 10, ct);
+        var member = page.Items.Single().Members.Single();
+        await Assert.That((page.Items[0].Keeper.FileName, member.Photo.FileName, member.Match, member.KeeperReason))
+            .IsEqualTo(("IMG_0001.HEIC", "IMG_0001.JPG", "byDetails", "The camera's own HEIC, rather than a JPEG made from it"));
+    }
+
+    [Test]
     public async Task Pages_Through_Groups_While_Totals_Cover_Every_Duplicate(CancellationToken ct)
     {
         var facade = Facade(Enumerable.Range(0, 5).Select(i => Group($"IMG_{i}", copies: 2)).ToList());

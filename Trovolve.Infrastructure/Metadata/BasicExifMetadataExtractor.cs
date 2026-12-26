@@ -58,6 +58,7 @@ public sealed class BasicExifMetadataExtractor : IPhotoMetadataExtractor
         {
             photo.CameraModel = ifd0.GetDescription(ExifDirectoryBase.TagModel);
         }
+        photo.Details = AppleCapture.Read(directories);
         // 0,0 is what devices write when they have no fix.
         if (directories.OfType<GpsDirectory>().FirstOrDefault()?.GetGeoLocation() is { IsZero: false } loc)
         {
