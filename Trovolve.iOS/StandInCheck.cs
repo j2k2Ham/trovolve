@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Trovolve.Domain.Services;
+using Trovolve.Infrastructure.Imaging;
 
 namespace Trovolve.iOS;
 
@@ -14,6 +15,10 @@ public static class StandInCheck
 {
     // As many as a scan reads at once.
     private static readonly int AtOnce = Math.Clamp(Environment.ProcessorCount - 2, 1, 8);
+
+    // Decoded and measured as PhoneApp.Pictures does it, but with nothing named in them: the readings hold no names, and in
+    // a simulator Apple's Vision draws through the Mac's graphics service, whose loss part way ends the whole app.
+    private static readonly PictureAnalyzer Pictures = new(new ImageIOPictureDecoder(), room: new DecodingRoom(DecodingRoom.OnAPhone));
 
     /// <summary>Reads the pictures, when the app was started to.</summary>
     public static void Start()
@@ -62,7 +67,7 @@ public static class StandInCheck
         try
         {
             await using var stream = File.OpenRead(file);
-            var read = await PhoneApp.Pictures.AnalyzeAsync(stream, ct);
+            var read = await Pictures.AnalyzeAsync(stream, ct);
             return new StandInReading(name, null, read.Width, read.Height, read.PerceptualHash, read.Signature, read.Sharpness, read.ReadBy);
         }
         catch (Exception ex) when (ex is UnreadableImageException or IOException or UnauthorizedAccessException)

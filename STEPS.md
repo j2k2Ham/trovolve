@@ -1038,6 +1038,9 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
 - [ ] **The ticket agents** (Jamie, 2026-12-26): a program that works tickets with nobody watching, a session and a branch each, merging and closing them itself, then cleaning up; a Mac leads and a Windows PC does only what is flagged for it (`tools/agent/README.md`; CLAUDE.md, *The ticket agents*). Two agents: decoders (#169) and accounts (#190), sharing all but one small file each.
   - Checked: its rules and steps at 100% of lines and branches with stand-ins; the whole run with real git on a throwaway repository, two tickets changing the same line; `check` on Windows; Claude's unattended call, the `implement` skill and going on in a session.
   - Not checked: a real ticket; a real limit of the plan being reached; anything on the Mac; deleting a branch on GitHub; a notice reaching a phone from the companion; a change on Neon.
+  - **Two checks that failed on `main` too, fixed** (Jamie, 2026-12-26), both the tests' own fault, not Trovolve's:
+    - The iPhone app ended part way through the stand-in set on GitHub's simulator, which had lost its graphics service inside Apple's Vision. Vision only names what is in a picture, which the readings do not hold, so the check no longer asks it (`StandInCheck`); it decodes and measures as before. The run now says what ended the app.
+    - The ticked similar shots, failing on Windows since its own decoder came in: one of the test's two made-up pictures lay just outside what counts as alike through WIC (seed 30). Of 60 tried, two that stay well inside at three steps of brightness take their place (39 and 48). Checked: 10 of 10 here.
 
 ### Phone and tablet design (Jamie, 2026-11-10)
 
