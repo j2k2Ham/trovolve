@@ -57,6 +57,17 @@ public sealed record AccountSession(string Email, string Session);
 /// <param name="Full">The phones and tablets signed in, one of which must go first; empty when there was room.</param>
 public sealed record DeviceAdded(string? Key, IReadOnlyList<AccountDevice> Full);
 
+/// <summary>What came of asking for an account to be deleted.</summary>
+public enum AccountDeletion
+{
+    /// <summary>It was not: the person must sign in again first.</summary>
+    SignInAgain,
+    /// <summary>It is deleted, and nothing of it is left anywhere.</summary>
+    Deleted,
+    /// <summary>It is deleted, but Apple still lists Trovolve among the apps the person signs in to, until they remove it there.</summary>
+    AppleLeft,
+}
+
 /// <summary>
 /// The servers that keep accounts, asked by the device's own service and never by the page. A session proves who the
 /// person is; from it comes a pass, good for some minutes, that signs devices in and out; a device's key lasts until it
@@ -119,8 +130,11 @@ public interface IAccountServer
     /// </summary>
     Task<bool> ConnectAsync(string pass, string other, CancellationToken ct);
 
-    /// <summary>Deletes the account; false when the person must sign in again first.</summary>
-    Task<bool> DeleteAccountAsync(string pass, CancellationToken ct);
+    /// <summary>What Apple gave for the person of this session, by which it can be told that they no longer sign in; null when they do not sign in with Apple. A secret.</summary>
+    Task<string?> AppleTokenAsync(string session, CancellationToken ct);
+
+    /// <summary>Deletes the account, and tells Apple by <paramref name="appleToken"/> when there is one.</summary>
+    Task<AccountDeletion> DeleteAccountAsync(string pass, string? appleToken, CancellationToken ct);
 
     /// <summary>The account a device's key opens; null when it opens none any more.</summary>
     Task<AccountRead?> AccountAsync(string key, CancellationToken ct);

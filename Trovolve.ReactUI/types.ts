@@ -1075,6 +1075,13 @@ export interface AccountDto {
 /** What came of asking something of the account: done, the person must sign in again first, or this device is no longer signed in. */
 export type AccountAnswer = 'done' | 'signInAgain' | 'signedOut';
 
+/** What came of deleting the account. */
+export interface AccountDeletedDto {
+  state: AccountAnswer;
+  /** Apple still lists Trovolve among the person's apps, until they remove it there. */
+  appleLeft: boolean;
+}
+
 /** Whose accounts a person can sign in with in the browser. */
 export type AccountProvider = 'google' | 'apple';
 

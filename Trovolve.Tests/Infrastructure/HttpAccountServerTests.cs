@@ -136,19 +136,38 @@ public sealed class HttpAccountServerTests
         _network.On(HttpMethod.Post, $"{Server}/devices", _ => FakeNetwork.Json("""{"key":"k"}""", HttpStatusCode.Created))
             .On(HttpMethod.Get, $"{Server}/devices", _ => FakeNetwork.Json("""{"devices":[{"id":"i","kind":"phone","name":"Jo's iPhone","seenAt":"2026-12-24T10:00:00.000Z"}]}"""))
             .On(HttpMethod.Delete, $"{Server}/", _ => FakeNetwork.Status(HttpStatusCode.NoContent))
+            .On(HttpMethod.Delete, $"{Server}/account", _ => FakeNetwork.Json("""{"appleLeft":false}"""))
             .On(HttpMethod.Get, $"{Server}/account", _ => FakeNetwork.Json("""{"storeId":"s","plan":null,"email":"jo@example.com","hasPassword":true,"signIns":[{"email":"jo@example.com","password":true,"google":false,"apple":true}]}"""));
         var accounts = Accounts();
         var added = await accounts.AddDeviceAsync("pass", "id", "computer", "PC", ct);
         await Assert.That((added.Key, added.Full.Count)).IsEqualTo(("k", 0));
         await Assert.That((await accounts.DevicesAsync("pass", ct))!.Single()).IsEqualTo(new AccountDevice("i", "phone", "Jo's iPhone", new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero)));
         await Assert.That(await accounts.RemoveDeviceAsync("pass", "a/b", ct)).IsTrue();
-        await Assert.That(await accounts.DeleteAccountAsync("pass", ct)).IsTrue();
+        await Assert.That(await accounts.DeleteAccountAsync("pass", null, ct)).IsEqualTo(AccountDeletion.Deleted);
         var account = await accounts.AccountAsync("key", ct);
         await Assert.That((account!.HasPassword, account.SignIns.Single())).IsEqualTo((true, new AccountWay("jo@example.com", true, false, true)));
         await accounts.SignOutAsync("key", ct);
         await Assert.That(_network.Asked.Select(a => $"{a.Method} {a.Url[Server.Length..]} {a.Headers["Authorization"]}")).IsEquivalentTo(
             ["POST /devices Bearer pass", "GET /devices Bearer pass", "DELETE /devices/a%2Fb Bearer pass", "DELETE /account Bearer pass", "GET /account Bearer key", "DELETE /device Bearer key"], CollectionOrdering.Matching);
         await Assert.That(_network.Asked[0].Body).IsEqualTo("""{"id":"id","kind":"computer","name":"PC"}""");
+    }
+
+    [Test]
+    public async Task Apples_Token_Is_Asked_For_By_Neons_Id_And_Goes_With_The_Deletion(CancellationToken ct)
+    {
+        _network.On($"{Auth}/list-accounts", """[{"id":"1","providerId":"credential","accountId":"x"},{"id":"2","providerId":"apple","accountId":"y"}]""")
+            .On($"{Auth}/get-access-token", """{"accessToken":"theirs","scopes":[]}""")
+            .On($"{Server}/account", """{"appleLeft":true}""");
+        var accounts = Accounts();
+        await Assert.That(await accounts.AppleTokenAsync("c=1", ct)).IsEqualTo("theirs");
+        await Assert.That(await accounts.DeleteAccountAsync("pass", "theirs", ct)).IsEqualTo(AccountDeletion.AppleLeft);
+        await Assert.That(_network.Asked.Take(2).All(a => a.Headers["Cookie"] == "c=1")).IsTrue();
+        await Assert.That(_network.Asked.Skip(1).Select(a => a.Body)).IsEquivalentTo(["""{"accountId":"2"}""", """{"apple":"theirs"}"""], CollectionOrdering.Matching);
+
+        _network.On($"{Auth}/get-access-token", """{"code":"FAILED_TO_GET_ACCESS_TOKEN"}""", HttpStatusCode.BadRequest);
+        await Assert.ThrowsAsync<AccountException>(() => accounts.AppleTokenAsync("c=1", ct));
+        _network.On($"{Auth}/list-accounts", """[{"id":"1","providerId":"google","accountId":"x"}]""");
+        await Assert.That(await accounts.AppleTokenAsync("c=1", ct)).IsNull();
     }
 
     [Test]
@@ -233,10 +252,10 @@ public sealed class HttpAccountServerTests
     {
         _network.On($"{Server}/", """{"error":"signed_out"}""", HttpStatusCode.Unauthorized);
         var accounts = Accounts();
-        await Assert.That((await accounts.DevicesAsync("p", ct) is null, await accounts.RemoveDeviceAsync("p", "i", ct), await accounts.DeleteAccountAsync("p", ct), await accounts.AccountAsync("k", ct) is null))
-            .IsEqualTo((true, false, false, true));
+        await Assert.That((await accounts.DevicesAsync("p", ct) is null, await accounts.RemoveDeviceAsync("p", "i", ct), await accounts.DeleteAccountAsync("p", null, ct), await accounts.AccountAsync("k", ct) is null))
+            .IsEqualTo((true, false, AccountDeletion.SignInAgain, true));
         _network.On($"{Server}/account", """{"error":"sign_in_again"}""", HttpStatusCode.Forbidden);
-        await Assert.That(await accounts.DeleteAccountAsync("p", ct)).IsFalse();
+        await Assert.That((await accounts.DeleteAccountAsync("p", null, ct), await accounts.IsFreshAsync("p", ct))).IsEqualTo((AccountDeletion.SignInAgain, false));
     }
 
     [Test]
@@ -267,7 +286,7 @@ public sealed class HttpAccountServerTests
     {
         _network.On("https://", "down", HttpStatusCode.ServiceUnavailable);
         var accounts = Accounts();
-        foreach (var asking in new Func<Task>[] { () => accounts.PassAsync("s", ct), () => accounts.DevicesAsync("p", ct), () => accounts.RemoveDeviceAsync("p", "i", ct), () => accounts.DeleteAccountAsync("p", ct), () => accounts.AccountAsync("k", ct) })
+        foreach (var asking in new Func<Task>[] { () => accounts.PassAsync("s", ct), () => accounts.DevicesAsync("p", ct), () => accounts.RemoveDeviceAsync("p", "i", ct), () => accounts.DeleteAccountAsync("p", null, ct), () => accounts.AppleTokenAsync("s", ct), () => accounts.IsFreshAsync("p", ct), () => accounts.AccountAsync("k", ct) })
             await Assert.That((await Assert.ThrowsAsync<AccountException>(asking))!.Message).StartsWith("Trovolve could not reach your account just now.");
 
         // An answer without the part it is asked for, and a sign-in with no cookie, or none of ours.

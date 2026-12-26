@@ -1,6 +1,7 @@
 import { codeEmail, usesPasswordEmail, type Email } from "./emails.ts";
 import type { Accounts } from "./accounts.ts";
 import type { AppleStore } from "./apple.ts";
+import type { TakeBack } from "./apple-sign-in.ts";
 import type { GoogleStore } from "./google.ts";
 import { readPass } from "./passes.ts";
 import type { Notice } from "./plans.ts";
@@ -15,6 +16,8 @@ export interface Outside {
   apple: AppleStore;
   /** Null until Trovolve is registered with Google Play. */
   google: GoogleStore | null;
+  /** Tells Apple of an account deleted; null while the server has no key to ask it with. */
+  takeBack: TakeBack | null;
   /** Acts on a store's notice once, and says what came of it. */
   noticed: (notice: Notice) => Promise<string>;
   /** Who Neon's passes say gave them: the origin of its address. */
@@ -64,6 +67,7 @@ export function accountsServer(outside: Outside): (request: Request) => Promise<
           accounts: outside.accounts,
           apple: outside.apple,
           google: outside.google,
+          takeBack: outside.takeBack,
           readPass: (token) => readPass(token, outside.fetchKeys, outside.issuer, outside.now()),
         });
         return answer ?? new Response(null, { status: 404 });

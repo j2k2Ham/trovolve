@@ -94,6 +94,7 @@ export class AccountServers {
         this.password = body.password;
         this.devices.clear();
         return { status: 200, answer: { success: true } };
+      case 'GET /list-accounts': return { status: 200, answer: [] };
       case 'GET /token': return this.lasting ? { status: 200, answer: { token: 'pass' } } : no;
       case 'POST /sign-out': return { status: 200, answer: { success: true } };
       case 'GET /devices': return { status: 200, answer: { devices: [...this.devices.values()] } };
@@ -106,7 +107,8 @@ export class AccountServers {
       case 'DELETE /account':
         if (!this.fresh) return { status: 403, answer: { error: 'sign_in_again' } };
         this.devices.clear();
-        return { status: 204 };
+        // Our server has no pass to tell Apple of a sign-in that was connected, so the person is told instead.
+        return { status: 200, answer: { appleLeft: [...this.connected.values()].includes('apple') } };
       case 'POST /devices': {
         if (this.full) return { status: 409, answer: { error: 'too_many_devices', devices: [...this.devices.values()].filter(d => d.kind !== 'computer') } };
         this.remove(body.id);

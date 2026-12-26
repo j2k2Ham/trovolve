@@ -1295,11 +1295,11 @@ describe('the account', () => {
 
   it('deletes the account, which stays as it is while the person must sign in again', async () => {
     const api = await load();
-    answering({ state: 'signInAgain', devices: [] });
-    expect(await api.deleteAccount()).toBe('signInAgain');
+    answering({ state: 'signInAgain', appleLeft: false });
+    expect(await api.deleteAccount()).toEqual({ state: 'signInAgain', appleLeft: false });
     expect(swr.mutate).not.toHaveBeenCalled();
-    answering({ state: 'done', devices: [] });
-    expect(await api.deleteAccount()).toBe('done');
+    answering({ state: 'done', appleLeft: true });
+    expect(await api.deleteAccount()).toEqual({ state: 'done', appleLeft: true });
     // The plan was the account's.
     expect(swr.mutate.mock.calls).toEqual([[`${API}/account`], [`${API}/plan`], [`${API}/swipe`]]);
   });

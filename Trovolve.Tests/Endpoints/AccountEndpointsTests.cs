@@ -112,7 +112,9 @@ public sealed class AccountEndpointsTests
         _server.Fresh = false;
         await Assert.That(Devices(await PostAsync("account/delete", ct)).State).IsEqualTo("signInAgain");
         _server.Fresh = true;
-        await Assert.That(Devices(await PostAsync("account/delete", ct)).State).IsEqualTo("done");
+        _server.AppleConnected = true;
+        var deleted = JsonSerializer.Deserialize<AccountDeletedDto>((await PostAsync("account/delete", ct)).Text())!;
+        await Assert.That((deleted.State, deleted.AppleLeft)).IsEqualTo(("done", true));
     }
 
     [Test]

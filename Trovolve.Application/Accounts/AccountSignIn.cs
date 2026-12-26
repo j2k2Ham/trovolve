@@ -28,6 +28,11 @@ public enum AccountAnswer
 /// <param name="Account">What the account is signed in to with; null when this device is signed in to none.</param>
 public sealed record AccountDevices(AccountAnswer Answer, IReadOnlyList<AccountDevice> Devices, string Self, AccountRead? Account);
 
+/// <summary>What came of deleting the account.</summary>
+/// <param name="Answer">Whether it was.</param>
+/// <param name="AppleLeft">Apple still lists Trovolve among the person's apps, until they remove it there.</param>
+public sealed record AccountDeleted(AccountAnswer Answer, bool AppleLeft = false);
+
 /// <summary>How far a sign-in in the browser has got.</summary>
 public enum BrowserStage
 {
@@ -462,21 +467,36 @@ public sealed class AccountSignIn
         finally { _turn.Release(); }
     }
 
-    /// <summary>Deletes the account, with every device's sign-in. No photo, backup or subscription is touched.</summary>
+    /// <summary>Deletes the account, with every device's sign-in, and tells Apple when that was how the person signed in. No photo, backup or subscription is touched.</summary>
     /// <exception cref="AccountException">It could not be, and why.</exception>
-    public async Task<AccountAnswer> DeleteAsync(CancellationToken ct)
+    public async Task<AccountDeleted> DeleteAsync(CancellationToken ct)
     {
         await _turn.WaitAsync(ct);
         try
         {
-            if (Current() is not { } kept) return AccountAnswer.SignedOut;
+            if (Current() is not { } kept) return new(AccountAnswer.SignedOut);
+            // Asked for before the account goes, as the session Apple's token is given for goes with it.
+            var (passing, apple) = (_server.PassAsync(kept.Session, ct), AppleTokenAsync(kept.Session, ct));
+            await Task.WhenAll(passing, apple);
             // Deleted there and forgotten here: not stopped between the two.
-            if (await _server.PassAsync(kept.Session, ct) is not { } pass || !await _server.DeleteAccountAsync(pass, CancellationToken.None)) return AccountAnswer.SignInAgain;
+            var deleted = await passing is { } pass ? await _server.DeleteAccountAsync(pass, await apple, CancellationToken.None) : AccountDeletion.SignInAgain;
+            if (deleted == AccountDeletion.SignInAgain) return new(AccountAnswer.SignInAgain);
             Forget();
             TrovolveLog.AccountDeleted(_log);
-            return AccountAnswer.Done;
+            return new(AccountAnswer.Done, deleted == AccountDeletion.AppleLeft);
         }
         finally { _turn.Release(); }
+    }
+
+    /// <summary>Apple's token for this person, or null: an account is deleted whether or not Apple can be told.</summary>
+    private async Task<string?> AppleTokenAsync(string session, CancellationToken ct)
+    {
+        try { return await _server.AppleTokenAsync(session, ct); }
+        catch (AccountException ex)
+        {
+            TrovolveLog.AccountFailed(_log, ex, "Asking for Apple's token");
+            return null;
+        }
     }
 
     /// <summary>Signs in with an address, never over another account.</summary>

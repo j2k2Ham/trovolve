@@ -1,5 +1,6 @@
 import type { Accounts, NewDevice } from "./accounts.ts";
 import type { AppleStore } from "./apple.ts";
+import type { TakeBack } from "./apple-sign-in.ts";
 import type { GoogleStore } from "./google.ts";
 import type { Pass } from "./passes.ts";
 import type { Purchase } from "./plans.ts";
@@ -12,6 +13,8 @@ export interface AccountRoutes {
   apple: AppleStore;
   /** Null until Trovolve is registered with Google Play. */
   google: GoogleStore | null;
+  /** Null while the server has no key to ask Apple with. */
+  takeBack: TakeBack | null;
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -58,12 +61,12 @@ async function provenPurchase(request: Request, apple: AppleStore, google: Googl
   return google ? google.purchase(proof) : "closed";
 }
 
-/** The other pass in a request to connect a sign-in, or an empty one when there is none. */
-async function otherPass(request: Request): Promise<string> {
+/** One secret a request carries by this name, or an empty one when there is none. */
+async function carried(request: Request, name: "pass" | "apple"): Promise<string> {
   const text = await request.text();
   try {
-    const pass: unknown = text.length > LARGEST_BODY ? null : JSON.parse(text)?.pass;
-    return typeof pass === "string" ? pass : "";
+    const secret: unknown = text.length > LARGEST_BODY ? null : JSON.parse(text)?.[name];
+    return typeof secret === "string" ? secret : "";
   } catch {
     return "";
   }
@@ -74,7 +77,7 @@ async function otherPass(request: Request): Promise<string> {
  * connecting another sign-in and deleting take Neon's pass; the device's own key reads the
  * account, gives it what was bought on the device, and signs the device out, and does nothing else.
  */
-export async function answerDevice(request: Request, path: string, { accounts, readPass, apple, google }: AccountRoutes): Promise<Response | null> {
+export async function answerDevice(request: Request, path: string, { accounts, readPass, apple, google, takeBack }: AccountRoutes): Promise<Response | null> {
   const asked = `${request.method} ${path}`;
   const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
 
@@ -117,16 +120,21 @@ export async function answerDevice(request: Request, path: string, { accounts, r
   }
   if (asked === "POST /sign-ins") {
     // Neither sign-in is taken on another's word: each brings the pass Neon gave it.
-    const other = await readPass(await otherPass(request));
+    const other = await readPass(await carried(request, "pass"));
     const outcome = other && (await accounts.connect(pass, other));
     if (!outcome) return signedOut();
     if (outcome === "plan") return refused(409, "has_plan");
     return outcome === "connected" ? done() : refused(403, "sign_in_again");
   }
   if (asked === "DELETE /account") {
+    const token = await carried(request, "apple");
     const outcome = await accounts.delete(pass);
     if (!outcome) return signedOut();
-    return outcome === "deleted" ? done() : refused(403, "sign_in_again");
+    if (outcome === "stale") return refused(403, "sign_in_again");
+    // Told once the account has gone, so that a deletion refused leaves the sign-in working. Neon gives a token only to
+    // the person it is for, so one connected to the account is left for them to take back themselves.
+    const told = !outcome.ownApple || (token !== "" && takeBack !== null && (await takeBack(token)));
+    return json({ appleLeft: outcome.otherApple || !told });
   }
 
   const device = await describedDevice(request);

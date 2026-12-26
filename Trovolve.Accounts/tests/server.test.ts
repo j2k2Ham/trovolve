@@ -33,6 +33,7 @@ function server(accounts: Partial<Accounts> = {}, change: Partial<Outside> = {})
     accounts: { hasPassword: async () => false, ...accounts } as Accounts,
     apple: { purchase: async () => null, notice: async () => null },
     google: null,
+    takeBack: null,
     noticed: async () => "kept",
     issuer: "https://neon",
     send: async (email, id) => void sent.push({ email, id }),

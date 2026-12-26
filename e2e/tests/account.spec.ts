@@ -244,6 +244,16 @@ test.describe('the account, in Settings on a computer', () => {
     await expect(window.getByLabel('Email address')).toBeVisible();
   });
 
+  test('deleting an account with an Apple sign-in connected says how to take Trovolve off it', async ({ page, servers }) => {
+    await page.goto('/');
+    const window = await signIn(page);
+    servers.connected.set('jo@icloud.example', 'apple');
+    await window.getByRole('button', { name: 'Delete account…' }).click();
+    await question(page).getByRole('button', { name: 'Delete account' }).click();
+    await expect(message(page, /^Your Trovolve account was deleted\. Apple still lists Trovolve among the apps you sign in to\./)).toBeVisible();
+    await expect(window.getByRole('button', { name: 'Email me a code' })).toBeVisible();
+  });
+
   test('a sign-in over a week old is asked for again to see the devices, and to delete the account', async ({ page, servers }) => {
     await page.goto('/');
     await signIn(page);

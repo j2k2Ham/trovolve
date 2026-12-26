@@ -20,6 +20,14 @@ export interface Device extends NewDevice {
 /** What came of a device signing in: its key, the devices that fill the account, or neither when the pass opens nothing. */
 export type SignedIn = { key: string } | { full: Device[] } | null;
 
+/** What is left to do once an account is deleted: which of its sign-ins were with Apple, which asks to be told. */
+export interface Deleted {
+  /** The one the person was signed in with. */
+  ownApple: boolean;
+  /** Another, connected to it. */
+  otherApple: boolean;
+}
+
 /** How lately a person must have signed in to delete the account, or to connect another sign-in to it. */
 export const FRESH_MINUTES = 10;
 
@@ -78,7 +86,7 @@ export interface Accounts {
   /** Signs out the device whose key this is. */
   signOut(key: string): Promise<void>;
   /** Deletes the account with every sign-in and device; "stale" when the person must sign in again first. */
-  delete(pass: Pass): Promise<"deleted" | "stale" | null>;
+  delete(pass: Pass): Promise<Deleted | "stale" | null>;
 }
 
 const hash = (key: string) => crypto.createHash("sha256").update(key).digest("hex");
@@ -264,9 +272,13 @@ export function accounts({ query: ask, transaction }: Database, limit = DEVICES_
 
         await query("select 1 from accounts where id = $1 for update", [who.accountId]);
         // Neon's own sessions and ways in go with its user.
-        await query(`delete from neon_auth."user" where id = $1 or id in (select user_id from sign_ins where account_id = $2)`, [pass.userId, who.accountId]);
+        const gone = await query<{ own: boolean; apple: boolean }>(
+          `delete from neon_auth."user" u where u.id = $1 or u.id in (select user_id from sign_ins where account_id = $2)
+           returning u.id = $1 as own, ${withProvider("apple")} as apple`,
+          [pass.userId, who.accountId],
+        );
         await query("delete from accounts where id = $1", [who.accountId]);
-        return "deleted";
+        return { ownApple: gone.some(({ own, apple }) => apple && own), otherApple: gone.some(({ own, apple }) => apple && !own) };
       }),
   };
 }

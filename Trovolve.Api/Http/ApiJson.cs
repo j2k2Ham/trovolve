@@ -135,6 +135,7 @@ internal sealed record RemovedAnswer(
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountBrowserDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountSignedOutDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountDeviceDto))]
+[JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountDeletedDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Accounts.AccountDevicesDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.BackupSettingsDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.BackupTileDto))]

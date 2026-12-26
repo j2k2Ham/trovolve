@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Accounts, Device, NewDevice } from "../src/accounts.ts";
+import type { Accounts, Deleted, Device, NewDevice } from "../src/accounts.ts";
 import type { AppleStore } from "../src/apple.ts";
+import type { TakeBack } from "../src/apple-sign-in.ts";
 import type { GoogleStore } from "../src/google.ts";
 import type { Pass } from "../src/passes.ts";
 import type { Purchase } from "../src/plans.ts";
@@ -18,7 +19,7 @@ const APPLE = { purchase: async (proof, renewal) => (proof === "good" ? purchase
 const GOOGLE = { purchase: async (token) => purchase(`google ${token}`) } as GoogleStore;
 
 /** Asks for one thing with the token "pass", the accounts answering as they are told and writing down what they are asked. */
-async function ask(method: string, path: string, answers: Partial<Accounts> = {}, body?: unknown, authorization: string | null = "Bearer pass", google: GoogleStore | null = null) {
+async function ask(method: string, path: string, answers: Partial<Accounts> = {}, body?: unknown, authorization: string | null = "Bearer pass", google: GoogleStore | null = null, takeBack: TakeBack | null = null) {
   const asked: unknown[][] = [];
   const accounts = new Proxy(answers, {
     get: (from, name) => (...values: unknown[]) => (asked.push([name, ...values]), (from as Record<string, (...v: unknown[]) => unknown>)[name as string]!(...values)),
@@ -28,7 +29,7 @@ async function ask(method: string, path: string, answers: Partial<Accounts> = {}
     headers: authorization ? { authorization } : {},
     body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
   });
-  const answer = await answerDevice(request, path, { accounts, readPass: async (token) => ({ pass: PASS, other: OTHER })[token] ?? null, apple: APPLE, google });
+  const answer = await answerDevice(request, path, { accounts, readPass: async (token) => ({ pass: PASS, other: OTHER })[token] ?? null, apple: APPLE, google, takeBack });
   return { asked, status: answer?.status, said: answer?.body ? await answer.json() : null, answer };
 }
 
@@ -76,9 +77,28 @@ test("a device reads its account and signs out with its own key", async () => {
 });
 
 test("an account is deleted, or a sign-in asked for first", async () => {
-  assert.equal((await ask("DELETE", "/account", { delete: async () => "deleted" })).status, 204);
+  const gone = await ask("DELETE", "/account", { delete: async () => ({ ownApple: false, otherApple: false }) });
+  assert.deepEqual([gone.status, gone.said], [200, { appleLeft: false }]);
   const stale = await ask("DELETE", "/account", { delete: async () => "stale" });
   assert.deepEqual([stale.status, stale.said], [403, { error: "sign_in_again" }]);
+});
+
+test("Apple is told of its own sign-in once the account has gone, and what is left is said", async () => {
+  const deleting = async (own: boolean, other: boolean, body: unknown, takeBack: TakeBack | null, outcome: unknown = { ownApple: own, otherApple: other }) =>
+    (await ask("DELETE", "/account", { delete: async () => outcome as Deleted }, body, "Bearer pass", null, takeBack)).said;
+  const told: string[] = [];
+  const willing: TakeBack = async (token) => told.push(token) > 0;
+
+  assert.deepEqual(await deleting(true, false, { apple: "t1" }, willing), { appleLeft: false });
+  assert.deepEqual(await deleting(true, true, { apple: "t2" }, willing), { appleLeft: true }, "one connected is left");
+  assert.deepEqual(told, ["t1", "t2"]);
+
+  assert.deepEqual(await deleting(true, false, { apple: "t" }, async () => false), { appleLeft: true }, "Apple could not be told");
+  assert.deepEqual(await deleting(true, false, { apple: "t" }, null), { appleLeft: true }, "no key to ask with");
+  for (const body of [undefined, {}, { apple: 1 }]) assert.deepEqual(await deleting(true, false, body, willing), { appleLeft: true }, "no token");
+  assert.deepEqual(await deleting(false, false, { apple: "t" }, willing), { appleLeft: false }, "no sign-in with Apple");
+  assert.deepEqual(await deleting(true, false, { apple: "t" }, willing, "stale"), { error: "sign_in_again" });
+  assert.equal(told.length, 2, "nothing more was told");
 });
 
 test("another sign-in is connected by its own pass, both signed in lately", async () => {

@@ -166,11 +166,24 @@ internal sealed class FakeAccountServer : IAccountServer
     }
 
     /// <inheritdoc />
-    public Task<bool> DeleteAccountAsync(string pass, CancellationToken ct)
+    public Task<string?> AppleTokenAsync(string session, CancellationToken ct)
     {
-        Ask("delete", ct);
-        if (Fresh) Devices.Clear();
-        return Task.FromResult(Fresh);
+        Ask("apple token", ct);
+        return Task.FromResult(AppleToken);
+    }
+
+    /// <summary>What Apple gave for the person; null when they do not sign in with it.</summary>
+    public string? AppleToken { get; set; }
+    /// <summary>Another sign-in with Apple is connected to the account, which cannot be told of its end.</summary>
+    public bool AppleConnected { get; set; }
+
+    /// <inheritdoc />
+    public Task<AccountDeletion> DeleteAccountAsync(string pass, string? appleToken, CancellationToken ct)
+    {
+        Ask(appleToken is null ? "delete" : $"delete and tell Apple by {appleToken}", ct);
+        if (!Fresh) return Task.FromResult(AccountDeletion.SignInAgain);
+        Devices.Clear();
+        return Task.FromResult(AppleConnected ? AccountDeletion.AppleLeft : AccountDeletion.Deleted);
     }
 
     /// <inheritdoc />

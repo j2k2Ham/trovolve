@@ -227,7 +227,7 @@ public sealed class AccountSignInTests
         _server.Sessions.Clear();
         await Assert.That((await account.DevicesAsync(ct)).Answer).IsEqualTo(AccountAnswer.SignInAgain);
         await Assert.That((await account.RemoveAsync("phone-id", ct)).Answer).IsEqualTo(AccountAnswer.SignInAgain);
-        await Assert.That(await account.DeleteAsync(ct)).IsEqualTo(AccountAnswer.SignInAgain);
+        await Assert.That(await account.DeleteAsync(ct)).IsEqualTo(new AccountDeleted(AccountAnswer.SignInAgain));
         await Assert.That((account.Email, _server.Devices.Count)).IsEqualTo(("jo@example.com", 2));
     }
 
@@ -269,7 +269,7 @@ public sealed class AccountSignInTests
         _server.Asked.Clear();
         await Assert.That((await account.DevicesAsync(ct)).Answer).IsEqualTo(AccountAnswer.SignedOut);
         await Assert.That((await account.RemoveAsync("x", ct)).Answer).IsEqualTo(AccountAnswer.SignedOut);
-        await Assert.That(await account.DeleteAsync(ct)).IsEqualTo(AccountAnswer.SignedOut);
+        await Assert.That(await account.DeleteAsync(ct)).IsEqualTo(new AccountDeleted(AccountAnswer.SignedOut));
         await Assert.That(await account.SignOutAsync(ct)).IsTrue();
         await Assert.That(_server.Asked).IsEmpty();
     }
@@ -313,10 +313,33 @@ public sealed class AccountSignInTests
     {
         var account = await SignedInAsync(ct);
         _server.Fresh = false;
-        await Assert.That((await account.DeleteAsync(ct), account.Email)).IsEqualTo((AccountAnswer.SignInAgain, "jo@example.com"));
+        await Assert.That((await account.DeleteAsync(ct), account.Email)).IsEqualTo((new AccountDeleted(AccountAnswer.SignInAgain), "jo@example.com"));
         _server.Fresh = true;
-        await Assert.That((await account.DeleteAsync(ct), account.Email, _secrets.Kept)).IsEqualTo((AccountAnswer.Done, null, null));
+        await Assert.That((await account.DeleteAsync(ct), account.Email, _secrets.Kept)).IsEqualTo((new AccountDeleted(AccountAnswer.Done), null, null));
         await Assert.That(_log.Lines.Count).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task Deleting_The_Account_Tells_Apple_And_Says_When_Apple_Still_Lists_Trovolve(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.AppleToken = "token";
+        await Assert.That(await account.DeleteAsync(ct)).IsEqualTo(new AccountDeleted(AccountAnswer.Done));
+        await Assert.That(_server.Asked).Contains("delete and tell Apple by token");
+        await Assert.That(_log.Lines.Any(l => l.Message.Contains("token"))).IsFalse();
+
+        account = await SignedInAsync(ct);
+        _server.AppleConnected = true;
+        await Assert.That(await account.DeleteAsync(ct)).IsEqualTo(new AccountDeleted(AccountAnswer.Done, AppleLeft: true));
+    }
+
+    [Test]
+    public async Task An_Apple_Out_Of_Reach_Does_Not_Stop_An_Account_From_Being_Deleted(CancellationToken ct)
+    {
+        var account = await SignedInAsync(ct);
+        _server.Fails = "apple token";
+        await Assert.That((await account.DeleteAsync(ct)).Answer).IsEqualTo(AccountAnswer.Done);
+        await Assert.That((account.Email, _server.Asked[^1])).IsEqualTo((null, "delete"));
     }
 
     [Test]

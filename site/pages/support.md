@@ -68,6 +68,8 @@ Pro stops on that device until you sign in again, even if you bought it there. Y
 
 In Settings, under Account, choose **Delete account**. If you no longer have {{name}}, write to {{supportEmail}} from the email address of the account. Your photos and backups are not touched. Deleting the account does not cancel a subscription: cancel that in the App Store or Google Play.
 
+If you signed in with Apple, {{name}} also asks Apple to forget that you did. When {{name}} says that Apple still lists it, or you deleted the account by writing to us, remove it yourself: on your iPhone or iPad open Settings, tap your name, then **Sign in with Apple**, choose {{name}} and tap **Delete**.
+
 ### Does my account hold my photos?
 
 No. It holds your email address, how you sign in, your devices and your plan. Your photos, their names and places, and your searches never reach us.

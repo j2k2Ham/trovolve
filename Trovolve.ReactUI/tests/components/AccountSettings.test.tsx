@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAccountEnding } from '../../components/AccountSettings';
 import { SettingsWindow } from '../../components/SettingsWindow';
-import type { AccountAnswer, AccountBrowserDto, AccountDeviceDto, AccountDevicesDto, AccountDto, AccountSignInDto, PlanDto } from '../../types';
+import type { AccountAnswer, AccountDeletedDto, AccountBrowserDto, AccountDeviceDto, AccountDevicesDto, AccountDto, AccountSignInDto, PlanDto } from '../../types';
 import { AccountGroup } from '../../components/phone/Account';
 import { frame, inFrame } from './phone/frame';
 import { deferred } from '../deferred';
@@ -27,6 +27,8 @@ const api = vi.hoisted(() => ({
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
 
 const pc: AccountDeviceDto = { id: 'pc', kind: 'computer', name: 'Study PC', seenAt: '2026-12-24T10:00:00Z', thisOne: true };
+/** What deleting the account comes to. */
+const deletion = (state: AccountAnswer, appleLeft = false): AccountDeletedDto => ({ state, appleLeft });
 const phone: AccountDeviceDto = { id: 'ph', kind: 'phone', name: "Jo's iPhone", seenAt: '2026-12-20T10:00:00Z', thisOne: false };
 const begun: AccountBrowserDto = { state: 'waiting', url: 'https://sign-in.example/x', problem: null };
 const signInAgain: AccountBrowserDto = { state: 'signInAgain', url: null, problem: null };
@@ -177,7 +179,7 @@ describe('Account in Settings', () => {
       opening(tab());
       accountIs('jo@example.com');
       devicesAre('signInAgain');
-      api.deleteAccount.mockResolvedValue('signInAgain');
+      api.deleteAccount.mockResolvedValue(deletion('signInAgain'));
       settings();
       await press('Delete account…');
       await press('Delete account');
@@ -237,7 +239,7 @@ describe('Account in Settings', () => {
     store.at.hasPassword = true;
     accountIs('jo@example.com');
     devicesAre('signInAgain');
-    api.deleteAccount.mockResolvedValueOnce('signInAgain').mockResolvedValue('done');
+    api.deleteAccount.mockResolvedValueOnce(deletion('signInAgain')).mockResolvedValue(deletion('done'));
     settings();
     await press('Sign in again');
     expect(screen.getByText(/Type the password of/)).toHaveTextContent('Type the password of jo@example.com.');
@@ -259,7 +261,7 @@ describe('Account in Settings', () => {
   it('offers either way when it could not learn which the account uses', async () => {
     accountIs('jo@example.com');
     store.at.devices = { error: new Error('Trovolve could not reach your account.'), mutate: retry };
-    api.deleteAccount.mockResolvedValue('signInAgain');
+    api.deleteAccount.mockResolvedValue(deletion('signInAgain'));
     settings();
     expect(screen.queryByRole('button', { name: /password…$/ })).toBeNull();
     await press('Delete account…');
@@ -499,7 +501,7 @@ describe('Account in Settings', () => {
 
   it('deletes the account after a question, signing in once more first when it must', async () => {
     accountIs('jo@example.com');
-    api.deleteAccount.mockResolvedValue('signInAgain');
+    api.deleteAccount.mockResolvedValue(deletion('signInAgain'));
     settings();
     await press('Delete account…');
     const question = screen.getByRole('alertdialog', { name: 'Delete your Trovolve account?' });
@@ -515,16 +517,16 @@ describe('Account in Settings', () => {
     await press('Delete account');
 
     await press('Email me a code');
-    api.deleteAccount.mockImplementation(async () => { accountIs(null); return 'done'; });
+    api.deleteAccount.mockImplementation(async () => { accountIs(null); return deletion('done', true); });
     await userEvent.type(screen.getByLabelText('Code'), '123456');
     await press('Delete account');
-    await waitFor(() => expect(notify).toHaveBeenLastCalledWith('Your Trovolve account was deleted.', 'ok'));
+    await waitFor(() => expect(notify).toHaveBeenLastCalledWith('Your Trovolve account was deleted. Apple still lists Trovolve among the apps you sign in to. To remove it, open Settings on your iPhone or iPad, tap your name, then Sign in with Apple.', 'ok'));
     expect(button('Email me a code')).toBeInTheDocument();
   });
 
   it('asks again how things stand when the account to delete is one this computer was signed out of', async () => {
     accountIs('jo@example.com');
-    api.deleteAccount.mockResolvedValue('signedOut');
+    api.deleteAccount.mockResolvedValue(deletion('signedOut'));
     settings();
     await press('Delete account…');
     await press('Delete account');
@@ -620,7 +622,7 @@ describe('Account on a phone or tablet', () => {
   it('deletes the account after a question that says what is not cancelled, on an Android tablet in its own words', async () => {
     accountIs('jo@example.com');
     devicesAre('done', { ...mine, kind: 'tablet', name: 'Pixel Tablet' });
-    api.deleteAccount.mockResolvedValueOnce('signInAgain').mockResolvedValue('signedOut');
+    api.deleteAccount.mockResolvedValueOnce(deletion('signInAgain')).mockResolvedValue(deletion('signedOut'));
     await open(frame('android', { form: 'tablet', tablet: true }));
     const confirm = async () => {
       await press('Delete account…');

@@ -85,6 +85,15 @@ public sealed class AccountSignedOutDto
     [JsonPropertyName("told")] public bool Told { get; init; }
 }
 
+/// <summary>What came of deleting the account.</summary>
+public sealed class AccountDeletedDto
+{
+    /// <summary>"done", "signInAgain" when the person must sign in again first, or "signedOut" when this device no longer is signed in.</summary>
+    [JsonPropertyName("state")] public string State { get; init; } = string.Empty;
+    /// <summary>Whether Apple still lists Trovolve among the person's apps, until they remove it there.</summary>
+    [JsonPropertyName("appleLeft")] public bool AppleLeft { get; init; }
+}
+
 /// <summary>A device signed in to the account.</summary>
 public sealed class AccountDeviceDto
 {
@@ -113,7 +122,7 @@ public sealed class AccountSignInDto
     [JsonPropertyName("apple")] public bool Apple { get; init; }
 }
 
-/// <summary>The devices signed in, or what came of asking for something only a person just signed in may do.</summary>
+/// <summary>The devices signed in, or why they are not said.</summary>
 public sealed class AccountDevicesDto
 {
     /// <summary>"done", "signInAgain" when the person must sign in again first, or "signedOut" when this device no longer is signed in.</summary>

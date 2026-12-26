@@ -14,13 +14,16 @@ export const TOAST_MS = 4500;
 /** How long a message that offers something to do stays up. */
 export const ACTION_TOAST_MS = 9000;
 
+/** The time a long message is given for each of its letters, so that it can be read to its end. */
+export const LETTER_MS = 60;
+
 /** How long a message that is not an error stays up on a phone, as its own apps keep theirs. */
 export const PHONE_TOAST_MS = 5500;
 
 /**
  * Messages for the person using the page. Every one shows as a toast; an error is also kept in a list
  * that stays until it is cleared, because a toast that has gone can no longer be read.
- * @param lasts How long a message that is not an error, and offers nothing to do, stays up.
+ * @param lasts How long a message that is not an error, and offers nothing to do, stays up; one long to read stays longer.
  */
 export function useToasts(lasts = TOAST_MS) {
   const [toasts, setToasts] = React.useState<Toast[]>([]);
@@ -40,7 +43,7 @@ export function useToasts(lasts = TOAST_MS) {
     const id = ++next.current;
     setToasts(t => [...t, { id, message, kind, action }]);
     if (kind === 'error') { setErrors(e => [{ id, time: new Date(), message }, ...e]); return; }
-    const timer = setTimeout(() => { timers.current.delete(timer); remove(id); }, action ? ACTION_TOAST_MS : short.current);
+    const timer = setTimeout(() => { timers.current.delete(timer); remove(id); }, Math.max(action ? ACTION_TOAST_MS : short.current, message.length * LETTER_MS));
     timers.current.add(timer);
   }, [remove]);
   const clearError = React.useCallback((id: number) => setErrors(e => e.filter(x => x.id !== id)), []);

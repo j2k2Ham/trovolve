@@ -512,9 +512,9 @@ export function AccountSettings({ notify, onAsking }: Props) {
     if (await removeAccountDevice(device.id) === 'done') notify(`Signed out ${device.name}.`, 'ok');
   }
   async function deleteIt() {
-    const state = await deleteAccount();
+    const { state, appleLeft } = await deleteAccount();
     setDeleting(state === 'signInAgain');
-    if (state === 'done') notify('Your Trovolve account was deleted.', 'ok');
+    if (state === 'done') notify(`Your Trovolve account was deleted.${appleLeft ? ' Apple still lists Trovolve among the apps you sign in to. To remove it, open Settings on your iPhone or iPad, tap your name, then Sign in with Apple.' : ''}`, 'ok');
     if (state === 'signedOut') await refreshAccount();
   }
 

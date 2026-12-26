@@ -200,7 +200,7 @@ test("deleting the account takes every sign-in, device and way in, and nobody el
   const key = await keyFor(one.pass);
   await join(joined.id, one.id);
   const others = await keyFor(other.pass);
-  assert.equal(await made.delete(one.pass), "deleted");
+  assert.deepEqual(await made.delete(one.pass), { ownApple: false, otherApple: false });
   assert.equal(await made.account(key), null);
   assert.ok(await made.account(others));
   assert.deepEqual(await query('select id from neon_auth."user"'), [{ id: other.id }]);
@@ -209,8 +209,20 @@ test("deleting the account takes every sign-in, device and way in, and nobody el
 });
 
 test("a person with no device yet can delete what Neon keeps", async () => {
-  assert.equal(await made.delete((await person()).pass), "deleted");
+  assert.ok(await made.delete((await person()).pass));
   assert.deepEqual(await query('select 1 from neon_auth."user"'), []);
+});
+
+test("deleting says which of the sign-ins were with Apple", async () => {
+  const withApple = ({ id }: { id: string }) => query(`insert into neon_auth.account ("userId", "providerId", "updatedAt") values ($1, 'apple', now())`, [id]);
+  const [own, one, joined] = [await person(), await person(), await person()];
+  await withApple(own);
+  assert.deepEqual(await made.delete(own.pass), { ownApple: true, otherApple: false });
+
+  await keyFor(one.pass);
+  await join(joined.id, one.id);
+  await withApple(joined);
+  assert.deepEqual(await made.delete(one.pass), { ownApple: false, otherApple: true });
 });
 
 test("deleting asks for a sign-in of the last ten minutes", async () => {

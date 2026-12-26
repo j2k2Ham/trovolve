@@ -147,7 +147,10 @@ internal sealed class AccountEndpoints(AccountSignIn? account)
 
     /// <summary>POST /api/account/delete: deletes the account, once the person signed in within the last minutes.</summary>
     public Task<ApiResponse> DeleteAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, async account =>
-        await Answers.JsonAsync(req, new AccountDevicesDto { State = Name(await account.DeleteAsync(ct)) }, ct), ct);
+    {
+        var deleted = await account.DeleteAsync(ct);
+        return await Answers.JsonAsync(req, new AccountDeletedDto { State = Name(deleted.Answer), AppleLeft = deleted.AppleLeft }, ct);
+    }, ct);
 
     private Task<ApiResponse> StateAsync(ApiRequest req, CancellationToken ct)
         => Answers.JsonAsync(req, new AccountDto { Available = _account is not null, Email = _account?.Email, EndedElsewhere = _account?.EndedElsewhere is true, Full = _account?.Full is { } full ? [.. full.Select(d => Shown(d, string.Empty))] : null }, ct);

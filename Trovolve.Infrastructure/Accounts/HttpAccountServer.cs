@@ -150,13 +150,34 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
         => ProvenAsync(HttpMethod.Post, "sign-ins", pass, Body(new OtherSignIn(other), HttpAccountJson.Default.OtherSignIn), ct);
 
     /// <inheritdoc />
-    public Task<bool> DeleteAccountAsync(string pass, CancellationToken ct) => ProvenAsync(HttpMethod.Delete, "account", pass, null, ct);
+    public async Task<string?> AppleTokenAsync(string session, CancellationToken ct)
+    {
+        using var listed = await AuthAsync(HttpMethod.Get, "list-accounts", session, null, ct);
+        if (!listed.IsSuccessStatusCode) throw await RefusedAsync(listed, ct);
+        if ((await ReadAsync(listed, HttpAccountJson.Default.IReadOnlyListWayIn, ct)).FirstOrDefault(w => w.ProviderId == "apple") is not { } apple) return null;
+        using var given = await AuthAsync(HttpMethod.Post, "get-access-token", session, Body(new TokenWanted(apple.Id), HttpAccountJson.Default.TokenWanted), ct);
+        if (!given.IsSuccessStatusCode) throw await RefusedAsync(given, ct);
+        return (await ReadAsync(given, HttpAccountJson.Default.TokenGiven, ct)).AccessToken;
+    }
+
+    /// <inheritdoc />
+    public async Task<AccountDeletion> DeleteAccountAsync(string pass, string? appleToken, CancellationToken ct)
+    {
+        var body = appleToken is null ? null : Body(new AppleGiven(appleToken), HttpAccountJson.Default.AppleGiven);
+        using var answer = await ServerAsync(HttpMethod.Delete, "account", pass, body, ct);
+        if (IsUnproven(answer)) return AccountDeletion.SignInAgain;
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+        return (await ReadAsync(answer, HttpAccountJson.Default.AccountDeleted, ct)).AppleLeft ? AccountDeletion.AppleLeft : AccountDeletion.Deleted;
+    }
+
+    /// <summary>The pass opens nothing any more, or its person signed in too long ago.</summary>
+    private static bool IsUnproven(HttpResponseMessage answer) => answer.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
 
     /// <summary>Asks for what only a person just signed in may do; false when they must sign in again first.</summary>
     private async Task<bool> ProvenAsync(HttpMethod method, string path, string pass, HttpContent? body, CancellationToken ct)
     {
         using var answer = await ServerAsync(method, path, pass, body, ct);
-        if (answer.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return false;
+        if (IsUnproven(answer)) return false;
         return answer.IsSuccessStatusCode ? true : throw await RefusedAsync(answer, ct);
     }
 
@@ -274,6 +295,12 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     internal sealed record SignedInPerson(Person User);
     internal sealed record OtherSignIn(string Pass);
     internal sealed record PassGiven(string Token);
+    /// <summary>One of the ways in Neon keeps for a person, by its own id for it.</summary>
+    internal sealed record WayIn(string Id, string ProviderId);
+    internal sealed record TokenWanted(string AccountId);
+    internal sealed record TokenGiven(string AccessToken);
+    internal sealed record AppleGiven(string Apple);
+    internal sealed record AccountDeleted(bool AppleLeft);
     internal sealed record NewDevice(string Id, string Kind, string Name);
     internal sealed record KeyGiven(string Key);
     internal sealed record DeviceList(IReadOnlyList<AccountDevice> Devices);
@@ -301,6 +328,11 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
 [JsonSerializable(typeof(HttpAccountServer.SignedInPerson))]
 [JsonSerializable(typeof(HttpAccountServer.OtherSignIn))]
 [JsonSerializable(typeof(HttpAccountServer.PassGiven))]
+[JsonSerializable(typeof(IReadOnlyList<HttpAccountServer.WayIn>))]
+[JsonSerializable(typeof(HttpAccountServer.TokenWanted))]
+[JsonSerializable(typeof(HttpAccountServer.TokenGiven))]
+[JsonSerializable(typeof(HttpAccountServer.AppleGiven))]
+[JsonSerializable(typeof(HttpAccountServer.AccountDeleted))]
 [JsonSerializable(typeof(HttpAccountServer.NewDevice))]
 [JsonSerializable(typeof(HttpAccountServer.KeyGiven))]
 [JsonSerializable(typeof(HttpAccountServer.DeviceList))]
