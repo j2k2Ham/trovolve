@@ -67,14 +67,18 @@ public class DuplicateAnalysisService : IDuplicateAnalysisService
             .Where(p => !(p.IsVideo && p.LivePhotoId is not null && livePictures.Contains(LivePhotoKey(p))))
             .GroupBy(p => p.ContentHash!, StringComparer.OrdinalIgnoreCase)
             .Select(g => new Unit(g.OrderBy(p => p, bestFirst).ToList()))
-            .OrderBy(u => u.Best, bestFirst)
+            // A HEIC this device cannot read is the original of any JPEG matched with it, whatever format is preferred, so it
+            // comes first and claims them.
+            .OrderBy(u => u.Best.Waiting is null)
+            .ThenBy(u => u.Best, bestFirst)
             .ToList();
 
         var links = FindLinks(units, atOnce > 0 ? atOnce : Environment.ProcessorCount, ct);
 
         // Best first, each unclaimed picture becomes a keeper and claims the unclaimed pictures confirmed
         // against it. Whatever is claimed was therefore compared with the very photo that is kept, and is
-        // never better than it.
+        // never better than it. What matches only a JPEG claimed by its details is left alone for that reason:
+        // nobody can tell whether it shows what the HEIC does.
         var duplicates = new List<DuplicateGroup>();
         var keepers = new List<int>();
         var claimed = new bool[units.Count];
@@ -87,9 +91,9 @@ public class DuplicateAnalysisService : IDuplicateAnalysisService
             var members = units[i].Photos.Skip(1).Select(p => new DuplicateMember(p, MatchKind.Identical, 0, 0)).ToList();
             foreach (var (other, verdict) in links[i])
             {
-                if (claimed[other] || verdict.Kind != MatchKind.SamePicture) continue;
+                if (claimed[other] || verdict.Kind == MatchKind.Similar) continue;
                 claimed[other] = true;
-                members.AddRange(units[other].Photos.Select(p => new DuplicateMember(p, MatchKind.SamePicture, verdict.HashDistance, verdict.Difference)));
+                members.AddRange(units[other].Photos.Select(p => new DuplicateMember(p, verdict.Kind, verdict.HashDistance, verdict.Difference)));
             }
             if (members.Count > 0) duplicates.Add(new DuplicateGroup(keeper, members));
         }
@@ -128,7 +132,8 @@ public class DuplicateAnalysisService : IDuplicateAnalysisService
         return (string.IsNullOrEmpty(folder) ? string.Empty : PhotoPath.Key(folder), PhotoNaming.ItemOf(p.FileName), p.LivePhotoId!.ToUpperInvariant());
     }
 
-    // Every pair of pictures whose hashes are close, checked directly. links[i] holds the pictures matched with i, best first.
+    // Every pair of pictures whose hashes are close, checked directly, and every JPEG made from a HEIC that waits. links[i]
+    // holds the pictures matched with i, best first; a JPEG's do not hold such a HEIC, as the JPEG is never the one to stay.
     private static List<(int Other, PhotoMatcher.Verdict Verdict)>[] FindLinks(List<Unit> units, int atOnce, CancellationToken ct)
     {
         // The pictures that can be compared, side by side in memory, as every one's hash is held against every other's.
@@ -166,8 +171,26 @@ public class DuplicateAnalysisService : IDuplicateAnalysisService
                 links[pictures[a]].Add((other, verdict));
                 links[other].Add((pictures[a], verdict));
             }
+        var ofOneCapture = Enumerable.Range(0, units.Count).ToLookup(i => CaptureOf(units[i].Best));
+        // Those that wait come first.
+        for (int i = 0; i < units.Count && units[i].Best.Waiting is not null; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (CaptureOf(units[i].Best) is not { } capture) continue;
+            foreach (var j in ofOneCapture[capture])
+                if (PhotoMatcher.IsMadeFrom(units[i].Best, units[j].Best)) links[i].Add((j, new(MatchKind.ByDetails, 0, 0)));
+        }
         return links;
     }
+
+    // What the files of one capture have in common; null for a photo that says nothing of its own. Thousands of photos that
+    // name no capture can say the same of themselves, so the moment they were taken stands for the name.
+    private static (CaptureDetails Details, DateTime? Taken)? CaptureOf(Photo photo) => photo.Details switch
+    {
+        null => null,
+        { PhotoIdentifier: not null } named => (named, null),
+        var unnamed => photo.TakenOn is { } taken ? (unnamed, taken) : null,
+    };
 
     // Identical files, best first: the first stands for them all when pictures are compared.
     private sealed class Unit(List<Photo> photos)

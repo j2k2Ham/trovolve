@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trovolve control icon: Settings. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#006874" android:fillType="evenOdd" android:pathData="M21.19 10.04L21.19 13.96L18.88 14.13L18.37 15.36L19.89 17.12L17.12 19.89L15.36 18.37L14.13 18.88L13.96 21.19L10.04 21.19L9.87 18.88L8.64 18.37L6.88 19.89L4.11 17.12L5.63 15.36L5.12 14.13L2.81 13.96L2.81 10.04L5.12 9.87L5.63 8.64L4.11 6.88L6.88 4.11L8.64 5.63L9.87 5.12L10.04 2.81L13.96 2.81L14.13 5.12L15.36 5.63L17.12 4.11L19.89 6.88L18.37 8.64L18.88 9.87ZM8.8 12a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z" />
+</vector>

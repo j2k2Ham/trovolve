@@ -18,6 +18,8 @@ public class PictureTypesTests
 
     [Test]
     [Arguments("public.heic", ".HEIC", "image/heic")]
+    // As a camera's .HIF is called once it is in Photos.
+    [Arguments("public.heif", ".HEIF", "image/heif")]
     [Arguments("public.png", ".PNG", "image/png")]
     [Arguments("public.tiff", ".TIF", "image/tiff")]
     [Arguments("com.compuserve.gif", ".GIF", "image/gif")]

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Trovolve.Tests.Endpoints;
 using System.Text.Json.Nodes;
 using Trovolve.Application.Transfer;
@@ -80,7 +81,7 @@ public sealed class ComputerBackupTests : IDisposable
     {
         var there = Directory.CreateDirectory(Backups).FullName;
         byte[] kept = [1, 2, 3, 4];
-        var path = Path.Combine(there, "IMG_0001.JPG");
+        var path = Path.Combine(there, "IMG_0001.HEIC");
         await System.IO.File.WriteAllBytesAsync(path, kept, ct);
         var info = new FileInfo(path);
         await _store.SavePhoneAsync(new BackupPhone(_phone.Id, "Old name", "iPhone", there, false, TestClock.Day, null, null, 7, 700), ct);
@@ -95,16 +96,19 @@ public sealed class ComputerBackupTests : IDisposable
         await Assert.That((held.Count, held.Contains(Sha(kept)), folder)).IsEqualTo((ComputerBackup.ListPart + 1, true, "Pictures/Trovolve/Jamie's iPhone"));
 
         // The offer in three parts, one with no files at all: the first file said by its checksum, the second only by its bytes.
-        await phone.SendAsync(new JsonObject { ["t"] = "offer", ["files"] = new JsonArray(File("f1", "IMG_0001.JPG", kept)), ["more"] = true }, ct);
+        await phone.SendAsync(new JsonObject { ["t"] = "offer", ["files"] = new JsonArray(File("f1", "IMG_0001.HEIC", kept)), ["more"] = true }, ct);
         await phone.SendAsync(new JsonObject { ["t"] = "offer", ["more"] = true }, ct);
         // A checksum that is not one is as none.
-        var copy = File("f2", "IMG_0001 copy.JPG", kept, sayChecksum: false);
+        var copy = File("f2", "IMG_0001 copy.HEIC", kept, sayChecksum: false);
         copy["sha256"] = 5;
         await phone.SendAsync(new JsonObject { ["t"] = "offer", ["files"] = new JsonArray(copy), ["more"] = "no" }, ct);
         await Assert.That(Wire.Text(await phone.ReceiveAsync(ct, "got"), "id")).IsEqualTo("f1");
-        // Phones shows the backup arriving, with what came last.
-        var listed = (await new BackupApi(new TestApi(s => s.AddSingleton(_backup))).PhonesAsync(Http.Get("backup/phones").FromClient(), ct)).Json()[0].GetProperty("arriving");
+        // Phones shows the backup arriving, with what came last, and that it cannot be shown where Windows lacks what reads it.
+        var lacking = new Mock<IImageAnalyzer>();
+        lacking.Setup(a => a.Missing).Returns(SystemPart.HevcVideoExtensions);
+        var listed = (await new BackupApi(new TestApi(s => s.AddSingleton(_backup).AddSingleton(lacking.Object))).PhonesAsync(Http.Get("backup/phones").FromClient(), ct)).Json()[0].GetProperty("arriving");
         await Assert.That((listed.GetProperty("done").GetInt32(), listed.GetProperty("total").GetInt32(), listed.GetProperty("arrived").GetArrayLength())).IsEqualTo((1, 2, 1));
+        await Assert.That(listed.GetProperty("arrivedWaiting")[0].GetString()).IsEqualTo(listed.GetProperty("arrived")[0].GetString());
         await SendFileAsync(phone, "f2", kept);
         var got = await phone.ReceiveAsync(ct, "got");
         await Assert.That((Wire.Text(got, "id"), Wire.Text(got, "sha256"))).IsEqualTo(("f2", Sha(kept)));
@@ -113,7 +117,7 @@ public sealed class ComputerBackupTests : IDisposable
         await phone.SendAsync(new JsonObject { ["t"] = "bye" }, ct);
         await serving;
 
-        await Assert.That(Directory.GetFiles(there).Select(f => Path.GetFileName(f))).IsEquivalentTo(["IMG_0001.JPG"], CollectionOrdering.Matching);
+        await Assert.That(Directory.GetFiles(there).Select(f => Path.GetFileName(f))).IsEquivalentTo(["IMG_0001.HEIC"], CollectionOrdering.Matching);
         var phoneNow = (await _store.PhonesAsync(ct)).Single();
         await Assert.That((phoneNow.Name, phoneNow.Kind, phoneNow.Safe, phoneNow.SafeBytes, phoneNow.LastBackup is not null)).IsEqualTo(("Jamie's iPhone", "iPhone", 7, 700L, true));
         // Nothing new came: only that it was coming is noted.

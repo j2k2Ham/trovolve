@@ -6,8 +6,8 @@ public static class MediaKinds
     /// <summary>What a video is larger than to be a large one: 200 MB.</summary>
     public const long LargeVideoBytes = 200L * 1024 * 1024;
 
-    /// <summary>What a picture's sharpest part (<see cref="Services.ImageFingerprint.Sharpness"/>) is below to be blurry.</summary>
-    public const double BlurryBelow = 400;
+    /// <summary>What a picture's sharpest part (<see cref="Services.ImageFingerprint.Sharpness"/>) is below to be blurry. Low on purpose: of 59 blurry and 38 sharp photos it finds 21 and flags 2 (issue 171).</summary>
+    public const double BlurryBelow = 170;
 
     private static readonly string[] MessagingApps = ["WhatsApp", "Telegram"];
 

@@ -950,6 +950,8 @@ test.describe('on a phone', () => {
     let read!: () => void, answer!: () => void, draw!: () => void;
     const listed = new Promise<void>(done => { read = done; }), answered = new Promise<void>(done => { answer = done; }), drawn = new Promise<void>(done => { draw = done; });
     await page.route(url => url.pathname.endsWith('/api/organize/files'), async route => { await listed; await route.fallback(); });
+    // The stand-in phone lists the library itself for the set to swipe, which would have it read before the hold is let go.
+    await page.route(url => url.pathname.includes('/api/swipe'), async route => { await listed; await route.fallback(); });
     await page.route(url => url.pathname.endsWith('/api/trips'), async route => { await answered; await route.fallback(); });
     await page.route(url => /\/api\/organize\/.*thumbnail/.test(url.pathname), async route => { await drawn; await route.fallback(); });
     await page.goto('/');

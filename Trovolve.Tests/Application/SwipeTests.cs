@@ -11,7 +11,6 @@ using Trovolve.Api.Http;
 using Trovolve.Application.Organizing;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Transfer;
-using Trovolve.Desktop.Imaging;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
@@ -41,7 +40,7 @@ public sealed class SwipeTests : IDisposable
     public SwipeTests()
     {
         _phone = new ServiceCollection()
-            .AddTrovolvePhone(_library, new FakePhotoAccess(), new MagickImageAnalyzer(), In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(),
+            .AddTrovolvePhone(_library, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(),
                 new FakeComputerFinder(), new FakeDevice(), new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Jamie's iPhone", _root, new TcpTransferListener(0))
             .AddTrovolveApi()
             .AddSingleton<IProductSettingsSource>(_settings)

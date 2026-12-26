@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using ImageMagick;
 using Trovolve.Domain.Services;
+using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.Desktop.Viewing;
 
@@ -16,24 +16,31 @@ public sealed record ShellPicture(byte[] Bgrx, int Width, int Height);
 /// </summary>
 public sealed class ComputerVideoFrames : IVideoFrames
 {
-    private const uint Quality = 82;
     // A video Quick Look cannot get through in this long is shown without a still.
     private static readonly TimeSpan Longest = TimeSpan.FromSeconds(20);
 
+    private readonly IPictureDecoder _decoder;
+    private readonly Func<DecodedPicture, byte[]> _jpeg;
     private readonly bool _windows;
     private readonly bool _mac;
     private readonly Func<string, int, string, CancellationToken, Task> _quickLook;
     private readonly Func<string, int, ShellPicture?> _shell;
 
     /// <summary>The stills of the computer this runs on.</summary>
-    public ComputerVideoFrames() : this(RuntimeInformation.IsOSPlatform, NativeVideoFrames.QuickLookAsync, NativeVideoFrames.Shell) { }
+    /// <param name="decoder">The system's decoder, which reads the picture Quick Look writes.</param>
+    /// <param name="jpeg">Writes a still as the JPEG a browser is shown.</param>
+    public ComputerVideoFrames(IPictureDecoder decoder, Func<DecodedPicture, byte[]> jpeg) : this(decoder, jpeg, RuntimeInformation.IsOSPlatform, NativeVideoFrames.QuickLookAsync, NativeVideoFrames.Shell) { }
 
     /// <summary>Stills as the system that <paramref name="runningOn"/> describes would make them.</summary>
+    /// <param name="decoder">The system's decoder, which reads the picture Quick Look writes.</param>
+    /// <param name="jpeg">Writes a still as the JPEG a browser is shown.</param>
     /// <param name="runningOn">Whether the computer runs a system; a test answers for another computer than its own.</param>
     /// <param name="quickLook">Has Quick Look write a picture of a video, about so many pixels on its long side, into a folder.</param>
     /// <param name="shell">File Explorer's own picture of a video; null when it has none.</param>
-    public ComputerVideoFrames(Func<OSPlatform, bool> runningOn, Func<string, int, string, CancellationToken, Task> quickLook, Func<string, int, ShellPicture?> shell)
+    public ComputerVideoFrames(IPictureDecoder decoder, Func<DecodedPicture, byte[]> jpeg, Func<OSPlatform, bool> runningOn, Func<string, int, string, CancellationToken, Task> quickLook, Func<string, int, ShellPicture?> shell)
     {
+        _decoder = decoder;
+        _jpeg = jpeg;
         _windows = runningOn(OSPlatform.Windows);
         _mac = !_windows && runningOn(OSPlatform.OSX);
         _quickLook = quickLook;
@@ -57,9 +64,10 @@ public sealed class ComputerVideoFrames : IVideoFrames
             await _quickLook(path, maxEdge, folder.FullName, tooLong.Token);
             // Named after the video, with .png after it; nothing is written for one it cannot show.
             if (folder.EnumerateFiles("*.png").FirstOrDefault() is not { } made) return null;
-            using var picture = new MagickImage(made.FullName, MagickFormat.Png);
-            return Jpeg(picture);
+            return _jpeg(await _decoder.DecodeAsync(await File.ReadAllBytesAsync(made.FullName, ct), PictureFormat.Png, ct));
         }
+        // A picture Quick Look left unfinished is no still.
+        catch (UnreadableImageException) { return null; }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
         finally { folder.Delete(recursive: true); }
     }
@@ -67,19 +75,8 @@ public sealed class ComputerVideoFrames : IVideoFrames
     private byte[]? Shell(string path, int maxEdge)
     {
         if (_shell(path, maxEdge) is not { } shown) return null;
-        using var picture = new MagickImage();
-        picture.ReadPixels(shown.Bgrx, new PixelReadSettings((uint)shown.Width, (uint)shown.Height, StorageType.Char, "BGRP"));
-        return Jpeg(picture);
-    }
-
-    private static byte[] Jpeg(MagickImage picture)
-    {
-        picture.Strip();
-        // A JPEG has no transparency: what is clear is shown black, as around a video's own picture.
-        picture.BackgroundColor = MagickColors.Black;
-        picture.Alpha(AlphaAction.Remove);
-        picture.Format = MagickFormat.Jpeg;
-        picture.Quality = Quality;
-        return picture.ToByteArray();
+        var rgb = new byte[shown.Width * shown.Height * 3];
+        for (int from = 0, to = 0; to < rgb.Length; from += 4, to += 3) (rgb[to], rgb[to + 1], rgb[to + 2]) = (shown.Bgrx[from + 2], shown.Bgrx[from + 1], shown.Bgrx[from]);
+        return _jpeg(new DecodedPicture(shown.Width, shown.Height, rgb));
     }
 }

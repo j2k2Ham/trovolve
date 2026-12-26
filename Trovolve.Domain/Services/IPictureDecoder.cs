@@ -1,0 +1,84 @@
+using Trovolve.Domain.ValueObjects;
+
+namespace Trovolve.Domain.Services;
+
+/// <summary>
+/// A picture as a decoder hands it back: at full size, the right way up, in standard colours (sRGB), three bytes a pixel
+/// (red, green, blue), row by row from the top.
+/// </summary>
+/// <param name="Width">Its width, the right way up, in pixels.</param>
+/// <param name="Height">Its height, the right way up.</param>
+/// <param name="Rgb">Its pixels: <paramref name="Width"/> × <paramref name="Height"/> × 3 bytes.</param>
+public sealed record DecodedPicture(int Width, int Height, byte[] Rgb)
+{
+    /// <summary>
+    /// The name of the way it was read (<see cref="IPictureDecoder.Names"/>), where the decoder's main way could not read it
+    /// and another did; null for the main one.
+    /// </summary>
+    public string? ReadBy { get; init; }
+
+    /// <summary>
+    /// Whether its pixels tell which other pictures are the same one. False where they were read in a way that sets a picture
+    /// apart even from its own copies: such a picture is only ever matched as an identical file.
+    /// </summary>
+    public bool MatchesByPixels { get; init; } = true;
+
+    /// <summary>The widest or tallest picture decoded, in pixels: wider than any phone's panorama. A larger one is unreadable.</summary>
+    public const int MaxEdge = 32_768;
+
+    /// <summary>
+    /// The size a picture of <paramref name="width"/> × <paramref name="height"/> is reduced to, asked for no more than
+    /// <paramref name="maxEdge"/> on its long side: that long side, or the picture's own when smaller, and the short side
+    /// in proportion, at least one pixel.
+    /// </summary>
+    public static (int Width, int Height) Fit(int width, int height, int maxEdge)
+    {
+        var longest = Math.Max(width, height);
+        if (longest <= maxEdge) return (width, height);
+        var scale = (double)maxEdge / longest;
+        return width >= height
+            ? (maxEdge, Math.Max(1, (int)Math.Round(height * scale)))
+            : (Math.Max(1, (int)Math.Round(width * scale)), maxEdge);
+    }
+}
+
+/// <summary>
+/// Decodes pictures with what the system itself has: Windows Imaging Component on Windows, ImageIO on a Mac, an iPhone or
+/// an iPad. A decoder only turns a picture's bytes into pixels, at full size; reducing them, measuring them and writing
+/// previews is the same for every decoder (<c>PictureAnalyzer</c>), so that every device measures a picture alike. A decoder
+/// that reduced a picture itself would set it apart from the same picture decoded elsewhere.
+/// </summary>
+public interface IPictureDecoder
+{
+    /// <summary>
+    /// What its readings are known by, kept with every picture's record: the main way first, one name for every format it
+    /// reads, so that a HEIC and the JPEG made from it can be compared; then any fallback, whose readings are not to be
+    /// compared with the main way's. Pictures under different names are never compared by their pixels, so a decoder that
+    /// comes to read a picture otherwise takes a new name, or the scan's version rises.
+    /// </summary>
+    IReadOnlyList<string> Names { get; }
+
+    /// <summary>What the person has to add before HEIC can be read (<see cref="IHevcDecoder.Missing"/>); null while it can be.</summary>
+    SystemPart? Missing => null;
+
+    /// <summary>
+    /// How large a picture says it is, read from its description alone; null where that cannot be told without decoding it,
+    /// and for a picture that cannot be read, which <see cref="DecodeAsync"/> says.
+    /// </summary>
+    /// <param name="picture">The picture's bytes.</param>
+    /// <param name="format">What its first bytes say it is.</param>
+    (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format) => null;
+
+    /// <summary>
+    /// Decodes a picture at full size, the right way up, in standard colours.
+    /// </summary>
+    /// <param name="picture">The picture's bytes.</param>
+    /// <param name="format">What its first bytes say it is (<see cref="PictureSignature"/>); it is read as that and nothing else.</param>
+    /// <param name="ct">Stops it before it starts.</param>
+    /// <exception cref="UnreadableImageException">
+    /// The picture could not be decoded, is larger than <see cref="DecodedPicture.MaxEdge"/>, or the system lacks what
+    /// it needs to read that format, which the message says how to get.
+    /// </exception>
+    /// <exception cref="WaitingPictureException">It is a HEIC, and <see cref="Missing"/> is why it cannot be read yet.</exception>
+    Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct);
+}

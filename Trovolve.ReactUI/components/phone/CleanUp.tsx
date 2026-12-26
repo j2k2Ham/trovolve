@@ -8,6 +8,7 @@ import {
   allGone, allQuestion, copyGone, copyQuestion, detailRows, duplicates, keepSaid, matchNote, scannedLine, someGroups, whereOf, type CleanUp, type Question,
 } from '../../lib/cleanup';
 import { limitLine } from '../../lib/plan';
+import { readAgainLine } from '../../lib/readAgain';
 import { formatBytes, groupSummary, leaf, matchLabel } from '../../lib/format';
 import { whereIs, type Library } from '../../lib/library';
 import { usePhone } from '../../lib/phone';
@@ -128,11 +129,21 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
   // their list and review, which take the whole screen.
   const shown = tablet ? cleanUp.opened ?? rows.find(r => r.id !== 'duplicates' && r.id !== 'similar')?.id as typeof cleanUp.opened : cleanUp.opened;
   const kind = shown && kindScreen(shown, notify, tablet ? undefined : cleanUp.close);
+  // What an update, or a scan stopped since, left to be read again: over the first screen and each list.
+  const readAgain = readAgainLine(status);
+  const scanAgain = <button type="button" onClick={onScanAgain} className="py-1 text-[15px] font-semibold text-acc">Scan again</button>;
+  const toReadAgain = readAgain && (
+    <section aria-label="Still to be read again" className="flex flex-col items-start gap-1 rounded-cell bg-cell px-[18px] py-3">
+      <p className="text-[15px] leading-[1.4] text-t2">{readAgain}</p>
+      {scanAgain}
+    </section>
+  );
   const home = (
     <>
       <RootHeader title="Clean up" subtitle={found > 0 ? `${formatBytes(found)} can be freed` : 'Daily swipes, duplicates and similar shots'} />
       <div className="flex flex-col gap-4 px-4 pb-4">
         {!report && <Loading says="Looking through your photos and videos…" failed={categories.error} />}
+        {toReadAgain}
         {report?.storageTotal != null && report.storageFree != null && (
           <Storage found={found} total={report.storageTotal} free={report.storageFree} onOpen={() => cleanUp.open('free')} />
         )}
@@ -149,7 +160,7 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
         {status?.completed && (
           <div className="flex flex-col items-start gap-1 px-1">
             <p className="text-[14px] text-t2">{scannedLine(status.totalPhotos, status.completed, new Date())}</p>
-            <button type="button" onClick={onScanAgain} className="py-1 text-[15px] font-semibold text-acc">Scan again</button>
+            {!readAgain && scanAgain}
           </div>
         )}
       </div>
@@ -161,6 +172,7 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
     <>
       <PushedHeader title={KINDS[mode]} subtitle={subtitle} onBack={cleanUp.closeList} />
       <div className="flex flex-col gap-4 px-4 pb-4">
+        {toReadAgain}
         {mode === 'duplicates' && removable > 0 && (
           <section aria-label="Duplicates to delete" className="flex flex-col gap-1.5 rounded-cell bg-cell p-[18px]">
             <h2 className="text-[26px] font-bold tabular-nums">{duplicates(removable)}</h2>

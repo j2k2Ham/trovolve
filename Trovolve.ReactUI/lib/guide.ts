@@ -89,7 +89,7 @@ export const GUIDE: GuideTopic[] = [
     title: 'Scanning for duplicates',
     summary: 'Choosing the folders, starting a scan, and what happens while it runs.',
     go: { label: 'Go to the scan screen', place: 'scan' },
-    keywords: ['rescan', 'search', 'find copies', 'folder', 'drive', 'disk', 'backup folder', 'subfolders'],
+    keywords: ['rescan', 'search', 'find copies', 'folder', 'drive', 'disk', 'backup folder', 'subfolders', 'after an update', 'read again'],
     sections: [
       {
         steps: [
@@ -104,8 +104,16 @@ export const GUIDE: GuideTopic[] = [
         heading: 'While it runs',
         text: [
           'The screen shows how far the scan has got, how many files are done and roughly how long is left. **Show full log** shows what it is doing, line by line.',
+          'A scan takes in pictures (JPEG, PNG, GIF, BMP, TIFF, WebP and HEIC, whose files may also end in .heif, or in .hif from a camera) and videos (MOV, MP4, M4V and 3GP).',
           'A first scan reads every file, which takes minutes for some thousands of files; HEIC pictures take the longest. Later scans skip every file that has not changed, so they are much quicker.',
           'A scan runs in the background. You can go to Organize meanwhile, and if the page is loaded again it picks the scan up where it is. When the scan finishes, a message says how many groups it found and the results are shown.',
+        ],
+      },
+      {
+        heading: 'After an update that reads pictures in a new way',
+        text: [
+          'Now and then an update of Trovolve reads and measures pictures better than before. A message then says once that the next scan reads every picture again, so it takes about as long as a first scan. Until you scan, Clean up keeps the results you had, and what you marked keep stays marked.',
+          'While any picture is still to be read again, as when that scan is stopped part way, Clean up says how many above its results: “1,240 pictures still to be read again. Scan again to finish.” **Go to the scan screen**, beside it, takes you there. Until the scan is finished some duplicates may be missing, as pictures read the old way and the new way are matched only when they are exact copies.',
         ],
       },
       {
@@ -130,7 +138,7 @@ export const GUIDE: GuideTopic[] = [
       {
         text: [
           'After a scan, the **Duplicates** tab has a group for every picture or video that has copies. The picture on a tile is the **original**: the best copy, the one that stays. The number on the tile, such as +2, is how many copies it has.',
-          'The best copy is the one with the most detail. Between a HEIC and a JPEG of the same picture, the JPEG is kept, because it opens everywhere. A video counts as a copy only when it is the very same file.',
+          'The best copy is the one with the most detail. Between a HEIC and a JPEG of the same picture, the JPEG is kept, because it opens everywhere, except while the HEIC cannot be read on this computer: then the HEIC stays (see **If something looks wrong**). Of an HDR photo (**PQ** or **HLG**) and an ordinary copy as large, the HDR photo is kept. A video counts as a copy only when it is the very same file.',
         ],
       },
       {
@@ -508,8 +516,29 @@ export const GUIDE: GuideTopic[] = [
     only: COMPUTER,
     title: 'If something looks wrong',
     summary: 'What the commonest puzzles mean, and what to do about them.',
-    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing'],
+    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'heic', 'iphone photos', 'extension', 'microsoft store', 'unreadable', 'waiting', 'hevc', 'matched by details', 'media feature pack', 'windows n', 'read them now', 'hif', 'heif', 'camera', 'canon', 'sony', 'fujifilm', 'nikon', 'hdr'],
     sections: [
+      {
+        heading: 'Photos from an iPhone cannot be read on Windows',
+        text: [
+          'iPhones save photos as HEIC, which Windows reads only with **HEVC Video Extensions**, made by Microsoft. Many newer PCs have it already; where one does not, the Microsoft Store sells it for $0.99. A Mac reads HEIC as it is.',
+          'Until it is there, those photos wait. Above its results Clean up says how many (“212 iPhone photos are waiting for HEVC Video Extensions.”), with **Get it from the Microsoft Store**. A tile in Clean up, the comparison window, Organize and Phones says **Waiting for HEVC Video Extensions** where the photo would be.',
+          'Exact copies of a photo that waits are still found, and are in **Delete all duplicates**. So is a JPEG made from it on an iPhone or iPad: Trovolve cannot compare what the two show, but both files name the same shot and say that neither was edited since. The review then says **Matched by details**, and the HEIC is the one that stays. Until it is read, a smaller copy of that JPEG may not be found. A photo that waits is never shown among similar shots, blurry shots or bursts, as Trovolve cannot see what is in it. Organize still sorts it by its date and place.',
+          'Once the extension is installed, choose **Read them now** beside that line. Only the photos that wait are read, not your whole library again: a screen shows how far it has got, and **Stop** ends it, keeping what was read. Your results then come back with those photos among them, and a message says how many were read. One that has been moved or deleted since your last scan is passed over; scan again to find it.',
+          'If the extension is still missing, a message says so and nothing changes. Windows may not give a new extension to a program that is already open; Clean up then says to close Trovolve and open it again.',
+          'An edition of Windows with N in its name comes without media features. Clean up then says to add its **Media Feature Pack** first, in Windows Settings under **Optional features**, and to restart.',
+          'A few HEIC pictures, such as one with see-through parts, need **HEIF Image Extensions** too, free from the Microsoft Store; the scan’s log says so. Once that is installed, tick **Start over** before you scan, as a scan otherwise skips a file it could not read until the file changes. A damaged photo is not one that waits: the log names it as one that could not be decoded.',
+          'WebP and AVIF pictures need extensions of their own, **Webp Image Extensions** and **AV1 Video Extension**, which the log names the same way.',
+        ],
+      },
+      {
+        heading: 'Photos from a camera (.HIF)',
+        text: [
+          'Canon, Sony, Fujifilm, Nikon and other cameras can save photos as HEIF, whose files end in .HIF. Trovolve scans, matches and shows them like any other photo. On Windows they need **HEVC Video Extensions**, as an iPhone’s do.',
+          'An HDR photo (one a camera saved in **PQ** or **HLG**) is shown and compared with its light brought down to what an ordinary screen shows, so it may look a little different from the JPEG the camera saved beside it. The two are then usually found as **similar shots**, for you to choose between. Where they match as copies and are the same size, the HDR photo is kept, and the review says “Kept: the HDR version.” The file itself is never changed.',
+          'On Windows a few HDR photos saved in an unusual way, such as one with see-through parts, cannot be read. They count as unreadable and stay where they are, and the scan’s log says why.',
+        ],
+      },
       {
         heading: 'A card with Trovolve’s mark stays on the screen',
         text: [
@@ -868,7 +897,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'Clean up',
     summary: 'Swipe to clean, a set of photos a day; what Find finds, from copies and similar shots to large videos, screenshots, bursts and blurry shots; compressing videos; Free up space and low-storage alerts.',
-    keywords: ['duplicates', 'copies', 'copy', 'same photo', 'twice', 'dupes', 'similar', 'burst', 'compare', 'keep', 'original', 'free space', 'scan again', 'swipe', 'streak', 'daily', 'tinder', 'left', 'right',
+    keywords: ['duplicates', 'copies', 'copy', 'same photo', 'twice', 'dupes', 'similar', 'burst', 'compare', 'keep', 'original', 'free space', 'scan again', 'after an update', 'read again', 'swipe', 'streak', 'daily', 'tinder', 'left', 'right',
       'screenshot', 'large videos', 'big videos', 'blur', 'out of focus', 'whatsapp', 'telegram', 'storage', 'full', 'space', 'compress', 'shrink', 'smaller', 'hevc',
       'notification', 'alert', 'running out'],
     sections: [
@@ -1002,6 +1031,9 @@ export const GUIDE: GuideTopic[] = [
           'At the top of **Duplicates**, **Delete all duplicates** deletes every copy in every group, keeping the best copy of each, after a question saying how many go and how much they take.',
           'Similar shots are different pictures, so they are never deleted all at once: go through them a group at a time.',
           'The foot of Clean up says when Trovolve last read your library, and **Scan again** reads it again. A scan reads only what has changed since.',
+          'A scan takes in every picture and video in your library, a camera’s HEIF photos (.HIF) among them.',
+          'Now and then an update of Trovolve reads pictures in a new way. A message then says once that the next scan reads every picture again, so it takes longer. Until then Clean up keeps the results you had, and what you marked keep stays marked.',
+          'While any picture is still to be read again, as when that scan is stopped part way, Clean up says how many at its top, with **Scan again** to finish. Until then some duplicates may be missing.',
         ],
       },
       {
@@ -1429,6 +1461,20 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Clean up misses copies',
         text: [
           'With access to only some photos, Trovolve checks only those. Allow them all, or **Choose more** in Library. **Scan again**, in Settings, then reads the library again.',
+        ],
+      },
+      {
+        heading: 'A very large picture counts as unreadable',
+        only: IOS,
+        text: [
+          'A picture of more than 100 megapixels, such as a scan or a panorama made in another app, takes more memory than your phone gives Trovolve. It stays where it is, and exact copies of it are still found. Every photo your phone’s own camera takes is smaller than that.',
+        ],
+      },
+      {
+        heading: 'An HDR photo from a camera looks different here',
+        only: IOS,
+        text: [
+          'A photo a camera saved in **PQ** or **HLG** is shown and compared as your phone brings its light down to an ordinary screen’s, so it may look a little different from the JPEG the camera saved beside it. The two are then usually found as **similar shots**, for you to choose between. Where they match as copies and are the same size, the HDR photo is kept. The file itself is never changed.',
         ],
       },
       {

@@ -10,6 +10,11 @@
     <PackageReference Include="Moq" Version="4.21.0" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The colour profiles the tests write, to convert from. -->
+    <Compile Include="..\Trovolve.Tests\TestProfiles.cs" Link="TestProfiles.cs" />
+    <Compile Include="..\Trovolve.Tests\TestHeif.cs" Link="TestHeif.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Trovolve.Application\Trovolve.Application.csproj" />
     <ProjectReference Include="..\Trovolve.Domain\Trovolve.Domain.csproj" />
     <ProjectReference Include="..\Trovolve.Infrastructure\Trovolve.Infrastructure.csproj" />

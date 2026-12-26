@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Moq;
+using Trovolve.Api.Http;
 using Trovolve.Application.Scanning;
 using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Application.Scanning.Services;
@@ -34,6 +35,8 @@ public sealed class ScanStartEndpointsTests : IDisposable
     {
         /// <summary>The scans started, in order.</summary>
         public List<(ScanRequest Request, string InstanceId)> Started { get; } = [];
+        /// <summary>The readings of only the pictures that wait, in order.</summary>
+        public List<string> ReadWaiting { get; } = [];
         /// <summary>Lets the scans running finish.</summary>
         public TaskCompletionSource Finish { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         /// <summary>What a scan throws when it finishes, if anything.</summary>
@@ -43,19 +46,37 @@ public sealed class ScanStartEndpointsTests : IDisposable
         public async Task<ScanSummary> RunAsync(ScanRequest request, string instanceId, CancellationToken ct)
         {
             lock (Started) Started.Add((request, instanceId));
+            await UntilFinishedAsync(instanceId, ct);
+            return new ScanSummary(0, 0, 0, 0, 0);
+        }
+
+        /// <inheritdoc />
+        public Task ReadWaitingAsync(string instanceId, CancellationToken ct)
+        {
+            lock (ReadWaiting) ReadWaiting.Add(instanceId);
+            return UntilFinishedAsync(instanceId, ct);
+        }
+
+        private async Task UntilFinishedAsync(string instanceId, CancellationToken ct)
+        {
             try
             {
                 if (Failure is not null) throw Failure;
                 await Finish.Task.WaitAsync(ct);
-                return new ScanSummary(0, 0, 0, 0, 0);
             }
             finally { progress.ScanCompleted(instanceId); }
         }
     }
 
     // The scanning addresses, starting scans through the test's runner, with the folders configured as given.
-    private ScanApi Starter(PhotoStorageOptions? defaults = null, IPhotoFileSystem? files = null)
-        => new(new TestApi(s => s.AddSingleton(Options.Create(defaults ?? new PhotoStorageOptions())).AddSingleton(_runner).AddSingleton(files ?? TestFiles.Disk)));
+    private ScanApi Starter(PhotoStorageOptions? defaults = null, IPhotoFileSystem? files = null, SystemPart? lacks = null)
+    {
+        var analyzer = new Mock<IImageAnalyzer>();
+        analyzer.Setup(a => a.DecoderNames).Returns(["Stand-in"]);
+        analyzer.Setup(a => a.Missing).Returns(lacks);
+        return new(new TestApi(s => s.AddSingleton(Options.Create(defaults ?? new PhotoStorageOptions())).AddSingleton(_runner).AddSingleton<IScanProgressStore>(_progress)
+            .AddSingleton(analyzer.Object).AddSingleton(files ?? TestFiles.Disk)));
+    }
 
     // What a scan asked for with this body scans, on a computer where every folder named is there.
     private async Task<ScanRequest> AskedForAsync(string body, PhotoStorageOptions defaults, CancellationToken ct)
@@ -179,6 +200,64 @@ public sealed class ScanStartEndpointsTests : IDisposable
         _scans.Finish.SetResult();
         await Assert.That((await starter.StartAsync(Http.Post("scan/start", Body(_root.FullName)).FromClient(), ct)).StatusCode).IsEqualTo(HttpStatusCode.Accepted);
         await _runner.Running;
+    }
+
+    // ---- reading only the pictures that wait
+
+    [Test]
+    public async Task The_Pictures_That_Wait_Are_Read_In_The_Background_And_Stopped_As_A_Scan_Is(CancellationToken ct)
+    {
+        var scans = Starter();
+        var response = await scans.ReadWaitingAsync(Http.Post("scan/waiting").FromClient(), ct);
+        var instanceId = response.Json().GetProperty("instanceId").GetString()!;
+
+        await Assert.That((response.StatusCode, response.Json().GetProperty("needs").GetString())).IsEqualTo((HttpStatusCode.Accepted, null));
+        // The page is told what runs, so that it follows it as such after a reload.
+        var status = (await scans.GetStatusAsync(Http.Get("scan/status"), ct)).Json();
+        await Assert.That((status.GetProperty("instanceId").GetString(), status.GetProperty("onlyWaiting").GetBoolean())).IsEqualTo((instanceId, true));
+
+        await Assert.That((await scans.StopAsync(Http.Post($"scan/stop/{instanceId}").FromClient(), instanceId, ct)).StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+        await _runner.Running;
+        await Assert.That((_scans.ReadWaiting.Single(), _scans.Started.Count, ScanRunner.IsRunning(_progress.GetLatest()))).IsEqualTo((instanceId, 0, false));
+    }
+
+    [Test]
+    public async Task Reading_Those_That_Wait_And_A_Scan_Never_Run_Together(CancellationToken ct)
+    {
+        var scans = Starter();
+        Task<ApiResponse> Read() => scans.ReadWaitingAsync(Http.Post("scan/waiting").FromClient(), ct);
+        Task<ApiResponse> Scan() => scans.StartAsync(Http.Post("scan/start", Body(_root.FullName)).FromClient(), ct);
+        await Scan();
+        var refused = await Read();
+        await Assert.That((refused.StatusCode, refused.Json().GetProperty("error").GetString())).IsEqualTo((HttpStatusCode.Conflict, "A scan is already running. Wait for it to finish."));
+        _scans.Finish.SetResult();
+        await _runner.Running;
+
+        _scans.Finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Read();
+        await Assert.That((await Scan()).StatusCode).IsEqualTo(HttpStatusCode.Conflict);
+        _scans.Finish.SetResult();
+        await _runner.Running;
+        await Assert.That((_scans.ReadWaiting.Count, _scans.Started.Count)).IsEqualTo((1, 1));
+    }
+
+    [Test]
+    [Arguments(SystemPart.HevcVideoExtensions, "hevcVideoExtensions")]
+    [Arguments(SystemPart.MediaFeaturePack, "mediaFeaturePack")]
+    [Arguments(SystemPart.TrovolveOpenedAgain, "trovolveOpenedAgain")]
+    public async Task While_What_Reads_Them_Is_Missing_Nothing_Starts_And_The_Answer_Says_What_It_Needs(SystemPart missing, string needs, CancellationToken ct)
+    {
+        var response = await Starter(lacks: missing).ReadWaitingAsync(Http.Post("scan/waiting").FromClient(), ct);
+
+        await Assert.That((response.StatusCode, response.Json().GetProperty("instanceId").GetString(), response.Json().GetProperty("needs").GetString())).IsEqualTo((HttpStatusCode.OK, null, needs));
+        await Assert.That((_scans.ReadWaiting.Count, _progress.GetLatest().InstanceId)).IsEqualTo((0, ""));
+    }
+
+    [Test]
+    public async Task Only_The_Page_Can_Have_Those_That_Wait_Read(CancellationToken ct)
+    {
+        await Assert.That((await Starter().ReadWaitingAsync(Http.Post("scan/waiting"), ct)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await Assert.That(_scans.ReadWaiting).IsEmpty();
     }
 
     // ---- stopping one

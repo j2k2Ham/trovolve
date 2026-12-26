@@ -94,7 +94,7 @@ function App({ platform = 'ios', scanning = false, status, progress, onStarted =
 
 const snapshot = (more: Partial<ScanProgressSnapshotDto> = {}): ScanProgressSnapshotDto => ({
   instanceId: 'scan-1', startedUtc: '2026-11-10T12:00:00Z', primaryTotal: 6941, primaryProcessed: 4165, secondaryTotal: 0, secondaryProcessed: 0,
-  primaryPercent: 60, secondaryPercent: 0, overallPercent: 60, ...more,
+  primaryPercent: 60, secondaryPercent: 0, overallPercent: 60, picturesRead: 0, ...more,
 });
 const tabs = () => screen.queryByRole('navigation', { name: 'Tabs' });
 const cover = (name: string) => screen.getByRole('region', { name });
@@ -367,12 +367,12 @@ describe('first launch: the first scan and what it found', () => {
     const { rerender } = render(<App onStarted={started} />);
     expect(cover('Scanning')).toHaveTextContent('Counting your photos and videos…');
     // A scan the service names and has not finished is followed, not started again.
-    rerender(<App onStarted={started} status={{ instanceId: 'scan-0', completed: null, totalPhotos: 2050 }} />);
+    rerender(<App onStarted={started} status={{ instanceId: 'scan-0', completed: null, totalPhotos: 2050, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [], onlyWaiting: false }} />);
     await act(async () => {});
     expect(api.startScan).not.toHaveBeenCalled();
 
     // The app was closed part way: the service knows of no scan.
-    rerender(<App onStarted={started} status={{ instanceId: '', completed: null, totalPhotos: 2050 }} />);
+    rerender(<App onStarted={started} status={{ instanceId: '', completed: null, totalPhotos: 2050, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [], onlyWaiting: false }} />);
     await vi.waitFor(() => expect(started).toHaveBeenCalledExactlyOnceWith('scan-1'));
     expect(api.startScan).toHaveBeenCalledExactlyOnceWith({ primaryLocation: '/Photo Library', recursive: true });
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
@@ -380,7 +380,7 @@ describe('first launch: the first scan and what it found', () => {
 
   it('starts a first scan cut short again only once the note is answered', async () => {
     localStorage.setItem('trovolve-first-run', 'scan');
-    const idle = { instanceId: 'scan-0', completed: '2026-12-21T12:00:00Z', totalPhotos: 2050 };
+    const idle = { instanceId: 'scan-0', completed: '2026-12-21T12:00:00Z', totalPhotos: 2050, picturesToReadAgain: 0, videosToReadAgain: 0, readsAs: '4 Windows', waiting: [], onlyWaiting: false };
     // While the service has not said whether the note was accepted, nothing starts.
     api.useTerms.mockImplementation(() => { useAccepted(); return { data: undefined }; });
     const { rerender } = render(<App status={idle} />);

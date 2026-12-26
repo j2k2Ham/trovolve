@@ -31,6 +31,7 @@ internal sealed class LiteDbPhotoRepository : IPhotoRepository
     public LiteDbPhotoRepository(LiteDatabase db)
     {
         _db = db;
+        LiteDbMapping.Prepare<CaptureDocument>();
         LiteDbMapping.Prepare<PhotoDocument>();
         _col = _db.GetCollection<PhotoDocument>("photos");
         _stored = _db.GetCollection("photos");

@@ -23,7 +23,7 @@ beforeEach(() => {
 
 const progress = (overrides: Partial<ScanProgressSnapshotDto> = {}): ScanProgressSnapshotDto => ({
   instanceId: 'scan-7', startedUtc: '2026-10-07T12:00:00Z', primaryTotal: 0, primaryProcessed: 0, secondaryTotal: 0, secondaryProcessed: 0,
-  primaryPercent: 0, secondaryPercent: 0, overallPercent: 0, ...overrides,
+  primaryPercent: 0, secondaryPercent: 0, overallPercent: 0, picturesRead: 0, ...overrides,
 });
 
 function show(props: Partial<React.ComponentProps<typeof SetupScreen>> = {}) {
@@ -206,7 +206,7 @@ describe('while a scan runs', () => {
     expect(block).toHaveTextContent("Jamie's Phone 1,125 / 2,729");
     // What the service makes of the time left, not a figure of the page's own.
     expect(block).toHaveTextContent('About 8 minutes left');
-    const mosaic = screen.getByRole('progressbar');
+    const mosaic = screen.getByRole('progressbar', { name: 'How much is done' });
     expect(mosaic).toHaveAttribute('aria-valuenow', '41');
     expect(mosaic.children).toHaveLength(120);
     expect([...mosaic.children].filter(t => t.className.includes('bg-brand'))).toHaveLength(49);

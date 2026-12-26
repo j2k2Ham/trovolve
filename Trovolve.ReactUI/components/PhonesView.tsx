@@ -11,6 +11,7 @@ import { NAMING } from '../lib/fixes';
 import type { ToastKind } from './Toaster';
 import { FeatureIcon } from './FeatureIcons';
 import { Loading } from './Loading';
+import { WaitingStill } from './WaitingStill';
 
 interface Props {
   notify(message: string, kind: ToastKind): void;
@@ -189,7 +190,8 @@ function Detail({ phone, now, busy, onPause, onChangeFolder, onChangeTrips, onRe
               <ul aria-label="Arrived and checked" className="mt-3 grid grid-cols-10 gap-1.5">
                 {arriving.arrived.map(id => (
                   <li key={id} className="relative aspect-[4/3] overflow-hidden rounded-[6px] bg-s3">
-                    <img src={organizeThumbnailUrl(id)} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                    {arriving.arrivedWaiting.includes(id) ? <WaitingStill className="absolute inset-0" />
+                      : <img src={organizeThumbnailUrl(id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
                     <span role="img" aria-label="Checked" className="absolute bottom-1 right-1 grid h-4 w-4 place-items-center rounded-full bg-keep text-[10px] font-bold text-bg">✓</span>
                   </li>
                 ))}

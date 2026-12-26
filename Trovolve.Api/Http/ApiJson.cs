@@ -31,6 +31,11 @@ internal sealed record ErrorAnswer([property: JsonPropertyName("error")] string 
 /// <param name="InstanceId">The scan, by which its progress is asked.</param>
 internal sealed record ScanStartedAnswer([property: JsonPropertyName("instanceId")] string InstanceId);
 
+/// <summary>The pictures that wait being read, or what they still need.</summary>
+/// <param name="InstanceId">The reading, by which its progress is asked and it is stopped, as a scan's; none when it did not start.</param>
+/// <param name="Needs">What has to be there first, as <see cref="WaitingPictures"/> says it; none when it started.</param>
+internal sealed record ReadingWaitingAnswer([property: JsonPropertyName("instanceId")] string? InstanceId, [property: JsonPropertyName("needs")] string? Needs);
+
 /// <summary>A scan's results cleared.</summary>
 /// <param name="Forgotten">How many files' records were forgotten.</param>
 internal sealed record ScanClearedAnswer([property: JsonPropertyName("forgotten")] int Forgotten);
@@ -73,6 +78,7 @@ internal sealed record HealthAnswer(
 /// <param name="OverallPercent">How far through both it is.</param>
 /// <param name="SecondsLeft">Seconds left; none until there is something to go by.</param>
 /// <param name="Recent">The latest pictures read that have a preview, oldest first.</param>
+/// <param name="PicturesRead">How many pictures it has gone through that have a preview; where it reads only those that waited, how many of them it has read.</param>
 internal sealed record ScanProgressAnswer(
     [property: JsonPropertyName("instanceId")] string InstanceId,
     [property: JsonPropertyName("startedUtc")] DateTime StartedUtc,
@@ -85,7 +91,8 @@ internal sealed record ScanProgressAnswer(
     [property: JsonPropertyName("secondaryPercent")] double SecondaryPercent,
     [property: JsonPropertyName("overallPercent")] double OverallPercent,
     [property: JsonPropertyName("secondsLeft")] double? SecondsLeft,
-    [property: JsonPropertyName("recent")] IReadOnlyList<string> Recent);
+    [property: JsonPropertyName("recent")] IReadOnlyList<string> Recent,
+    [property: JsonPropertyName("picturesRead")] int PicturesRead);
 
 /// <summary>How far the latest scan has got, and how many files are on record.</summary>
 /// <param name="InstanceId">The scan.</param>
@@ -99,6 +106,11 @@ internal sealed record ScanProgressAnswer(
 /// <param name="SecondaryPercent">How far through the second folder it is.</param>
 /// <param name="OverallPercent">How far through both it is.</param>
 /// <param name="TotalPhotos">Files on record from every scan so far.</param>
+/// <param name="PicturesToReadAgain">Pictures among them whose record is out of date, which the next scan reads again.</param>
+/// <param name="VideosToReadAgain">Videos among them whose record is out of date.</param>
+/// <param name="ReadsAs">How pictures are read now, which changes whenever records go out of date.</param>
+/// <param name="Waiting">The pictures this device could not read, by why; none when there are none.</param>
+/// <param name="OnlyWaiting">Whether that scan reads, or read, only the pictures that waited.</param>
 internal sealed record ScanStatusAnswer(
     [property: JsonPropertyName("instanceId")] string InstanceId,
     [property: JsonPropertyName("started")] DateTime Started,
@@ -110,7 +122,21 @@ internal sealed record ScanStatusAnswer(
     [property: JsonPropertyName("secondaryProcessed")] int SecondaryProcessed,
     [property: JsonPropertyName("secondaryPercent")] double SecondaryPercent,
     [property: JsonPropertyName("overallPercent")] double OverallPercent,
-    [property: JsonPropertyName("totalPhotos")] int TotalPhotos);
+    [property: JsonPropertyName("totalPhotos")] int TotalPhotos,
+    [property: JsonPropertyName("picturesToReadAgain")] int PicturesToReadAgain,
+    [property: JsonPropertyName("videosToReadAgain")] int VideosToReadAgain,
+    [property: JsonPropertyName("readsAs")] string ReadsAs,
+    [property: JsonPropertyName("waiting")] IReadOnlyList<WaitingPictures> Waiting,
+    [property: JsonPropertyName("onlyWaiting")] bool OnlyWaiting);
+
+/// <summary>The pictures that wait for one reason.</summary>
+/// <param name="Reason">Why: "hevc" for a HEIC where there was no HEVC decoder.</param>
+/// <param name="Count">How many.</param>
+/// <param name="Needs">What the person has to add first: "hevcVideoExtensions" or "mediaFeaturePack", or "trovolveOpenedAgain" when only that is left; none once they can be read.</param>
+internal sealed record WaitingPictures(
+    [property: JsonPropertyName("reason")] string Reason,
+    [property: JsonPropertyName("count")] int Count,
+    [property: JsonPropertyName("needs")] string? Needs);
 
 /// <summary>A file removed.</summary>
 /// <param name="HeldAt">Where it waits now.</param>
@@ -255,6 +281,7 @@ internal sealed record RemovedAnswer(
 [JsonSerializable(typeof(Trovolve.Contracts.Cleaning.ShareRequest))]
 [JsonSerializable(typeof(ErrorAnswer))]
 [JsonSerializable(typeof(ScanStartedAnswer))]
+[JsonSerializable(typeof(ReadingWaitingAnswer))]
 [JsonSerializable(typeof(ScanClearedAnswer))]
 [JsonSerializable(typeof(ScanLogAnswer))]
 [JsonSerializable(typeof(HealthAnswer))]

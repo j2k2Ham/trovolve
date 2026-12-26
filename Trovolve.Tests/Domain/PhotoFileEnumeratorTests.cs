@@ -22,7 +22,7 @@ public sealed class PhotoFileEnumeratorTests : IDisposable
     [Test]
     public async Task Finds_Pictures_And_Videos_And_Nothing_Else(CancellationToken ct)
     {
-        var media = new[] { "a.jpg", "b.JPEG", "c.png", "d.gif", "e.bmp", "f.tiff", "g.tif", "h.webp", "i.HEIC", "j.heif", "k.MOV", "l.mp4", "m.m4v", "n.3gp" };
+        var media = new[] { "a.jpg", "b.JPEG", "c.png", "d.gif", "e.bmp", "f.tiff", "g.tif", "h.webp", "i.HEIC", "j.heif", "j2.HIF", "k.MOV", "l.mp4", "m.m4v", "n.3gp" };
         foreach (var f in media.Concat(["o.txt", "p.aae", "q.raw", "noextension"])) Touch(f);
         await Assert.That(Names(recursive: false)).IsEquivalentTo(media.OrderBy(x => x, StringComparer.Ordinal), CollectionOrdering.Matching);
     }

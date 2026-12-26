@@ -95,6 +95,16 @@ public static class SelfCheck
             });
             const files = await step('Organize lists the library', async () =>
               (await (await ask('organize/files?root=' + encodeURIComponent(root))).json()).files);
+            // Decoded whole as every picture is, the two take more memory than any other the check has.
+            await step('very large pictures are read', async () => {
+              const large = files.filter(f => f.width * f.height > 40000000);
+              if (large.length < 2) throw new Error(large.length + ' of ' + files.length + ' files are so large, and two were made');
+              for (const f of large) {
+                const answer = await ask('organize/files/' + f.id + '/thumbnail');
+                if (answer.headers.get('Content-Type') !== 'image/jpeg') throw new Error(f.name + ' has no preview');
+              }
+              return large.map(f => f.name + ' ' + f.width + ' x ' + f.height);
+            });
             const moved = await step('Organize puts a picture in an album in a folder', async () => {
               const picture = files.find(f => !f.isVideo);
               const done = await (await ask('organize/apply', { method: 'POST', body: JSON.stringify({

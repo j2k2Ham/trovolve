@@ -6,7 +6,7 @@ using Trovolve.Api;
 using Trovolve.Api.About;
 using Trovolve.Api.Hosting;
 using Trovolve.Api.Http;
-using Trovolve.Desktop.Imaging;
+
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Infrastructure.Library;
@@ -30,7 +30,7 @@ public sealed class CategoriesOnAPhoneTests : IDisposable
     public CategoriesOnAPhoneTests()
     {
         _phone = new ServiceCollection()
-            .AddTrovolvePhone(_library, new FakePhotoAccess(), new MagickImageAnalyzer(), In("Documents"), In("Caches"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(),
+            .AddTrovolvePhone(_library, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("Documents"), In("Caches"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(),
                 new FakeComputerFinder(), new FakeDevice(), new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Jamie's iPhone", _root, new TcpTransferListener(0))
             .AddTrovolveApi()
             .AddSingleton(new ProgramInfo("iphone", "1.2.0.57", () => "notices"))
@@ -213,7 +213,7 @@ public sealed class CategoriesOnAComputerTests : IDisposable
         await Repo.SaveAllAsync([
             TestPhotos.Video("Trip.MOV", size: 900L * 1024 * 1024), TestPhotos.Video("Short.MOV", size: 50L * 1024 * 1024),
             Said(TestPhotos.Make("Screenshot 2026-11-17.png", format: "PNG"), p => p.IsScreenshot = true),
-            Said(TestPhotos.Make("Shaken.JPG"), p => p.Sharpness = 120), Said(TestPhotos.Make("Sharp.JPG"), p => p.Sharpness = 2400),
+            Said(TestPhotos.Make("Shaken.JPG"), p => p.Sharpness = 169.9), Said(TestPhotos.Make("Soft.JPG"), p => p.Sharpness = 170), Said(TestPhotos.Make("Sharp.JPG"), p => p.Sharpness = 2400),
             Said(TestPhotos.Make("Unmeasured.JPG"), p => p.Sharpness = null),
             TestPhotos.Make("IMG-WA0001.jpg", folder: Path.Combine(_root.FullName, "WhatsApp", "Media")),
             Said(TestPhotos.Make("B1.JPG", taken: at), p => p.Sharpness = 500), Said(TestPhotos.Make("B2.JPG", taken: at.AddMilliseconds(300)), p => p.Sharpness = 900),

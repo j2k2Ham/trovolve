@@ -9,6 +9,7 @@ Trovolve is a photo and video tidying tool that runs on the machine holding the 
 **Every requirement is a GitHub issue** (Jamie, 2026-12-22). Each release has a parent issue; **#98 is release 1.0's**, saying what Trovolve is for and the principles it keeps, and the next release gets a new parent issue of its own (Jamie, 2026-12-22). Every requirement is a sub-issue of its release's parent (GitHub's sub-issues, as the wayfinder map #41 holds its own), labelled `requirement`, with its platforms (`platform: computer`, `platform: iphone`, `platform: android`) and how it stands (`status: built`, `status: to do`, `status: on hold`, `status: question`; `bug` for a fault).
 - Every change request, whether a feature, an enhancement or a bug fix, updates the issue it belongs to (its body, or a comment when it adds a decision) or adds a new sub-issue of the current release's parent (#98), as the work starts; the commits and the pull request name it (`#123`). `trovolve-finish` has the commands.
 - Issues stay open: Jamie closes them all at the end of their release. Never close one.
+  - The one exception (Jamie, 2026-12-25): a ticket whose parent is #169, the decoder spec, is closed once it is done: built, pushed to `feature/os-decoders`, and GitHub's checks passed but for failures known from before. A comment first says what was checked and what was not. #169 itself stays open.
 - The repository is public: an issue holds requirements and decisions, never Jamie's paths, email, keys or photos.
 - `STEPS.md` stays the log of what was checked and measured; the issue is the requirement.
 
@@ -26,20 +27,30 @@ Each kind of work has a skill in `.claude/skills`. Load it before starting; its 
 | `trovolve-build-tools` | Versions, third-party notices, the web site, `product.json`, the icon, adding a package |
 | `trovolve-finish` | Before saying work is done, committing or pushing: checks, documents, the report, git |
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues for `j2k2Ham/trovolve`, through the `gh` CLI; `STEPS.md` stays the record of what Jamie has asked for. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, made when first needed. See `docs/agents/domain.md`.
+
 ## Layout
 
 | Folder | What is in it |
 |---|---|
-| `Trovolve.Domain` | Entities, value objects, store and service interfaces (`IPhotoFileSystem`), `PhotoStorageOptions`, and the rules that need nothing else: what counts as the same picture (`Matching/`), file names (`NameRules`, `PhotoNaming`), which files a scan takes in. No packages |
+| `Trovolve.Domain` | Entities, value objects, store and service interfaces (`IPhotoFileSystem`), `PhotoStorageOptions`, and the rules that need nothing else: what counts as the same picture (`Matching/`), turning a picture's colours to standard ones (`Imaging/`), file names (`NameRules`, `PhotoNaming`), which files a scan takes in. No packages |
 | `Trovolve.Application` | Scanning and grouping (`Scanning/`), Organize (`Organizing/`), changes made and undone whole (`Changes/`), removing and erasing (`Removal/`), sending from a phone to a computer and its protocol (`Transfer/`), the hidden vault (`Vault/`), backing up to cloud storage and servers (`Locations/`); registered by `AddTrovolveApplication` |
 | `Trovolve.Infrastructure` | What every host runs: LiteDB stores, hashing, metadata, place names, the computer's disks, a phone's photos as folders (`Library/`), finding phones (`Transfer/`), the cloud services and servers a phone backs up to (`Locations/`); registered by `AddTrovolveCore`, with the phones' composition (`AddTrovolvePhone`, `AddTrovolveAndroid`) |
-| `Trovolve.Desktop` | What only a computer has: Magick.NET, the folder browser, `ShellSystemViewer` |
+| `Trovolve.Desktop` | What only a computer has: Windows' own picture decoders (`WindowsPictureDecoder`), the folder browser, `ShellSystemViewer`, the Recycle Bin |
 | `Trovolve.Api` | The endpoints apart from any host, the route table `TrovolveRoutes`, `InProcessApi` for the phones |
 | `Trovolve.Server` | The service as one ASP.NET Core program, serving the page too when built in; `TrovolveServer.Build` is its one public entry |
 | `Trovolve.iOS`, `Trovolve.Android` | The phone apps: the page in a web view, with the thin layer over each phone's frameworks. Not in `Trovolve.sln` |
 | `Trovolve.Contracts` | JSON DTOs sent to the page; `Trovolve.ReactUI/types.ts` mirrors them by hand |
 | `Trovolve.ReactUI` | The page: Next.js 16, React 19, SWR, Tailwind 3 |
-| `Trovolve.Tests`, `e2e`, `Trovolve.Benchmarks` | TUnit tests of all but the page; Playwright tests of the whole program; BenchmarkDotNet runs of matching |
+| `Trovolve.Tests`, `e2e`, `Trovolve.Benchmarks` | TUnit tests of all but the page; Playwright tests of the whole program; BenchmarkDotNet runs of matching and of converting colours |
 | `tools/`, `version.json`, `product.json`, `notices/`, `site/pages/`, `branding/` | Versions, notices, the web site, who makes Trovolve, the one icon |
 | `docs/` | Jamie's design handoffs (redesign, mobile, growth), tracked and committed (Jamie, 2026-11-20). Change them only when asked. `docs/registering-cloud-sign-in.md` is Jamie's own and ignored by git |
 
@@ -56,9 +67,9 @@ Each kind of work has a skill in `.claude/skills`. Load it before starting; its 
   - Usage metrics (`UsageMetrics`, `UsageMetricsOptions`) are built and **off** (Jamie, 2026-11-25) until Jamie sets up the server; turning them on needs the privacy policy and FAQ to say what is sent first.
   - LiteDB in one file: no EF Core and no migrations. No auth: `RequestGuard` is the only gate.
   - TUnit with Moq and coverlet: no xUnit, FluentAssertions or Testcontainers.
-  - Magick.NET on a computer, the phone's own decoder on a phone. Generic .NET advice that assumes another stack does not apply.
+  - Pictures are decoded by the system's own decoder (Jamie, 2026-11-25): WIC on Windows, with a HEIC read by Trovolve's own `HeifReader` around Media Foundation's HEVC decoder (issue 176), ImageIO on a Mac (`ImageIOPictureDecoder`, in Infrastructure so the iPhone can share it), the phone's own on a phone; measured, resized and written as JPEG in shared code (`PictureAnalyzer`). Magick.NET is in the tests only, as the decoder where a system has none (Linux) and the yardstick the others are held to: no program ships it. Generic .NET advice that assumes another stack does not apply.
 - **Checks on GitHub:**
-  - `ci.yml` runs on Ubuntu, Windows and macOS, for `main` and pull requests, and by hand on another branch: `gh workflow run ci.yml --ref feature/growth`. On Ubuntu it fails below 100% of the service's lines and branches.
+  - `ci.yml` runs on Ubuntu, Windows and macOS, for `main` and pull requests, and by hand on another branch: `gh workflow run ci.yml --ref feature/growth`. On Ubuntu it fails below 100% of the service's lines and branches. Its `decoders` job runs the lasting check of the decoders (ADR 0003) on the public stand-in set, on those three and Windows 11 on Arm.
   - `iphone.yml`, `android.yml`, `e2e.yml` and `codeql.yml` also run on pushes to `feature/mobile-and-mac`, which is merged into `main` now (2026-11-20); `feature/growth` is merged too (2026-11-23). On a branch not merged they are started by hand (`gh workflow run iphone.yml --ref feature/branding`).
   - Every workflow's token may only read the repository (`permissions: contents: read`); a job that needs more asks for it alone, as CodeQL's does to upload what it found.
   - Security (Jamie, 2026-11-11): CodeQL from `codeql.yml` (C#, TypeScript, Python, Actions; weekly too), secret scanning with push protection, and Dependabot's alerts and updates, weekly from `.github/dependabot.yml` into `main`, where every check runs on its pull requests (Jamie, 2026-11-12); an update merged into `main` reaches a branch by merging `main` into it. `dependencies.yml` tells GitHub every NuGet package the solution uses, on a push to any branch, in place of GitHub's automatic submission, which restores the phone apps too and fails on Linux. `dependency-review.yml` (Jamie, 2026-11-17) fails a change that brings in a package under the GPL, LGPL or AGPL, or with a known vulnerability: on every pull request into any branch, and in every run of `ci.yml`, which calls it; its rules, an allow list of every other licence, are in `.github/dependency-review-config.yml`. The dependency graph is on (always, for a public repository) and exports an SBOM (`gh api repos/{owner}/{repo}/dependency-graph/sbom`, or Insights › Dependency graph › Export SBOM). Found problems: `gh api repos/{owner}/{repo}/code-scanning/alerts`, `…/dependabot/alerts`, `…/secret-scanning/alerts`.
@@ -86,6 +97,8 @@ Each kind of work has a skill in `.claude/skills`. Load it before starting; its 
 6. **Never use or commit Jamie's Google Maps key.** It is in `Trovolve.ReactUI/.env.local`, which git ignores; every build made for testing leaves it out.
 7. **Git:**
    - Commit or push only when Jamie asks, and ask each time; there is no standing go-ahead.
+   - The one exception (Jamie, 2026-11-27): a `research/<name>` branch, or any other branch made for a wayfinder map, may be committed and pushed without asking. It is never merged into `main`, and no pull request is opened for it; Jamie asks for one when it is needed.
+   - A commit Jamie asked for may be pushed with its branch (Jamie, 2026-11-27). Still no pull request unless Jamie asks.
    - Do not use `git stash`: Jamie keeps uncommitted work of their own in the tree.
    - Do not stage deletions with `git rm`: a partial commit once captured only the deletions.
    - Leave build output and coverage reports out of commits.
@@ -114,7 +127,7 @@ Each kind of work has a skill in `.claude/skills`. Load it before starting; its 
     - **Waiting is async** (disk, network, LiteDB, a phone's library), and waits that do not depend on each other run together (`Task.WhenAll`).
     - **Work for the processor over many items is parallel** (`Parallel.ForEachAsync` where each item also waits, `Parallel.For` where none does), always with the token and a limit on how many at once. The limit comes from what runs out first: memory for decoded pictures (a 24-megapixel one is 72 MB), the disk for reading. A few small items stay in a plain loop.
     - **`Task.Run`** is for taking heavy work off a thread that must not be held, as an iPhone's main thread, never for wrapping what is async already.
-    - **The answer is the same however many threads there are,** its order too, and a test says so. A SIMD way keeps its plain way beside it, giving the same bytes.
+    - **The answer is the same however many threads there are,** its order too, and a test says so. A SIMD way keeps its plain way beside it, giving the same bytes (`Pixels`).
     - **Measured:** a change made for speed gives its time before and after, in Release, at the largest real size (48,000 files), with a benchmark in `Trovolve.Benchmarks` for what runs often. What gains nothing measurable is not kept.
     - **The page** draws only what can be seen, asks for things together rather than one after another, answers a press at once, and never waits on what can arrive later.
     - Speed never comes before accuracy, rule 2, a change made whole or not at all, or code that reads plainly; rules 10 and 11 hold. When speed and quality pull apart, ask Jamie, with the figures.

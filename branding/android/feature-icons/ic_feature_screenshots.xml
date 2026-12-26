@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trovolve feature icon: Screenshots. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#006874" android:fillAlpha="0.35" android:pathData="M8.5 2.5H15.5A3 3 0 0 1 18.5 5.5V18.5A3 3 0 0 1 15.5 21.5H8.5A3 3 0 0 1 5.5 18.5V5.5A3 3 0 0 1 8.5 2.5Z" />
+  <path android:fillColor="#00000000" android:strokeColor="#006874" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.8 10V7.8H11M15.2 10V7.8H13M8.8 14V16.2H11M15.2 14V16.2H13" />
+</vector>

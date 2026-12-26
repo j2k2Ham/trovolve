@@ -9,6 +9,7 @@ description: Use when checking a Trovolve change end to end the way Jamie runs i
 
 - **Starting it:** Jamie runs `./dev-start.ps1` from the repo root (`pwsh ./dev-start.ps1` on a Mac, or `./run-site-mac.sh` where there is no PowerShell, which also opens the browser). It builds and starts the service from `bin/Debug` on port 7071, and the page with `next dev` on port 3000. `-Stop` stops it.
 - **Restarts:** the page reloads changes by itself; the service needs a restart.
+- **By a double-click on Windows:** `run-site.bat` in the repo root runs `dev-start.ps1 -Open` through `pwsh`, or Windows PowerShell where there is none, so it is the same app on the same ports, and opens the browser. `--no-build`, `--no-open` and `--stop` match `-NoBuild`, leaving out `-Open`, and `-Stop`. Starting it while Jamie's app runs restarts that app, as `dev-start.ps1` does: check the ports first (below).
 - **Data:** `%LOCALAPPDATA%\Trovolve` (`trovolve.db` and thumbnails), never under `bin`.
 - **Before building, cleaning or deleting under `bin`, `obj` or `.next`:** run `Get-NetTCPConnection -LocalPort 7071,3000 -State Listen`. While it runs:
   - build in Release;

@@ -37,7 +37,7 @@ public static class ScanEstimate
         // The scan's own pace, once there is enough of it: it takes in how many files turn out to need reading.
         if (done >= EnoughFiles && elapsed >= EnoughSeconds) return (total - done) * elapsed / done;
 
-        // Until then, what earlier scans took for as many files as this one has not seen before.
+        // Until then, what earlier scans took for as many files as this one has to read.
         return scan.ExpectedSeconds is { } expected ? Math.Max(0, expected - elapsed) : null;
     }
 }

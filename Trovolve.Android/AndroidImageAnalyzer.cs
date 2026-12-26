@@ -13,17 +13,22 @@ namespace Trovolve.AndroidApp;
 
 /// <summary>
 /// Pictures decoded by the phone itself, which reads HEIC, JPEG and the rest and turns them the right way up, and
-/// measured as on a computer. Magick.NET, which a computer uses, has no build for a phone. What is in each is named by
+/// measured as on a computer. A computer has decoders of its own. What is in each is named by
 /// Google's ML Kit, on the phone, with the model Google Play services keeps.
 /// </summary>
 public sealed class AndroidImageAnalyzer : IImageAnalyzer
 {
     // Labels ML Kit is less sure of than this are left out: a search that finds the wrong photos is worse than one that misses.
     private const float Sure = 0.7f;
+    // What a record says of a picture this phone read: one name for every format.
+    private const string Main = "Android";
     private static readonly Lazy<IImageLabeler> Labeler = new(() => ImageLabeling.GetClient(ImageLabelerOptions.DefaultOptions));
 
     /// <inheritdoc />
     public bool LabelsPictures => true;
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<string> DecoderNames { get; } = [Main];
 
     /// <inheritdoc />
     public Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct) => Task.Run(() => AnalyzeAndLabelAsync(imageStream, ct), ct);
@@ -44,7 +49,7 @@ public sealed class AndroidImageAnalyzer : IImageAnalyzer
         // Decoded at the size sharpness is measured at (ImageFingerprint.SharpnessEdge), so it is measured as it is.
         var sharpness = ImageFingerprint.Sharpness(Rgb(work), work.Width, work.Height);
         var labels = await LabelsAsync(work, ct);
-        return new ImageAnalysis(size.Width, size.Height, PictureTypes.FormatOf(type), null, ImageFingerprint.PerceptualHash(signature), signature, Jpeg(thumbnail, 82), sharpness, labels);
+        return new ImageAnalysis(size.Width, size.Height, PictureTypes.FormatOf(type), null, ImageFingerprint.PerceptualHash(signature), signature, Jpeg(thumbnail, 82), Main, sharpness, labels);
     }
 
     // What ML Kit sees in the picture, as words ("dog", "beach"). Null while Google Play services is still fetching its

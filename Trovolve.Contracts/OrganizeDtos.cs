@@ -46,6 +46,8 @@ public sealed class OrganizeFileDto
     [JsonPropertyName("place")] public int? Place { get; init; }
     /// <summary>The video half of a Live Photo whose picture is beside it: it goes wherever the picture goes. Told once the whole folder is read.</summary>
     [JsonPropertyName("livePhoto")] public bool LivePhoto { get; init; }
+    /// <summary>Why the picture cannot be shown yet: "hevc" where Windows lacks HEVC Video Extensions; null for one that can be.</summary>
+    [JsonPropertyName("waiting")] public string? Waiting { get; init; }
 }
 
 /// <summary>Every picture and video under a folder, once the folder has been read.</summary>
@@ -146,6 +148,8 @@ public sealed class OrganizeExistingDto
     [JsonPropertyName("placeName")] public string? PlaceName { get; init; }
     /// <summary>Byte for byte the same file as the one arriving.</summary>
     [JsonPropertyName("identical")] public bool Identical { get; init; }
+    /// <summary>Why the picture cannot be shown yet, as in the listing; null for one that can be.</summary>
+    [JsonPropertyName("waiting")] public string? Waiting { get; init; }
 }
 
 /// <summary>A file whose name is taken where it would go.</summary>
