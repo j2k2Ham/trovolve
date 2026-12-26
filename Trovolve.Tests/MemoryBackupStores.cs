@@ -37,10 +37,13 @@ internal sealed class MemoryBackupStore : IBackupStore
     }
 
     /// <inheritdoc />
-    public Task HoldAsync(HeldFile file, CancellationToken ct)
+    public Task HoldAsync(HeldFile file, CancellationToken ct) => HoldAllAsync([file], ct);
+
+    /// <inheritdoc />
+    public Task HoldAllAsync(IReadOnlyCollection<HeldFile> files, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        lock (_held) _held[(file.PhoneId, file.Sha256)] = file;
+        lock (_held) foreach (var file in files) _held[(file.PhoneId, file.Sha256)] = file;
         return Task.CompletedTask;
     }
 

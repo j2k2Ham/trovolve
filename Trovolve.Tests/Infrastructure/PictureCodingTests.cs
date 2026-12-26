@@ -92,6 +92,23 @@ public class PictureCodingTests
     }
 
     [Test]
+    [Arguments(320, 240, 82, 8)]      // a preview
+    [Arguments(333, 170, 88, 40)]
+    [Arguments(100, 100, 100, 127)]   // nothing but detail, at the finest
+    [Arguments(64, 64, 1, 127)]
+    [Arguments(7, 5, 82, 20)]         // smaller than a block
+    public async Task A_Jpeg_Written_Fast_Is_The_Plain_One_Byte_For_Byte(int width, int height, int quality, int noise)
+    {
+        var random = new Random(191);
+        var picture = new byte[width * height * 3];
+        for (var i = 0; i < picture.Length; i++) picture[i] = (byte)Math.Clamp(128 + 80 * Math.Sin(i / 97.0) + random.Next(-noise, noise + 1), 0, 255);
+
+        var plain = JpegWriter.Write(picture, width, height, quality, fast: false);
+        await Assert.That(JpegWriter.Write(picture, width, height, quality, fast: true).AsSpan().SequenceEqual(plain)).IsTrue();
+        await Assert.That(JpegWriter.Write(picture, width, height, quality).AsSpan().SequenceEqual(plain)).IsTrue();
+    }
+
+    [Test]
     public async Task A_Quality_Outside_One_To_A_Hundred_Is_Held_To_Them()
     {
         var picture = Smooth(16, 16);

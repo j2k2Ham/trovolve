@@ -45,6 +45,8 @@ public class Photo
     public int Height { get; set; }
     /// <summary>The picture's format as its decoder names it ("JPEG", "HEIC"); null for a video or a file that could not be decoded. One that waits is "HEIC", as its first bytes say.</summary>
     public string? Format { get; set; }
+    /// <summary>Whether it is an HDR photo (PQ or HLG): of two copies as large, it holds more of the light the camera saw.</summary>
+    public bool IsHdr { get; set; }
     /// <summary>Encoder quality (1-100) when the format records one (JPEG).</summary>
     public int? EncodedQuality { get; set; }
     /// <summary>Identifier an iPhone writes into both halves of a Live Photo: the picture and its short video.</summary>
@@ -96,9 +98,18 @@ public class Photo
         Width = identical.Width;
         Height = identical.Height;
         Format = identical.Format;
+        IsHdr = identical.IsHdr;
         EncodedQuality = identical.EncodedQuality;
         Sharpness = identical.Sharpness;
         Labels = identical.Labels;
+    }
+
+    /// <summary>A record of its own with the same details, so that changing one leaves the other as it was. Its signature and labels are shared: they are only ever replaced whole.</summary>
+    public Photo Copy()
+    {
+        var copy = (Photo)MemberwiseClone();
+        copy._categories = [.. _categories];
+        return copy;
     }
 
     /// <summary>The same photo, recorded at the path its file was moved to.</summary>
@@ -121,6 +132,7 @@ public class Photo
             Width = Width,
             Height = Height,
             Format = Format,
+            IsHdr = IsHdr,
             EncodedQuality = EncodedQuality,
             LivePhotoId = LivePhotoId,
             DurationSeconds = DurationSeconds,
@@ -141,7 +153,7 @@ public class Photo
 
     /// <summary>Words that describe the photo, each once whatever its case.</summary>
     public IReadOnlyCollection<string> Categories => _categories.AsReadOnly();
-    private readonly List<string> _categories = new();
+    private List<string> _categories = new();
 
     /// <summary>Adds a word that describes the photo, unless it is blank or already there.</summary>
     public void AddCategory(string category)

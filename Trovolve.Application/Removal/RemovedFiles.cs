@@ -71,7 +71,7 @@ public sealed class RemovedFiles
         var held = new SortedDictionary<string, string>(StringComparer.Ordinal);
         void Add(string folder) => held.TryAdd(PhotoPath.Key(folder), folder);
 
-        var scanned = (await _repo.GetAllAsync(ct)).Select(p => p.ScanRoot);
+        var scanned = (await _repo.GetAllAsync(ct)).Select(p => p.ScanRoot).Distinct(StringComparer.Ordinal);
         foreach (var root in roots.Concat(scanned).Where(IsFolder).Select(r => Path.TrimEndingDirectorySeparator(Path.GetFullPath(r!))).Distinct(PhotoPath.Comparer))
             foreach (var folder in HeldUnder(root)) Add(Outermost(folder)!);
         // A file Organize took from outside the folder being organized is held beside itself, which no folder above names.

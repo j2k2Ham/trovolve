@@ -17,7 +17,7 @@ public class ScanExecutionService : IScanExecutionService
     /// Raised whenever a scan starts recording something new about a file. Records written by an earlier
     /// version are read again rather than trusted as "unchanged".
     /// </summary>
-    public const int AnalysisVersion = 4;
+    public const int AnalysisVersion = 5;
 
     /// <summary>
     /// Whether a record is out of date, so that the next scan reads its file again: an earlier version of the scan wrote it,
@@ -31,7 +31,7 @@ public class ScanExecutionService : IScanExecutionService
             || (record.Waiting is not null && analyzer.Missing is null);
 
     /// <summary>
-    /// How pictures are read here now, "4 Windows": the version of the scan's measures and the decoder's names. It changes
+    /// How pictures are read here now, "5 Windows": the version of the scan's measures and the decoder's names. It changes
     /// whenever records go out of date, so that the page says so once for each change.
     /// </summary>
     public static string ReadsAs(IImageAnalyzer analyzer) => $"{AnalysisVersion} {string.Join(", ", analyzer.DecoderNames)}";
@@ -123,14 +123,10 @@ public class ScanExecutionService : IScanExecutionService
             await ProcessAsync(primary, request.PrimaryPath, PhotoSet.Primary, run, ct);
             await ProcessAsync(secondary, request.SecondaryPath!, PhotoSet.Secondary, run, ct);
 
-            var pruned = 0;
-            foreach (var stale in (await _repo.GetAllAsync(ct)).Where(p => !run.Touched.ContainsKey(p.Id)))
-            {
-                await _repo.DeleteAsync(stale.Id, ct);
-                pruned++;
-            }
+            var stale = (await _repo.GetAllAsync(ct)).Select(p => p.Id).Where(id => !run.Touched.ContainsKey(id)).ToList();
+            if (stale.Count > 0) await _repo.DeleteAllAsync(stale, ct);
 
-            var summary = new ScanSummary(run.Total, run.Analyzed, run.Unchanged, run.Unreadable, pruned, run.Waiting);
+            var summary = new ScanSummary(run.Total, run.Analyzed, run.Unchanged, run.Unreadable, stale.Count, run.Waiting);
             // Said once for them all: a library may hold thousands.
             if (summary.Waiting > 0) _log?.Log(instanceId, "Warn", WaitingLine(summary.Waiting));
             _log?.Log(instanceId, "Info",
@@ -316,6 +312,7 @@ public class ScanExecutionService : IScanExecutionService
             photo.Width = analysis.Width;
             photo.Height = analysis.Height;
             photo.Format = analysis.Format;
+            photo.IsHdr = analysis.IsHdr;
             photo.EncodedQuality = analysis.EncodedQuality;
             photo.PerceptualHash = analysis.PerceptualHash.ToString("X16");
             photo.Signature = analysis.Signature;

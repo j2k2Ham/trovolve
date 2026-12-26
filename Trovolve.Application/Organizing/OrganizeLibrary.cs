@@ -82,7 +82,7 @@ public sealed class OrganizeLibrary
     // How many files of a folder are read at the same moment. A disk serves only so many readers, and every
     // one of them holds a thread while it waits: with no limit, the service had none left to answer anything
     // else with, and the pictures of the files already found took half a minute to come.
-    private const int ReadersAtOnce = 4;
+    internal const int ReadersAtOnce = 4;
 
     // One reading of a folder as it goes: how many files the folder holds, and the files found so far in the order they were found.
     private sealed class Reading(int total)
@@ -280,21 +280,25 @@ public sealed class OrganizeLibrary
         return hash;
     }
 
-    /// <summary>Carries what is known about a file over to the path it was moved or copied to; neither changes the file.</summary>
-    /// <param name="from">Where the file was.</param>
-    /// <param name="to">Where it is now.</param>
-    /// <param name="copied">It was copied, so the file it was copied from is still there.</param>
-    public void Arrived(string from, string to, bool copied)
+    /// <summary>Carries what is known about files over to the paths they were moved or copied to; neither changes a file.</summary>
+    /// <param name="files">Where each file was, and where it is now.</param>
+    /// <param name="copied">They were copied, so the files they were copied from are still there.</param>
+    public void Arrived(IEnumerable<(string From, string To)> files, bool copied)
     {
-        var id = IdOf(PhotoPath.Key(to));
-        _paths[id] = to;
-        if (!_known.TryGetValue(PhotoPath.Key(from), out var known)) return;
-        if (!copied) _known.TryRemove(PhotoPath.Key(from), out _);
-        // Gone again already: there is nothing there to know about.
-        if (_files.Describe(to) is not { } arrived) return;
-        _known[PhotoPath.Key(to)] = known with { Id = id, Path = to, ModifiedUtc = arrived.ModifiedUtc };
+        var arrivals = new List<StoredMediaDetails>();
+        foreach (var (from, to) in files)
+        {
+            var id = IdOf(PhotoPath.Key(to));
+            _paths[id] = to;
+            if (!_known.TryGetValue(PhotoPath.Key(from), out var known)) continue;
+            if (!copied) _known.TryRemove(PhotoPath.Key(from), out _);
+            // Gone again already: there is nothing there to know about.
+            if (_files.Describe(to) is not { } arrived) continue;
+            _known[PhotoPath.Key(to)] = known with { Id = id, Path = to, ModifiedUtc = arrived.ModifiedUtc };
+            arrivals.Add(new StoredMediaDetails(to, known.SizeBytes, arrived.ModifiedUtc, known.Details));
+        }
         // Kept for the next run as well, so that a file is not read again merely for having been moved.
-        _details.Save([new StoredMediaDetails(to, known.SizeBytes, arrived.ModifiedUtc, known.Details)]);
+        _details.Save(arrivals);
     }
 
     private string IdOf(string pathKey) => Convert.ToHexString(HMACSHA256.HashData(_idKey, Encoding.UTF8.GetBytes(pathKey)), 0, 12).ToLowerInvariant();

@@ -1,3 +1,4 @@
+using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 
@@ -42,7 +43,9 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         var signature = Pixels.Resize(work.Rgb, work.Width, work.Height, ImageFingerprint.SignatureEdge, ImageFingerprint.SignatureEdge);
         var labels = labeler is null ? null : await labeler.LabelsAsync(work, ct);
         return new ImageAnalysis(width, height, format.ToString().ToUpperInvariant(), format == PictureFormat.Jpeg ? JpegQuality.Estimate(bytes) : null,
-            ImageFingerprint.PerceptualHash(signature), work.MatchesByPixels ? signature : null, thumbnail, work.ReadBy ?? decoder.Names[0], sharpness, labels);
+            ImageFingerprint.PerceptualHash(signature), work.MatchesByPixels ? signature : null, thumbnail, work.ReadBy ?? decoder.Names[0], sharpness, labels,
+            // Told from the file, as ImageIO reads an HDR photo without a word of it.
+            IsHdr: format == PictureFormat.Heic && HeifFile.IsHdr(bytes));
     }
 
     /// <inheritdoc />

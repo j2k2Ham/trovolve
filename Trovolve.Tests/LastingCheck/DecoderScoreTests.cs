@@ -238,32 +238,21 @@ public class DecoderScoreTests
     }
 
     [Test]
-    public async Task An_Hdr_Picture_Is_Compared_With_Nothing_As_Magick_Reads_It_Without_Its_Light()
+    public async Task An_Hdr_Picture_Is_Held_As_Any_Other_But_Only_Has_To_Be_Read_Where_The_System_Shows_It_Its_Own_Way()
     {
-        StandInPicture[] pictures = [Picture("originals/IMG_1.HEIC", Read(Waves()), Shot, PictureFormat.Heic), Picture("other/cameras/IMG_1.g422pq-t.heic", Read(Waves(4)), Shot, PictureFormat.Heic)];
-        var score = Score(pictures, Read(Waves()), Read(Waves(), sharpness: 50));
+        StandInPicture[] pictures = [Picture("other/hdr/IMG_1.pq.heic", Read(Waves()), Shot, PictureFormat.Heic), Picture("other/hdr/IMG_1.hlg.heic", Read(Waves()), Shot, PictureFormat.Heic)];
+        var readings = new Dictionary<string, Reading> { [pictures[0].File] = Read(Waves()), [pictures[1].File] = Read(Waves(4), sharpness: 50) };
+        var score = DecoderScore.Of("Windows", pictures, readings, new Dictionary<string, string>());
+        // Another verdict, one capture too far apart, and a sharpness of its own.
+        await Assert.That(score.Broken.Count).IsEqualTo(3);
+        await Assert.That(score.Report).Contains("HEIC, HDR pq").And.Contains("HEIC, HDR hlg");
+
+        score = DecoderScore.Of("ImageIO", pictures, readings, new Dictionary<string, string>(), hdrItsOwnWay: true);
         await Assert.That(score.Broken).IsEmpty();
         await Assert.That(score.Report).Contains("2 pictures of the stand-in set read, 0 pairs compared");
-        // But it has to be read, where the system reads them.
-        score = DecoderScore.Of("ImageIO", pictures, new Dictionary<string, Reading> { [pictures[0].File] = Read(Waves()) },
-            new Dictionary<string, string> { [pictures[1].File] = HeifReader.HdrIsNotRead });
+        readings.Remove(pictures[1].File);
+        score = DecoderScore.Of("ImageIO", pictures, readings, new Dictionary<string, string> { [pictures[1].File] = HeifReader.HdrIsNotRead }, hdrItsOwnWay: true);
         await Assert.That(score.Broken.Count).IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task Where_Trovolve_Does_Not_Read_Hdr_Yet_It_Has_To_Say_So_Of_Every_One()
-    {
-        StandInPicture[] pictures = [Picture("other/cameras/IMG_1.g422pq-t.heic", Read(Waves()), format: PictureFormat.Heic), Picture("other/cameras/IMG_1.g422hlg-t.heic", Read(Waves()), format: PictureFormat.Heic),
-            Picture("other/cameras/IMG_1.g422s.heic", Read(Waves()), format: PictureFormat.Heic)];
-        var score = Of(new() { [pictures[2].File] = Read(Waves()) }, new() { [pictures[0].File] = HeifReader.HdrIsNotRead, [pictures[1].File] = HeifReader.HdrIsNotRead });
-        await Assert.That(score.Broken).IsEmpty();
-        await Assert.That(score.Report).Contains("2 HDR pictures not read, as is meant for now");
-        // Read as an ordinary one, not read for another reason, or an ordinary one taken for HDR.
-        score = Of(new() { [pictures[0].File] = Read(Waves()) }, new() { [pictures[1].File] = "It is damaged.", [pictures[2].File] = HeifReader.HdrIsNotRead });
-        await Assert.That(score.Broken.Count).IsEqualTo(3);
-        foreach (var picture in pictures) await Assert.That(score.Broken.Count(b => b.Contains(picture.File, StringComparison.Ordinal))).IsEqualTo(1);
-
-        DecoderScore Of(Dictionary<string, Reading> readings, Dictionary<string, string> unread) => DecoderScore.Of("Windows", pictures, readings, unread, readsHdr: false);
     }
 
     [Test]

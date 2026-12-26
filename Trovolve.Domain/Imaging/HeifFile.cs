@@ -18,6 +18,15 @@ public sealed record HeifColour(int Primaries, int Transfer, int Matrix, bool Is
     /// <summary>What each of the numbers is when nothing is named.</summary>
     internal const int Unsaid = 2;
 
+    /// <summary>What <see cref="Transfer"/> says of HDR light, in either of its two curves.</summary>
+    internal const int Pq = 16, Hlg = 18;
+
+    /// <summary>
+    /// Whether the photo is HDR: its numbers mean light far brighter than a standard photo's. Neither ten bits nor a gain map
+    /// beside a photo makes it so.
+    /// </summary>
+    public bool IsHdr => Transfer is Pq or Hlg;
+
     /// <summary>A file that names nothing: an iPhone's numbers, which its profile then explains, use every level.</summary>
     internal static HeifColour Unnamed { get; } = new(Unsaid, Unsaid, Unsaid, IsFullRange: true, Profile: null);
 }
@@ -198,7 +207,16 @@ public sealed class HeifFile
     /// <summary>Reads what a file says of itself.</summary>
     /// <param name="file">The whole file.</param>
     /// <exception cref="InvalidDataException">It is damaged.</exception>
+    /// <exception cref="NotSupportedException">It holds no photo that is found here, or says more of it than is read.</exception>
     public static HeifFile Read(byte[] file) => new(file);
+
+    /// <summary>Whether a file holds an HDR photo (<see cref="HeifColour.IsHdr"/>), whoever reads it. Not one that is damaged, or that says too little here to know.</summary>
+    /// <param name="file">The whole file.</param>
+    public static bool IsHdr(byte[] file)
+    {
+        try { return Read(file).Colour.IsHdr; }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException) { return false; }
+    }
 
     /// <summary>The photo's coded pictures, and how they are put together: one, or its tiles.</summary>
     /// <param name="largestEdge">The widest and tallest a photo and its tiles may be.</param>

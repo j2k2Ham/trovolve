@@ -40,6 +40,8 @@ internal sealed class PhotoDocument
     public int Height { get; set; }
     /// <summary>The format as the decoder named it.</summary>
     public string? Format { get; set; }
+    /// <summary>Whether it is an HDR photo.</summary>
+    public bool IsHdr { get; set; }
     /// <summary>JPEG quality, where the format records one.</summary>
     public int? EncodedQuality { get; set; }
     /// <summary>The Live Photo identifier it carries.</summary>
@@ -88,6 +90,7 @@ internal sealed class PhotoDocument
         Width = p.Width,
         Height = p.Height,
         Format = p.Format,
+        IsHdr = p.IsHdr,
         EncodedQuality = p.EncodedQuality,
         LivePhotoId = p.LivePhotoId,
         DurationSeconds = p.DurationSeconds,
@@ -124,6 +127,7 @@ internal sealed class PhotoDocument
             Width = Width,
             Height = Height,
             Format = Format,
+            IsHdr = IsHdr,
             EncodedQuality = EncodedQuality,
             LivePhotoId = LivePhotoId,
             DurationSeconds = DurationSeconds,

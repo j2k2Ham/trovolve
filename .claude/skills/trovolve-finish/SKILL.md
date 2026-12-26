@@ -14,7 +14,7 @@ Run what the change touched, and write down the figures it gives.
 - [ ] **Build tools:** their tests at 100%, with `notices/` current after any package change (`trovolve-build-tools`).
 - [ ] **End to end:** for anything a person sees, `npm run app` then the affected specs, and a test of its own for something new (`trovolve-e2e`).
 - [ ] **Phone apps:** when an app or its shared code changed, the app's workflow run after a push Jamie agreed to (`trovolve-phone-apps`).
-- [ ] **Speed:** for a change made for speed, or to what runs over a whole library, its time before and after (CLAUDE.md rule 12).
+- [ ] **Speed** (CLAUDE.md rule 12): nothing waits in turn that could overlap, nothing is done twice, and a change made for speed, or to what runs over a whole library, has its time before and after.
 - [ ] **In the program:** tried as Jamie would use it, on a scratch copy and the largest real case that applies (`trovolve-verify`).
 
 ## 2. Bring the documents up to date

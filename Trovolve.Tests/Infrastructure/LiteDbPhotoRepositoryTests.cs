@@ -78,16 +78,17 @@ public sealed class LiteDbPhotoRepositoryTests
         photo.IsScreenshot = true;
         photo.BurstId = "BURST-A";
         photo.ReadBy = "Windows";
+        photo.IsHdr = true;
         await db.Photos().AddOrUpdateAsync(photo, ct);
         var plain = TestPhotos.Make("IMG_0002.JPG");
         await db.Photos().AddOrUpdateAsync(plain, ct);
 
         var back = await db.Photos().GetAsync(photo.Id, ct);
-        await Assert.That((back!.Sharpness, back.IsScreenshot, back.BurstId, back.ReadBy)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A", (string?)"Windows"));
+        await Assert.That((back!.Sharpness, back.IsScreenshot, back.BurstId, back.ReadBy, back.IsHdr)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A", (string?)"Windows", true));
         var moved = back.MovedTo(Path.Combine(Path.GetTempPath(), "Trips", "IMG_0001.JPG"));
-        await Assert.That((moved.Sharpness, moved.IsScreenshot, moved.BurstId, moved.ReadBy)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A", (string?)"Windows"));
+        await Assert.That((moved.Sharpness, moved.IsScreenshot, moved.BurstId, moved.ReadBy, moved.IsHdr)).IsEqualTo(((double?)412.5, true, (string?)"BURST-A", (string?)"Windows", true));
         var none = await db.Photos().GetAsync(plain.Id, ct);
-        await Assert.That((none!.Sharpness, none.IsScreenshot, none.BurstId)).IsEqualTo(((double?)null, false, (string?)null));
+        await Assert.That((none!.Sharpness, none.IsScreenshot, none.BurstId, none.IsHdr)).IsEqualTo(((double?)null, false, (string?)null, false));
     }
 
     [Test]
@@ -216,5 +217,66 @@ public sealed class LiteDbPhotoRepositoryTests
         // And it can be filled again afterwards.
         await repo.AddOrUpdateAsync(new Photo { SourcePath = Path.Combine(Path.GetTempPath(), "c.jpg"), FileName = "c.jpg", ContentHash = "C" }, ct);
         await Assert.That(await repo.GetAllAsync(ct)).HasSingleItem();
+    }
+
+    [Test]
+    public async Task What_Is_Read_Is_What_The_Database_Holds_Whatever_Was_Done_To_It(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        var repo = db.Photos();
+        var random = new Random(191);
+        // A few paths and checksums over and over, so that files are moved onto each other, saved again and forgotten.
+        Photo Any() => new()
+        {
+            SourcePath = Path.Combine(Path.GetTempPath(), $"IMG_{random.Next(12)}.JPG"), FileName = "IMG.JPG", ContentHash = random.Next(4) == 0 ? null : $"{random.Next(3)}",
+            Format = " JPEG ", BurstId = "", Signature = [1, 2, 3], Labels = ["dog"], TakenOn = new DateTime(2024, 4, 7, 9, 0, 0, DateTimeKind.Local),
+        };
+        for (var i = 0; i < 300; i++)
+        {
+            var all = await repo.GetAllAsync(ct);
+            var known = all.Count > 0 ? all[random.Next(all.Count)] : Any();
+            await (random.Next(5) switch
+            {
+                0 => repo.DeleteAllAsync([known.Id, PhotoId.New()], ct),
+                1 => repo.SaveAllAsync([known.MovedTo(Any().SourcePath), Any()], ct),
+                _ => repo.AddOrUpdateAsync(Any(), ct),
+            });
+
+            // A store made afresh reads it all from the database.
+            var stored = db.Photos();
+            await Assert.That((await repo.GetAllAsync(ct)).Select(Told)).IsEquivalentTo((await stored.GetAllAsync(ct)).Select(Told), CollectionOrdering.Matching);
+            for (var n = 0; n < 12; n++)
+            {
+                var path = Path.Combine(Path.GetTempPath(), $"IMG_{n}.JPG");
+                await Assert.That((await repo.GetByPathAsync(path, ct))?.Id).IsEqualTo((await stored.GetByPathAsync(path, ct))?.Id);
+            }
+            for (var n = 0; n < 3; n++)
+                await Assert.That((await repo.GetByHashAsync($"{n}", ct)).Select(p => p.Id.Value).Order()).IsEquivalentTo((await stored.GetByHashAsync($"{n}", ct)).Select(p => p.Id.Value).Order(), CollectionOrdering.Matching);
+        }
+        // Listed in the order the database lists them.
+        await Assert.That((await repo.GetAllAsync(ct)).Select(p => p.Id.Value)).IsEquivalentTo(db.GetCollection("photos").FindAll().Select(d => d["_id"].AsGuid), CollectionOrdering.Matching);
+    }
+
+    // Everything a record says, in words.
+    private static string Told(Photo p) => System.Text.Json.JsonSerializer.Serialize(p) + p.TakenOn?.Kind;
+
+    [Test]
+    public async Task Changing_A_Record_Changes_Nothing_Until_It_Is_Saved(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        var repo = db.Photos();
+        var photo = TestPhotos.Make("IMG_0001.JPG");
+        photo.ContentHash = "A";
+        photo.AddCategory("Nature");
+        await repo.AddOrUpdateAsync(photo, ct);
+
+        // The one saved, and each way of asking for it.
+        foreach (var held in new[] { photo, (await repo.GetAllAsync(ct))[0], (await repo.GetAsync(photo.Id, ct))!, (await repo.GetByPathAsync(photo.SourcePath, ct))!, (await repo.GetByHashAsync("A", ct))[0] })
+        {
+            held.IsKept = true;
+            held.AddCategory("Dogs");
+            var kept = (await repo.GetAsync(photo.Id, ct))!;
+            await Assert.That((kept.IsKept, string.Join(",", kept.Categories))).IsEqualTo((false, "Nature"));
+        }
     }
 }

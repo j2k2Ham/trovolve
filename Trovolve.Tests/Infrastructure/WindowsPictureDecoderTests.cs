@@ -64,12 +64,31 @@ public class WindowsPictureDecoderTests
     {
         var wic = new StandInWic();
         var decoder = new WindowsPictureDecoder(StandInHevc.Of(9, 128, 128), wic);
-        foreach (var kind in new[] { "grid", "hvc1", "iden" })
-        {
-            var refused = await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => decoder.DecodeAsync(new TestHeif { Kind = kind, Boxes = [TestHeif.Nclx(9, 16, 9)] }.Write(), PictureFormat.Heic, ct));
-            await Assert.That(refused!.Message).IsEqualTo(HeifReader.HdrIsNotRead);
-        }
+        foreach (var kind in new[] { "grid", "hvc1" })
+            await Assert.That((await decoder.DecodeAsync(Hdr(kind), PictureFormat.Heic, ct)).ReadBy).IsNull();
+        var refused = await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => decoder.DecodeAsync(Hdr("iden"), PictureFormat.Heic, ct));
+        await Assert.That(refused!.Message).IsEqualTo(HeifReader.HdrIsNotRead);
         await Assert.That(wic.Asked).IsEmpty();
+
+        static byte[] Hdr(string kind) => new TestHeif { Kind = kind, Boxes = [TestHeif.Nclx(9, 16, 9)] }.Write();
+    }
+
+    [Test]
+    public async Task A_Photo_Is_Measured_As_Hdr_By_Its_Light_And_Not_Its_Bits(CancellationToken ct)
+    {
+        var analyzer = new PictureAnalyzer(new WindowsPictureDecoder(StandInHevc.Of(9, 128, 128), new StandInWic()));
+        await Assert.That((await analyzer.AnalyzeAsync(new MemoryStream(new TestHeif { Boxes = [TestHeif.Nclx(9, 18, 9)] }.Write()), ct)).IsHdr).IsTrue();
+        await Assert.That((await analyzer.AnalyzeAsync(new MemoryStream(new TestHeif { Coding = (1, 10, 10), Boxes = [TestHeif.Nclx(9, 1, 9)] }.Write()), ct)).IsHdr).IsFalse();
+    }
+
+    [Test]
+    public async Task A_Heic_Only_Windows_Reads_Is_Measured_Whatever_Trovolve_Makes_Of_Its_File(CancellationToken ct)
+    {
+        // Pictures that follow one another, with no photo among them that Trovolve finds.
+        byte[] film = [.. TestHeif.Box("ftyp", "heic"u8.ToArray()), .. TestHeif.Box("moov", [1])];
+        var analyzer = new PictureAnalyzer(new WindowsPictureDecoder(StandInHevc.Of(9, 128, 128), new StandInWic("Windows, its own HEIF")));
+        var read = await analyzer.AnalyzeAsync(new MemoryStream(film), ct);
+        await Assert.That((read.ReadBy, read.IsHdr)).IsEqualTo(("Windows, its own HEIF", false));
     }
 
     [Test]

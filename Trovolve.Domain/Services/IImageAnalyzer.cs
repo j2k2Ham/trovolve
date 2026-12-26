@@ -11,6 +11,7 @@ namespace Trovolve.Domain.Services;
 /// <param name="ReadBy">The name of the way it was read, one of <see cref="IImageAnalyzer.DecoderNames"/>.</param>
 /// <param name="Sharpness">How sharp the picture is (<see cref="ImageFingerprint.Sharpness"/>); null where the decoder did not measure it.</param>
 /// <param name="Labels">What is in the picture, as the phone's own labelling names it in lower case ("dog", "beach"); null where the decoder does not label.</param>
+/// <param name="IsHdr">Whether it is an HDR photo (PQ or HLG), whoever brought its light to an ordinary screen's.</param>
 public sealed record ImageAnalysis(
     int Width,
     int Height,
@@ -21,7 +22,8 @@ public sealed record ImageAnalysis(
     byte[] ThumbnailJpeg,
     string ReadBy,
     double? Sharpness = null,
-    IReadOnlyList<string>? Labels = null);
+    IReadOnlyList<string>? Labels = null,
+    bool IsHdr = false);
 
 /// <summary>Decodes pictures: to compare them, and to show them where a browser cannot.</summary>
 /// <remarks>
@@ -31,7 +33,7 @@ public sealed record ImageAnalysis(
 public interface IImageAnalyzer
 {
     /// <summary>Whether it names what is in each picture (<see cref="ImageAnalysis.Labels"/>), as a phone's own labelling does; a computer's does not.</summary>
-    bool LabelsPictures => false;
+    bool LabelsPictures { get; }
 
     /// <summary>
     /// The names its readings go by now (<see cref="IPictureDecoder.Names"/>): a picture on record under any other was read

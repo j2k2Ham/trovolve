@@ -12,7 +12,8 @@ namespace Trovolve.Tests;
 /// </summary>
 /// <param name="displayP3">
 /// The profile a HEIC is read with that carries none and only names Display P3's primaries, as libheif does not say so;
-/// null leaves such a file's numbers as they are.
+/// null leaves such a file's numbers as they are, and an HDR photo's too. Given one, it brings an HDR photo's light to a
+/// standard one's by Trovolve's own <see cref="HdrConversion"/>, as libheif does not: the yardstick is then its pixels through the same curve.
 /// </param>
 /// <param name="trovolvesColours">
 /// Whether Trovolve converts the colours in place of Magick.NET (<see cref="ColourConversion"/>), as it does on Windows: what
@@ -44,13 +45,15 @@ internal sealed class MagickPictureDecoder(ColorProfile? displayP3 = null, bool 
             var settings = new MagickReadSettings { FrameIndex = 0, FrameCount = 1, Format = Enum.Parse<MagickFormat>(format.ToString()) };
             using var image = new MagickImage(picture, settings);
             image.AutoOrient();
-            if (displayP3 is not null && format == PictureFormat.Heic && image.GetColorProfile() is null && HeifFile.Read(picture).Colour.Primaries == HeifColour.DisplayP3)
-                image.SetProfile(displayP3);
+            var named = displayP3 is not null && format == PictureFormat.Heic ? HeifFile.Read(picture).Colour : null;
+            var toStandard = named is null ? null : HdrConversion.For(named);
+            if (toStandard is null && named?.Primaries == HeifColour.DisplayP3 && image.GetColorProfile() is null) image.SetProfile(displayP3!);
             var profile = trovolvesColours ? image.GetColorProfile()?.ToByteArray() : null;
-            if (profile is null) _ = TryStandardize(image);
+            if (profile is null && toStandard is null) _ = TryStandardize(image);
             // Let go of here: left to the garbage collector, they keep the whole picture in memory it does not know of.
             using var pixels = image.GetPixels();
             var rgb = pixels.ToByteArray(PixelMapping.RGB)!;
+            toStandard?.Convert(rgb);
             if (profile is not null && ColourConversion.From(profile)?.TryConvert(rgb, rgb) != true) throw new UnreadableImageException("Its colour profile cannot be used.");
             return new DecodedPicture((int)image.Width, (int)image.Height, rgb);
         }

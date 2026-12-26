@@ -56,7 +56,7 @@ A Windows edition with N in its name needs its Media Feature Pack first, from Wi
 
 ### Does {{name}} read the HEIF photos (.HIF) my camera saves?
 
-Yes: a scan takes in files ending in .hif beside .heic and .heif. On Windows they need HEVC Video Extensions, as an iPhone's photos do. An HDR photo, one a camera saved in PQ or HLG, cannot be read on Windows yet: it counts as unreadable and stays where it is.
+Yes: a scan takes in files ending in .hif beside .heic and .heif. On Windows they need HEVC Video Extensions, as an iPhone's photos do. An HDR photo, one a camera saved in PQ or HLG, is shown and compared with its light brought down to what an ordinary screen shows; the file itself is not changed.
 
 ### What is the difference between duplicates and similar shots?
 
