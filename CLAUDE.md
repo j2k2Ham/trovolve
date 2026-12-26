@@ -12,6 +12,17 @@ Trovolve is a photo and video tidying tool that runs on the machine holding the 
 - The repository is public: an issue holds requirements and decisions, never Jamie's paths, email, keys or photos.
 - `STEPS.md` stays the log of what was checked and measured; the issue is the requirement.
 
+## The ticket agents
+
+`tools/agent` works Jamie's tickets with nobody watching, one session and one branch a ticket: a Mac leads, and a Windows PC does only the work a Mac has flagged `needs: windows` (its `README.md`). **For it alone** (Jamie, 2026-12-26), in place of rule 7's "only when Jamie asks" and of "Issues stay open":
+- Its sessions commit without asking. The program itself pushes, opens the pull request, merges it into `main` and closes the ticket.
+- It may use Jamie's administrator rights to merge without an approving review, and only once every check on GitHub has passed. A failed check is never merged past.
+- A ticket stays open while it has Windows work or work only Jamie can do. A parent issue stays open.
+- The accounts agent may change Trovolve's accounts project on Neon, `production` only where a ticket names it, and calls out every change on the ticket.
+- What its sessions decide is written on the ticket, with what Jamie should confirm (`needs: jamie`). Anything that changes which photos can be deleted takes the safest way and is put to Jamie.
+
+A session is one of its own only when its instructions say so. Every other session keeps rule 7 and never closes an issue.
+
 ## Skills
 
 Each kind of work has a skill in `.claude/skills`. Load it before starting; its reference files are read only when the skill says to.

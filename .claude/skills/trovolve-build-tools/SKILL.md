@@ -11,6 +11,7 @@ description: Use before changing or relying on Trovolve's build tools and releas
 | `version.json` | The next kind of release (`major`, `minor`, `patch`) and whether the programs share one version (`linked`). A new program needs a `parts` entry. |
 | `tools/notices.mjs` | Writes `notices/<program>.txt`, everything a program ships that others made, with each licence in full. `--check` fails when they are out of date, and CI runs it. Its `PROGRAMS` names each program's projects and platform, and where a phone app's own packages are listed: the iPhone's project, Android's `packages.lock.json`. |
 | `tools/site.mjs` | Makes the web site from `site/pages/*.md`. It refuses without `supportEmail` and `governingLaw` in `product.json`. |
+| `tools/agent/` | The ticket agents, which work Jamie's tickets with nobody watching (its `README.md`). `rules.mjs` and `runner.mjs` are held to 100%; `system.mjs` and `agent.mjs`, which only call the computer, are left out. |
 | `product.json` | Who makes Trovolve (`publisher`, the company, never a person's name) and how to reach them, built into `Trovolve.Api` and shown by About; also the free plan's `freeRemovalsPerDay` and `freeBackupsPerDay`, `trialReminderDays`, `monthlyReminderDays` and `yearlyReminderDays`, how many days before a trial ends or a plan renews its reminder comes, and `freeSwipeSetSize` and `proSwipeSetSize`, how many photos a day's set to swipe holds on the free plan and on a trial or Pro, and three timings in seconds, `swipeNextSeconds`, `yearCardSeconds` and `holdSeconds` (`timings` on `/about`), and what each plan is listed at in US dollars, `proMonthlyPrice`, `proYearlyPrice`, `familyMonthlyPrice` and `familyYearlyPrice` (shown until the store says its own prices, which are set in App Store Connect and the Play Console and must match), all of which the program refuses to start without. `mapDetailUrl` and `mapDetailZoom` switch on closer zooms of the map, from a file Trovolve hosts; empty is off (`Trovolve.Infrastructure/Map/README.md`, which says what must be told to people first). |
 | `release-notes/` | Each program's release notes (`server.md`, `iphone.md`, `android.md`), shown in About and served at `/about/releases`. **Every release** adds a section at the top of each program it ships, with "What's changed" and "Known issues" in that program's own words (Jamie, 2026-12-22). |
 | `site/pages/` | The privacy policy, terms and support page. About shows them; a `###` heading ending in `?` is a question in the accordion. |
@@ -30,7 +31,7 @@ description: Use before changing or relying on Trovolve's build tools and releas
 ## Testing the tools (100% of lines, branches and functions)
 
 ```sh
-node --test --experimental-test-coverage --test-coverage-include="tools/*.mjs" --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tools/tests/
+node --test --experimental-test-coverage --test-coverage-include="tools/*.mjs" --test-coverage-include="tools/agent/r*.mjs" --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tools/tests/
 ```
 
 These tests also check that `notices/` is current, so run the restore and `npm ci` first. A new program changes the counts that `tools/tests/notices.test.mjs` expects.
