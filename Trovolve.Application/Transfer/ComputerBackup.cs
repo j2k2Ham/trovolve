@@ -59,7 +59,7 @@ public sealed class ComputerBackup
     private readonly TermsAcceptance _terms;
     private readonly IPairingStore _pairs;
     private readonly object _lock = new();
-    private readonly Dictionary<string, ArrivingBackup> _arriving = [];
+    private readonly Dictionary<string, Arrival> _arriving = [];
     private readonly SemaphoreSlim _changing = new(1, 1);
 
     /// <summary>Keeps phones' backups in folders of <paramref name="root"/>, one for each phone.</summary>
@@ -100,7 +100,7 @@ public sealed class ComputerBackup
     /// <summary>The backup arriving from a phone now, or null when none is.</summary>
     public ArrivingBackup? Arriving(string phoneId)
     {
-        lock (_lock) return _arriving.GetValueOrDefault(phoneId);
+        lock (_lock) return _arriving.GetValueOrDefault(phoneId)?.Now;
     }
 
     /// <summary>Every phone that backs up to this computer, less those the person forgot.</summary>
@@ -299,7 +299,8 @@ public sealed class ComputerBackup
         var files = offered.OfType<JsonObject>()
             .Select(f => (Id: Wire.Text(f, "id"), Name: PhoneReceiving.Plain(Wire.Text(f, "name")), Size: Size(f), Sha256: Sha(f), Hidden: f["hidden"] is JsonValue h && h.TryGetValue(out bool hid) && hid))
             .ToList();
-        lock (_lock) _arriving[phone.Id] = new ArrivingBackup(0, files.Count, 0, files.Sum(f => f.Size), _clock.GetUtcNow(), []);
+        var arrival = new Arrival(new ArrivingBackup(0, files.Count, 0, files.Sum(f => f.Size), _clock.GetUtcNow(), []));
+        lock (_lock) _arriving[phone.Id] = arrival;
         if (files.Count > 0) await NoteAsync(phone.Id, $"Receiving {Items(files.Count)}", ct);
         string? arriving = null;
         var came = 0;
@@ -314,14 +315,14 @@ public sealed class ComputerBackup
                 if (said is not null && held.ContainsKey(said))
                 {
                     await channel.SendAsync(new JsonObject { ["t"] = "got", ["id"] = id, ["sha256"] = said }, ct);
-                    Arrived(phone.Id, held[said].Path, 0);
+                    Arrived(arrival, held[said].Path, 0);
                     continue;
                 }
                 // The vault's files are kept apart, sealed, as they came.
                 var into = sealedFile ? Path.Combine(record.Folder, HiddenFolder) : record.Folder;
                 if (sealedFile && !_files.FolderExists(into)) _files.MakeFolder(into);
                 arriving = Path.Combine(into, $".{name}.{Guid.NewGuid():N}{PhoneReceiving.Arriving}");
-                var check = await ReceiveFileAsync(channel, phone.Id, id, arriving, ct);
+                var check = await ReceiveFileAsync(channel, arrival, id, arriving, ct);
                 string path;
                 if (held.TryGetValue(check, out var there)) { _files.DeleteCopy(arriving); path = there.Path; }
                 else
@@ -341,7 +342,7 @@ public sealed class ComputerBackup
                 }
                 arriving = null;
                 await channel.SendAsync(new JsonObject { ["t"] = "got", ["id"] = id, ["sha256"] = check }, ct);
-                Arrived(phone.Id, path, 0);
+                Arrived(arrival, path, 0);
             }
             await channel.SendAsync(new JsonObject { ["t"] = "done" }, ct);
             var bye = await channel.ReceiveAsync(ct, "bye", "trip", "names", "vault");
@@ -380,7 +381,8 @@ public sealed class ComputerBackup
         }
         finally
         {
-            lock (_lock) _arriving.Remove(phone.Id);
+            // Its own only: a phone that paused and began again is served anew before this one is known to have ended.
+            lock (_lock) if (_arriving.GetValueOrDefault(phone.Id) == arrival) _arriving.Remove(phone.Id);
             // A file cut short is Trovolve's own writing and does not stay; what came is noted however it ended.
             if (arriving is not null && _files.FileExists(arriving)) _files.DeleteCopy(arriving);
             if (came > 0) await NoteAsync(phone.Id, $"{Items(came)} backed up and checked", CancellationToken.None);
@@ -512,7 +514,7 @@ public sealed class ComputerBackup
         return null;
     }
 
-    private async Task<string> ReceiveFileAsync(SecureChannel channel, string phoneId, string id, string arriving, CancellationToken ct)
+    private async Task<string> ReceiveFileAsync(SecureChannel channel, Arrival arrival, string id, string arriving, CancellationToken ct)
     {
         await channel.SendAsync(new JsonObject { ["t"] = "get", ["id"] = id }, ct);
         var size = Size(await channel.ReceiveAsync(ct, "file"));
@@ -526,7 +528,7 @@ public sealed class ComputerBackup
                 hash.AppendData(piece);
                 await output.WriteAsync(piece, ct);
                 written += piece.Length;
-                Arrived(phoneId, null, piece.Length);
+                Arrived(arrival, null, piece.Length);
             }
         }
         var check = Convert.ToHexStringLower(hash.GetHashAndReset());
@@ -536,15 +538,21 @@ public sealed class ComputerBackup
     }
 
     // Counts bytes as they come, and a file once it is whole and checked.
-    private void Arrived(string phoneId, string? path, long bytes)
+    private void Arrived(Arrival arrival, string? path, long bytes)
     {
         lock (_lock)
         {
-            var now = _arriving[phoneId];
-            _arriving[phoneId] = path is null
+            var now = arrival.Now;
+            arrival.Now = path is null
                 ? now with { Bytes = now.Bytes + bytes }
                 : now with { Done = now.Done + 1, Arrived = [.. now.Arrived.TakeLast(Shown - 1), path] };
         }
+    }
+
+    // One connection's backup, and how far it has got.
+    private sealed class Arrival(ArrivingBackup now)
+    {
+        public ArrivingBackup Now { get; set; } = now;
     }
 
     private async Task<BackupPhone?> PhoneAsync(string id, CancellationToken ct) => (await _store.PhonesAsync(ct)).FirstOrDefault(p => p.Id == id);
