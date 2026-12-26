@@ -5,6 +5,7 @@ import { formatBytes, groupSummary } from '../lib/format';
 import { namedWith } from '../lib/waiting';
 import { DiffTable } from './Differences';
 import { DuplicateStrip } from './DuplicateStrip';
+import { KeptReason } from './KeptReason';
 import { MatchChip } from './MatchChip';
 import { PhotoStill } from './PhotoThumb';
 
@@ -118,7 +119,7 @@ export function ReviewPanel({ group, mode, busy, copyIndex, onSelectCopy, onComp
         {/* A line of its own on a narrow screen; on a wide one it shares the row with the buttons, as wide as they leave it. */}
         <div className="min-w-0 basis-full lg:min-w-[260px] lg:flex-1">
           <p className="text-[13.5px] text-t2 lg:text-[14px]">
-            {similar ? 'A burst frame or an edited version. Never removed along with the duplicates.' : <>Original preferred: <span className="font-medium text-keep">{member.keeperReason}</span></>}
+            {similar ? 'A burst frame or an edited version. Never removed along with the duplicates.' : <KeptReason reason={member.keeperReason} />}
           </p>
         </div>
         {!similar && (

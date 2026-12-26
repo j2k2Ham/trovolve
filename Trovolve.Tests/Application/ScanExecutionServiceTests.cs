@@ -664,6 +664,19 @@ public sealed class ScanExecutionServiceTests : IDisposable
     }
 
     [Test]
+    public async Task An_Hdr_Photo_Is_Recorded_As_One_And_So_Is_Its_Identical_Copy(CancellationToken ct)
+    {
+        Write("a.heic", FakeAnalyzer.Hdr + "photo");
+        Write("b.heic", FakeAnalyzer.Hdr + "photo");
+        Write("c.jpg", "an ordinary one");
+
+        await ScanAsync(ct);
+
+        await Assert.That(_analyzer.Calls).IsEqualTo(2);
+        await Assert.That((await _repo.GetAllAsync(ct)).Where(p => p.IsHdr).Select(p => p.FileName)).IsEquivalentTo(["a.heic", "b.heic"]);
+    }
+
+    [Test]
     public async Task A_Copy_Found_In_A_Later_Scan_Takes_The_Measures_On_Record_And_Keeps_What_Is_Its_Own(CancellationToken ct)
     {
         Write("a.jpg", "one picture");
@@ -918,6 +931,8 @@ public sealed class ScanExecutionServiceTests : IDisposable
         public const string Heic = "heic ";
         /// <inheritdoc />
         public SystemPart? Missing { get; set; }
+        /// <summary>What an HDR photo starts with.</summary>
+        public const string Hdr = "hdr ";
         /// <summary>What a file read by the decoder's fallback starts with.</summary>
         public const string ByFallback = "fallback ";
         /// <inheritdoc />
@@ -939,7 +954,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
             if (content.StartsWith(Heic) && Missing is { } missing) throw new WaitingPictureException(missing);
             // Those it never decodes are not counted, as they may come first: each system lists a folder in its own order.
             if (content == Undecodable || Interlocked.Increment(ref _decodable) <= FailsFirst) throw new UnreadableImageException("no decode delegate");
-            return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0], Sharpness: 250.5, Labels);
+            return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0], Sharpness: 250.5, Labels, IsHdr: content.StartsWith(Hdr));
         }
 
         // Different content gives an unrelated hash, as different pictures do.

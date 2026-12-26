@@ -25,6 +25,24 @@ public class PhotoRankingTests
     }
 
     [Test]
+    public async Task The_Hdr_Version_Is_Kept_Of_Two_As_Large_Whatever_Else_Tells_Them_Apart(CancellationToken ct)
+    {
+        var hdr = Make("IMG_1.HIF", size: 3_000_000);
+        hdr.IsHdr = true;
+        var jpeg = Make("IMG_1.JPG", format: "JPEG", quality: 98, size: 9_000_000, taken: Shot);
+        var png = Make("IMG_1.png", format: "PNG", size: 30_000_000, taken: Shot);
+        foreach (var ranking in new[] { KeepOriginal, KeepJpeg })
+        {
+            await Assert.That(Best(ranking, jpeg, png, hdr)).IsSameReferenceAs(hdr);
+            await Assert.That(ranking.WhyKept(hdr, jpeg)).IsEqualTo("Kept: the HDR version.");
+        }
+        // A larger ordinary one still comes first.
+        var larger = Make("IMG_2.JPG", format: "JPEG", width: 6000, height: 4000);
+        await Assert.That(Best(hdr, larger)).IsSameReferenceAs(larger);
+        await Assert.That(KeepJpeg.WhyKept(larger, hdr)).StartsWith("Higher resolution");
+    }
+
+    [Test]
     public async Task The_Cameras_Own_File_Beats_A_Larger_Conversion_Of_It_When_Originals_Are_Preferred(CancellationToken ct)
     {
         // What an iPhone import leaves behind: the HEIC it shot and a JPEG conversion padded to twice the size.
