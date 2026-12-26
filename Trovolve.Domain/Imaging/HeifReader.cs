@@ -65,11 +65,11 @@ public sealed class HeifReader(IHevcDecoder hevc)
         if (YcbcrConversion.For(heif.Colour.Matrix, heif.Colour.IsFullRange, grid.Samples.Bits) is not { } conversion) return null;
         if ((long)grid.Width * grid.Height * 3 > Array.MaxLength)
             throw new InvalidDataException($"The picture says it is {grid.Width:N0} × {grid.Height:N0} pixels, more than any Trovolve reads.");
-        return Drawn(grid, conversion, ct);
+        return Drawn(grid, conversion, heif.Colour.IsHdr, ct);
     }
 
     // The photo put together from its tiles, each drawn where it belongs once the photo is cropped and turned.
-    private DecodedPicture Drawn(HeifGrid grid, YcbcrConversion conversion, CancellationToken ct)
+    private DecodedPicture Drawn(HeifGrid grid, YcbcrConversion conversion, bool isHdr, CancellationToken ct)
     {
         var way = Way.Of(grid);
         // Tiles wholly outside what is shown are never decoded: a crafted file could ask for any number of them.
@@ -80,7 +80,7 @@ public sealed class HeifReader(IHevcDecoder hevc)
         {
             // Each taken from the file all the same: a damaged photo is unreadable whatever the person adds.
             foreach (var _ in coded) ct.ThrowIfCancellationRequested();
-            throw new WaitingPictureException(missing);
+            throw new WaitingPictureException(missing) { IsLookedThrough = true, IsHdr = isHdr };
         }
         // Made once the first tile has been decoded, so that a file that only claims to be enormous takes no memory.
         byte[]? rgb = null;

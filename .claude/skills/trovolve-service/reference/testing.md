@@ -60,7 +60,9 @@
 | `DecoderScore`, `StandInSet`, `Yardstick` | `Tests/LastingCheck/` | The lasting check of the system's decoder against Magick.NET (below) |
 | `FakePhotoLibrary` | `Tests/FakePhotoLibrary.cs` | An iPhone's library in memory, `Fetching` standing in for iCloud; `PhotosOnAPhoneTests` runs the iPhone stack through `InProcessApi`, with Magick.NET standing in for ImageIO |
 | `FakeMediaStore` | `Tests/FakeMediaStore.cs` | An Android phone's media store in memory; `PhotosOnAndroidTests` runs the Android stack |
-| `MediaSamples` | `Tests/MediaSamples.cs` | A JPEG with an Apple maker note, and a QuickTime movie with the phone's metadata |
+| `MediaSamples` | `Tests/MediaSamples.cs` | A JPEG with an Apple maker note, a capture as iOS 27 saves it (`Capture`), and a QuickTime movie with the phone's metadata |
+| `AppleRecord` | `Tests/AppleRecord.cs` | Apple's record `0x0054`, which an edit changes, whole or damaged |
+| `WaitingAnalyzer` | `Tests/WaitingAnalyzer.cs` | Magick.NET as the analyzer, but the files a test names wait as a HEIC does with no HEVC decoder |
 | `TestFiles` | `Tests/TestFiles.cs` | `Disk`, `LinkFolder`, `DenyAccess`, `Remove` |
 | `MemoryPairs`, `Loopback`, `ScriptedStream`, `HurriedClock` | `Tests/TransferTesting.cs` | Pairings in memory; two ends of a connection over this computer's own network; a stream that answers what was written down; a clock whose timers go off sooner (`HurriedClock.Minute`: a minute in two seconds) |
 | `FakeAdvertiser` | `Tests/FakeAdvertiser.cs` | What a phone would tell the network |

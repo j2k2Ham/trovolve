@@ -138,7 +138,7 @@ export const GUIDE: GuideTopic[] = [
       {
         text: [
           'After a scan, the **Duplicates** tab has a group for every picture or video that has copies. The picture on a tile is the **original**: the best copy, the one that stays. The number on the tile, such as +2, is how many copies it has.',
-          'The best copy is the one with the most detail. Between a HEIC and a JPEG of the same picture, the JPEG is kept, because it opens everywhere; of an HDR photo (**PQ** or **HLG**) and an ordinary copy as large, the HDR photo is. A video counts as a copy only when it is the very same file.',
+          'The best copy is the one with the most detail. Between a HEIC and a JPEG of the same picture, the JPEG is kept, because it opens everywhere, except while the HEIC cannot be read on this computer: then the HEIC stays (see **If something looks wrong**). Of an HDR photo (**PQ** or **HLG**) and an ordinary copy as large, the HDR photo is kept. A video counts as a copy only when it is the very same file.',
         ],
       },
       {
@@ -516,14 +516,14 @@ export const GUIDE: GuideTopic[] = [
     only: COMPUTER,
     title: 'If something looks wrong',
     summary: 'What the commonest puzzles mean, and what to do about them.',
-    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'heic', 'iphone photos', 'extension', 'microsoft store', 'unreadable', 'waiting', 'hevc', 'media feature pack', 'windows n', 'read them now', 'hif', 'heif', 'camera', 'canon', 'sony', 'fujifilm', 'nikon', 'hdr'],
+    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'heic', 'iphone photos', 'extension', 'microsoft store', 'unreadable', 'waiting', 'hevc', 'matched by details', 'media feature pack', 'windows n', 'read them now', 'hif', 'heif', 'camera', 'canon', 'sony', 'fujifilm', 'nikon', 'hdr'],
     sections: [
       {
         heading: 'Photos from an iPhone cannot be read on Windows',
         text: [
           'iPhones save photos as HEIC, which Windows reads only with **HEVC Video Extensions**, made by Microsoft. Many newer PCs have it already; where one does not, the Microsoft Store sells it for $0.99. A Mac reads HEIC as it is.',
           'Until it is there, those photos wait. Above its results Clean up says how many (“212 iPhone photos are waiting for HEVC Video Extensions.”), with **Get it from the Microsoft Store**. A tile in Clean up, the comparison window, Organize and Phones says **Waiting for HEVC Video Extensions** where the photo would be.',
-          'Exact copies of a photo that waits are still found, and are in **Delete all duplicates**. It is never shown among similar shots, blurry shots or bursts, as Trovolve cannot see what is in it. Organize still sorts it by its date and place.',
+          'Exact copies of a photo that waits are still found, and are in **Delete all duplicates**. So is a JPEG made from it on an iPhone or iPad: Trovolve cannot compare what the two show, but both files name the same shot and say that neither was edited since. The review then says **Matched by details**, and the HEIC is the one that stays. Until it is read, a smaller copy of that JPEG may not be found. A photo that waits is never shown among similar shots, blurry shots or bursts, as Trovolve cannot see what is in it. Organize still sorts it by its date and place.',
           'Once the extension is installed, choose **Read them now** beside that line. Only the photos that wait are read, not your whole library again: a screen shows how far it has got, and **Stop** ends it, keeping what was read. Your results then come back with those photos among them, and a message says how many were read. One that has been moved or deleted since your last scan is passed over; scan again to find it.',
           'If the extension is still missing, a message says so and nothing changes. Windows may not give a new extension to a program that is already open; Clean up then says to close Trovolve and open it again.',
           'An edition of Windows with N in its name comes without media features. Clean up then says to add its **Media Feature Pack** first, in Windows Settings under **Optional features**, and to restart.',

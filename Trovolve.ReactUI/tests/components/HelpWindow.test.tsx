@@ -104,7 +104,7 @@ describe('the guide itself', () => {
     expect(ids('forget this phone', 'computer')).toEqual(['phones']);
     expect(ids('report a problem', 'computer')).toEqual(['menu']);
     expect(ids('email support', 'computer')).toEqual(['menu']);
-    for (const word of ['hevc', 'waiting for hevc', 'media feature pack', 'windows n']) expect(ids(word, 'computer')).toContain('trouble');
+    for (const word of ['hevc', 'waiting for hevc', 'media feature pack', 'windows n', 'matched by details']) expect(ids(word, 'computer')).toContain('trouble');
 
     for (const platform of ['ios', 'android'] as const) {
       expect(ids('recover', platform)).toEqual(['library', 'phone-removed']);

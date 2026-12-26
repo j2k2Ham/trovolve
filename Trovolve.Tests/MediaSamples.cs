@@ -13,25 +13,52 @@ internal static class MediaSamples
         using var image = new MagickImage(MagickColors.SteelBlue, 64, 48);
         var exif = new ExifProfile();
         exif.SetValue(ExifTag.DateTimeOriginal, "2024:04:07 17:35:59");
-        if (livePhotoId is not null) exif.SetValue(ExifTag.MakerNote, AppleMakerNote(livePhotoId));
+        if (livePhotoId is not null) exif.SetValue(ExifTag.MakerNote, AppleMakerNote((0x0011, 2, Encoding.ASCII.GetBytes(livePhotoId + "\0"))));
         image.SetProfile(exif);
         image.Format = MagickFormat.Jpeg;
         return image.ToByteArray();
     }
 
-    // "Apple iOS", a version, the byte order, then one directory entry: tag 0x0011 holding the identifier as text.
-    private static byte[] AppleMakerNote(string id)
+    /// <summary>
+    /// A picture as an iPhone on iOS 27 saves one, its capture named by an identifier and a moment, and Apple's record of whether it was edited.
+    /// The same picture at another <paramref name="quality"/> is the JPEG made from it.
+    /// </summary>
+    public static byte[] Capture(string identifier, byte[] record, uint quality = 90)
     {
-        var text = Encoding.ASCII.GetBytes(id + "\0");
+        using var image = new MagickImage("rose:"); // a small photo Magick.NET has built in
+        image.Resize(280, 184);                    // large enough that what quality costs is lost in the measures
+        var exif = new ExifProfile();
+        exif.SetValue(ExifTag.Make, "Apple");
+        exif.SetValue(ExifTag.Orientation, (ushort)1);
+        exif.SetValue(ExifTag.DateTimeOriginal, "2024:04:07 17:35:59");
+        exif.SetValue(ExifTag.SubsecTimeOriginal, "648");
+        exif.SetValue(ExifTag.PixelXDimension, new Number(image.Width));
+        exif.SetValue(ExifTag.PixelYDimension, new Number(image.Height));
+        exif.SetValue(ExifTag.MakerNote, AppleMakerNote((0x002B, 2, Encoding.ASCII.GetBytes(identifier + "\0")), (0x0054, 7, record)));
+        image.SetProfile(exif);
+        image.Format = MagickFormat.Jpeg;
+        image.Quality = quality;
+        return image.ToByteArray();
+    }
+
+    // "Apple iOS", a version, the byte order, then one directory entry for each tag: its type (2 for text, 7 for bytes) and
+    // where its content is, counted from the start of the note. Content of four bytes or fewer would have to be in the entry itself.
+    private static byte[] AppleMakerNote(params (ushort Tag, ushort Type, byte[] Content)[] entries)
+    {
         using var note = new MemoryStream();
         note.Write("Apple iOS\0"u8);
         note.Write([0x00, 0x01, (byte)'M', (byte)'M']);
-        note.Write(U16(1));                              // one entry
-        note.Write(U16(0x0011)); note.Write(U16(2));     // tag, type ASCII
-        note.Write(U32((uint)text.Length));
-        note.Write(U32(14 + 2 + 12 + 4));                // where the text starts, counted from the start of the note
+        note.Write(U16((ushort)entries.Length));
+        var at = 14 + 2 + 12 * entries.Length + 4;
+        foreach (var (tag, type, content) in entries)
+        {
+            note.Write(U16(tag)); note.Write(U16(type));
+            note.Write(U32((uint)content.Length));
+            note.Write(U32((uint)at));
+            at += content.Length;
+        }
         note.Write(U32(0));                              // no further directory
-        note.Write(text);
+        foreach (var (_, _, content) in entries) note.Write(content);
         return note.ToArray();
     }
 

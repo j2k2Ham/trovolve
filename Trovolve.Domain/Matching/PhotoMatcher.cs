@@ -88,16 +88,43 @@ public static class PhotoMatcher
         if (!TryParseHash(a.PerceptualHash, out var ha) || !TryParseHash(b.PerceptualHash, out var hb)) return null;
         var bits = HashDistance(ha, hb);
         if (bits > CandidateBits) return null;
-        // A different shape means a crop or another frame, not a copy.
-        if (a.Width <= 0 || a.Height <= 0 || b.Width <= 0 || b.Height <= 0) return null;
-        double ra = (double)a.Width / a.Height, rb = (double)b.Width / b.Height;
-        if (Math.Abs(ra - rb) / Math.Max(ra, rb) > AspectTolerance) return null;
+        if (!HaveOneShape(a, b)) return null;
 
         // Where the edges are says whether the two look alike at all; brightness then says whether they are one capture.
         if (GradientDifference(a.Signature, b.Signature) > SimilarDifference) return null;
         var difference = LumaDifference(a.Signature, b.Signature);
 
         return new Verdict(IsSameShot(a, b, difference) ? MatchKind.SamePicture : MatchKind.Similar, bits, difference);
+    }
+
+    /// <summary>
+    /// Whether a JPEG was made from a HEIC this device cannot read, by what the two files say of themselves: they are of one
+    /// capture, and neither was edited since. Where nothing would show an edit, they are not said to match.
+    /// </summary>
+    /// <param name="waiting">The HEIC; false for a photo that does not wait, whose pixels decide.</param>
+    /// <param name="jpeg">The JPEG.</param>
+    public static bool IsMadeFrom(Photo waiting, Photo jpeg)
+    {
+        if (waiting.Waiting != WaitingReason.Hevc || jpeg.Format != "JPEG") return false;
+        if (waiting.Details is not { WouldShowAnEdit: true } details || details != jpeg.Details) return false;
+        // An ordinary copy of an HDR photo is one only if its pixels say so (Jamie, 2026-12-22).
+        if (waiting.IsHdr) return false;
+        // Neither a new name nor a crop has to change what a file says of itself.
+        if (PhotoNaming.IsEditedRender(waiting.FileName) != PhotoNaming.IsEditedRender(jpeg.FileName) || !HaveOneShape(waiting, jpeg)) return false;
+        // A HEIC smaller than the JPEG is not what it was made from, and is not the one to keep.
+        if ((long)waiting.Width * waiting.Height < (long)jpeg.Width * jpeg.Height) return false;
+        return details.PhotoIdentifier is not null || AreOfOneMoment(waiting.TakenOn, jpeg.TakenOn);
+    }
+
+    // Two frames of a burst can share a whole second, but no part of one.
+    private static bool AreOfOneMoment(DateTime? a, DateTime? b) => a is { } taken && taken == b && taken.Ticks % TimeSpan.TicksPerSecond != 0;
+
+    // A different shape means a crop or another frame, not a copy.
+    private static bool HaveOneShape(Photo a, Photo b)
+    {
+        if (a.Width <= 0 || a.Height <= 0 || b.Width <= 0 || b.Height <= 0) return false;
+        double ra = (double)a.Width / a.Height, rb = (double)b.Width / b.Height;
+        return Math.Abs(ra - rb) / Math.Max(ra, rb) <= AspectTolerance;
     }
 
     private static bool IsSameShot(Photo a, Photo b, double difference)

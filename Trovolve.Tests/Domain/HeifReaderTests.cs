@@ -18,7 +18,7 @@ public class HeifReaderTests
     private static StandInHevc Placed(TestHeif heif) => new((image, _) =>
     {
         // Each says which it is, as those cropped away are not asked for.
-        var tile = image.Picture[^1];
+        var tile = image.Picture[^1] - 1;
         int left = tile % heif.Grid.Across * image.Width, top = tile / heif.Grid.Across * image.Height;
         var luma = Enumerable.Range(0, image.Width * image.Height).Select(i => (byte)(10 * (left + i % image.Width) + top + i / image.Width)).ToArray();
         return StandInHevc.Even(image.Width, image.Height, 0, 128, 128) with { Luma = luma };
@@ -38,7 +38,7 @@ public class HeifReaderTests
         await Assert.That(Rows(picture)).IsEqualTo("00 10 20 30 40 50\n01 11 21 31 41 51\n02 12 22 32 42 52");
         // Each tile, with its settings, the parts of both after start codes.
         await Assert.That(hevc.Asked.Select(a => Convert.ToHexString(a.ParameterSets) + "-" + Convert.ToHexString(a.Picture)))
-            .IsEquivalentTo(Enumerable.Range(0, 4).Select(t => $"00000001070000000108-000000010{t}"), CollectionOrdering.Matching);
+            .IsEquivalentTo(Enumerable.Range(0, 4).Select(t => $"00000001070000000108-000000010{t + 1}"), CollectionOrdering.Matching);
     }
 
     [Test]
@@ -83,7 +83,7 @@ public class HeifReaderTests
         {
             var hevc = Placed(heif);
             await Assert.That(Rows(Read(heif, hevc, ct)!)).IsEqualTo(expected);
-            await Assert.That(hevc.Asked[1].Picture).IsEquivalentTo(new byte[] { 0, 0, 0, 1, 1 }, CollectionOrdering.Matching);
+            await Assert.That(hevc.Asked[1].Picture).IsEquivalentTo(new byte[] { 0, 0, 0, 1, 2 }, CollectionOrdering.Matching);
         }
     }
 
@@ -93,7 +93,7 @@ public class HeifReaderTests
         var heif = new TestHeif { Size = (4, 3), Tile = (4, 2), Grid = (3, 4) };
         var hevc = new StandInHevc((image, _) => StandInHevc.Even(image.Width, image.Height, 5, 128, 128));
         await Assert.That(Read(heif, hevc, ct)!.Rgb.All(b => b == 5)).IsTrue();
-        await Assert.That(hevc.Asked.Select(a => a.Picture[^1])).IsEquivalentTo(new byte[] { 0, 3 }, CollectionOrdering.Matching);
+        await Assert.That(hevc.Asked.Select(a => a.Picture[^1])).IsEquivalentTo(new byte[] { 1, 4 }, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -158,7 +158,7 @@ public class HeifReaderTests
         var heif = Whole();
         var hevc = Placed(heif);
         await Assert.That(Rows(Read(heif, hevc, ct)!)).IsEqualTo("00 10 20 30 40\n01 11 21 31 41\n02 12 22 32 42\n03 13 23 33 43");
-        await Assert.That(hevc.Asked.Select(a => (Convert.ToHexString(a.ParameterSets) + "-" + Convert.ToHexString(a.Picture), a.Width, a.Height))).IsEquivalentTo([("00000001070000000108-0000000100", 5, 4)]);
+        await Assert.That(hevc.Asked.Select(a => (Convert.ToHexString(a.ParameterSets) + "-" + Convert.ToHexString(a.Picture), a.Width, a.Height))).IsEquivalentTo([("00000001070000000108-0000000101", 5, 4)]);
         // Turned, mirrored and in its own colours as any other.
         heif = Whole(TestHeif.Turned(1), TestHeif.Mirrored(1), TestHeif.Nclx(1, 13, 1));
         await Assert.That(Rows(Read(heif, Placed(heif), ct)!)).IsEqualTo("43 42 41 40\n33 32 31 30\n23 22 21 20\n13 12 11 10\n03 02 01 00");
@@ -206,7 +206,7 @@ public class HeifReaderTests
         var hevc = new StandInHevc((image, _) => StandInHevc.Even(image.Width, image.Height, 5, 128, 128));
         await Assert.That(Read(heif, hevc, ct)!.Rgb.Length).IsEqualTo(3 * 3 * 3);
         // From the seventh pixel across and the fifth down: the second row's last two.
-        await Assert.That(hevc.Asked.Select(a => a.Picture[^1])).IsEquivalentTo(new byte[] { 4, 5 }, CollectionOrdering.Matching);
+        await Assert.That(hevc.Asked.Select(a => a.Picture[^1])).IsEquivalentTo(new byte[] { 5, 6 }, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -352,7 +352,8 @@ public class HeifReaderTests
     public async Task An_Hdr_Photo_Waits_As_Any_Other_While_The_System_Has_No_Decoder(CancellationToken ct)
     {
         var hevc = new StandInHevc((_, _) => throw new InvalidOperationException("Not to be asked.")) { Missing = SystemPart.HevcVideoExtensions };
-        await Assert.That(() => new HeifReader(hevc).Read(new TestHeif { Boxes = [TestHeif.Nclx(9, 16, 9)] }.Write(), ct)).ThrowsExactly<WaitingPictureException>();
+        var waits = await Assert.That(() => new HeifReader(hevc).Read(new TestHeif { Boxes = [TestHeif.Nclx(9, 16, 9)] }.Write(), ct)).ThrowsExactly<WaitingPictureException>();
+        await Assert.That((waits!.IsLookedThrough, waits.IsHdr)).IsEqualTo((true, true));
     }
 
     [Test]
@@ -549,7 +550,7 @@ public class HeifReaderTests
         yield return () => new("tiles taller than any picture read", new TestHeif { Tile = (4, DecodedPicture.MaxEdge + 1) }.Write());
         yield return () => new("more pixels than memory holds", new TestHeif { Size = (32_000, 32_000), Tile = (16_000, 32_000), Wide = true }.Write());
         yield return () => new("a grid cut short", new TestHeif { Description = [0, 0, 0] }.Write());
-        yield return () => new("a tile's part longer than the tile", new TestHeif { LengthSize = 1, Coded = _ => [] }.Write() is var f ? [.. f[..^1], 200] : []);
+        yield return () => new("a tile's part longer than the tile", new TestHeif { LengthSize = 1, Coded = _ => [7] }.Write() is var f ? [.. f[..^2], 200, 7] : []);
         yield return () => new("a box shorter than its own name", Patched(good.Write(), "pitm", -8, 0, 0, 0, 7));
         yield return () => new("a box longer than what holds it", Patched(good.Write(), "ipco", -8, 0x7F, 0, 0, 0));
         // It ends two bytes before the place its last item's kind would be.
@@ -619,7 +620,7 @@ public class HeifReaderTests
 
     // A photo of eight tiles that all name the first, whose coded picture is this long.
     private static byte[] OfOneTileOverAndOver(int length)
-        => Patched(new TestHeif { Size = (32, 4), Grid = (8, 1), Coded = tile => new byte[tile == 0 ? length : 1] }.Write(), "dimg", 4, [.. Enumerable.Repeat((byte[])[0, 10], 8).SelectMany(id => id)]);
+        => Patched(new TestHeif { Size = (32, 4), Grid = (8, 1), Coded = tile => [.. Enumerable.Repeat((byte)7, tile == 0 ? length : 1)] }.Write(), "dimg", 4, [.. Enumerable.Repeat((byte[])[0, 10], 8).SelectMany(id => id)]);
 
     [Test]
     public async Task A_Tile_Named_Over_And_Over_Is_Decoded_Only_While_That_Is_No_More_Than_The_File_Holds(CancellationToken ct)
@@ -681,7 +682,7 @@ public class HeifReaderTests
         var none = StandInHevc.Of(1, 1, 1);
         none.Missing = missing;
         var waits = await Assert.That(() => Read(new TestHeif(), none, ct)).ThrowsExactly<WaitingPictureException>();
-        await Assert.That((waits!.Reason, waits.Message)).IsEqualTo((WaitingReason.Hevc, said));
+        await Assert.That((waits!.Reason, waits.Message, waits.IsLookedThrough, waits.IsHdr)).IsEqualTo((WaitingReason.Hevc, said, true, false));
         await Assert.That(none.Asked).IsEmpty();
     }
 
@@ -697,6 +698,33 @@ public class HeifReaderTests
             var cut = whole[..length];
             await Assert.That(() => new HeifReader(none).Read(cut, ct)).ThrowsExactly<UnreadableImageException>();
         }
+    }
+
+    /// <summary>The last tile as a copy cut off part way leaves it, or one written over, where HEVC has nothing of the kind.</summary>
+    public static IEnumerable<Func<FileCase>> NeverWritten()
+    {
+        yield return () => new("a length of nought, and nothing else", []);
+        yield return () => new("nothing but noughts", new byte[9]);
+        yield return () => new("noughts to its end", [0x26, 1, 7, .. new byte[65]]);
+        yield return () => new("noughts within it", [0x26, 1, 0, 0, 0, 7]);
+        yield return () => new("the start of another part within it", [0x26, 1, 0, 0, 3, 1, 0, 0, 1, 7]);
+        yield return () => new("what HEVC never writes", [0x26, 1, 0, 0, 2, 7]);
+    }
+
+    [Test]
+    [MethodDataSource(nameof(NeverWritten))]
+    public async Task A_Photo_Whose_End_Was_Never_Written_Is_Unreadable_With_A_Decoder_Or_Without(FileCase last, CancellationToken ct)
+    {
+        // The file has its whole length, and all it says of itself.
+        var heif = new TestHeif { Coded = tile => tile == 0 ? [0x26, 1, 7] : last.File };
+        await Assert.That(() => Read(heif, StandInHevc.Of(1, 1, 1), ct)).ThrowsExactly<UnreadableImageException>();
+        var none = StandInHevc.Of(1, 1, 1);
+        none.Missing = SystemPart.HevcVideoExtensions;
+        await Assert.That(() => Read(heif, none, ct)).ThrowsExactly<UnreadableImageException>();
+        // HEVC marks two noughts that a small number follows with a 3, and that is no damage; nor are the noughts Android
+        // fills each part out with.
+        heif.Coded = _ => [0x26, 1, 0, 0, 3, 1, 0, 0, 9, .. new byte[15]];
+        await Assert.That(() => Read(heif, none, ct)).ThrowsExactly<WaitingPictureException>();
     }
 
     [Test]

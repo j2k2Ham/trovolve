@@ -48,7 +48,7 @@ public sealed class GroupMemberDto
 {
     /// <summary>The photo.</summary>
     [JsonPropertyName("photo")] public PhotoItemDto Photo { get; init; } = new();
-    /// <summary>identical, samePicture or similar.</summary>
+    /// <summary>identical, samePicture, byDetails (a JPEG made from a HEIC that cannot be read here) or similar.</summary>
     [JsonPropertyName("match")] public string Match { get; init; } = string.Empty;
     /// <summary>Why the group's keeper was preferred over this photo.</summary>
     [JsonPropertyName("keeperReason")] public string KeeperReason { get; init; } = string.Empty;

@@ -29,6 +29,15 @@ public sealed class WaitingPictureException : UnreadableImageException
     /// <param name="inner">The system's own error, where it tried.</param>
     public WaitingPictureException(SystemPart missing, Exception? inner = null) : base(ToAdd(missing), inner) { }
 
+    /// <summary>
+    /// Whether all it holds was looked through and nothing was found wrong. Left to the system's own reader it was not, and
+    /// may be damaged for all Trovolve knows.
+    /// </summary>
+    public bool IsLookedThrough { get; init; }
+
+    /// <summary>Whether it is an HDR photo, where it was looked through.</summary>
+    public bool IsHdr { get; init; }
+
     /// <summary>Why it waits.</summary>
     public WaitingReason Reason => WaitingReason.Hevc;
 

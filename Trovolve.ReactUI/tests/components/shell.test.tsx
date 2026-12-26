@@ -368,7 +368,7 @@ describe('ErrorsPanel', () => {
 describe('MatchChip', () => {
   it.each([
     ['identical', false, 'Identical file', 'text-ident'], ['samePicture', false, 'Same picture', 'text-same'],
-    ['similar', false, 'Similar', 'text-amber'], ['identical', true, 'Keeping', 'text-keep'],
+    ['byDetails', false, 'Matched by details', 'text-same'], ['similar', false, 'Similar', 'text-amber'], ['identical', true, 'Keeping', 'text-keep'],
   ] as const)('labels a %s match (kept: %s) as %s', (match, kept, label, tone) => {
     render(<MatchChip match={match} kept={kept} />);
     expect(screen.getByText(label)).toHaveClass(tone);

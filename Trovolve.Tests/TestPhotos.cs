@@ -1,5 +1,6 @@
 using Trovolve.Domain.Entities;
 using Trovolve.Domain.Services;
+using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.Tests;
 
@@ -64,6 +65,19 @@ internal static class TestPhotos
             Waiting = WaitingReason.Hevc,
             AnalysisVersion = version
         };
+
+    /// <summary>What an iPhone on iOS 27 writes of a capture, into the HEIC and into a JPEG made from it.</summary>
+    public static CaptureDetails Details(string? id = "7A1C", int? sceneFlags = null, int? customRendered = null, string? editRecord = "unedited", int? orientation = 1, int? width = 4032, int? height = 3024, string? software = "27.2.1")
+        => new(id, sceneFlags, customRendered, editRecord, orientation, width, height, software);
+
+    /// <summary>A HEIC that waits, <c>name.HEIC</c>, and the JPEG made from it, <c>name.JPG</c>, as a scan records them.</summary>
+    public static (Photo Heic, Photo Jpeg) Converted(string name = "IMG_0001", CaptureDetails? details = null)
+    {
+        Photo heic = Waiting($"{name}.HEIC", taken: Shot), jpeg = Make($"{name}.JPG", taken: Shot, format: "JPEG", quality: 90, size: 3_000_000);
+        (heic.Width, heic.Height) = (jpeg.Width, jpeg.Height);
+        heic.Details = jpeg.Details = details ?? Details();
+        return (heic, jpeg);
+    }
 
     /// <summary>A video record as a scan leaves it: never decoded, and hashed only when its size is shared.</summary>
     public static Photo Video(string name, string? folder = null, string? contentHash = null, string? livePhotoId = null, long size = 5_000_000, PhotoSet set = PhotoSet.Primary)

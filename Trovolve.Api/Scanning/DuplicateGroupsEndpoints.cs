@@ -92,8 +92,14 @@ internal sealed class ScanGroupingFacade
         Members = g.Members.Select(m => new D.GroupMemberDto
         {
             Photo = _mapper.Map(m.Photo),
-            Match = m.Match switch { MatchKind.Identical => "identical", MatchKind.SamePicture => "samePicture", _ => "similar" },
-            KeeperReason = m.Match == MatchKind.Identical ? "Identical file" : _ranking.WhyKept(g.Keeper, m.Photo)
+            Match = m.Match switch { MatchKind.Identical => "identical", MatchKind.SamePicture => "samePicture", MatchKind.ByDetails => "byDetails", _ => "similar" },
+            KeeperReason = m.Match switch
+            {
+                MatchKind.Identical => "Identical file",
+                // Not a matter of ranking: it stays whatever format is preferred.
+                MatchKind.ByDetails => "The camera's own HEIC, rather than a JPEG made from it",
+                _ => _ranking.WhyKept(g.Keeper, m.Photo)
+            }
         }).ToList()
     };
 }

@@ -22,6 +22,7 @@ public sealed class PhotosOnAndroidTests : IDisposable
     private readonly DirectoryInfo _data = Directory.CreateTempSubdirectory("trovolve-android-");
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trovolve-android-storage-" + Guid.NewGuid().ToString("N"), "Phone");
     private readonly FakeMediaStore _store = new();
+    private readonly WaitingAnalyzer _analyzer = new();
     private readonly ServiceProvider _services;
     private readonly ApiRouter _router;
 
@@ -29,7 +30,7 @@ public sealed class PhotosOnAndroidTests : IDisposable
     {
         // Magick.NET stands in for the phone's own decoder, which measures pictures the same way.
         _services = new ServiceCollection()
-            .AddTrovolveAndroid(_store, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("files"), In("cache"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(), new FakeComputerFinder(), new FakeDevice { Kind = "Android phone" }, new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Pixel 8", _root, new TcpTransferListener(0))
+            .AddTrovolveAndroid(_store, new FakePhotoAccess(), _analyzer, In("files"), In("cache"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(), new FakeComputerFinder(), new FakeDevice { Kind = "Android phone" }, new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Pixel 8", _root, new TcpTransferListener(0))
             .AddTrovolveApi()
             .AddSingleton(new ProgramInfo("android", "1.2.0.57", () => "Third-party notices for Trovolve for Android"))
             .AddStandInStores()
@@ -124,6 +125,22 @@ public sealed class PhotosOnAndroidTests : IDisposable
 
         await Assert.That((_services.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.ResolveDatabasePath() == Path.Combine(In("files"), "trovolve.db"), Directory.EnumerateFiles(Path.Combine(In("cache"), "thumbnails"), "*", SearchOption.AllDirectories).Any()))
             .IsEqualTo((true, true));
+    }
+
+    [Test]
+    public async Task A_Heic_The_Phone_Cannot_Read_Stays_And_The_Jpeg_Made_From_It_Goes_Into_The_Bin(CancellationToken ct)
+    {
+        var record = AppleRecord.Of(("5", AppleRecord.Whole(1)));
+        var heic = MediaSamples.Capture("7A1C-0001", record);
+        _analyzer.Heic.Add(heic);
+        _store.Add("11", "DCIM/Camera/", "IMG_0001.HEIC", heic);
+        _store.Add("12", "Pictures/", "IMG_0001.jpg", MediaSamples.Capture("7A1C-0001", record, quality: 60));
+        await ScanAsync(ct);
+        var group = (await JsonAsync("GET", "scan/groups?mode=duplicates", ct)).GetProperty("items").EnumerateArray().Single();
+        await Assert.That((group.GetProperty("keeper").GetProperty("fileName").GetString(), group.GetProperty("members")[0].GetProperty("match").GetString())).IsEqualTo(("IMG_0001.HEIC", "byDetails"));
+
+        await Assert.That((await JsonAsync("POST", "photos/bulk/remove-duplicates", ct)).GetProperty("removed").GetInt32()).IsEqualTo(1);
+        await Assert.That((_store.Trashed.Count, _store.Places().Values.Single())).IsEqualTo((1, "DCIM/Camera/IMG_0001.HEIC"));
     }
 
     [Test]
