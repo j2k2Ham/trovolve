@@ -61,10 +61,25 @@ internal sealed class MacHevcDecoder : IHevcDecoder
                     format = Format(told);
                     session = Session(format, samples, ref handed);
                 }
-                decoded = null;
-                DecodeOne(session, format, image.Picture);
-                error?.Throw();
-                Check(failure);
+                // GitHub's virtual Mac refuses a picture now and then, another each time, among the thousands of the
+                // stand-in set. Each is asked for once more, of a decoder made afresh; one refused twice is unreadable.
+                for (var again = false; ; again = true)
+                {
+                    (decoded, failure, error) = (null, 0, null);
+                    try
+                    {
+                        DecodeOne(session, format, image.Picture);
+                        error?.Throw();
+                        Check(failure);
+                        break;
+                    }
+                    catch (UnreadableImageException) when (!again)
+                    {
+                        Release(ref session, ref format);
+                        format = Format(image.ParameterSets);
+                        session = Session(format, samples, ref handed);
+                    }
+                }
                 yield return decoded ?? throw new UnreadableImageException("The Mac handed back no picture.");
             }
         }
