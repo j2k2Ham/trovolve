@@ -109,15 +109,15 @@ Each kind of work has a skill in `.claude/skills`. Load it before starting; its 
     - Using it means passing it to every call that takes one and checking it in long loops. A method that answers at once from memory or LiteDB checks it first (`ct.ThrowIfCancellationRequested()`).
     - Where work must not stop part way, `CancellationToken.None` is passed on purpose, with a comment saying why: once a change's files have moved it is finished and written down (`FileChanges`), erasing once begun is finished and recorded (`RemovedFiles`), a folder's reading is shared by everyone asking (`OrganizeLibrary`), what was done is recorded whatever happens (the audit after a change).
     - Endpoints take the token the router hands them (`ApiRequest.Aborted`).
-12. **As fast as it can be made, without giving up quality** (Jamie, 2026-12-25; #191). It is part of designing every change, not a later pass.
-    - **Do less first:** skip what has not changed, share what is worked out, ask the database once for many records, never compare or decode twice. Then share the work out, then SIMD.
+12. **As fast as it can be made, without giving up quality** (Jamie, 2026-12-25; #191). Code quality and performance are the two top priorities, part of designing every change and not a later pass.
+    - **Do less first:** skip what has not changed, share what is worked out, ask the database once for many records, never compare or decode twice. A better algorithm or an index beats more threads. Then share the work out, then SIMD. Large files are streamed, not held, and code that runs often avoids allocating (`Span<T>`, pooled buffers).
     - **Waiting is async** (disk, network, LiteDB, a phone's library), and waits that do not depend on each other run together (`Task.WhenAll`).
     - **Work for the processor over many items is parallel** (`Parallel.ForEachAsync` where each item also waits, `Parallel.For` where none does), always with the token and a limit on how many at once. The limit comes from what runs out first: memory for decoded pictures (a 24-megapixel one is 72 MB), the disk for reading. A few small items stay in a plain loop.
     - **`Task.Run`** is for taking heavy work off a thread that must not be held, as an iPhone's main thread, never for wrapping what is async already.
     - **The answer is the same however many threads there are,** its order too, and a test says so. A SIMD way keeps its plain way beside it, giving the same bytes.
     - **Measured:** a change made for speed gives its time before and after, in Release, at the largest real size (48,000 files), with a benchmark in `Trovolve.Benchmarks` for what runs often. What gains nothing measurable is not kept.
-    - **The page** draws only what can be seen, and asks for things together rather than one after another.
-    - Speed never comes before accuracy, rule 2, a change made whole or not at all, or code that reads plainly; rules 10 and 11 hold.
+    - **The page** draws only what can be seen, asks for things together rather than one after another, answers a press at once, and never waits on what can arrive later.
+    - Speed never comes before accuracy, rule 2, a change made whole or not at all, or code that reads plainly; rules 10 and 11 hold. When speed and quality pull apart, ask Jamie, with the figures.
 
 ## How things are written here
 
