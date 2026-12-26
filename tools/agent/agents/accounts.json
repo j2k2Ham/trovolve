@@ -1,0 +1,28 @@
+{
+  "about": "Accounts and subscriptions: the tickets under #190",
+  "parent": 190,
+  "needsInMain": [
+    "feature/accounts"
+  ],
+  "rules": [
+    "You may change Trovolve's accounts project on Neon where the ticket needs it (Jamie, 2026-12-26), with the `neon` command. Do it on `development` first and check it there. Touch `production` only where the ticket asks for it by name. Delete or reset a branch, a database, users or a setting's value only where the ticket names it.",
+    "List every change made on Neon under `neonChanges`: the branch, what was changed, why, how it was checked and how to undo it. Name a setting, never its value, and give no address of Neon's.",
+    "The web site's own project on Neon (trovolve-web) is not part of this work: leave it alone.",
+    "Make no real purchase, submit nothing to a store, and send no email to anyone.",
+    "Put no Neon address, key or email address in the repository, a ticket or a pull request.",
+    "Do not build a Disconnect button for Google or Apple, nor anything of Family (#151): Jamie decided against the first, and the second is on hold.",
+    "What is kept about a person, and for how long, must match site/pages' privacy policy. Where a ticket would change that and does not say what Jamie decided, stop as stuck."
+  ],
+  "needs": [
+    {
+      "says": "Neon: sign in with \"neon auth\" (npm install -g neon, if it is not there).",
+      "command": "neon",
+      "args": [
+        "me"
+      ]
+    }
+  ],
+  "copies": [
+    "Trovolve.Accounts/.env.local"
+  ]
+}

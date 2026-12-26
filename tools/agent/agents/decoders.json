@@ -1,0 +1,11 @@
+{
+  "about": "Pictures read by each system's own decoder: the tickets under #169",
+  "parent": 169,
+  "needsInMain": [
+    "feature/os-decoders"
+  ],
+  "rules": [
+    "Where a ticket asks for Firebase Test Lab, a real phone or a real iPhone and this computer cannot reach one, leave that part undone and list it under waitingOnJamie.",
+    "Never change a limit of ADR 0002 or a bar of ADR 0003 to make a check pass. Report the miss."
+  ]
+}
