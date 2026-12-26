@@ -69,7 +69,9 @@ export const OFFERS: PlanOfferDto[] = [
 
 /** A plan as the service says it: the free plan with 38 of 50 left today, on an iPhone, unless the test says otherwise. */
 export function plan(overrides: Partial<PlanDto> = {}): PlanDto {
-  return { tier: 'free', kind: null, started: null, until: null, renews: true, sharedBy: null, store: 'App Store', removalsPerDay: 50, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 12, leftToday: 38, offers: OFFERS, listPrices: OFFERS, testPlan: null, ...overrides };
+  // Bought in this phone's store, unless the test says otherwise.
+  const boughtIn = (overrides.tier ?? 'free') === 'free' || overrides.sharedBy ? null : overrides.store ?? 'App Store';
+  return { tier: 'free', kind: null, started: null, until: null, renews: true, sharedBy: null, store: 'App Store', boughtIn, waits: null, removalsPerDay: 50, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 12, leftToday: 38, offers: OFFERS, listPrices: OFFERS, testPlan: null, ...overrides };
 }
 
 /** How a phone backs up as it starts: by hand, with videos, keeping favorites and the last 30 days. */

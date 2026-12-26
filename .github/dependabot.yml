@@ -19,7 +19,7 @@ updates:
         update-types: [ minor, patch ]
 
   - package-ecosystem: npm
-    directories: [ "/Trovolve.ReactUI", "/e2e" ]
+    directories: [ "/Trovolve.ReactUI", "/e2e", "/Trovolve.Accounts" ]
     schedule:
       interval: weekly
     ignore:

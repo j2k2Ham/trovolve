@@ -19,6 +19,10 @@ public sealed class PlanDto
     [JsonPropertyName("sharedBy")] public string? SharedBy { get; init; }
     /// <summary>The store plans are bought in: "App Store" or "Google Play"; null on a computer, which has none.</summary>
     [JsonPropertyName("store")] public string? Store { get; init; }
+    /// <summary>The store this plan was bought in: "App Store" or "Google Play"; null on the free plan, and when it was given or shared by a phone.</summary>
+    [JsonPropertyName("boughtIn")] public string? BoughtIn { get; init; }
+    /// <summary>Why a plan bought in this phone's store is not on: "signIn" (not signed in) "otherAccount" (it belongs to another Trovolve account) or "account" (the account could not be asked yet); null otherwise.</summary>
+    [JsonPropertyName("waits")] public string? Waits { get; init; }
     /// <summary>How many photos and videos the free plan removes each day.</summary>
     [JsonPropertyName("removalsPerDay")] public int RemovalsPerDay { get; init; }
     /// <summary>How many photos and videos the free plan backs up each day, a Live Photo as one.</summary>
@@ -74,7 +78,11 @@ public sealed class PlanBuyRequest
 /// <summary>How buying a plan ended, and the plan then.</summary>
 public sealed class PlanBuyResultDto
 {
-    /// <summary>"bought", "cancelled" (the store's sheet was put away) or "pending" (waiting for a parent to agree, or a payment to clear).</summary>
+    /// <summary>
+    /// "bought"; "cancelled" (the store's sheet was put away); "pending" (waiting for a parent to agree, or a payment to
+    /// clear); "signIn" (nothing was asked of the store, as the person must sign in first); "waiting" (bought, but the account
+    /// could not be told yet); or "otherAccount" (it belongs to another Trovolve account).
+    /// </summary>
     [JsonPropertyName("outcome")] public string Outcome { get; init; } = string.Empty;
     /// <summary>The plan once the store has answered.</summary>
     [JsonPropertyName("plan")] public PlanDto Plan { get; init; } = new();

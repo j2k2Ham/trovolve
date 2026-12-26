@@ -36,6 +36,44 @@ No. The map of the world is part of {{name}} and is drawn on your own device, so
 
 To your own computer. Cloud storage (Google Drive, OneDrive and Dropbox) and your own servers are part of Pro. If Pro ends, {{name}} stops backing up to them, and nothing already there is deleted.
 
+### Do I need an account?
+
+Not for the free version. A free trial and every paid plan need one, so that your plan can follow you to your other devices. A computer paired with a phone or tablet that has Pro does not need to sign in itself.
+
+### How do I sign in?
+
+With a code we email you, with your email address and a password, or with Apple or Google. You choose, in Settings, under Account.
+
+### My Google or Apple Account has another email address. Can it open the same account?
+
+Yes. Sign in, then in Settings, under Account, choose **Connect Google** or **Connect Apple**. From then on both open the one account. If yours had already made a {{name}} account of its own, that one becomes part of the account you are signed in to, and the devices signed in to it are signed out.
+
+### Why did I not get a sign-in code?
+
+If your account has a password, it no longer uses codes, and the email we send says so: sign in with your email address and password instead, or with Apple or Google. Otherwise, look in your junk mail, and check that you typed the address correctly. A code works once, for 5 minutes, so ask for a new one if it is older.
+
+### I forgot my password. What do I do?
+
+Choose **Forgot password** where you sign in. We email you a code, with which you choose a new password. This signs your account out on every device.
+
+### How many devices can I use?
+
+Your account can be signed in on {{devicesPerAccount}} phones and tablets at once. Computers do not count. To use another phone or tablet, sign in on it: {{name}} shows the ones signed in and lets you choose which to sign out. You can also sign out on one of them, or remove it in Settings, under Account.
+
+### What happens if I sign out?
+
+Pro stops on that device until you sign in again, even if you bought it there. Your photos and backups stay where they are.
+
+### How do I delete my account?
+
+In Settings, under Account, choose **Delete account**. If you no longer have {{name}}, write to {{supportEmail}} from the email address of the account. Your photos and backups are not touched. Deleting the account does not cancel a subscription: cancel that in the App Store or Google Play.
+
+If you signed in with Apple, {{name}} also asks Apple to forget that you did. When {{name}} says that Apple still lists it, or you deleted the account by writing to us, remove it yourself: on your iPhone or iPad open Settings, tap your name, then **Sign in with Apple**, choose {{name}} and tap **Delete**.
+
+### Does my account hold my photos?
+
+No. It holds your email address, how you sign in, your devices and your plan. Your photos, their names and places, and your searches never reach us.
+
 ### Why does a video show no picture?
 
 The picture is made by your phone or computer itself, so a video it cannot read shows only a play mark. On a phone, one kept only in iCloud is fetched first. A video {{name}} cannot show may still play in another app.
@@ -64,7 +102,7 @@ Duplicates are copies of the same file. Similar shots are different pictures tha
 
 ### How do I remove {{name}} and everything it keeps?
 
-On an iPhone or iPad, delete the app. On a computer, delete the program and {{name}}'s data folder for your user account. Files you removed but have not erased are still in the `_Trovolve_Removed` folders.
+On a phone or tablet, delete the app. On a computer, delete the program and {{name}}'s data folder for your user account. Files you removed but have not erased are still in the `_Trovolve_Removed` folders. If you made an account, delete it first (see **How do I delete my account?**).
 
 ## Writing to us
 

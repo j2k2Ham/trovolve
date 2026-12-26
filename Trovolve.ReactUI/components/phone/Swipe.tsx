@@ -272,9 +272,11 @@ export function SwipeSession({ state, decisions, library, computer, notify, onCl
   const playCard = () => play(pathOf(file!), notify);
   const letGo = (e: React.PointerEvent) => {
     if (!drag.from) return;
-    if (Math.abs(drag.x) >= DECIDE_AT) { decide(drag.x < 0); return; }
+    // By where the finger is, not where the card was last drawn, which a quick swipe outruns.
+    const x = e.clientX - drag.from.x;
+    if (Math.abs(x) >= DECIDE_AT) { decide(x < 0); return; }
     setDrag({ x: 0, y: 0 });
-    if (file?.isVideo && Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) <= TAP_WITHIN) playCard();
+    if (file?.isVideo && Math.hypot(x, e.clientY - drag.from.y) <= TAP_WITHIN) playCard();
   };
 
   return (

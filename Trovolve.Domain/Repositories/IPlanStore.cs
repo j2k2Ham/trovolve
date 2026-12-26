@@ -3,7 +3,7 @@ using Trovolve.Domain.Entities;
 namespace Trovolve.Domain.Repositories;
 
 /// <summary>
-/// What this device keeps of the plan: how many photos it has removed each day, a plan a paired phone shared with it,
+/// What this device keeps of the plan: how many photos it has removed each day, a plan a paired phone shared with it, its account's plan,
 /// and the day the person accepted the terms of use.
 /// </summary>
 public interface IPlanStore
@@ -28,6 +28,12 @@ public interface IPlanStore
 
     /// <summary>Keeps the plan a paired phone shared, in place of any before it; null forgets it.</summary>
     Task KeepSharedAsync(Entitlement? plan, CancellationToken ct);
+
+    /// <summary>The plan of the account last signed in to, as its server last said it; null when none was.</summary>
+    Task<KeptAccountPlan?> AccountPlanAsync(CancellationToken ct);
+
+    /// <summary>Keeps the account's plan, in place of any before it; null forgets it.</summary>
+    Task KeepAccountPlanAsync(KeptAccountPlan? plan, CancellationToken ct);
 
     /// <summary>The free plan's count of removals on each day of <paramref name="year"/> that has one.</summary>
     Task<IReadOnlyDictionary<DateOnly, int>> RemovedInAsync(int year, CancellationToken ct);

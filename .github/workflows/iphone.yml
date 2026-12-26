@@ -23,6 +23,9 @@ env:
   DOTNET_SDK: '10.0.401'
   IOS_WORKLOAD_SET: '10.0.401'
   SHARED_TARGETS: 'net10.0'
+  # The account's stand-in servers (e2e/accounts-server.mjs), which the app is built with and signs in to in its
+  # self-check. The real ones' addresses are never written here, as the repository is public.
+  ACCOUNTS_PORT: '47990'
 
 defaults:
   run:
@@ -102,7 +105,9 @@ jobs:
           npm run build
 
       - name: Build the app for the simulator
-        run: dotnet build Trovolve.iOS/Trovolve.iOS.csproj --configuration Release -r iossimulator-arm64 -p:TrovolveSharedTargets="$SHARED_TARGETS" 2>&1 | tee build.log
+        run: |
+          dotnet build Trovolve.iOS/Trovolve.iOS.csproj --configuration Release -r iossimulator-arm64 -p:TrovolveSharedTargets="$SHARED_TARGETS" \
+            -p:TrovolveAccountsAuthUrl="http://127.0.0.1:$ACCOUNTS_PORT" -p:TrovolveAccountsServerUrl="http://127.0.0.1:$ACCOUNTS_PORT" 2>&1 | tee build.log
 
       - name: Say what the build warned of
         if: always()
@@ -174,6 +179,10 @@ jobs:
 
       - name: Start it and wait for its report
         run: |
+          # The simulator shares this Mac's own network, so the account's stand-in servers are at the same address in it.
+          node e2e/accounts-server.mjs "$ACCOUNTS_PORT" &
+          accounts=$!
+          trap 'kill $accounts' EXIT
           if ! out=$(SIMCTL_CHILD_TROVOLVE_SELF_CHECK=1 xcrun simctl launch --stdout="$PWD/app-stdout.txt" --stderr="$PWD/app-stderr.txt" "$UDID" "$BUNDLE" 2>&1); then
             echo "::error title=simctl launch::$(printf '%s' "$out" | tail -8 | tr '\n' ' ' | cut -c1-900)"; exit 1
           fi
@@ -197,6 +206,8 @@ jobs:
           import json, sys
           report = json.load(open(sys.argv[1]))
           for step in report['steps']:
+              # This build names the account's servers, so having none is a fault of the build.
+              if step.get('value') == 'no accounts in this build': step['ok'] = report['passed'] = False
               said = json.dumps(step.get('value', step.get('error')))[:400]
               kind = 'notice' if step['ok'] else 'error'
               print(f"::{kind} title=Self-check::{step['name']}: {'ok' if step['ok'] else 'FAILED'} in {step.get('ms', 0)} ms: {said}")

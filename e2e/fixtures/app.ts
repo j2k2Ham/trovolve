@@ -130,7 +130,7 @@ export class Service {
   }
 }
 
-export const test = base.extend<{ program: Program; photos: Photos; service: Service; noteAccepted: boolean; launch: boolean; continueAnswered: boolean }>({
+export const test = base.extend<{ program: Program; photos: Photos; service: Service; settings: Record<string, string>; noteAccepted: boolean; launch: boolean; continueAnswered: boolean }>({
   // Nearly every test is of what comes after the note asking for a backup; the note's own tests leave it to be asked.
   noteAccepted: [true, { option: true }],
   // The launch covers the page for minutes when the app first loads; every test but the launch's own starts as a reload
@@ -157,7 +157,9 @@ export const test = base.extend<{ program: Program; photos: Photos; service: Ser
     // counted as the test failing.
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   },
-  program: async ({}, use, testInfo) => {
+  // The program's own settings a test adds, as environment variables.
+  settings: async ({}, use) => use({}),
+  program: async ({ settings }, use, testInfo) => {
     const port = await freePort();
     const data = mkdtempSync(join(temporary, 'trovolve-e2e-data-'));
     const url = `http://localhost:${port}`;
@@ -166,7 +168,7 @@ export const test = base.extend<{ program: Program; photos: Photos; service: Ser
       cwd: dirname(program),
       env: { ...process.env, PhotoStorage__DatabasePath: join(data, 'trovolve.db'), PhotoStorage__ThumbnailPath: join(data, 'thumbnails'), PhotoStorage__BackupPath: join(data, 'backups'),
         // Never into the person's own Recycle Bin: every folder is one with no bin, whose files are erased for good.
-        PhotoStorage__UseRecycleBin: 'false', DOTNET_NOLOGO: '1' },
+        PhotoStorage__UseRecycleBin: 'false', DOTNET_NOLOGO: '1', ...settings },
     });
     child.stdout?.on('data', chunk => said.push(String(chunk)));
     child.stderr?.on('data', chunk => said.push(String(chunk)));

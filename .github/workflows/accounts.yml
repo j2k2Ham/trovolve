@@ -1,0 +1,42 @@
+name: Accounts server
+
+# The accounts server's own checks (Trovolve.Accounts, on Neon). Its tests use a Postgres in memory and stand-ins, so
+# nothing here reaches Neon and no key is needed.
+on:
+  push:
+    paths: [ "Trovolve.Accounts/**", "product.json", ".github/workflows/accounts.yml" ]
+  pull_request:
+    branches: [ main ]
+    paths: [ "Trovolve.Accounts/**", "product.json", ".github/workflows/accounts.yml" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Trovolve.Accounts
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          # What Neon runs functions on.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Trovolve.Accounts/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Check types
+        run: npm run check
+
+      - name: Test (fails below 100% of lines and branches)
+        run: npm test
