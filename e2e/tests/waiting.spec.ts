@@ -65,9 +65,9 @@ test.describe('iPhone photos Windows cannot read yet', () => {
   });
 
   test('a JPEG made from one is matched with it by their details, the question and the message name both, and Undo brings it back', async ({ page, photos, service }) => {
-    // The best of the two as this computer reads them, so that the one that stays here is the one that stays on such a Windows.
-    photos.picture('Phone/IMG_0001.HEIC', { seed: 1, quality: 98, width: 1280, height: 960 });
-    photos.picture('Backup/IMG_0001.JPG', { seed: 1, quality: 92, width: 1280, height: 960 });
+    // One picture to every decoder, as only what is written beside it differs; the larger stays, as the HEIC does on such a Windows.
+    photos.picture('Phone/IMG_0001.HEIC', { seed: 1, at: PLACES.butte });
+    photos.picture('Backup/IMG_0001.JPG', { seed: 1 });
     const before = photoFiles(photos);
     await service.scan(photos.root);
     await withoutHevc(page, ['IMG_0001.HEIC']);
