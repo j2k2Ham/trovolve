@@ -119,8 +119,7 @@ public sealed class OrganizeMover
         var undone = await _changes.UndoAsync(batchId, ct);
         if (!undone.Found) return new OrganizeUndoResult(false, 0, 0, []);
         if (!undone.Done) return new OrganizeUndoResult(true, 0, undone.Back.Count(i => !i.Companion), [undone.Problem!]);
-        if (!undone.Copies)
-            foreach (var item in undone.Back) _library.Arrived(item.To, item.Back!, copied: false);
+        if (!undone.Copies) _library.Arrived(undone.Back.Select(i => (i.To, i.Back!)), copied: false);
         var restored = undone.Back.Count(i => !i.Companion);
         // The files are back; what was done is recorded whatever happens.
         await _audit.AddAsync(new AuditEntry { Action = "OrganizeUndo", PhotoId = batchId.ToString(), Details = $"{restored} files put back, {undone.Left.Count} left" }, CancellationToken.None);
@@ -182,7 +181,7 @@ public sealed class OrganizeMover
         var outcome = await _changes.CarryOutAsync(batch, keep: null, ct);
         if (!outcome.Done) return new OrganizeResult(null, 0, 0, 0, 0, skipped + asked.Count, [outcome.Problem!, .. problems], []);
 
-        foreach (var item in batch.Items) _library.Arrived(item.From, item.To, copied: batch.Copy);
+        _library.Arrived(batch.Items.Select(i => (i.From, i.To)), copied: batch.Copy);
         var companions = batch.Items.Count(i => i.Companion);
         var renamed = asked.Count(a => !a.Item.Companion && !string.Equals(Path.GetFileName(a.Item.To), Path.GetFileName(a.Item.From), StringComparison.Ordinal));
         // The files have gone; what was done is recorded whatever happens.

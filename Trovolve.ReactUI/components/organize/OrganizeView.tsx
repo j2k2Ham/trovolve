@@ -50,7 +50,10 @@ const PHONES = new Set(['iphone', 'android']);
 const messageOf = (e: unknown) => (e instanceof TypeError ? 'Cannot reach the Trovolve server.' : e instanceof Error ? e.message : String(e));
 // The computer sells no plan: Pro comes from a paired phone that bought it.
 const proFromPhone = (e: unknown) => ((e as { status?: number }).status === 402 ? `${messageOf(e)} Pro bought on your phone covers this computer too.` : messageOf(e));
-const without = <T,>(map: Readonly<Record<string, T>>, keys: readonly string[]) => Object.fromEntries(Object.entries(map).filter(([k]) => !keys.includes(k)));
+const without = <T,>(map: Readonly<Record<string, T>>, keys: readonly string[]) => {
+  const gone = new Set(keys);
+  return Object.fromEntries(Object.entries(map).filter(([k]) => !gone.has(k)));
+};
 const only = <T,>(map: Readonly<Record<string, T>>, keys: readonly string[]) => Object.fromEntries(keys.filter(k => map[k]).map(k => [k, map[k]]));
 const NO_FILES: OrganizeFileDto[] = [];
 const NO_PLACES: OrganizePlaceDto[] = [];
@@ -260,7 +263,7 @@ export function OrganizeView({ startRoot, unit, onShowing, fresh, onRead, notify
     setBusy(true);
     try {
       const result = await applyOrganize(request), copy = request.mode === 'copy';
-      const at = new Map(result.items.map(i => [i.id, i.path])), gone = going.filter(f => at.has(f.id)), ids = gone.map(f => f.id);
+      const at = new Map(result.items.map(i => [i.id, i.path])), gone = going.filter(f => at.has(f.id)), ids = gone.map(f => f.id), went = new Set(ids);
       // A moved file is marked where it now is; a copied one where it still is.
       const marks = Object.fromEntries(gone.map(f => [copy ? pathOf(f) : at.get(f.id)!, { label: request.label, copied: copy } satisfies OrganizedMark]));
       if (result.batchId) {
@@ -269,7 +272,7 @@ export function OrganizeView({ startRoot, unit, onShowing, fresh, onRead, notify
         });
       }
       setChoices(c => ({ ...c, organized: { ...c.organized, ...marks }, assigned: without(c.assigned, ids), added: without(c.added, ids) }));
-      setPicked(before => new Set([...before].filter(id => !ids.includes(id))));
+      setPicked(before => new Set([...before].filter(id => !went.has(id))));
       setPreview(undefined);
       turnTo(undefined);
       const batchId = result.batchId;
@@ -323,7 +326,8 @@ export function OrganizeView({ startRoot, unit, onShowing, fresh, onRead, notify
       // The files are back where they were, and so is what had been arranged for them.
       if (was) {
         setChoices(c => ({ ...c, organized: without(c.organized, was.paths), assigned: { ...c.assigned, ...was.assigned }, added: { ...c.added, ...was.added } }));
-        setGone(before => new Set([...before].filter(id => !was.removed.includes(id))));
+        const back = new Set(was.removed);
+        setGone(before => new Set([...before].filter(id => !back.has(id))));
       }
       if (result.restored > 0) notify(copy ? `Removed the ${result.restored.toLocaleString()} ${result.restored === 1 ? 'copy' : 'copies'} from ${label}` : `Moved ${countFiles(result.restored)} back to where ${result.restored === 1 ? 'it was' : 'they were'}`, 'ok');
       if (result.skipped > 0) notify(`${result.skipped.toLocaleString()} could not be put back. ${result.problems[0] ?? ''}`.trim(), 'error');

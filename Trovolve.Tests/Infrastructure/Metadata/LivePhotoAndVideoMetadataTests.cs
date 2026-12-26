@@ -89,7 +89,7 @@ public sealed class LivePhotoAndVideoMetadataTests : IDisposable
     public async Task A_Picture_Takes_Only_The_Video_That_Carries_Its_Identifier(CancellationToken ct)
     {
         // Real files and the real reader this time: the rules themselves are covered in CompanionFileFinderTests.
-        var finder = new CompanionFileFinder(TestFiles.Disk, new LivePhotoIdCache(TestFiles.Disk).ReadAsync);
+        var finder = new CompanionFileFinder(new LivePhotoIdCache(TestFiles.Disk).ReadAsync);
         var picture = Put("IMG_1234.JPG", MediaSamples.Picture(LiveId));
         var video = Put("IMG_1234.MOV", MediaSamples.Movie(LiveId));
         var sidecar = Put("IMG_1234.AAE", [1]);

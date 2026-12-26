@@ -123,14 +123,10 @@ public class ScanExecutionService : IScanExecutionService
             await ProcessAsync(primary, request.PrimaryPath, PhotoSet.Primary, run, ct);
             await ProcessAsync(secondary, request.SecondaryPath!, PhotoSet.Secondary, run, ct);
 
-            var pruned = 0;
-            foreach (var stale in (await _repo.GetAllAsync(ct)).Where(p => !run.Touched.ContainsKey(p.Id)))
-            {
-                await _repo.DeleteAsync(stale.Id, ct);
-                pruned++;
-            }
+            var stale = (await _repo.GetAllAsync(ct)).Select(p => p.Id).Where(id => !run.Touched.ContainsKey(id)).ToList();
+            if (stale.Count > 0) await _repo.DeleteAllAsync(stale, ct);
 
-            var summary = new ScanSummary(run.Total, run.Analyzed, run.Unchanged, run.Unreadable, pruned, run.Waiting);
+            var summary = new ScanSummary(run.Total, run.Analyzed, run.Unchanged, run.Unreadable, stale.Count, run.Waiting);
             // Said once for them all: a library may hold thousands.
             if (summary.Waiting > 0) _log?.Log(instanceId, "Warn", WaitingLine(summary.Waiting));
             _log?.Log(instanceId, "Info",

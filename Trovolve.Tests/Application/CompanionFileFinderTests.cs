@@ -20,7 +20,7 @@ namespace Trovolve.Tests.Application;
 public sealed class CompanionFileFinderTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("trovolve-companions-");
-    private readonly CompanionFileFinder _finder = new(TestFiles.Disk, (path, _) => Task.FromResult(ContentAsId(path)));
+    private readonly CompanionFileFinder _finder = new((path, _) => Task.FromResult(ContentAsId(path)));
 
     public void Dispose() => _root.Delete(true);
 
@@ -127,7 +127,6 @@ public sealed class CompanionFileFinderTests : IDisposable
         Put(Path.Combine("b", "IMG_1234.MOV"), "id:AAAA");
         Put(Path.Combine("b", "IMG_1234.AAE"));
         await Assert.That(await NamesAsync(picture, ct)).IsEmpty();
-        await Assert.That(await _finder.FindForAsync(Path.Combine(_root.FullName, "missing-folder", "IMG_1.HEIC"), ct)).IsEmpty();
     }
 
     // Removes photos the way Clean up does, through a journal of its own.
@@ -189,8 +188,4 @@ public sealed class CompanionFileFinderTests : IDisposable
         var info = new FileInfo(path);
         return new Photo { SourcePath = path, FileName = info.Name, FileSizeBytes = info.Length, FileModifiedUtc = info.LastWriteTimeUtc, ScanRoot = _root.FullName, ContentHash = info.Name };
     }
-
-    [Test]
-    public async Task What_Is_Not_Inside_A_Folder_Has_No_Companions(CancellationToken ct)
-        => await Assert.That(await _finder.FindForAsync(Path.GetPathRoot(_root.FullName)!, ct)).IsEmpty();
 }

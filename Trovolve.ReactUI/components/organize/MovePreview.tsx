@@ -138,9 +138,9 @@ export function MovePreview({ kind, root, files, places, name, base: home, direc
     if (how !== 'skip') setChoices(c => ({ ...c, [id]: how === 'auto' ? { mode: 'auto' } : c[id]?.mode === 'rename' ? c[id] : { mode: 'rename', name: `${clash.base} ${monthOf(clash.file)}` } }));
   };
   const numberTheRest = () => {
-    const rest = clashes.slice(reviewing! + 1).map(c => c.file.id);
-    setExcluded(x => Object.fromEntries(Object.entries(x).filter(([id]) => !rest.includes(id))));
-    setChoices(c => Object.fromEntries(Object.entries(c).filter(([id]) => !rest.includes(id))));
+    const rest = new Set(clashes.slice(reviewing! + 1).map(c => c.file.id));
+    setExcluded(x => Object.fromEntries(Object.entries(x).filter(([id]) => !rest.has(id))));
+    setChoices(c => Object.fromEntries(Object.entries(c).filter(([id]) => !rest.has(id))));
     setReviewing(undefined);
   };
   const move = () => onMove(

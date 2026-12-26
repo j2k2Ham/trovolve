@@ -1,3 +1,5 @@
+using System.Runtime.Intrinsics;
+
 namespace Trovolve.Infrastructure.Imaging;
 
 /// <summary>
@@ -60,6 +62,8 @@ public static class JpegWriter
 
     // The cosines of the forward DCT, each with its scale: Cosine[u * 8 + x] = C(u) / 2 × cos((2x + 1)uπ / 16).
     private static readonly double[] Cosine = MakeCosines();
+    // The same the other way about, x by u, for working on a whole row at once.
+    private static readonly double[] CosineAcross = [.. Enumerable.Range(0, 64).Select(i => Cosine[i % 8 * 8 + i / 8])];
 
     private readonly record struct Code(ushort Bits, byte Length);
 
@@ -72,7 +76,15 @@ public static class JpegWriter
     /// <param name="width">Its width, 1 to 65,535.</param>
     /// <param name="height">Its height, 1 to 65,535.</param>
     /// <param name="quality">1 to 100.</param>
-    public static byte[] Write(ReadOnlySpan<byte> rgb, int width, int height, int quality)
+    public static byte[] Write(ReadOnlySpan<byte> rgb, int width, int height, int quality) => Write(rgb, width, height, quality, Vector128.IsHardwareAccelerated);
+
+    /// <summary>The same, two numbers at a time or one by one. Both do the same sums in the same order, so they write the same bytes, whatever the processor.</summary>
+    /// <param name="rgb">The pixels, three bytes each, row by row.</param>
+    /// <param name="width">Its width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="quality">From 1 to 100.</param>
+    /// <param name="fast">Whether to work on two numbers at a time (SIMD), which is slower than one by one on a processor that cannot.</param>
+    public static byte[] Write(ReadOnlySpan<byte> rgb, int width, int height, int quality, bool fast)
     {
         var luminance = Scaled(LuminanceBase, quality);
         var chrominance = Scaled(ChrominanceBase, quality);
@@ -107,9 +119,9 @@ public static class JpegWriter
             for (var left = 0; left < width; left += 8)
             {
                 Block(rgb, width, height, left, top, y, cb, cr);
-                lastY = Encode(bits, y, luminance, lastY, DcLuminance, AcLuminance);
-                lastCb = Encode(bits, cb, chrominance, lastCb, DcChrominance, AcChrominance);
-                lastCr = Encode(bits, cr, chrominance, lastCr, DcChrominance, AcChrominance);
+                lastY = Encode(bits, y, luminance, lastY, DcLuminance, AcLuminance, fast);
+                lastCb = Encode(bits, cb, chrominance, lastCb, DcChrominance, AcChrominance, fast);
+                lastCr = Encode(bits, cr, chrominance, lastCr, DcChrominance, AcChrominance, fast);
             }
         bits.Finish();
         output.Write([0xFF, 0xD9]);
@@ -133,24 +145,11 @@ public static class JpegWriter
     }
 
     // Transforms, quantizes and writes one block, returning its DC value, from which the next block's is told.
-    private static int Encode(BitWriter bits, ReadOnlySpan<double> block, byte[] table, int lastDc, Code[] dc, Code[] ac)
+    private static int Encode(BitWriter bits, ReadOnlySpan<double> block, byte[] table, int lastDc, Code[] dc, Code[] ac, bool fast)
     {
-        Span<double> rows = stackalloc double[64];
         Span<int> quantized = stackalloc int[64];
-        for (var y = 0; y < 8; y++)
-            for (var u = 0; u < 8; u++)
-            {
-                double sum = 0;
-                for (var x = 0; x < 8; x++) sum += Cosine[u * 8 + x] * block[y * 8 + x];
-                rows[y * 8 + u] = sum;
-            }
-        for (var v = 0; v < 8; v++)
-            for (var u = 0; u < 8; u++)
-            {
-                double sum = 0;
-                for (var y = 0; y < 8; y++) sum += Cosine[v * 8 + y] * rows[y * 8 + u];
-                quantized[v * 8 + u] = (int)Math.Round(sum / table[v * 8 + u]);
-            }
+        if (fast) QuantizeFast(block, table, quantized);
+        else Quantize(block, table, quantized);
 
         var value = quantized[0];
         Write(bits, dc, value - lastDc, 0);
@@ -167,6 +166,64 @@ public static class JpegWriter
         // The rest of the block is zeros: the end of the block says so.
         if (run > 0) bits.Put(ac[0x00]);
         return value;
+    }
+
+    // The forward DCT of a block, row by row and then column by column, each number divided by the table's and rounded.
+    private static void Quantize(ReadOnlySpan<double> block, byte[] table, Span<int> quantized)
+    {
+        Span<double> rows = stackalloc double[64];
+        for (var y = 0; y < 8; y++)
+            for (var u = 0; u < 8; u++)
+            {
+                double sum = 0;
+                for (var x = 0; x < 8; x++) sum += Cosine[u * 8 + x] * block[y * 8 + x];
+                rows[y * 8 + u] = sum;
+            }
+        for (var v = 0; v < 8; v++)
+            for (var u = 0; u < 8; u++)
+            {
+                double sum = 0;
+                for (var y = 0; y < 8; y++) sum += Cosine[v * 8 + y] * rows[y * 8 + u];
+                quantized[v * 8 + u] = (int)Math.Round(sum / table[v * 8 + u]);
+            }
+    }
+
+    // The same as Quantize, for the eight numbers of a row together. Each is multiplied and then added, never both as one
+    // step, which would be rounded once in place of twice and could come out unlike the plain way's.
+    private static void QuantizeFast(ReadOnlySpan<double> block, byte[] table, Span<int> quantized)
+    {
+        Span<double> rows = stackalloc double[64];
+        Span<double> sums = stackalloc double[8];
+        for (var y = 0; y < 8; y++) SumOfRows(CosineAcross, block.Slice(y * 8, 8), rows.Slice(y * 8, 8));
+        for (var v = 0; v < 8; v++)
+        {
+            SumOfRows(rows, Cosine.AsSpan(v * 8, 8), sums);
+            for (var u = 0; u < 8; u += 2)
+            {
+                var at = v * 8 + u;
+                var rounded = Vector128.Round(Vector128.Create(sums[u..]) / Vector128.Create((double)table[at], table[at + 1]));
+                (quantized[at], quantized[at + 1]) = ((int)rounded[0], (int)rounded[1]);
+            }
+        }
+    }
+
+    // Eight rows of eight numbers, each row multiplied by a number of its own, added up into one.
+    private static void SumOfRows(ReadOnlySpan<double> rows, ReadOnlySpan<double> by, Span<double> sums)
+    {
+        Vector128<double> a = default, b = default, c = default, d = default;
+        for (var i = 0; i < 8; i++)
+        {
+            var row = rows.Slice(i * 8, 8);
+            var times = Vector128.Create(by[i]);
+            a += Vector128.Create(row) * times;
+            b += Vector128.Create(row[2..]) * times;
+            c += Vector128.Create(row[4..]) * times;
+            d += Vector128.Create(row[6..]) * times;
+        }
+        a.CopyTo(sums);
+        b.CopyTo(sums[2..]);
+        c.CopyTo(sums[4..]);
+        d.CopyTo(sums[6..]);
     }
 
     // A value as its size, preceded by the zeros before it, then its bits.
@@ -209,15 +266,21 @@ public static class JpegWriter
     /// <summary>Writes codes bit by bit, a zero after every 0xFF so that no marker appears in the picture's data.</summary>
     private sealed class BitWriter(Stream output)
     {
-        private int _buffer;
+        // The last bits put, those not yet written lowest; at most seven wait, and a code has at most sixteen.
+        private uint _buffer;
         private int _count;
 
         public void Put(Code code)
         {
-            for (var i = code.Length - 1; i >= 0; i--)
+            _buffer = (_buffer << code.Length) | code.Bits;
+            _count += code.Length;
+            while (_count >= 8)
             {
-                _buffer = (_buffer << 1) | ((code.Bits >> i) & 1);
-                if (++_count == 8) Flush();
+                _count -= 8;
+                var whole = (byte)(_buffer >> _count);
+                output.WriteByte(whole);
+                // A byte of all ones is followed by a zero, or it would read as a marker.
+                if (whole == 0xFF) output.WriteByte(0);
             }
         }
 
@@ -225,13 +288,6 @@ public static class JpegWriter
         public void Finish()
         {
             while (_count != 0) Put(new Code(1, 1));
-        }
-
-        private void Flush()
-        {
-            output.WriteByte((byte)_buffer);
-            if (_buffer == 0xFF) output.WriteByte(0);
-            (_buffer, _count) = (0, 0);
         }
     }
 }
