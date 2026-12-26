@@ -1,3 +1,4 @@
+using Trovolve.Application.Organizing;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Domain.Entities;
@@ -146,10 +147,11 @@ public sealed class CleanUpCategories
         var allowance = await _removals.TodayAsync(ct);
         if (!allowance.Allows(going.Count)) throw new InvalidOperationException(DailyRemovals.Refusal(allowance, going.Count));
         var paths = new HashSet<string>(PhotoPath.Comparer);
+        var siblings = new SiblingIndex(_files);
         foreach (var photo in going)
         {
             paths.Add(photo.SourcePath);
-            foreach (var companion in await _companions.FindForAsync(photo.SourcePath, ct)) paths.Add(companion);
+            foreach (var companion in await _companions.FindAmongAsync(photo.SourcePath, siblings.SiblingsOf(photo.SourcePath), ct)) paths.Add(companion);
         }
         phone.EraseAll([.. paths]);
         // Deleted: counted and forgotten whatever the caller does now.

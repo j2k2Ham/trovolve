@@ -8,12 +8,11 @@ public interface ICompanionFileFinder
     /// were removed: its edit sidecars and, for a picture, its Live Photo video. Empty while anything else in
     /// the folder still uses them. Must be called while the file is still in place.
     /// </summary>
-    Task<IReadOnlyList<string>> FindForAsync(string path, CancellationToken ct);
-
-    /// <summary>
-    /// The same, for a caller that has already looked through the folder: <paramref name="siblings"/> are the
-    /// other files there that carry the item's name. Asking about many files of one folder this way reads
-    /// the folder once instead of once for each.
-    /// </summary>
+    /// <param name="path">The photo or video.</param>
+    /// <param name="siblings">
+    /// The other files in its folder that carry the item's name. The caller looks through the folder, once however many of
+    /// its files are asked about: on an iPhone the library itself is read each time.
+    /// </param>
+    /// <param name="ct">Stops the reading of the files' identifiers.</param>
     Task<IReadOnlyList<string>> FindAmongAsync(string path, IReadOnlyList<string> siblings, CancellationToken ct);
 }

@@ -59,6 +59,9 @@ public interface IBackupStore
     /// <summary>Keeps a file for its phone, in place of any kept before with the same checksum.</summary>
     Task HoldAsync(HeldFile file, CancellationToken ct);
 
+    /// <summary>The same for many files, all kept or, should one fail, none.</summary>
+    Task HoldAllAsync(IReadOnlyCollection<HeldFile> files, CancellationToken ct);
+
     /// <summary>Forgets the files kept for a phone with these checksums: they are no longer there as they were.</summary>
     Task ForgetAsync(string phoneId, IReadOnlyCollection<string> sha256, CancellationToken ct);
 

@@ -6,30 +6,13 @@ namespace Trovolve.Application.Removal;
 /// <summary>Finds a photo's sidecars and Live Photo video by the names iOS gives them and the identifier they share.</summary>
 public sealed class CompanionFileFinder : ICompanionFileFinder
 {
-    private readonly IPhotoFileSystem _files;
     private readonly Func<string, CancellationToken, Task<string?>> _readLivePhotoId;
 
-    /// <summary>Finds them among the files of <paramref name="files"/>, reading each file's Live Photo identifier as given.</summary>
-    /// <param name="files">Where the photos are kept.</param>
+    /// <summary>Finds them, reading each file's Live Photo identifier as given.</summary>
     /// <param name="readLivePhotoId">Reads the Live Photo identifier a picture or video carries, if any.</param>
-    public CompanionFileFinder(IPhotoFileSystem files, Func<string, CancellationToken, Task<string?>> readLivePhotoId)
+    public CompanionFileFinder(Func<string, CancellationToken, Task<string?>> readLivePhotoId)
     {
-        _files = files;
         _readLivePhotoId = readLivePhotoId;
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<string>> FindForAsync(string path, CancellationToken ct)
-    {
-        if (Path.GetDirectoryName(Path.GetFullPath(path)) is not { } folder) return [];
-
-        // Everything else in the folder carrying this item's name: other formats, an edited version, sidecars, a video.
-        var item = PhotoNaming.ItemOf(path);
-        var self = PhotoPath.Key(path);
-        var siblings = _files.FilesIn(folder)
-            .Where(f => PhotoNaming.ItemOf(f) == item && PhotoPath.Key(f) != self)
-            .ToList();
-        return await FindAmongAsync(path, siblings, ct);
     }
 
     /// <inheritdoc />

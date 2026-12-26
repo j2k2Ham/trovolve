@@ -7,6 +7,7 @@ namespace Trovolve.Infrastructure.Persistence;
 /// <remarks>Each method answers at once; its token is checked first, as nothing it does takes long enough to stop part way.</remarks>
 internal sealed class LiteDbBackupStore : IBackupStore
 {
+    private readonly LiteDatabase _db;
     private readonly ILiteCollection<PhoneDocument> _phones;
     private readonly ILiteCollection<HeldDocument> _held;
     private readonly ILiteCollection<EventDocument> _events;
@@ -18,6 +19,7 @@ internal sealed class LiteDbBackupStore : IBackupStore
         LiteDbMapping.Prepare<PhoneDocument>();
         LiteDbMapping.Prepare<HeldDocument>();
         LiteDbMapping.Prepare<EventDocument>();
+        _db = db;
         _phones = db.GetCollection<PhoneDocument>("backup_phones");
         _held = db.GetCollection<HeldDocument>("backup_held");
         _held.EnsureIndex(d => d.PhoneId);
@@ -56,14 +58,18 @@ internal sealed class LiteDbBackupStore : IBackupStore
     }
 
     /// <inheritdoc />
-    public Task HoldAsync(HeldFile file, CancellationToken ct)
+    public Task HoldAsync(HeldFile file, CancellationToken ct) => HoldAllAsync([file], ct);
+
+    /// <inheritdoc />
+    public Task HoldAllAsync(IReadOnlyCollection<HeldFile> files, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        _held.Upsert(new HeldDocument
+        var documents = files.Select(file => new HeldDocument
         {
             Id = Key(file.PhoneId, file.Sha256), PhoneId = file.PhoneId, Sha256 = file.Sha256, Path = file.Path, Size = file.Size,
             ModifiedUtcTicks = file.ModifiedUtc.Ticks, ArrivedUtcTicks = file.Arrived.UtcTicks,
-        });
+        }).ToList();
+        _db.Together(() => _held.Upsert(documents));
         return Task.CompletedTask;
     }
 
@@ -71,7 +77,7 @@ internal sealed class LiteDbBackupStore : IBackupStore
     public Task ForgetAsync(string phoneId, IReadOnlyCollection<string> sha256, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        foreach (var sha in sha256) _held.Delete(Key(phoneId, sha));
+        _db.Together(() => { foreach (var sha in sha256) _held.Delete(Key(phoneId, sha)); });
         return Task.CompletedTask;
     }
 

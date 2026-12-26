@@ -202,7 +202,7 @@ public sealed class ComputerBackup
             var result = await _changes.CarryOutAsync(batch, null, ct);
             if (!result.Done) throw new IOException($"The copies could not be renamed. {result.Problem}");
             // The files have moved: where they are now is kept whatever happens.
-            foreach (var (file, to) in plan) await _store.HoldAsync(file with { Path = to }, CancellationToken.None);
+            await _store.HoldAllAsync([.. plan.Select(p => p.File with { Path = p.To })], CancellationToken.None);
         }
         await ChangePhoneAsync(phoneId, p => p with { Names = naming }, CancellationToken.None);
         await NoteAsync(phoneId, naming == FileNaming.AsOnPhone ? "New backups keep the phone's names" : $"Renamed {Items(plan.Count)} by date", CancellationToken.None);
@@ -441,7 +441,7 @@ public sealed class ComputerBackup
             var result = await _changes.CarryOutAsync(batch, null, ct);
             if (!result.Done) return (record, new JsonObject { ["t"] = "trip-made", ["problem"] = $"{Named(folder)} could not be made. {result.Problem}" });
             // The files have moved: where they are now is kept whatever happens.
-            foreach (var (file, item) in going.Zip(batch.Items)) await _store.HoldAsync(file with { Path = item.To }, CancellationToken.None);
+            await _store.HoldAllAsync([.. going.Zip(batch.Items, (file, item) => file with { Path = item.To })], CancellationToken.None);
         }
         record = await ChangePhoneAsync(record.Id, p => p with { TripFolders = (p.TripFolders ?? []).Where(f => !PhotoPath.Comparer.Equals(f, folder)).Append(folder).ToList() }, CancellationToken.None);
         await NoteAsync(record.Id, $"Made the trip folder {Named(folder)} with {Items(going.Count)}", CancellationToken.None);

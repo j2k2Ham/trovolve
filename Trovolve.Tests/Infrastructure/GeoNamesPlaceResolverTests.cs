@@ -16,6 +16,40 @@ public class GeoNamesPlaceResolverTests
         => await Assert.That(Bundled.Describe(latitude, longitude)).Contains(expected);
 
     [Test]
+    public async Task The_Town_And_Landmark_Named_Are_The_Nearest_Of_All_Wherever_The_Picture_Was_Taken(CancellationToken ct)
+    {
+        // Crowded and empty places, the edges of whole degrees, both sides of the line where east meets west, and near a pole.
+        var random = new Random(191);
+        (double North, double East, double Spread)[] around = [(50.5, 8, 2), (46, -112, 3), (0, 180, 2), (0, -180, 2), (89, 10, 1), (-54, -68, 3)];
+        double Near(double middle, double spread, double most) => Math.Clamp(Math.Round(middle + (random.NextDouble() - 0.5) * 2 * spread, random.Next(1, 5)), -most, most);
+        var towns = around.SelectMany(a => Enumerable.Range(0, 400).Select(_ => (North: (float)Near(a.North, a.Spread, 90), East: (float)Near(a.East, a.Spread, 180)))).ToList();
+        string List(IEnumerable<string> lines) => string.Join('\n', lines);
+        var resolver = new GeoNamesPlaceResolver(
+            () => new StringReader(List(towns.Select((t, i) => FormattableString.Invariant($"Town {i}\tRegion {i % 7}\tXX\t{t.North}\t{t.East}")))),
+            () => new StringReader(List(towns.Select((t, i) => FormattableString.Invariant($"Landmark {i}\t{t.North}\t{t.East}\t{500 + i % 9 * 1000}")))));
+
+        foreach (var a in around)
+            for (var n = 0; n < 200; n++)
+            {
+                double north = Near(a.North, a.Spread, 90), east = Near(a.East, a.Spread, 180), eastWest = Math.Max(0.01, Math.Cos(north * Math.PI / 180));
+                double Km((float North, float East) t)
+                {
+                    var across = Math.Abs(t.East - east);
+                    return 111.2 * Math.Sqrt(Math.Pow(t.North - north, 2) + Math.Pow(Math.Min(across, 360 - across) * eastWest, 2));
+                }
+                var nearest = towns.Min(Km);
+                var inReach = towns.Select((t, i) => (Km: Km(t), Reach: (500 + i % 9 * 1000) / 1000.0)).Where(l => l.Km <= l.Reach).Select(l => (double?)l.Km).Min();
+
+                var at = resolver.Locate(north, east);
+                await Assert.That(at is not null).IsEqualTo(nearest <= GeoNamesPlaceResolver.NearKm);
+                if (at is null) continue;
+                await Assert.That(Km(towns[int.Parse(at.Town["Town ".Length..])])).IsEqualTo(nearest).Within(1e-9);
+                await Assert.That(at.Landmark is null).IsEqualTo(inReach is null);
+                if (at.Landmark is { } landmark) await Assert.That(Km(towns[int.Parse(landmark["Landmark ".Length..])])).IsEqualTo(inReach!.Value).Within(1e-9);
+            }
+    }
+
+    [Test]
     public async Task Says_Near_When_The_Town_Is_Some_Way_Off(CancellationToken ct)
     {
         // A trailhead in the hills above Anaconda, Montana.
