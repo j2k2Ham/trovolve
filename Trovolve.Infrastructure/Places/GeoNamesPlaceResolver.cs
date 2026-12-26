@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Trovolve.Domain.Services;
 
@@ -57,6 +58,8 @@ public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
     /// <inheritdoc />
     public PlaceMatch? Locate(double latitude, double longitude)
     {
+        // The two lists take about as long as each other to read, so the first place asked for has them read at once.
+        if (!_landmarks.IsValueCreated) Parallel.Invoke(() => _ = _index.Value, () => _ = _landmarks.Value);
         if (NearestTown(latitude, longitude) is not { } town) return null;
         var towns = _index.Value;
         var landmark = _landmarks.Value.At(latitude, longitude);
@@ -108,31 +111,47 @@ public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
         var index = _index.Value;
         var eastWest = EastWest(latitude);
 
-        // Places are filed by whole degree; look through every cell that can hold one within reach.
+        // Places are filed by whole degree. The photo's own cell first: in a crowded country what is found there is nearer
+        // than any place of most cells around it, which are then passed over. Then every cell that can hold one within reach.
         int row = Index.Row(latitude), column = Index.Column(longitude);
         int rows = (int)Math.Ceiling(NearKm / KmPerDegree), columns = Math.Min(180, (int)Math.Ceiling(NearKm / (KmPerDegree * eastWest)));
-        int best = -1;
-        double bestKm = double.MaxValue;
+        var (best, bestSquare) = NearestIn(index, row, column, latitude, longitude, eastWest, (-1, double.MaxValue));
         for (int r = Math.Max(0, row - rows); r <= Math.Min(179, row + rows); r++)
             for (int c = column - columns; c <= column + columns; c++)
-                foreach (var i in index.Cell(r, ((c % 360) + 360) % 360))
-                {
-                    var km = Km(latitude, longitude, index.Latitude[i], index.Longitude[i], eastWest);
-                    if (km < bestKm) (best, bestKm) = (i, km);
-                }
-
+            {
+                double north = Gap(latitude + 90, r) * KmPerDegree, east = Gap(longitude + 180, c) * KmPerDegree * eastWest;
+                if (north * north + east * east <= bestSquare && (r, c) != (row, column))
+                    (best, bestSquare) = NearestIn(index, r, ((c % 360) + 360) % 360, latitude, longitude, eastWest, (best, bestSquare));
+            }
+        var bestKm = Math.Sqrt(bestSquare);
         return best < 0 || bestKm > NearKm ? null : (best, bestKm);
     }
+
+    // The nearest place in one cell, or the one already found where none is nearer.
+    private static (int Index, double SquareKm) NearestIn(Index index, int row, int column, double latitude, double longitude, double eastWest, (int Index, double SquareKm) best)
+    {
+        ReadOnlySpan<float> norths = CollectionsMarshal.AsSpan(index.Latitude), easts = CollectionsMarshal.AsSpan(index.Longitude);
+        foreach (var i in index.Cell(row, column))
+        {
+            var square = SquareKm(latitude, longitude, norths[i], easts[i], eastWest);
+            if (square < best.SquareKm) best = (i, square);
+        }
+        return best;
+    }
+
+    // How many degrees a position is from the nearest edge of a cell one degree across; none when it is inside.
+    private static double Gap(double at, int cell) => Math.Max(0, Math.Max(cell - at, at - (cell + 1)));
 
     // How much shorter a degree of longitude is than one of latitude, this far from the equator.
     private static double EastWest(double latitude) => Math.Max(0.01, Math.Cos(latitude * Math.PI / 180));
 
-    private static double Km(double latitude, double longitude, double otherLatitude, double otherLongitude, double eastWest)
+    // How far apart two places are, squared: enough to tell which is nearer, thousands of times for one photo in a crowded country.
+    private static double SquareKm(double latitude, double longitude, double otherLatitude, double otherLongitude, double eastWest)
     {
         double north = (otherLatitude - latitude) * KmPerDegree;
         double east = Math.Abs(otherLongitude - longitude);
         east = Math.Min(east, 360 - east) * KmPerDegree * eastWest;
-        return Math.Sqrt(north * north + east * east);
+        return north * north + east * east;
     }
 
     /// <summary>Opens a list built into <paramref name="assembly"/>, saying so plainly when a build left it out.</summary>
@@ -143,7 +162,7 @@ public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
         return new StreamReader(new GZipStream(stream, CompressionMode.Decompress));
     }
 
-    private static bool TryPosition(string latitude, string longitude, out float lat, out float lon)
+    private static bool TryPosition(ReadOnlySpan<char> latitude, ReadOnlySpan<char> longitude, out float lat, out float lon)
     {
         lon = 0;
         return float.TryParse(latitude, NumberStyles.Float, CultureInfo.InvariantCulture, out lat)
@@ -169,7 +188,7 @@ public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
         /// <summary>The band of one degree of longitude a position is in.</summary>
         public static int Column(double longitude) => Math.Clamp((int)Math.Floor(longitude) + 180, 0, 359);
         /// <summary>The towns in one square of a degree.</summary>
-        public IReadOnlyList<int> Cell(int row, int column) => _cells[row * 360 + column] ?? (IReadOnlyList<int>)[];
+        public ReadOnlySpan<int> Cell(int row, int column) => CollectionsMarshal.AsSpan(_cells[row * 360 + column]);
 
         // "Buxton, North Carolina, US"; the region is left out where the list has none.
         /// <summary>A town in words, as the Clean up screens name it.</summary>
@@ -179,19 +198,28 @@ public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
         public static Index Load(Func<TextReader> open)
         {
             var index = new Index();
+            // A few thousand regions and countries stand beside 170,000 towns: each name is kept once.
+            var names = new Dictionary<string, string>(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+            Span<Range> parts = stackalloc Range[6];
             using var reader = open();
-            while (reader.ReadLine() is { } line)
+            while (reader.ReadLine() is { } read)
             {
-                var parts = line.Split('\t');
-                if (parts.Length < 5 || !TryPosition(parts[3], parts[4], out var latitude, out var longitude)) continue;
-                index.Town.Add(parts[0]);
-                index.Region.Add(parts[1]);
-                index.Country.Add(parts[2]);
+                var line = read.AsSpan();
+                if (line.Split(parts, '\t') < 5 || !TryPosition(line[parts[3]], line[parts[4]], out var latitude, out var longitude)) continue;
+                index.Town.Add(line[parts[0]].ToString());
+                index.Region.Add(Once(names, line[parts[1]]));
+                index.Country.Add(Once(names, line[parts[2]]));
                 index.Latitude.Add(latitude);
                 index.Longitude.Add(longitude);
                 (index._cells[Row(latitude) * 360 + Column(longitude)] ??= []).Add(index.Town.Count - 1);
             }
             return index;
+        }
+
+        private static string Once(Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> names, ReadOnlySpan<char> name)
+        {
+            if (!names.TryGetValue(name, out var kept)) names[name] = kept = name.ToString();
+            return kept;
         }
     }
 
@@ -209,7 +237,10 @@ public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
         private readonly List<float> _latitude = [];
         private readonly List<float> _longitude = [];
         private readonly List<float> _reachKm = [];
-        private readonly Dictionary<long, List<int>> _cells = [];
+        // The first landmark in each cell, and after each landmark the next in its cell, or -1: a list of its own for each of
+        // some 200,000 cells took longer to make than the landmarks to read.
+        private readonly Dictionary<long, int> _firstIn = [];
+        private int[] _nextIn = [];
         private double _longestReachKm;
 
         private static int Row(double latitude) => (int)Math.Floor((latitude + 90) * PerDegree);
@@ -221,20 +252,26 @@ public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
         {
             var index = new LandmarkIndex();
             if (open is null) return index;
+            Span<Range> parts = stackalloc Range[5];
             using var reader = open();
-            while (reader.ReadLine() is { } line)
+            while (reader.ReadLine() is { } read)
             {
-                var parts = line.Split('\t');
-                if (parts.Length < 4 || !TryPosition(parts[1], parts[2], out var latitude, out var longitude)
-                    || !float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var reachMetres)) continue;
-                index._name.Add(parts[0]);
+                var line = read.AsSpan();
+                if (line.Split(parts, '\t') < 4 || !TryPosition(line[parts[1]], line[parts[2]], out var latitude, out var longitude)
+                    || !float.TryParse(line[parts[3]], NumberStyles.Float, CultureInfo.InvariantCulture, out var reachMetres)) continue;
+                index._name.Add(line[parts[0]].ToString());
                 index._latitude.Add(latitude);
                 index._longitude.Add(longitude);
                 index._reachKm.Add(reachMetres / 1000);
                 index._longestReachKm = Math.Max(index._longestReachKm, reachMetres / 1000);
-                var cell = Cell(Row(latitude), Column(longitude));
-                if (!index._cells.TryGetValue(cell, out var held)) index._cells[cell] = held = [];
-                held.Add(index._name.Count - 1);
+            }
+            // From the last to the first, so that each cell's are gone through in the list's own order.
+            index._nextIn = new int[index._name.Count];
+            for (var i = index._name.Count - 1; i >= 0; i--)
+            {
+                var cell = Cell(Row(index._latitude[i]), Column(index._longitude[i]));
+                index._nextIn[i] = index._firstIn.GetValueOrDefault(cell, -1);
+                index._firstIn[cell] = i;
             }
             return index;
         }
@@ -247,15 +284,14 @@ public sealed partial class GeoNamesPlaceResolver : IPlaceNameResolver
             var cellKm = KmPerDegree / PerDegree;
             int rows = (int)Math.Ceiling(_longestReachKm / cellKm), columns = Math.Min(Columns / 2, (int)Math.Ceiling(_longestReachKm / (cellKm * eastWest)));
             int best = -1;
-            double bestKm = double.MaxValue;
+            double bestSquare = double.MaxValue;
             for (int r = row - rows; r <= row + rows; r++)
                 for (int c = column - columns; c <= column + columns; c++)
                 {
-                    if (!_cells.TryGetValue(Cell(r, ((c % Columns) + Columns) % Columns), out var held)) continue;
-                    foreach (var i in held)
+                    for (var i = _firstIn.GetValueOrDefault(Cell(r, ((c % Columns) + Columns) % Columns), -1); i >= 0; i = _nextIn[i])
                     {
-                        var km = Km(latitude, longitude, _latitude[i], _longitude[i], eastWest);
-                        if (km <= _reachKm[i] && km < bestKm) (best, bestKm) = (i, km);
+                        var square = SquareKm(latitude, longitude, _latitude[i], _longitude[i], eastWest);
+                        if (square < bestSquare && Math.Sqrt(square) <= _reachKm[i]) (best, bestSquare) = (i, square);
                     }
                 }
             return best < 0 ? null : (_name[best], _latitude[best], _longitude[best]);

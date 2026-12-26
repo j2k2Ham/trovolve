@@ -1,4 +1,5 @@
 using Trovolve.Application.Changes;
+using Trovolve.Application.Organizing;
 using Trovolve.Application.Removal;
 using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Domain.Entities;
@@ -53,7 +54,7 @@ public class DuplicateRemovalService : IDuplicateRemovalService
         var analysis = await _analysis.GetAsync(ct);
         // A photo can head a group of each kind under the one key, so the kind is asked for, never guessed.
         var groups = similar ? analysis.Similar : analysis.Duplicates;
-        var named = groupKeys ?? (similar ? [] : null);
+        var named = groupKeys?.ToHashSet(StringComparer.Ordinal) ?? (similar ? [] : null);
         if (named is not null) groups = groups.Where(g => named.Contains(g.Key)).ToList();
         // Pictures first: a picture takes its Live Photo video with it, and a video going that way must be
         // seen to be going before any copy of it is judged redundant.
@@ -151,6 +152,8 @@ public class DuplicateRemovalService : IDuplicateRemovalService
         private readonly HashSet<string> _going = new(PhotoPath.Comparer);
         private readonly HashSet<string> _taken = new(PhotoPath.Comparer);
         private readonly List<Photo> _missing = [];
+        // Every file is still in place while the request is worked out, so each folder is read once for all of them.
+        private readonly SiblingIndex _siblings = new(service._files);
         private List<OrganizeBatchItem> _left = [];
         private bool _erased;
 
@@ -194,7 +197,7 @@ public class DuplicateRemovalService : IDuplicateRemovalService
             if (copyOf is not null && stays is null) return RemovalOutcome.LastCopy;
 
             // Worked out while the file is still in place: its sidecars and Live Photo video, if nothing else uses them.
-            var companions = (await service._companions.FindForAsync(photo.SourcePath, ct)).Where(c => !_going.Contains(c)).ToList();
+            var companions = (await service._companions.FindAmongAsync(photo.SourcePath, _siblings.SiblingsOf(photo.SourcePath), ct)).Where(c => !_going.Contains(c)).ToList();
             _of[Plan(photo.SourcePath, photo.ScanRoot, companion: false)] = (photo, stays);
             foreach (var companion in companions) _of[Plan(companion, photo.ScanRoot, companion: true)] = (photo, null);
             return RemovalOutcome.Removed;
@@ -226,7 +229,7 @@ public class DuplicateRemovalService : IDuplicateRemovalService
                 // The files have gone: forgetting the records of those already gone is finished too.
                 ct = CancellationToken.None;
             }
-            foreach (var photo in _missing) await service._repo.DeleteAsync(photo.Id, ct);
+            if (_missing.Count > 0) await service._repo.DeleteAllAsync([.. _missing.Select(p => p.Id)], ct);
             return new ChangeResult(true, null, _left);
         }
     }

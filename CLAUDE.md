@@ -114,7 +114,7 @@ Each kind of work has a skill in `.claude/skills`. Load it before starting; its 
     - **Waiting is async** (disk, network, LiteDB, a phone's library), and waits that do not depend on each other run together (`Task.WhenAll`).
     - **Work for the processor over many items is parallel** (`Parallel.ForEachAsync` where each item also waits, `Parallel.For` where none does), always with the token and a limit on how many at once. The limit comes from what runs out first: memory for decoded pictures (a 24-megapixel one is 72 MB), the disk for reading. A few small items stay in a plain loop.
     - **`Task.Run`** is for taking heavy work off a thread that must not be held, as an iPhone's main thread, never for wrapping what is async already.
-    - **The answer is the same however many threads there are,** its order too, and a test says so. A SIMD way keeps its plain way beside it, giving the same bytes (`Pixels`).
+    - **The answer is the same however many threads there are,** its order too, and a test says so. A SIMD way keeps its plain way beside it, giving the same bytes.
     - **Measured:** a change made for speed gives its time before and after, in Release, at the largest real size (48,000 files), with a benchmark in `Trovolve.Benchmarks` for what runs often. What gains nothing measurable is not kept.
     - **The page** draws only what can be seen, and asks for things together rather than one after another.
     - Speed never comes before accuracy, rule 2, a change made whole or not at all, or code that reads plainly; rules 10 and 11 hold.

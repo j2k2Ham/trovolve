@@ -107,6 +107,20 @@ public class LiteDbBackupStoreTests
     }
 
     [Test]
+    public async Task Files_Held_Together_Are_All_Kept_Or_None(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        var store = db.Backups();
+        HeldFile Held(string sha, string path) => new("iphone", sha, path, 1, DateTime.UnixEpoch, Day);
+        await store.HoldAllAsync([Held("aa", "a.jpg"), Held("bb", "b.jpg")], ct);
+        await store.HoldAllAsync([], ct);
+
+        // The database refuses a key over 1,023 bytes, after the first file's place was changed.
+        await Assert.ThrowsAsync<LiteException>(() => store.HoldAllAsync([Held("aa", "moved.jpg"), Held(new string('c', 2000), "c.jpg")], ct));
+        await Assert.That((await store.HeldAsync("iphone", ct)).Select(f => f.Path).Order()).IsEquivalentTo(["a.jpg", "b.jpg"], CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task Each_Store_Stops_Before_It_Starts_When_Its_Caller_Has_Gone(CancellationToken ct)
     {
         using var db = new LiteDatabase(new MemoryStream());
@@ -117,7 +131,7 @@ public class LiteDbBackupStoreTests
         var file = new HeldFile("p", "aa", "f", 1, DateTime.UnixEpoch, Day);
         Func<Task>[] asked =
         [
-            () => store.PhonesAsync(gone), () => store.SavePhoneAsync(phone, gone), () => store.HeldAsync("p", gone), () => store.HoldAsync(file, gone),
+            () => store.PhonesAsync(gone), () => store.SavePhoneAsync(phone, gone), () => store.HeldAsync("p", gone), () => store.HoldAsync(file, gone), () => store.HoldAllAsync([file], gone),
             () => store.ForgetAsync("p", ["aa"], gone), () => store.NoteAsync(new BackupEvent("p", Day, "x"), gone), () => store.EventsAsync("p", 1, gone),
             () => ledger.ComputerAsync(gone), () => ledger.SaveComputerAsync(new BackupComputer("c", "C", "f", null, null), gone), () => ledger.SettingsAsync(gone),
             () => ledger.SaveSettingsAsync(BackupSettings.Default, gone), () => ledger.OnComputerAsync(gone), () => ledger.KeepOnComputerAsync(["aa"], true, gone),

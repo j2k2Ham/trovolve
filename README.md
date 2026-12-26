@@ -16,7 +16,7 @@ Cross-platform photo duplicate & near-duplicate detection.
 | `Trovolve.Contracts` | The JSON shapes the service sends to the UI |
 | `Trovolve.ReactUI` | Next.js (React) web client |
 | `Trovolve.Tests` | Automated tests of everything above the UI |
-| `Trovolve.Benchmarks` | A benchmark of the duplicate analysis, run by hand |
+| `Trovolve.Benchmarks` | Benchmarks of the duplicate analysis and of naming places, run by hand |
 
 Beside them:
 

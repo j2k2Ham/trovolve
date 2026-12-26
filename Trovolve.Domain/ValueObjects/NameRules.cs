@@ -5,6 +5,8 @@ namespace Trovolve.Domain.ValueObjects;
 /// <summary>The rules for a file's name where it arrives, so that nothing already there is replaced.</summary>
 public static class NameRules
 {
+    private static readonly Regex Numbered = new(@"^(.*) \(\d+\)$", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+
     /// <summary>The first of "name (1).ext", "name (2).ext" and so on that nothing has yet.</summary>
     public static string NextFree(string fileName, Func<string, bool> taken)
     {
@@ -16,15 +18,12 @@ public static class NameRules
         }
     }
 
-    /// <summary>Matches a name and the same name with a number: "IMG_1.JPG", "IMG_1 (1).JPG".</summary>
-    public static Regex Family(string fileName) => Family(fileName, PhotoPath.Comparer.Equals("a", "A"));
-
-    /// <summary>Matches a name and the same name with a number, with or without regard to case.</summary>
-    /// <param name="fileName">The name.</param>
-    /// <param name="ignoreCase">Whether two names differing only in case are one name, as they are on Windows.</param>
-    public static Regex Family(string fileName, bool ignoreCase)
-        => new($"^{Regex.Escape(Path.GetFileNameWithoutExtension(fileName))}( \\(\\d+\\))?{Regex.Escape(Path.GetExtension(fileName))}$",
-            ignoreCase ? RegexOptions.IgnoreCase | RegexOptions.CultureInvariant : RegexOptions.CultureInvariant);
+    /// <summary>The name a numbered one was made from: "IMG_1.JPG" for "IMG_1 (2).JPG"; null for a name with no number.</summary>
+    public static string? WithoutNumber(string fileName)
+    {
+        var numbered = Numbered.Match(Path.GetFileNameWithoutExtension(fileName));
+        return numbered.Success ? numbered.Groups[1].Value + Path.GetExtension(fileName) : null;
+    }
 
     /// <summary>Whether a name asked for can be given to the file: a plain name, with the extension the file has.</summary>
     public static bool Usable(string? wanted, string fileName)
