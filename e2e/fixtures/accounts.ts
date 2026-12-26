@@ -27,7 +27,7 @@ export class AccountServers {
   private provider: 'google' | 'apple' = 'google';
   /** The address Google and Apple say the person has. */
   browserOpens = 'jo@example.com';
-  /** The answers brought back by a browser that are still unused, each with the secret it needs. */
+  /** The answers brought back by a browser that are still unused, each with the challenge it needs. */
   private readonly answers = new Map<string, string>();
   /** The account's plan, as its server says it; none until a test gives it one. */
   plan: { tier: string; kind: string; store: string; started: string; until: string; renews: boolean } | null = null;
@@ -47,7 +47,11 @@ export class AccountServers {
       // Trovolve's own page, which hands the browser on to the program, or to the phone's app.
       if (to.pathname === '/return') {
         const program = to.searchParams.get('port');
-        res.writeHead(302, { Location: (program ? `http://127.0.0.1:${program}/api/account/browser/back` : 'com.lostcreekforge.trovolve.auth:/account') + to.search }).end();
+        // Only the port is the asker's, so that the browser goes to this computer and nowhere else, as from the real page.
+        const back = new URL(program ? 'http://127.0.0.1/api/account/browser/back' : 'com.lostcreekforge.trovolve.auth:/account');
+        if (program) back.port = program;
+        back.search = to.search;
+        res.writeHead(302, { Location: back.href }).end();
         return;
       }
       if (to.pathname === '/get-session') {
@@ -61,9 +65,9 @@ export class AccountServers {
       if (to.pathname === '/sign-in/social') {
         const { provider, callbackURL } = JSON.parse(body) as Record<string, string>;
         this.provider = provider as 'google' | 'apple';
-        const secret = `session_challenge=c${++this.made}`;
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `${secret}; Path=/` })
-          .end(JSON.stringify({ url: `${to.origin}/${provider}?${new URLSearchParams({ back: callbackURL, secret })}`, redirect: false }));
+        const challenge = `session_challenge=c${++this.made}`;
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': `${challenge}; Path=/` })
+          .end(JSON.stringify({ url: `${to.origin}/${provider}?${new URLSearchParams({ back: callbackURL, challenge })}`, redirect: false }));
         return;
       }
       const { status, answer, cookie } = this.answer(`${req.method} ${req.url}`, body ? JSON.parse(body) : {}, req.headers.authorization?.replace('Bearer ', '') ?? '');
@@ -131,7 +135,7 @@ export class AccountServers {
   /** Google's or Apple's page, where the person says yes or no. */
   private providersPage(at: URL): string {
     const answer = `a${++this.made}`;
-    this.answers.set(answer, at.searchParams.get('secret')!);
+    this.answers.set(answer, at.searchParams.get('challenge')!);
     const back = at.searchParams.get('back')!;
     return `<title>Sign in</title><a href="${back}&neon_auth_session_verifier=${answer}">Yes, sign in</a> <a href="${back}&error=access_denied">No</a>`;
   }
