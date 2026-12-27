@@ -9,6 +9,20 @@ namespace Trovolve.Infrastructure.Imaging;
 /// </summary>
 public static class Pixels
 {
+    // What each half-precision number is as a byte, 1 being 255, rounded to the nearest: looked up, as there are only so many.
+    private static readonly byte[] ByteOfHalf = [.. Enumerable.Range(0, ushort.MaxValue + 1)
+        .Select(bits => (float)BitConverter.UInt16BitsToHalf((ushort)bits)).Select(v => v > 0 ? (byte)(Math.Min(v, 1) * 255 + 0.5f) : (byte)0)];
+
+    /// <summary>Turns pixels of four half-precision numbers, red, green, blue and how opaque, into pixels of three bytes.</summary>
+    /// <param name="rgba">The pixels, opaque ones, each number's bits.</param>
+    /// <param name="rgb">Where they go, three bytes each.</param>
+    public static void OfHalves(ReadOnlySpan<ushort> rgba, Span<byte> rgb)
+    {
+        var bytes = ByteOfHalf;
+        for (int from = 0, to = 0; from < rgba.Length; from += 4, to += 3)
+            (rgb[to], rgb[to + 1], rgb[to + 2]) = (bytes[rgba[from]], bytes[rgba[from + 1]], bytes[rgba[from + 2]]);
+    }
+
     /// <summary>Keeps a run of pixels of four bytes (red, green, blue, and how see-through it is) as three bytes each.</summary>
     /// <param name="rgba">The pixels as a system draws them.</param>
     /// <param name="rgb">Where they go, three bytes for each.</param>

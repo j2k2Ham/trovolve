@@ -66,7 +66,10 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
         int width = image.Width, height = image.Height;
         var rgb = new byte[width * height * 3];
         using var standard = ColorSpace.Get(ColorSpace.Named.Srgb!)!;
-        using var part = Bitmap.CreateBitmap(width, Math.Min(Rows, height), Bitmap.Config.Argb8888!, image.HasAlpha, standard)!;
+        // Android 11 rounds a converted picture down, an eighth of a level darker on the whole, so there it is asked for finer
+        // numbers, rounded here. Android 14 and later round well themselves; 12 and 13 were not measured, and this way is right on any.
+        var finer = !OperatingSystem.IsAndroidVersionAtLeast(34) && !image.HasAlpha;
+        using var part = Bitmap.CreateBitmap(width, Math.Min(Rows, height), finer ? Bitmap.Config.RgbaF16! : Bitmap.Config.Argb8888!, image.HasAlpha, standard)!;
         try
         {
             using var canvas = new Canvas(part);
@@ -75,14 +78,14 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
                 ct.ThrowIfCancellationRequested();
                 if (image.HasAlpha) part.EraseColor(0);
                 canvas.DrawBitmap(image, 0, -top, null);
-                Copy(part, Math.Min(Rows, height - top), rgb.AsSpan(top * width * 3));
+                Copy(part, finer, Math.Min(Rows, height - top), rgb.AsSpan(top * width * 3));
             }
             return rgb;
         }
         finally { part.Recycle(); }
     }
 
-    private static void Copy(Bitmap part, int rows, Span<byte> rgb)
+    private static void Copy(Bitmap part, bool finer, int rows, Span<byte> rgb)
     {
         var width = part.Width;
         if (part.HasAlpha)
@@ -94,14 +97,16 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
                 (rgb[to], rgb[to + 1], rgb[to + 2]) = ((byte)(pixels[i] >> 16), (byte)(pixels[i] >> 8), (byte)pixels[i]);
             return;
         }
-        var row = new byte[width * 4];
+        var row = new byte[width * (finer ? 8 : 4)];
         var from = part.LockPixels();
         try
         {
             for (var y = 0; y < rows; y++)
             {
                 Marshal.Copy(from + y * part.RowBytes, row, 0, row.Length);
-                Pixels.WithoutAlpha(row, rgb.Slice(y * width * 3, width * 3));
+                var to = rgb.Slice(y * width * 3, width * 3);
+                if (finer) Pixels.OfHalves(MemoryMarshal.Cast<byte, ushort>(row), to);
+                else Pixels.WithoutAlpha(row, to);
             }
         }
         finally { part.UnlockPixels(); }
