@@ -51,6 +51,7 @@ public sealed class MainActivity : Activity
         // Automatic backup, with the app closed too: it backs up only when one is due.
         BackupWorker.Schedule(ApplicationContext!);
         SelfCheck.Prepare(this, Intent);
+        StandInCheck.Start(this, Intent);
         AndroidNotifier.Opened(Intent);
 
         var page = _page = new WebView(this);

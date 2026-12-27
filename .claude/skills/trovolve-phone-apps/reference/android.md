@@ -14,7 +14,7 @@
   - Opening uses `MediaStore.SetRequireOriginal`, which needs `ACCESS_MEDIA_LOCATION` to keep the place a photo was taken.
 - **The folder rules** live in shared code (`MediaFileSystem`): photos go only inside DCIM, Pictures or Movies, and what is removed from the whole phone goes into `Pictures/Trovolve Removed`. Whether Android also refuses moves into or out of Download or `Android/media` (WhatsApp) has not been tried on a phone.
 - **The rest of the thin layer:**
-  - `AndroidImageAnalyzer` (`ImageDecoder`, sRGB, software allocator).
+  - `AndroidPictureDecoder` (`ImageDecoder`, software allocator, asked for no colour space, with a post-processor that does nothing; Android then converts the picture to sRGB, 64 rows at a time) and `MlKitLabeler`, given to the shared `PictureAnalyzer` in `PhoneApp`. Never ask `ImageDecoder` for sRGB: Android 17 then leaves Display P3 unconverted, and without a post-processor Android 16 fails on an iPhone's gain map (ADR 0003).
   - `NsdAdvertiser` (`NsdManager`), which keeps the screen on while offering.
   - Compressing: `AndroidMediaStore.CompressAsync`, Media3 Transformer (`Xamarin.AndroidX.Media3.Transformer`), made, started, asked its progress and cancelled on the main looper; the copy is inserted pending into the original's folder and written whole before it shows. `Presentation` is also `Android.App.Presentation`: alias the Media3 one.
   - Notifications: `AndroidNotifier` (a channel; `POST_NOTIFICATIONS` asked through `MainActivity.AskPermission` on Android 13 and later; `NoticeWorker` for one to come later; `NoticeReceiver` for Not now). A tap opens `MainActivity` with `trovolve-opens`; `OnNewIntent` tells the page (`trovolve-notice`).
@@ -50,9 +50,12 @@
 
 ## `android.yml`
 
-- Builds for `android-x64` with three PNG samples built in (`-p:TrovolveSamples`).
+- Runs whole at Android 11, 14, 16 and 17 (API 30, 34, 36 and 37.0), one job each.
+- Builds for `android-x64` with four PNG samples, one of 48 megapixels, built in (`-p:TrovolveSamples`).
 - Installs the app with `adb install -g`, which grants its permissions, and starts it with `--ez selfcheck true`.
 - The app adds the samples to `DCIM/Camera` as its own, then runs the check.
 - Runs the account's stand-in servers (`node e2e/accounts-server.mjs`) on the machine, reached from the emulator through `adb reverse`.
 - Waits for `/sdcard/Android/data/com.lostcreekforge.trovolve/files/self-check.json` to say `"finished":true`.
+- `adb install -g` gives the app every permission its manifest names, so the self-check says nothing of whether the app asks for them. Android 17's local network (`ACCESS_LOCAL_NETWORK`) is one it does not ask for yet (issue 209).
+- Then the lasting check (`StandInCheck`, started with the extra `standin` naming a folder of the emulator's): the app waits until a known HEIC decodes, reads the stand-in set and writes `stand-in-readings.jsonl` beside its report, and the tests on the machine hold it to Magick.NET (`The_Android_App_Finds_…`, which writes `score-android.md`). HEIC is only reported until issue 184; TIFF, which no Android reads, has to stay unread.
 - The emulator step runs one line at a time, so what it does is written out as `self-check.sh` first.

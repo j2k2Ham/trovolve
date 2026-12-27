@@ -10,6 +10,7 @@ using Trovolve.Application.Plans;
 using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
+using Trovolve.Infrastructure.Imaging;
 using Trovolve.Infrastructure.Library;
 using Trovolve.Infrastructure.Transfer;
 
@@ -24,6 +25,12 @@ public static class PhoneApp
 #else
     private static readonly DevMode Dev = DevMode.Off;
 #endif
+
+    /// <summary>
+    /// Pictures decoded by the phone itself and measured in the code every device shares, so that the same copies are found
+    /// here as on a computer; ML Kit names what is in them.
+    /// </summary>
+    private static readonly PictureAnalyzer Pictures = new(new AndroidPictureDecoder(), new MlKitLabeler(), new DecodingRoom(DecodingRoom.OnAPhone), TimeProvider.System);
 
     private static ServiceProvider? _built;
     private static Task? _ready;
@@ -45,7 +52,7 @@ public static class PhoneApp
     {
         if (_built is not null) return;
         _built = new ServiceCollection()
-            .AddTrovolveAndroid(new AndroidMediaStore(context), new AndroidAccess(), new AndroidImageAnalyzer(), DataFolder(context), context.CacheDir!.AbsolutePath,
+            .AddTrovolveAndroid(new AndroidMediaStore(context), new AndroidAccess(), Pictures, DataFolder(context), context.CacheDir!.AbsolutePath,
                 new NsdAdvertiser(context), new PlayBillingStore(TimeProvider.System),
                 new GoogleCodeScanner(), new MdnsComputerFinder(), new AndroidDevice(context), new AndroidNotifier(context), new AndroidShareSheet(context),
                 new KeystoreVaultKeys(context), new DeviceUnlocker(), new AndroidWidgets(context), new KeystoreLocationSecrets(context), new WebSignIn(),

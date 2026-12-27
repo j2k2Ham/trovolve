@@ -45,6 +45,8 @@ internal sealed class DecoderScore
 
     private readonly List<string> _broken = [], _allowed = [], _beyondThroughBoth = [];
     private readonly HashSet<PictureFormat> _skipped = [];
+    // The two files of one capture read the furthest apart of those within the bar, and how far.
+    private (string Pair, double Apart)? _nearestTheBar;
 
     private DecoderScore() { }
 
@@ -145,7 +147,11 @@ internal sealed class DecoderScore
     private void HoldOneCapture(string pair, Photo magickA, Photo magickB, Photo a, Photo b)
     {
         double ours = PhotoMatcher.LumaDifference(a.Signature, b.Signature), theirs = PhotoMatcher.LumaDifference(magickA.Signature, magickB.Signature);
-        if (ours <= SameCaptureLimit) return;
+        if (ours <= SameCaptureLimit)
+        {
+            if (!(ours <= _nearestTheBar?.Apart)) _nearestTheBar = (pair, ours);
+            return;
+        }
         var line = $"{pair}, one capture: {Text(ours)}, over {Text(SameCaptureLimit)} (Magick.NET {Text(theirs)})";
         // Some copies lost more than that as they were made (a table-based profile, a GIF's palette), whoever reads them.
         (theirs > SameCaptureLimit ? _beyondThroughBoth : _broken).Add(line);
@@ -198,6 +204,8 @@ internal sealed class DecoderScore
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"# {decoder} held to Magick.NET\n\n{read.Count} pictures of the stand-in set read, {compared:N0} pairs compared.\n");
         foreach (var line in skipped) text.Append(CultureInfo.InvariantCulture, $"\n**{line}**\n");
+        if (_nearestTheBar is var (pair, furthest))
+            text.Append(CultureInfo.InvariantCulture, $"\nOf two files of one capture within {Text(SameCaptureLimit)}, the furthest apart: {pair}, {Text(furthest)}.\n");
         Section(_broken.Count == 0 ? "Breaks no bar" : $"Breaks a bar {_broken.Count} times", _broken);
         Section($"{_allowed.Count} verdicts differ and may", _allowed);
         Section($"{_beyondThroughBoth.Count} copies further from their capture than {Text(SameCaptureLimit)} through Magick.NET too", _beyondThroughBoth);

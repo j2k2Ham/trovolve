@@ -215,6 +215,17 @@ public class DecoderScoreTests
     }
 
     [Test]
+    public async Task How_Near_Two_Files_Of_One_Capture_Come_To_The_Bar_Is_Reported()
+    {
+        var pictures = new[] { "originals/IMG_1.HEIC", "iphone-jpeg/IMG_1.JPEG", "made/IMG_1.small.jpg" }.Select(f => Picture(f, Read(Waves()), Shot)).ToList();
+        var score = Score(pictures, Read(Waves()), Read(Apart(0.3)), Read(Waves()));
+        await Assert.That(score.Broken).IsEmpty();
+        await Assert.That(score.Report).Contains("the furthest apart: originals/IMG_1.HEIC and iphone-jpeg/IMG_1.JPEG, 0.3");
+        // Two captures say nothing of it.
+        await Assert.That(Score([Picture("originals/IMG_1.JPG", Read(Waves())), Picture("originals/IMG_2.JPG", Read(Waves()))], Read(Waves()), Read(Waves())).Report).DoesNotContain("furthest apart");
+    }
+
+    [Test]
     public async Task How_Far_A_File_Reads_From_Magick_Is_Reported_And_Breaks_Nothing()
     {
         var score = Score([Picture("originals/IMG_1.JPG", Read(Waves()))], Read(Apart(1.5)));

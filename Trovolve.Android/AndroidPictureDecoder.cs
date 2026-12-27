@@ -1,0 +1,148 @@
+using System.Runtime.InteropServices;
+using Android.Graphics;
+using Trovolve.Domain.Imaging;
+using Trovolve.Domain.Services;
+using Trovolve.Domain.ValueObjects;
+using Trovolve.Infrastructure.Imaging;
+
+namespace Trovolve.AndroidApp;
+
+/// <summary>
+/// Decodes pictures with Android's own decoder: whole, the right way up, in the colours the decoder finds in them, which
+/// Android then turns to standard ones. Asked for standard colours outright, as it once was, Android 17 leaves an iPhone's
+/// as they are, and Android 16 fails on its HDR photos (docs/adr/0003).
+/// </summary>
+public sealed class AndroidPictureDecoder : IPictureDecoder
+{
+    // Not the name used while Android reduced pictures as it decoded them: those are read again.
+    private const string Main = "Android, whole pictures";
+
+    // How much of a picture is turned to standard colours at a time: a second whole one would take half as much memory again.
+    private const int Rows = 64;
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> Names { get; } = [Main];
+
+    /// <inheritdoc />
+    public (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format)
+    {
+        using var asked = new BitmapFactory.Options { InJustDecodeBounds = true };
+        BitmapFactory.DecodeByteArray(picture, 0, picture.Length, asked);
+        return asked.OutWidth > 0 && asked.OutHeight > 0 ? (asked.OutWidth, asked.OutHeight) : null;
+    }
+
+    /// <inheritdoc />
+    public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct) => Task.Run(() => Decode(picture, format, ct), ct);
+
+    private DecodedPicture Decode(byte[] picture, PictureFormat format, CancellationToken ct)
+    {
+        // Android 11 reads a JPEG's profile a little darker than it is, though its pixels as every later one does. So there the
+        // profile is taken out and Trovolve converts from it, as on Windows. Android 12 and 13 were not measured.
+        ColourConversion? own = null;
+        if (format == PictureFormat.Jpeg && !OperatingSystem.IsAndroidVersionAtLeast(34) && JpegProfile.TakenOut(picture, out var profile) is { } plain
+            && (own = ColourConversion.From(profile!)) is not null) picture = plain;
+        using var asked = new AsItIs();
+        Bitmap? image = null;
+        try
+        {
+            // Java's own copy of the file, let go of as soon as the picture is out of it.
+            using (var file = Java.Nio.ByteBuffer.Wrap(picture)!)
+            using (var source = ImageDecoder.CreateSource(file))
+                image = ImageDecoder.DecodeBitmap(source, asked);
+            if (asked.TooLarge is var (across, down)) throw new UnreadableImageException($"The picture is {across:N0} × {down:N0} pixels, more than Trovolve reads here.");
+            var rgb = InStandardColours(image, ct);
+            own?.TryConvert(rgb, rgb);
+            if (format == PictureFormat.Heic) ColourConversion.LeftBySystem(picture, asked.TakenForStandard)?.TryConvert(rgb, rgb);
+            return new DecodedPicture(image.Width, image.Height, rgb);
+        }
+        // Android's own word for a picture it cannot decode, for any reason; the rest of Trovolve knows it by one of its own.
+        catch (Java.IO.IOException e) { throw new UnreadableImageException(e.Message ?? "The picture could not be decoded.", e); }
+        catch (Java.Lang.OutOfMemoryError e) { throw new UnreadableImageException("This phone has too little memory free to decode the picture.", e); }
+        finally
+        {
+            // Its pixels are let go of now, not when Java next clears up.
+            image?.Recycle();
+            image?.Dispose();
+        }
+    }
+
+    // The picture's pixels in standard colours, three bytes each, row by row: Android converts them as it draws them.
+    private static byte[] InStandardColours(Bitmap image, CancellationToken ct)
+    {
+        int width = image.Width, height = image.Height;
+        var rgb = new byte[width * height * 3];
+        using var standard = ColorSpace.Get(ColorSpace.Named.Srgb!)!;
+        using var part = Bitmap.CreateBitmap(width, Math.Min(Rows, height), Bitmap.Config.Argb8888!, image.HasAlpha, standard)!;
+        try
+        {
+            using var canvas = new Canvas(part);
+            for (var top = 0; top < height; top += Rows)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (image.HasAlpha) part.EraseColor(0);
+                canvas.DrawBitmap(image, 0, -top, null);
+                Copy(part, Math.Min(Rows, height - top), rgb.AsSpan(top * width * 3));
+            }
+            return rgb;
+        }
+        finally { part.Recycle(); }
+    }
+
+    private static void Copy(Bitmap part, int rows, Span<byte> rgb)
+    {
+        var width = part.Width;
+        if (part.HasAlpha)
+        {
+            // Android keeps colours the fainter the more see-through they are, and gives them back whole only this way.
+            var pixels = new int[width * rows];
+            part.GetPixels(pixels, 0, width, 0, 0, width, rows);
+            for (int i = 0, to = 0; i < pixels.Length; i++, to += 3)
+                (rgb[to], rgb[to + 1], rgb[to + 2]) = ((byte)(pixels[i] >> 16), (byte)(pixels[i] >> 8), (byte)pixels[i]);
+            return;
+        }
+        var row = new byte[width * 4];
+        var from = part.LockPixels();
+        try
+        {
+            for (var y = 0; y < rows; y++)
+            {
+                Marshal.Copy(from + y * part.RowBytes, row, 0, row.Length);
+                Pixels.WithoutAlpha(row, rgb.Slice(y * width * 3, width * 3));
+            }
+        }
+        finally { part.UnlockPixels(); }
+    }
+
+    /// <summary>Asks for a picture as it is, with its pixels in memory, and notes the colours Android takes it to be in.</summary>
+    private sealed class AsItIs : Java.Lang.Object, ImageDecoder.IOnHeaderDecodedListener
+    {
+        /// <summary>Whether Android takes the picture's colours for standard ones.</summary>
+        public bool TakenForStandard { get; private set; }
+
+        /// <summary>The picture's size when it is too large to be decoded whole; null when it is not.</summary>
+        public (int Width, int Height)? TooLarge { get; private set; }
+
+        /// <inheritdoc />
+        public void OnHeaderDecoded(ImageDecoder decoder, ImageDecoder.ImageInfo info, ImageDecoder.Source source)
+        {
+            // Asked of the decoder itself, as a file whose size could not be told beforehand comes here without its room.
+            if (Math.Max(info.Size.Width, info.Size.Height) > DecodedPicture.MaxEdge || (long)info.Size.Width * info.Size.Height > DecodingRoom.OnAPhone * 2)
+            {
+                TooLarge = (info.Size.Width, info.Size.Height);
+                // It cannot be stopped from here, so as little as can be is decoded.
+                decoder.SetTargetSize(1, 1);
+            }
+            TakenForStandard = info.ColorSpace?.IsSrgb == true;
+            decoder.Allocator = ImageDecoderAllocator.Software;
+            // With something to do after decoding, Android 16 leaves out an HDR photo's gain map, which it fails on.
+            decoder.PostProcessor = new Nothing();
+        }
+    }
+
+    /// <summary>Something for Android to do to a picture once it is decoded, which changes nothing.</summary>
+    private sealed class Nothing : Java.Lang.Object, IPostProcessor
+    {
+        /// <inheritdoc />
+        public int OnPostProcess(Canvas canvas) => (int)Format.Unknown;
+    }
+}

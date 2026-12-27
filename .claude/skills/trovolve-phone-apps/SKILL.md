@@ -17,7 +17,7 @@ Both apps are the same page in a web view, with its `/api` requests answered ins
 |---|---|---|
 | In `Trovolve.sln` | No | No |
 | Builds on Jamie's PC | No: it needs a Mac | Yes, with the workaround in `reference/android.md` |
-| Checked by | `iphone.yml` on GitHub's macOS: the simulator | `android.yml` on GitHub's Ubuntu: an Android 14 emulator |
+| Checked by | `iphone.yml` on GitHub's macOS: the simulator | `android.yml` on GitHub's Ubuntu: emulators of Android 11, 14, 16 and 17 |
 | Its self-check | `SelfCheck` (script in `SelfCheck.cs`) | `SelfCheck` (started with the extra `selfcheck`) |
 
 - **Both apps need the page built first:** `NEXT_PUBLIC_API_BASE=/api npm run build` in a copy of `Trovolve.ReactUI` without `.env.local`, then `-p:TrovolvePage=<its out folder>`.
@@ -28,7 +28,7 @@ Both apps are the same page in a web view, with its `/api` requests answered ins
   ```sh
   gh run list --branch feature/mobile-and-mac --limit 4
   gh run view <id> --log | grep -E "##\[(notice|warning|error)\]" | grep -v "36;1m" | sed 's/^.*Z //'
-  gh run download <id> -n iphone-simulator      # or android-emulator: self-check.json and the app's log
+  gh run download <id> -n iphone-simulator      # or android-emulator-34 (30, 36, 37.0): self-check.json and the app's log
   ```
 
 - **A self-check that stops without finishing** is usually the phone waiting on a question of its own, as when iOS asks before an app deletes an album. Look in the app's log for an alert, and change the code so that nothing waits on the person in the check.

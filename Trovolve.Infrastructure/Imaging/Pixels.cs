@@ -9,6 +9,15 @@ namespace Trovolve.Infrastructure.Imaging;
 /// </summary>
 public static class Pixels
 {
+    /// <summary>Keeps a run of pixels of four bytes (red, green, blue, and how see-through it is) as three bytes each.</summary>
+    /// <param name="rgba">The pixels as a system draws them.</param>
+    /// <param name="rgb">Where they go, three bytes for each.</param>
+    public static void WithoutAlpha(ReadOnlySpan<byte> rgba, Span<byte> rgb)
+    {
+        for (int from = 0, to = 0; from < rgba.Length; from += 4, to += 3)
+            (rgb[to], rgb[to + 1], rgb[to + 2]) = (rgba[from], rgba[from + 1], rgba[from + 2]);
+    }
+
     /// <summary>
     /// The picture at another size, each pixel the average of the area of the picture it covers: a picture reduced loses
     /// detail evenly, with no pixel skipped. Larger, each pixel takes the colour of the one it falls in.

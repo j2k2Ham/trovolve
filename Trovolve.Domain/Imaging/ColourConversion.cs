@@ -85,6 +85,20 @@ public sealed class ColourConversion
     }
 
     /// <summary>
+    /// What is left to convert of a HEIC the system decoded, as Android does, without reading the box that names its colours:
+    /// it takes the numbers for standard ones, and they are Display P3's.
+    /// </summary>
+    /// <param name="heic">The whole file.</param>
+    /// <param name="takenForStandard">Whether the system took the file's colours for standard ones. Where it did not, it has converted them itself.</param>
+    /// <returns>Nothing when there is nothing left to do, or the file says too little here to know.</returns>
+    public static ColourConversion? LeftBySystem(byte[] heic, bool takenForStandard)
+    {
+        if (!takenForStandard) return null;
+        try { return HeifFile.Read(heic).Colour is { Profile: null, Primaries: HeifColour.DisplayP3 } ? DisplayP3 : null; }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>
     /// Converts a picture's pixels, as the numbers the profile gives them and no more: relative to its own white, and
     /// whatever standard colours cannot show clipped, whichever way the profile asks for.
     /// </summary>
