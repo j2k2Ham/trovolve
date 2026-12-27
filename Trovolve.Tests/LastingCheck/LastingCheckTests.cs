@@ -26,7 +26,7 @@ public class LastingCheckTests
     /// <summary>The environment variable that makes a system unable to read HEIC fail the check, where it should be able to.</summary>
     public const string NeedsHeicVariable = "TROVOLVE_STAND_IN_NEEDS_HEIC";
 
-    /// <summary>The environment variable naming what the iPhone app read of the set in a simulator, a line of JSON a picture.</summary>
+    /// <summary>The environment variable naming what a phone's app read of the set in a simulator or an emulator, a line of JSON a picture.</summary>
     public const string PhoneReadingsVariable = "TROVOLVE_STAND_IN_READINGS";
 
     // A whole picture is large in memory, so few are read at once however many processors there are.
@@ -138,6 +138,43 @@ public class LastingCheckTests
         await File.WriteAllTextAsync(Path.Combine(folder, "score-iphone.md"), score.Report, ct);
         Console.WriteLine(score.Report);
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+    }
+
+    // How far apart a HEIC and its twin, which names the same colours without a profile, may read. They read at most 0.04 apart
+    // from Android 14 and 0.24 on 11, which misreads every HEIC (issue 184); one whose colours are left as they are, up to 4.
+    private const double TwinLimit = 0.3;
+
+    [Test]
+    public async Task The_Android_App_Finds_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
+    {
+        var from = Environment.GetEnvironmentVariable(PhoneReadingsVariable);
+        Skip.When(string.IsNullOrEmpty(from), $"What the Android app read is held to the yardstick where {PhoneReadingsVariable} names it (android.yml).");
+        var (set, folder) = await SetAsync(ct);
+        var (readings, unread) = PhoneReadings.Of(await File.ReadAllLinesAsync(from!, ct));
+        await Assert.That(readings.Values.Select(r => r.ReadBy).Distinct().Single()!).StartsWith("Android");
+
+        // Every format is held to the bars but HEIC, which Android reads its own way until Trovolve does (issue 184), and TIFF, which it reads not at all.
+        var pictures = Held(set);
+        var others = pictures.Where(p => p.Format is not (PictureFormat.Heic or PictureFormat.Tiff)).ToList();
+        await Assert.That(others.Select(p => p.File).Where(f => !readings.ContainsKey(f) && !unread.ContainsKey(f))).IsEmpty();
+        var score = DecoderScore.Of("The Android app in an emulator, but for HEIC and TIFF", others, readings, unread, systemConvertsTables: true);
+        // With HEIC, only reported: what is still to be mended there.
+        var all = DecoderScore.Of("The Android app in an emulator, HEIC among them, which is held to nothing yet",
+            [.. pictures.Where(p => p.Format != PictureFormat.Tiff)], readings, unread, systemConvertsTables: true, hdrItsOwnWay: true);
+        await File.WriteAllTextAsync(Path.Combine(folder, "score-android.md"), $"{score.Report}\n{all.Report}", ct);
+        Console.WriteLine(score.Report);
+
+        await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+        // Should an Android come to read TIFF, it is to be scored before it is trusted (issue 90).
+        await Assert.That(pictures.Where(p => p.Format == PictureFormat.Tiff && readings.ContainsKey(p.File)).Select(p => p.File)).IsEmpty();
+
+        // Colours a HEIC only names as Display P3's are converted once: it reads as its original, whose profile Android reads itself.
+        var twins = pictures.Select(p => p.File).Where(f => f.StartsWith(StandInSet.Twins + "12-", StringComparison.Ordinal))
+            .Select(f => (File: f, Original: StandInSet.Originals + f[(f.LastIndexOf('/') + 1)..])).ToList();
+        await Assert.That(twins).IsNotEmpty();
+        await Assert.That(twins.SelectMany(t => new[] { t.File, t.Original }).Distinct().Where(f => !readings.ContainsKey(f))).IsEmpty();
+        await Assert.That(twins.Select(t => (t.File, Apart: PhotoMatcher.LumaDifference(readings[t.File].Signature, readings[t.Original].Signature)))
+            .Where(t => t.Apart > TwinLimit).Select(t => $"{t.File}: {t.Apart:0.000} from its original")).IsEmpty();
     }
 
     /// <summary>Reads HEIC with Trovolve's reader, and other pictures with Magick.NET and Trovolve's colours, as Windows' decoder does with WIC.</summary>

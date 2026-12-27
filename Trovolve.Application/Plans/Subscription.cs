@@ -85,6 +85,13 @@ public sealed class Subscription
         _dev = dev ?? DevMode.Off;
     }
 
+    /// <summary>The person came back to Trovolve: the account is asked how it stands (<see cref="AccountPlan.CheckAsync"/>), where there are accounts.</summary>
+    public Task CheckAccountAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return _account is null ? Task.CompletedTask : _account.CheckAsync(ct);
+    }
+
     /// <summary>
     /// The plan chosen for testing, in a development build; null in any other, where there is none to choose.
     /// </summary>

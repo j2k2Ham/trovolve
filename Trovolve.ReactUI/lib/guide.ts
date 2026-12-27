@@ -529,7 +529,7 @@ export const GUIDE: GuideTopic[] = [
           '**To sign in with Google or Apple**, press **Continue with Google** or **Continue with Apple**. Their page opens in a new tab: sign in there, then come back to Trovolve. We never see your Google or Apple password. If no tab opens, or you closed it, press the link to their page that Trovolve shows. If you already have an account with the same email address, this opens that one.',
           '**Google and Apple**, once you are signed in, shows whether each opens your account. **Connect Google** and **Connect Apple** let yours open it even when its email address is another. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. If your Google or Apple Account already opens a Trovolve account of its own, that one becomes part of this one, and the devices signed in to it are signed out. What is connected stays connected until the account is deleted.',
           '**Add a password…** and **Change password…** do the same for the account you are signed in to. Setting a password signs every other device out. Once your account has a password it is sent no more sign-in codes, and the password can be changed but not taken off again. Google and Apple still work.',
-          '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted.',
+          '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted. A device signed out this way says so when you come back to Trovolve on it, as it does when the password was changed or the account deleted.',
           'You stay signed in when Trovolve closes. A week after you signed in, Trovolve asks you to sign in again before it shows your devices.',
           'Under your email address is the account’s plan, when it renews or ends, and where it was bought.',
           '**Sign out…** signs this computer out. A plan of the account stops here until you sign in again. Your photos, backups and settings stay as they are.',
@@ -1509,7 +1509,7 @@ export const GUIDE: GuideTopic[] = [
           '**Choose what to sign out** shows when your account is already signed in on as many phones and tablets as it can be. Tap **Sign out** beside one of them, and this device is signed in in its place. Nothing on the other device is deleted. Computers do not count.',
           '**Google and Apple**, once you are signed in, shows whether each opens your account. **Connect Google** and **Connect Apple** let yours open it even when its email address is another. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. If that Google or Apple sign-in already opens a Trovolve account of its own, that one becomes part of this one, and the devices signed in to it are signed out. What is connected stays connected until the account is deleted.',
           '**Add a password…** and **Change password…** set a password with a code we email you. Setting one signs every other device out. Once your account has a password it is sent no more sign-in codes, and the password can be changed but not taken off again. Google and Apple still work.',
-          '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted.',
+          '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted. A device signed out this way says so when you come back to Trovolve on it, as it does when the password was changed or the account deleted.',
           'You stay signed in when Trovolve closes. A week after you signed in, Trovolve asks you to sign in again before it shows your devices.',
           'Under your email address is the account’s plan, when it renews or ends, and the store it was bought in.',
           '**Sign out…** signs this device out. A plan of the account stops here until you sign in again. Your photos, backups and settings stay as they are, and so does what is in Hidden.',
@@ -1543,6 +1543,13 @@ export const GUIDE: GuideTopic[] = [
         only: IOS,
         text: [
           'A picture of more than 100 megapixels, such as a scan or a panorama made in another app, takes more memory than your phone gives Trovolve. It stays where it is, and exact copies of it are still found. Every photo your phone’s own camera takes is smaller than that.',
+        ],
+      },
+      {
+        heading: 'A very large picture counts as unreadable',
+        only: ANDROID,
+        text: [
+          'A picture of more than 100 megapixels, such as a scan or one taken in a camera’s 200-megapixel mode, takes more memory than your phone gives Trovolve. It stays where it is, and exact copies of it are still found. Your camera’s usual photos are much smaller than that.',
         ],
       },
       {

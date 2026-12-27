@@ -5,15 +5,22 @@ using Trovolve.Domain.ValueObjects;
 namespace Trovolve.Infrastructure.Imaging;
 
 /// <summary>
-/// Pictures decoded by the system (<see cref="IPictureDecoder"/>: Windows' own, or ImageIO on a Mac, an iPhone or an iPad)
+/// Pictures decoded by the system (<see cref="IPictureDecoder"/>: Windows' own, ImageIO on a Mac, an iPhone or an iPad, or Android's)
 /// and measured here, the same way whichever system decoded them: resized (<see cref="Pixels"/>), fingerprinted
 /// (<see cref="ImageFingerprint"/>), and written as previews (<see cref="JpegWriter"/>).
 /// </summary>
 /// <param name="decoder">The system's decoder.</param>
 /// <param name="labeler">What names what is in each picture, on a phone; null on a computer.</param>
 /// <param name="room">How much may be decoded at once, on a phone; null on a computer, where the scan's own limit does.</param>
-public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? labeler = null, DecodingRoom? room = null) : IImageAnalyzer
+/// <param name="secondTry">
+/// The clock to wait by before a picture that could not be decoded is tried once more, on a phone whose decoder fails now and
+/// then on good pictures, as Android's does just after the phone has started; null where a failure is certain.
+/// </param>
+public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? labeler = null, DecodingRoom? room = null, TimeProvider? secondTry = null) : IImageAnalyzer
 {
+    /// <summary>How long after a picture could not be decoded it is tried once more, where it is.</summary>
+    public static readonly TimeSpan SecondTryAfter = TimeSpan.FromSeconds(3);
+
     /// <summary>The quality a preview is written at.</summary>
     public const int PreviewQuality = 82;
 
@@ -56,15 +63,32 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         return JpegWriter.Write(picture.Rgb, picture.Width, picture.Height, ViewQuality);
     }
 
-    // The picture's full size, and the picture reduced. The whole one is let go of here, before its room is given to another.
-    private Task<(int Width, int Height, DecodedPicture Reduced)> DecodeAsync(byte[] bytes, PictureFormat format, int maxEdge, CancellationToken ct)
+    // The picture's full size, and the picture reduced. The whole one is let go of in here, before its room is given to another.
+    private async Task<(int Width, int Height, DecodedPicture Reduced)> DecodeAsync(byte[] bytes, PictureFormat format, int maxEdge, CancellationToken ct)
     {
-        return room is not null && decoder.SizeOf(bytes, format) is var (across, down) ? room.WithAsync((long)across * down, Decode, ct) : Decode();
+        var size = room is null ? null : decoder.SizeOf(bytes, format);
+        if (secondTry is not null)
+        {
+            if (await InRoom(DecodeOrNothing) is { } read) return read;
+            // Its room is another picture's meanwhile.
+            await Task.Delay(SecondTryAfter, secondTry, ct);
+        }
+        return await InRoom(Decode);
+
+        // One too large is refused here, and not tried again: it is no smaller a moment later.
+        Task<T> InRoom<T>(Func<Task<T>> work) => size is var (across, down) ? room!.WithAsync((long)across * down, work, ct) : work();
 
         async Task<(int, int, DecodedPicture)> Decode()
         {
             var picture = await decoder.DecodeAsync(bytes, format, ct);
             return (picture.Width, picture.Height, Reduced(picture, maxEdge));
+        }
+
+        async Task<(int, int, DecodedPicture)?> DecodeOrNothing()
+        {
+            try { return await Decode(); }
+            // One that waits for something the person has to add would only wait again.
+            catch (UnreadableImageException ex) when (ex is not WaitingPictureException) { return null; }
         }
     }
 

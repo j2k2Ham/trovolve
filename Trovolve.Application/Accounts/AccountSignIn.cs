@@ -126,12 +126,12 @@ public sealed class AccountSignIn
     internal string? Mark => Current()?.Mark;
 
     /// <summary>
-    /// This device was signed out from another, as learned while asking for the plan or the devices, and the person has not
-    /// been told of it yet.
+    /// This device was signed out elsewhere, as learned while asking for the plan or the devices, and the person has not been
+    /// told of it yet: it was removed on another device, the password was changed, or the account was deleted.
     /// </summary>
     public bool EndedElsewhere { get; private set; }
 
-    /// <summary>The person has been told that this device was signed out from another.</summary>
+    /// <summary>The person has been told that this device was signed out elsewhere.</summary>
     public void EndingTold() => EndedElsewhere = false;
 
     /// <summary>The account as its server has it; null when this device is signed in to none, or learns now that it no longer is.</summary>

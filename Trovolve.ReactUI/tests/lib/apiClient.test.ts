@@ -1209,7 +1209,16 @@ describe('the account', () => {
     expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/account`);
   });
 
-  it('tells the service that the person knows this device was signed out from another', async () => {
+  it('has the account looked at, and the plan asked for again', async () => {
+    const api = await load();
+    answering({ available: true, email: null, endedElsewhere: true });
+    await api.checkAccount();
+    expect(lastRequest()).toMatchObject({ url: `${API}/account/check`, init: { method: 'POST' } });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/account`, { available: true, email: null, endedElsewhere: true }, { revalidate: false });
+    expect(swr.mutate).toHaveBeenLastCalledWith(`${API}/plan`);
+  });
+
+  it('tells the service that the person knows this device was signed out elsewhere', async () => {
     const api = await load();
     answering({ available: true, email: null });
     await api.accountEndingTold();

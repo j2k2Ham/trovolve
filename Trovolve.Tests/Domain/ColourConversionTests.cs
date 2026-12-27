@@ -234,4 +234,18 @@ public class ColourConversionTests
             ColourConversion.From(damaged)?.TryConvert(picture, to);
         }
     }
+
+    [Test]
+    public async Task A_Heic_Naming_Display_P3_Is_Converted_Only_Where_The_System_Took_It_For_Standard_Colours()
+    {
+        byte[] named = new TestHeif { Boxes = [TestHeif.Nclx(12, 1, 6)] }.Write();
+        await Assert.That(ColourConversion.LeftBySystem(named, takenForStandard: true)).IsSameReferenceAs(ColourConversion.DisplayP3);
+        // Converted already: once more would be once too often.
+        await Assert.That(ColourConversion.LeftBySystem(named, takenForStandard: false)).IsNull();
+        // Standard colours, a profile the system reads for itself, no colours named, and no HEIC at all.
+        await Assert.That(ColourConversion.LeftBySystem(new TestHeif { Boxes = [TestHeif.Nclx(1, 13, 6)] }.Write(), takenForStandard: true)).IsNull();
+        await Assert.That(ColourConversion.LeftBySystem(new TestHeif { Boxes = [TestHeif.Profile([1, 2, 3])] }.Write(), takenForStandard: true)).IsNull();
+        await Assert.That(ColourConversion.LeftBySystem(new TestHeif().Write(), takenForStandard: true)).IsNull();
+        await Assert.That(ColourConversion.LeftBySystem([1, 2, 3], takenForStandard: true)).IsNull();
+    }
 }
