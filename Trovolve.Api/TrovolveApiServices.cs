@@ -79,7 +79,7 @@ public static class TrovolveApiServices
         // Only a phone backs up to locations.
         s.AddSingleton(sp => new LocationEndpoints(sp.GetService<BackupLocations>()));
         // A program without what an account needs has none.
-        s.AddSingleton(sp => new AccountEndpoints(sp.GetService<AccountSignIn>()));
+        s.AddSingleton(sp => new AccountEndpoints(sp.GetService<AccountSignIn>(), sp.GetRequiredService<Subscription>()));
         // Only a phone has Trips.
         s.AddSingleton(sp => new TripEndpoints(sp.GetService<Trips>(), sp.GetService<PhoneBackup>(), sp.GetRequiredService<PhotoDtoMapper>()));
         // A phone sends and a computer receives: each program has the one half.
