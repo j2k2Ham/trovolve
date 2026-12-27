@@ -249,6 +249,7 @@ jobs:
       # measured to Magick.NET's readings.
       - name: Read the stand-in set in the app
         run: |
+          # What the app says of it, a line beginning "stand-in:", goes to its error output on iOS.
           xcrun simctl terminate "$UDID" "$BUNDLE" || true
           if ! out=$(SIMCTL_CHILD_TROVOLVE_STAND_IN_PICTURES="$TROVOLVE_STAND_IN/pictures" xcrun simctl launch --stdout="$PWD/app-stdout-stand-in.txt" --stderr="$PWD/app-stderr-stand-in.txt" "$UDID" "$BUNDLE" 2>&1); then
             echo "::error title=simctl launch::$(printf '%s' "$out" | tail -8 | tr '\n' ' ' | cut -c1-900)"; exit 1
@@ -257,11 +258,11 @@ jobs:
           for i in $(seq 1 1500); do
             [ -f "$readings" ] && break
             # An app that has ended reads no more.
-            kill -0 "${out##*: }" 2>/dev/null || { echo "::error title=Stand-in set::the app ended before it had read the set. $(grep 'stand-in:' app-stdout-stand-in.txt)"; exit 1; }
+            kill -0 "${out##*: }" 2>/dev/null || { echo "::error title=Stand-in set::the app ended before it had read the set. $(grep -h 'stand-in:' app-std*-stand-in.txt | sed 's/.*stand-in: //')"; exit 1; }
             sleep 1
           done
           cp "$readings" stand-in/readings.jsonl
-          echo "::notice title=Stand-in set::$(grep 'stand-in:' app-stdout-stand-in.txt)"
+          echo "::notice title=Stand-in set::$(grep -h 'stand-in:' app-std*-stand-in.txt | sed 's/.*stand-in: //')"
           echo "::notice title=Memory::$(footprint "${out##*: }" 2>/dev/null | grep -i 'phys_footprint_peak' || echo 'not known')"
 
       - name: Hold what the app read to Magick.NET
