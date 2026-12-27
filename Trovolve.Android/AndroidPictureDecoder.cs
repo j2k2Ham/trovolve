@@ -9,7 +9,7 @@ namespace Trovolve.AndroidApp;
 
 /// <summary>
 /// Decodes pictures with Android's own decoder: whole, the right way up, in the colours the decoder finds in them, which
-/// Android then turns to standard ones. Asked for standard colours outright, as it once was, Android 17 leaves an iPhone's
+/// Trovolve then turns to standard ones, or Android where Trovolve does not know them. Asked for standard colours outright, as it once was, Android 17 leaves an iPhone's
 /// as they are, and Android 16 fails on its HDR photos (docs/adr/0003).
 /// </summary>
 public sealed class AndroidPictureDecoder : IPictureDecoder
@@ -36,10 +36,10 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
 
     private DecodedPicture Decode(byte[] picture, PictureFormat format, CancellationToken ct)
     {
-        // Android 11 reads a JPEG's profile a little darker than it is, though its pixels as every later one does. So there the
-        // profile is taken out and Trovolve converts from it, as on Windows. Android 12 and 13 were not measured.
+        // A JPEG's profile is taken out, so that its pixels come as they are, and Trovolve converts from it, as on Windows: Android
+        // takes several times as long to, and Android 11 makes them a little darker.
         ColourConversion? own = null;
-        if (format == PictureFormat.Jpeg && !OperatingSystem.IsAndroidVersionAtLeast(34) && JpegProfile.TakenOut(picture, out var profile) is { } plain
+        if (format == PictureFormat.Jpeg && JpegProfile.TakenOut(picture, out var profile) is { } plain
             && (own = ColourConversion.From(profile!)) is not null) picture = plain;
         using var asked = new AsItIs();
         Bitmap? image = null;
@@ -50,7 +50,14 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
             using (var source = ImageDecoder.CreateSource(file))
                 image = ImageDecoder.DecodeBitmap(source, asked);
             if (asked.TooLarge is var (across, down)) throw new UnreadableImageException($"The picture is {across:N0} × {down:N0} pixels, more than Trovolve reads here.");
-            var rgb = InStandardColours(image, ct);
+            using var colours = image.ColorSpace;
+            using var displayP3 = ColorSpace.Get(ColorSpace.Named.DisplayP3!);
+            var isDisplayP3 = colours?.Equals(displayP3) == true;
+            // Pixels Trovolve can take as they are: four bytes each, none see-through, in colours it knows.
+            var asTheyAre = !image.HasAlpha && Bitmap.Config.Argb8888!.Equals(image.GetConfig()) && (isDisplayP3 || colours?.IsSrgb == true);
+            var rgb = asTheyAre ? AsTheyAre(image) : InStandardColours(image, ct);
+            ct.ThrowIfCancellationRequested();
+            if (asTheyAre && isDisplayP3) ColourConversion.DisplayP3.TryConvert(rgb, rgb);
             own?.TryConvert(rgb, rgb);
             if (format == PictureFormat.Heic) ColourConversion.LeftBySystem(picture, asked.TakenForStandard)?.TryConvert(rgb, rgb);
             return new DecodedPicture(image.Width, image.Height, rgb);
@@ -64,6 +71,13 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
             image?.Recycle();
             image?.Dispose();
         }
+    }
+
+    private static byte[] AsTheyAre(Bitmap image)
+    {
+        var rgb = new byte[image.Width * image.Height * 3];
+        Copy(image, image.Height, rgb);
+        return rgb;
     }
 
     // The picture's pixels in standard colours, three bytes each, row by row: Android converts them as it draws them.
