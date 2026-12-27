@@ -140,9 +140,9 @@ public class LastingCheckTests
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
     }
 
-    // How far apart a HEIC and its twin, which names the same colours without a profile, may read. Converted twice, or not at
-    // all, a colourful one reads several times as far from its original.
-    private const double TwinLimit = 0.05;
+    // How far apart a HEIC and its twin, which names the same colours without a profile, may read. They read at most 0.04 apart
+    // from Android 14 and 0.24 on 11, which misreads every HEIC (issue 184); one whose colours are left as they are, up to 4.
+    private const double TwinLimit = 0.3;
 
     [Test]
     public async Task The_Android_App_Finds_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
