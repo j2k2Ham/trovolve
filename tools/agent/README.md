@@ -33,10 +33,27 @@ To work one ticket alone and stop: `sh tools/agent/start-mac.sh decoders --only 
 node tools/agent/agent.mjs notices
 ```
 
-It is a small Claude session with Remote Control on, the only kind that can reach the Claude app. It costs nothing while it waits. You are told only of what waits on you: a stuck ticket with its question, work only you can do, and an agent that has stopped. Try it with `node tools/agent/agent.mjs ping`, then leave that window alone: nothing is pushed while you are typing in it. Notices wait while it is closed, and the ticket always says the same.
+It is a small Claude session with Remote Control on, the only kind that can reach the Claude app. It costs nothing while it waits. You are told only of what waits on you: a question, a stuck ticket, work only you can do, and an agent that has stopped. Try it with `node tools/agent/agent.mjs ping`, then leave that window alone: nothing is pushed while you are typing in it. Notices wait while it is closed, and the ticket always says the same.
+
+## Answering from your phone
+
+When a ticket needs you, the agent writes on it what to do or decide, tells your phone, and puts the ticket aside with its session, folder and branch. It works other tickets meanwhile. Once you have answered it goes on in the same session, before starting anything new: within 2 minutes when it has nothing else to do, otherwise when the ticket it is on is finished.
+
+Answer in whichever way suits. All of them end as a comment of yours on the ticket, which is the only thing an agent believes.
+
+- **In the session that sent the notice**, "Trovolve notices" in the Claude app: say the answer.
+- **In a new session on your own computer:** keep `claude remote-control` running in this folder there, then in the Claude app open Code, pick the computer and the folder, and say "answer the ticket agent on #202: the client is made".
+- **In a new cloud session** on this repository: say the same. It works if GitHub knows that session as you; if not, it says so and changes nothing.
+- **In GitHub's app:** write a comment on the ticket.
+
+"What is waiting on me?" in either new session lists the questions. Tickets are public, so never send a key or password: put it in a file on the computer, and say that it is there.
+
+## Every command
 
 | Command | What it does |
 |---|---|
+| `node tools/agent/agent.mjs questions` | Lists the tickets waiting for you, with what each asks. |
+| `node tools/agent/agent.mjs answer 202 "Done."` | Writes your answer on the ticket. |
 | `node tools/agent/agent.mjs check decoders` | Says what is in the way and what would be worked next. Changes nothing on GitHub. |
 | `node tools/agent/agent.mjs status decoders` | Says which tickets it is on. |
 | `node tools/agent/agent.mjs stop decoders` | Stops it once those tickets are finished. |
@@ -49,9 +66,11 @@ Sessions run at high effort (`effort` in `shared.json`).
 
 ## Which tickets it takes
 
-A ticket is started when it is a sub-issue of the agent's parent, was written by the owner, has the label `ready-for-agent`, and everything it is blocked by is closed or `agent: merged`.
+A ticket is started when it is a sub-issue of the agent's parent, was written by the owner, has the label `ready-for-agent` or `waits: jamie`, and everything it is blocked by is closed or `agent: merged`.
 
 It takes one at a time. A second runs beside it only when Claude, having read the code, finds that neither touches what the other does; both are then merged before anything new starts. The two agents share that limit of two on one computer.
+
+A ticket labelled `waits: jamie` has work only you can do. The agent does the rest and asks for your part. Where its work is in `main` already (`agent: merged`), it goes back to the ticket when you write on it.
 
 ## What it leaves on a ticket
 
@@ -61,8 +80,9 @@ A comment with what was done, the decisions made, what you should confirm, and w
 |---|---|
 | `needs: windows` | Waits for the Windows PC |
 | `needs: jamie` | Has questions for you |
-| `waits: jamie` | Has work only you can do; stays open until you close it |
+| `waits: jamie` | Has work only you can do; stays open until that is done |
 | `agent: merged` | Its work is in `main`, and it is open only for the rest |
+| `agent: asking` | Waits for your answer, and then goes on where it was |
 | `agent: stuck` | The agent stopped on it, and says why. Answer in a comment to have it tried again |
 
 ## Cleaning up
