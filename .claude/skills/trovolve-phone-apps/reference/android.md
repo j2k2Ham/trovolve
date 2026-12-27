@@ -56,5 +56,6 @@
 - The app adds the samples to `DCIM/Camera` as its own, then runs the check.
 - Runs the account's stand-in servers (`node e2e/accounts-server.mjs`) on the machine, reached from the emulator through `adb reverse`.
 - Waits for `/sdcard/Android/data/com.lostcreekforge.trovolve/files/self-check.json` to say `"finished":true`.
+- `adb install -g` gives the app every permission its manifest names, so the self-check says nothing of whether the app asks for them. Android 17's local network (`ACCESS_LOCAL_NETWORK`) is one it does not ask for yet (issue 209).
 - Then the lasting check (`StandInCheck`, started with the extra `standin` naming a folder of the emulator's): the app waits until a known HEIC decodes, reads the stand-in set and writes `stand-in-readings.jsonl` beside its report, and the tests on the machine hold it to Magick.NET (`The_Android_App_Finds_…`, which writes `score-android.md`). HEIC is only reported until issue 184; TIFF, which no Android reads, has to stay unread.
 - The emulator step runs one line at a time, so what it does is written out as `self-check.sh` first.

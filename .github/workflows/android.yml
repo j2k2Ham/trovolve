@@ -163,7 +163,14 @@ jobs:
           set -u
           apk=$(find Trovolve.Android/bin/Release -name '*-Signed.apk' | head -1)
           echo "::notice title=App::${apk:-none built} ($(du -h "$apk" | cut -f1))"
-          # -g allows at once what the app asks to see: the photos and videos, and where they were taken.
+          # Where what the app writes is found. Android 11 closes an app's folder to adb, but not to root on the disk beneath.
+          storage=/sdcard
+          if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 30 ]; then
+            adb root; sleep 3; adb wait-for-device
+            storage=/data/media/0
+          fi
+          # -g allows at once what the app asks to see: the photos and videos, where they were taken, and
+          # on Android 17 the local network, which the app itself does not ask for yet (issue 209).
           if ! out=$(adb install -r -g "$apk" 2>&1); then
             echo "::error title=adb install::$(printf '%s' "$out" | tail -8 | tr '\n' ' ' | cut -c1-900)"; exit 1
           fi
@@ -178,7 +185,7 @@ jobs:
           fi
           echo "::notice title=Started::$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-400)"
           # The app rewrites its report after every step, and marks it finished at the end.
-          report="/sdcard/Android/data/$PACKAGE/files/self-check.json"
+          report="$storage/Android/data/$PACKAGE/files/self-check.json"
           for i in $(seq 1 600); do
             adb shell cat "$report" 2>/dev/null | grep -q '"finished":true' && break
             # The app ending on its own leaves nothing to wait for.
@@ -197,7 +204,7 @@ jobs:
           fi
           adb logcat -c
           adb shell am start -W -n "$PACKAGE/$PACKAGE.MainActivity" --es standin /data/local/tmp/stand-in
-          readings="/sdcard/Android/data/$PACKAGE/files/stand-in-readings.jsonl"
+          readings="$storage/Android/data/$PACKAGE/files/stand-in-readings.jsonl"
           for i in $(seq 1 2400); do
             adb shell ls "$readings" >/dev/null 2>&1 && break
             adb shell pidof "$PACKAGE" >/dev/null 2>&1 || { [ "$i" -gt 20 ] && break; }
