@@ -47,22 +47,52 @@ public static class Pixels
     public static byte[] Resize(ReadOnlySpan<byte> rgb, int width, int height, int toWidth, int toHeight, bool fast)
     {
         if (width == toWidth && height == toHeight) return rgb.ToArray();
+        var resized = new byte[toHeight * toWidth * 3];
+        ResizeRows(rgb, width, height, Spans(width, toWidth), Spans(height, toHeight), 0, resized, fast);
+        return resized;
+    }
+
+    /// <summary>The same for a whole picture, shared out over the processor's cores: the same bytes, sooner.</summary>
+    /// <param name="rgb">The pixels, three bytes each, row by row.</param>
+    /// <param name="width">Its width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="toWidth">The width wanted.</param>
+    /// <param name="toHeight">The height wanted.</param>
+    /// <param name="ct">Stops it part way.</param>
+    public static byte[] Resize(byte[] rgb, int width, int height, int toWidth, int toHeight, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (width == toWidth && height == toHeight) return [.. rgb];
         var across = Spans(width, toWidth);
         var down = Spans(height, toHeight);
+        var resized = new byte[toHeight * toWidth * 3];
+        Parallel.For(0, (toHeight + RowsAShare - 1) / RowsAShare, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct }, share =>
+        {
+            int first = share * RowsAShare, rows = Math.Min(RowsAShare, toHeight - first);
+            ResizeRows(rgb, width, height, across, down, first, resized.AsSpan(first * toWidth * 3, rows * toWidth * 3), Vector128.IsHardwareAccelerated);
+        });
+        return resized;
+    }
 
+    // How many rows of the new size a core makes at a time.
+    private const int RowsAShare = 32;
+
+    // As many rows of the new size as there is room for, from the one named on.
+    private static void ResizeRows(ReadOnlySpan<byte> rgb, int width, int height, (int First, float[] Weights)[] across, (int First, float[] Weights)[] down,
+        int firstRow, Span<byte> resized, bool fast)
+    {
         // The rows are narrowed a few at a time as they are needed, and each added to the rows of the new size it falls in.
         // Those last narrowed are kept, as a row can fall in two of the new size, or in many when the picture grows.
         // Every row has room for one number more, as the fast way takes a pixel with the number after it.
-        int rowLength = width * 3, newLength = toWidth * 3;
+        int rowLength = width * 3, newLength = across.Length * 3;
         var narrowed = new float[RowsAtOnce * (newLength + 1)];
         var floats = new float[fast ? RowsAtOnce * (rowLength + 1) : 0];
         var sums = new float[newLength];
-        var resized = new byte[toHeight * newLength];
         int held = 0, rows = 0;
-        for (var y = 0; y < toHeight; y++)
+        for (var y = 0; y < resized.Length / newLength; y++)
         {
             Array.Clear(sums);
-            var (first, weights) = down[y];
+            var (first, weights) = down[firstRow + y];
             for (var k = 0; k < weights.Length; k++)
             {
                 if (first + k >= held + rows)
@@ -79,7 +109,6 @@ public static class Pixels
             }
             for (var x = 0; x < newLength; x++) resized[y * newLength + x] = (byte)Math.Clamp(MathF.Round(sums[x]), 0, 255);
         }
-        return resized;
     }
 
     // How many rows are narrowed at once: NarrowFourRows works on them side by side, and never waits for one sum to begin the next.

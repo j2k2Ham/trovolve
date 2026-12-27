@@ -75,6 +75,8 @@ public class PictureCodingTests
             await Assert.That(fast.AsSpan().SequenceEqual(plain)).IsTrue();
             // What the program itself asks for is the same, whichever this computer can do.
             await Assert.That(Pixels.Resize(picture, width, height, toWidth, toHeight).AsSpan().SequenceEqual(plain)).IsTrue();
+            // Nor does sharing it out over the cores change a byte.
+            await Assert.That(Pixels.Resize(picture, width, height, toWidth, toHeight, CancellationToken.None).AsSpan().SequenceEqual(plain)).IsTrue();
         }
     }
 

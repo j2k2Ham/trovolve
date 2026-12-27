@@ -79,7 +79,8 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
     private static byte[] AsTheyAre(Bitmap image, CancellationToken ct)
     {
         int width = image.Width, height = image.Height, stride = image.RowBytes;
-        var rgb = new byte[width * height * 3];
+        // Every byte of it is written, so none is cleared first.
+        var rgb = GC.AllocateUninitializedArray<byte>(width * height * 3);
         var from = image.LockPixels();
         try
         {
