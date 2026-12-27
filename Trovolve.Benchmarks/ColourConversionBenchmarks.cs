@@ -40,4 +40,8 @@ public class ColourConversionBenchmarks
     /// <summary>Reads the profile and converts the picture, as each picture brings a profile of its own.</summary>
     [Benchmark]
     public bool Convert() => ColourConversion.From(_profile)!.TryConvert(_picture, _converted);
+
+    /// <summary>The same on every core, where the picture is, as a phone does it.</summary>
+    [Benchmark]
+    public bool ConvertOnEveryCore() => ColourConversion.From(_profile)!.TryConvert(_converted, CancellationToken.None);
 }

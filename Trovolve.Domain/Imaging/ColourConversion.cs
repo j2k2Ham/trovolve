@@ -19,7 +19,8 @@ public sealed class ColourConversion
     // How many levels apart white and black are at least, in a profile that is not damaged: a faded print's are further.
     private const int LeastRange = 64;
 
-    private readonly bool _isGrey;
+    /// <summary>Whether the profile is of a grey picture, and so says nothing of colours.</summary>
+    public bool IsGrey { get; }
     private readonly ToneCurve[] _curves = [];
     private readonly Vector128<float>[] _primaries = [];
     private readonly ColourTable? _table;
@@ -40,13 +41,13 @@ public sealed class ColourConversion
 
     private ColourConversion(ColourProfile profile)
     {
-        _isGrey = profile.IsGrey;
+        IsGrey = profile.IsGrey;
         // A profile may have both; its tables say more, and every other reader takes them first.
         if (profile.Has("A2B0"))
         {
             _table = new ColourTable(profile);
         }
-        else if (_isGrey)
+        else if (IsGrey)
         {
             var curve = profile.Curve(profile.Find("kTRC"), out _);
             _curves = [profile.IsLab ? ToneCurve.Lightness(curve) : curve];
@@ -89,7 +90,7 @@ public sealed class ColourConversion
     /// it takes the numbers for standard ones, and they are Display P3's.
     /// </summary>
     /// <param name="heic">The whole file.</param>
-    /// <param name="takenForStandard">Whether the system took the file's colours for standard ones. Where it did not, it has converted them itself.</param>
+    /// <param name="takenForStandard">Whether the system took the file's colours for standard ones. Where it did not, they are converted from what it says they are.</param>
     /// <returns>Nothing when there is nothing left to do, or the file says too little here to know.</returns>
     public static ColourConversion? LeftBySystem(byte[] heic, bool takenForStandard)
     {
@@ -118,6 +119,7 @@ public sealed class ColourConversion
     /// <returns>False, with nothing changed, when the profile is of a grey picture and this one has colours.</returns>
     public bool TryConvert(byte[] rgb, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (!Suits(rgb)) return false;
         var convert = Prepared();
         Parallel.For(0, (rgb.Length + Share - 1) / Share, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct }, share =>
@@ -133,7 +135,7 @@ public sealed class ColourConversion
 
     private bool Suits(ReadOnlySpan<byte> rgb)
     {
-        if (_isGrey)
+        if (IsGrey)
             for (var i = 0; i < rgb.Length; i += 3)
                 if (rgb[i] != rgb[i + 1] || rgb[i] != rgb[i + 2]) return false;
         return true;
@@ -156,7 +158,7 @@ public sealed class ColourConversion
                     Write(Standard(_table.At(reds[from[i]], greens[from[i + 1]], blues[from[i + 2]])), to.Slice(i, 3));
             };
         }
-        if (_isGrey)
+        if (IsGrey)
         {
             var grey = Light(0);
             return (from, to) =>

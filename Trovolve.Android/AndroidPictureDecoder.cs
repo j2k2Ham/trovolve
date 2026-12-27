@@ -14,8 +14,12 @@ namespace Trovolve.AndroidApp;
 /// </summary>
 public sealed class AndroidPictureDecoder : IPictureDecoder
 {
-    // Not the name used while Android reduced pictures as it decoded them: those are read again.
-    private const string Main = "Android, whole pictures";
+    // Not a name used while Android reduced pictures as it decoded them, or converted their colours: those are read again.
+    private const string Main = "Android, Trovolve's colours";
+
+    // Android's own, one of each for the whole app, which every picture being decoded shares: never let go of.
+    private static readonly ColorSpace DisplayP3 = ColorSpace.Get(ColorSpace.Named.DisplayP3!)!;
+    private static readonly ColorSpace Standard = ColorSpace.Get(ColorSpace.Named.Srgb!)!;
 
     // How many rows are copied at a time, by each core; and turned to standard colours by Android, as a second whole picture
     // would take half as much memory again.
@@ -40,8 +44,7 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
         // A JPEG's profile is taken out, so that its pixels come as they are, and Trovolve converts from it, as on Windows: Android
         // takes several times as long to, and Android 11 makes them a little darker.
         ColourConversion? own = null;
-        if (format == PictureFormat.Jpeg && JpegProfile.TakenOut(picture, out var profile) is { } plain
-            && (own = ColourConversion.From(profile!)) is not null) picture = plain;
+        if (format == PictureFormat.Jpeg) picture = JpegProfile.TakenOut(picture, out own) ?? picture;
         using var asked = new AsItIs();
         Bitmap? image = null;
         try
@@ -51,9 +54,8 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
             using (var source = ImageDecoder.CreateSource(file))
                 image = ImageDecoder.DecodeBitmap(source, asked);
             if (asked.TooLarge is var (across, down)) throw new UnreadableImageException($"The picture is {across:N0} × {down:N0} pixels, more than Trovolve reads here.");
-            using var colours = image.ColorSpace;
-            using var displayP3 = ColorSpace.Get(ColorSpace.Named.DisplayP3!);
-            var isDisplayP3 = colours?.Equals(displayP3) == true;
+            var colours = image.ColorSpace;
+            var isDisplayP3 = colours?.Equals(DisplayP3) == true;
             // Pixels Trovolve can take as they are: four bytes each, none see-through, in colours it knows.
             var asTheyAre = !image.HasAlpha && Bitmap.Config.Argb8888!.Equals(image.GetConfig()) && (isDisplayP3 || colours?.IsSrgb == true);
             var rgb = asTheyAre ? AsTheyAre(image, ct) : InStandardColours(image, ct);
@@ -96,8 +98,7 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
     {
         int width = image.Width, height = image.Height;
         var rgb = new byte[width * height * 3];
-        using var standard = ColorSpace.Get(ColorSpace.Named.Srgb!)!;
-        using var part = Bitmap.CreateBitmap(width, Math.Min(Rows, height), Bitmap.Config.Argb8888!, image.HasAlpha, standard)!;
+        using var part = Bitmap.CreateBitmap(width, Math.Min(Rows, height), Bitmap.Config.Argb8888!, image.HasAlpha, Standard)!;
         try
         {
             using var canvas = new Canvas(part);
@@ -125,7 +126,8 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
                 (rgb[to], rgb[to + 1], rgb[to + 2]) = ((byte)(pixels[i] >> 16), (byte)(pixels[i] >> 8), (byte)pixels[i]);
             return;
         }
-        try { CopyRows(part.LockPixels(), part.RowBytes, width, rows, rgb); }
+        var from = part.LockPixels();
+        try { CopyRows(from, part.RowBytes, width, rows, rgb); }
         finally { part.UnlockPixels(); }
     }
 

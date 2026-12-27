@@ -157,10 +157,10 @@ public class LastingCheckTests
         var pictures = Held(set);
         var others = pictures.Where(p => p.Format is not (PictureFormat.Heic or PictureFormat.Tiff)).ToList();
         await Assert.That(others.Select(p => p.File).Where(f => !readings.ContainsKey(f) && !unread.ContainsKey(f))).IsEmpty();
-        var score = DecoderScore.Of("The Android app in an emulator, but for HEIC and TIFF", others, readings, unread, systemConvertsTables: true);
+        var score = DecoderScore.Of("The Android app in an emulator, but for HEIC and TIFF", others, readings, unread);
         // With HEIC, only reported: what is still to be mended there.
         var all = DecoderScore.Of("The Android app in an emulator, HEIC among them, which is held to nothing yet",
-            [.. pictures.Where(p => p.Format != PictureFormat.Tiff)], readings, unread, systemConvertsTables: true, hdrItsOwnWay: true);
+            [.. pictures.Where(p => p.Format != PictureFormat.Tiff)], readings, unread, hdrItsOwnWay: true);
         await File.WriteAllTextAsync(Path.Combine(folder, "score-android.md"), $"{score.Report}\n{all.Report}", ct);
         Console.WriteLine(score.Report);
 
