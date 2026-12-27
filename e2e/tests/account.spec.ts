@@ -234,13 +234,23 @@ test.describe('the account, in Settings on a computer', () => {
     for (const log of readdirSync(logs)) expect(readFileSync(join(logs, log), 'utf8')).not.toMatch(/@example\.com|session_challenge|verifier/);
   });
 
+  test('deleted on another device, it says so as the person comes back to Trovolve', async ({ page, servers }) => {
+    await page.goto('/');
+    await signIn(page);
+    // The service has just asked, so it asks again only after its ten seconds.
+    await page.waitForTimeout(10_500);
+    servers.devices.clear();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(message(page, 'This computer was signed out of your account. The account was deleted, its password was changed, or this computer was removed on another device.')).toBeVisible();
+  });
+
   test('signed out from another device, it says so when Settings is opened', async ({ page, servers }) => {
     await page.goto('/');
     await signIn(page);
     servers.devices.clear();
     await page.reload();
     const window = await settings(page);
-    await expect(message(page, 'This computer was signed out of your account from another device.')).toBeVisible();
+    await expect(message(page, 'This computer was signed out of your account. The account was deleted, its password was changed, or this computer was removed on another device.')).toBeVisible();
     await expect(window.getByLabel('Email address')).toBeVisible();
   });
 

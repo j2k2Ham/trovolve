@@ -17,7 +17,7 @@ const store = vi.hoisted(() => {
   return { at, listeners, subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); } };
 });
 const api = vi.hoisted(() => ({
-  useAccount: vi.fn(), useAccountDevices: vi.fn(), refreshAccount: vi.fn(), accountEndingTold: vi.fn(), sendAccountCode: vi.fn(), signInToAccount: vi.fn(),
+  useAccount: vi.fn(), useAccountDevices: vi.fn(), refreshAccount: vi.fn(), accountEndingTold: vi.fn(), checkAccount: vi.fn(), sendAccountCode: vi.fn(), signInToAccount: vi.fn(),
   sendPasswordCode: vi.fn(), signInWithPassword: vi.fn(), setAccountPassword: vi.fn(),
   startBrowserSignIn: vi.fn(), cancelBrowserSignIn: vi.fn(), signedInByBrowser: vi.fn(), useBrowserSignIn: vi.fn(),
   connectInBrowser: vi.fn(), connectedByBrowser: vi.fn(),
@@ -421,7 +421,7 @@ describe('Account in Settings', () => {
     expect(button('Email me a code')).toBeInTheDocument();
   });
 
-  it('says once that this device was signed out from another, wherever the person is', async () => {
+  it('says once that this device was signed out elsewhere, wherever the person is', async () => {
     const Page = () => { useAccountEnding('computer', notify); return null; };
     const endedIs = (endedElsewhere?: boolean) => act(() => { store.at.account = { available: true, email: null, endedElsewhere }; store.listeners.forEach(l => l()); });
     endedIs();
@@ -429,12 +429,36 @@ describe('Account in Settings', () => {
     render(<StrictMode><Page /></StrictMode>);
     expect(notify).not.toHaveBeenCalled();
     endedIs(true);
-    expect(notify).toHaveBeenCalledExactlyOnceWith('This computer was signed out of your account from another device.', 'ok');
+    expect(notify).toHaveBeenCalledExactlyOnceWith('This computer was signed out of your account. The account was deleted, its password was changed, or this computer was removed on another device.', 'ok');
     await waitFor(() => expect(notify).toHaveBeenLastCalledWith('Out of reach.', 'error'));
     endedIs();
     endedIs(true);
-    expect(notify).toHaveBeenLastCalledWith('This computer was signed out of your account from another device.', 'ok');
+    expect(notify).toHaveBeenLastCalledWith('This computer was signed out of your account. The account was deleted, its password was changed, or this computer was removed on another device.', 'ok');
     expect(api.accountEndingTold).toHaveBeenCalledTimes(2);
+  });
+
+  it('has the account looked at as the person comes back to Trovolve, only while signed in, and says nothing when it fails', async () => {
+    const Page = () => { useAccountEnding('iPhone', notify); return null; };
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    api.checkAccount.mockRejectedValueOnce(new Error('Out of reach.')).mockResolvedValue(undefined);
+    const page = render(<Page />);
+    const back = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); };
+    await back();
+    expect(api.checkAccount).not.toHaveBeenCalled();
+    act(() => accountIs('jo@example.com'));
+    await back();
+    expect(api.checkAccount).toHaveBeenCalledOnce();
+    seen.mockReturnValue('hidden');
+    await back();
+    expect(api.checkAccount).toHaveBeenCalledOnce();
+    seen.mockReturnValue('visible');
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    expect(api.checkAccount).toHaveBeenCalledTimes(2);
+    page.unmount();
+    await back();
+    expect(api.checkAccount).toHaveBeenCalledTimes(2);
+    expect(notify).not.toHaveBeenCalled();
+    seen.mockRestore();
   });
 
   it('says it once when the page opens to it, though React runs an effect twice in development', () => {
@@ -442,7 +466,7 @@ describe('Account in Settings', () => {
     act(() => { store.at.account = { available: true, email: null, endedElsewhere: true }; });
     api.accountEndingTold.mockResolvedValue(undefined);
     render(<StrictMode><Page /></StrictMode>);
-    expect(notify).toHaveBeenCalledExactlyOnceWith('This iPhone was signed out of your account from another device.', 'ok');
+    expect(notify).toHaveBeenCalledExactlyOnceWith('This iPhone was signed out of your account. The account was deleted, its password was changed, or this iPhone was removed on another device.', 'ok');
   });
 
   it.each([

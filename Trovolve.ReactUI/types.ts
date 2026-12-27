@@ -1101,7 +1101,7 @@ export interface AccountDto {
   available: boolean;
   /** The email this device is signed in with; null when it is not. */
   email: string | null;
-  /** This device was signed out from another, and the person has not been told of it yet. */
+  /** This device was signed out elsewhere, and the person has not been told of it yet. */
   endedElsewhere?: boolean;
   /** The phones and tablets the account is signed in on already, while the person must choose one to sign out before this device is signed in. */
   full?: AccountDeviceDto[];

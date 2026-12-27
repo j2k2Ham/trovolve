@@ -129,6 +129,14 @@ public sealed class AccountEndpointsTests
     }
 
     [Test]
+    public async Task Coming_Back_To_Trovolve_Finds_Out_That_This_Device_Was_Signed_Out(CancellationToken ct)
+    {
+        await PostAsync("account/sign-in", ct, new { email = "jo@example.com", code = "123456" });
+        _server.Devices.Clear();
+        await Assert.That((await PostAsync("account/check", ct)).Text()).IsEqualTo("""{"available":true,"email":null,"endedElsewhere":true}""");
+    }
+
+    [Test]
     public async Task What_Went_Wrong_Is_Said_In_Words_And_Nothing_Typed_Is_Not_An_Address(CancellationToken ct)
     {
         foreach (var address in new[] { "account/code", "account/sign-in", "account/password/code", "account/password/sign-in", "account/password/set" })

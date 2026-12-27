@@ -66,6 +66,25 @@ public class AccountPlanTests
     }
 
     [Test]
+    public async Task Coming_Back_Asks_The_Account_Unless_It_Answered_A_Moment_Ago(CancellationToken ct)
+    {
+        // Signed in to none, or in a build with no accounts, there is nothing to ask.
+        await _phone.CheckAccountAsync(ct);
+        await TestPlans.Subscription(new PlanParts()).CheckAccountAsync(ct);
+        await Assert.That(_server.Asked.Count).IsEqualTo(0);
+
+        await SignInAsync(ct);
+        var before = Asked("opens");
+        await _phone.CheckAccountAsync(ct);
+        await _phone.CheckAccountAsync(ct);
+        await Assert.That(Asked("opens")).IsEqualTo(before + 1);
+        _clock.Now += TimeSpan.FromSeconds(10);
+        _server.Devices.Clear();
+        await _phone.CheckAccountAsync(ct);
+        await Assert.That((Asked("opens"), _account.EndedElsewhere, _account.Email)).IsEqualTo((before + 2, true, null));
+    }
+
+    [Test]
     [Arguments(StoreAnswer.Cancelled, PlanPurchase.Cancelled)]
     [Arguments(StoreAnswer.Pending, PlanPurchase.Pending)]
     public async Task A_Purchase_Not_Made_Links_Nothing(StoreAnswer answer, PlanPurchase ended, CancellationToken ct)
