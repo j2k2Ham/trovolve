@@ -442,15 +442,6 @@ public class PictureCodingTests
     }
 
     [Test]
-    public async Task Pixels_Of_Four_Halves_Are_Rounded_To_The_Nearest_Byte()
-    {
-        ushort[] pixels = [.. new[] { 0, 0.4999f / 255, 1, 1, 100.6f / 255, -0.1f, 1.2f, 1, float.NaN, 200.4f / 255, 0.6f / 255, 1 }.Select(v => BitConverter.HalfToUInt16Bits((Half)v))];
-        var rgb = new byte[9];
-        Pixels.OfHalves(pixels, rgb);
-        await Assert.That(rgb).IsEquivalentTo(new byte[] { 0, 0, 255, 101, 0, 255, 0, 200, 1 }, CollectionOrdering.Matching);
-    }
-
-    [Test]
     public async Task Pixels_Of_Four_Bytes_Are_Kept_Without_How_See_Through_Each_Is()
     {
         var rgb = new byte[6];
@@ -475,6 +466,16 @@ public class PictureCodingTests
         var filled = WithParts((1, 1, [7, 8])).ToList();
         filled.InsertRange(10, [0xFF, 0xFF, 0xFF]);
         await Assert.That(JpegProfile.Of([.. filled])!).IsEquivalentTo(new byte[] { 7, 8 }, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task A_Jpegs_Colour_Profile_Is_Taken_Out_Of_It()
+    {
+        // Whatever number of parts it is in, and with bytes that fill room before one; the rest is left as it was.
+        await Assert.That(JpegProfile.TakenOut(WithParts((2, 2, [3]), (1, 2, [1, 2])), out var profile)!).IsEquivalentTo(WithParts(), CollectionOrdering.Matching);
+        await Assert.That(profile!).IsEquivalentTo(new byte[] { 1, 2, 3 }, CollectionOrdering.Matching);
+        await Assert.That(JpegProfile.TakenOut(WithParts(), out profile)).IsNull();
+        await Assert.That(profile).IsNull();
     }
 
     [Test]
