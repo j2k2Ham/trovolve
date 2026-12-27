@@ -29,14 +29,17 @@ export interface PictureOptions {
 }
 
 // A picture of bands and blocks drawn from its seed: a different seed draws a different picture, and brighter one
-// the same picture brighter.
+// the same picture brighter. The blocks are not of one size: in four equal ones across or down, a quarter of what the
+// perceptual hash looks at comes to nothing, so the decoder's rounding alone set those bits, and two shots of one scene
+// could be too far apart to be compared (14 bits on Windows, where 8 are allowed). No real photo is so even.
 function pixels(width: number, height: number, seed: number, brighter: number): Buffer {
   const data = Buffer.alloc(width * height * 4);
   const random = (n: number) => { const x = Math.sin(n * 12.9898 + seed * 78.233) * 43758.5453; return x - Math.floor(x); };
   const blocks = Array.from({ length: 16 }, (_, i) => [random(i * 3) * 255, random(i * 3 + 1) * 255, random(i * 3 + 2) * 255]);
+  const blockAt = (part: number) => [0.21, 0.46, 0.72].filter(edge => part >= edge).length;
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
-      const block = blocks[Math.floor((x / width) * 4) + Math.floor((y / height) * 4) * 4];
+      const block = blocks[blockAt(x / width) + blockAt(y / height) * 4];
       const at = (y * width + x) * 4;
       for (let c = 0; c < 3; c++) data[at + c] = Math.max(0, Math.min(255, Math.round(block[c] * 0.7 + ((x + y * c) % 64) + brighter)));
       data[at + 3] = 255;

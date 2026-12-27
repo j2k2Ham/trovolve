@@ -508,7 +508,8 @@ public sealed class TransferTests : IDisposable
         finally { phone.Stop(); }
     }
 
-    [Test]
+    // By itself: its minute lasts two seconds, and a machine busy with the other tests can keep either end quiet for longer.
+    [Test, NotInParallel]
     public async Task A_Picture_Fetched_From_The_Cloud_For_Longer_Than_A_Silence_Still_Arrives(CancellationToken ct)
     {
         var phone = Sending(HurriedClock.Minute);

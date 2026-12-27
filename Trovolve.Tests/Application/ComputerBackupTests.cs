@@ -203,6 +203,41 @@ public sealed class ComputerBackupTests : IDisposable
     }
 
     [Test]
+    public async Task A_Backup_Begun_Again_Before_The_Computer_Noticed_The_Last_One_End_Is_Not_Ended_With_It(CancellationToken ct)
+    {
+        byte[] picture = [1, 2, 3];
+        var (before, first, line) = await ConnectedAsync(ct);
+        await BegunAsync(first, "A.JPG");
+        // Paused and resumed: the phone's new connection is served before the old one is known to have gone.
+        var (serving, phone, _) = await ConnectedAsync(ct);
+        await BegunAsync(phone, "A.JPG", "B.JPG");
+        line.Dispose();
+        await Assert.ThrowsAsync(() => before);
+
+        await Assert.That(_backup.Arriving(_phone.Id)?.Total).IsEqualTo(2);
+        await SendFileAsync(phone, "A.JPG", picture);
+        await phone.ReceiveAsync(ct, "got");
+        await Assert.That(_backup.Arriving(_phone.Id)).IsNotNull();
+        // The same picture under another name: the computer holds it by now, and is told so by its bytes alone.
+        await SendFileAsync(phone, "B.JPG", picture);
+        await phone.ReceiveAsync(ct, "got");
+        await phone.ReceiveAsync(ct, "done");
+        await phone.SendAsync(new JsonObject { ["t"] = "bye" }, ct);
+        await serving;
+        await Assert.That(_backup.Arriving(_phone.Id)).IsNull();
+        await Assert.That(Directory.GetFiles(Backups, "*", new EnumerationOptions { AttributesToSkip = 0 }).Select(f => Path.GetFileName(f))).IsEquivalentTo(["A.JPG"]);
+
+        // As far as the computer waiting for the first file.
+        async Task BegunAsync(SecureChannel from, params string[] names)
+        {
+            await from.SendAsync(new JsonObject { ["t"] = "backup" }, ct);
+            await HeldAsync(from);
+            await from.SendAsync(new JsonObject { ["t"] = "offer", ["files"] = new JsonArray([.. names.Select(n => (JsonNode)File(n, n, picture, sayChecksum: false))]) }, ct);
+            while (_backup.Arriving(_phone.Id)?.Total != names.Length) await Task.Delay(5, ct);
+        }
+    }
+
+    [Test]
     public async Task A_File_That_Could_Not_Be_Made_Stops_The_Backup_With_Nothing_To_Clear_Away(CancellationToken ct)
     {
         var disk = new FailingDisk();

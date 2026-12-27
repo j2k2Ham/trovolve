@@ -74,7 +74,7 @@ test.describe('Move to Recycle Bin', () => {
       await menu(page, 'Move to Recycle Bin…');
       await page.getByRole('alertdialog', { name: 'Move removed files to the Recycle Bin?' }).getByRole('button', { name: 'Move to Recycle Bin' }).click();
       const sure = page.getByRole('alertdialog', { name: 'Are you sure?' });
-      await expect(sure).toContainText('1 file taking 23 KB is erased for good.');
+      await expect(sure).toContainText('1 file taking 25 KB is erased for good.');
       await sure.getByText('Do not ask me this second time again').click();
       await sure.getByRole('button', { name: 'Cancel' }).click();
       await expect(sure).toBeHidden();
