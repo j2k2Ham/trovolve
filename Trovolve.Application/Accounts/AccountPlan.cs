@@ -27,7 +27,7 @@ public sealed record AccountPlanNow(Entitlement Plan, string? BoughtIn, bool Kno
 /// <param name="app">The phone's own store; null on a computer.</param>
 public sealed class AccountPlan(AccountSignIn account, IPlanStore store, TimeProvider time, ILogger<AccountPlan> log, IAppStore? app)
 {
-    private static readonly TimeSpan Every = TimeSpan.FromHours(1), Again = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan Every = TimeSpan.FromHours(1), Again = TimeSpan.FromMinutes(1), JustNow = TimeSpan.FromSeconds(10);
     private static readonly AccountPlanNow Unknown = new(Entitlement.Free, null, Known: false);
 
     private readonly Lock _gate = new();
@@ -79,6 +79,16 @@ public sealed class AccountPlan(AccountSignIn account, IPlanStore store, TimePro
         bool answered;
         lock (_gate) answered = _asked is { Answered: true } asked && asked.For == mark;
         return answered ? (await KeptAsync(mark, ct))!.StoreId : throw new AccountException("Trovolve could not reach your account. Check the internet connection, then try again.");
+    }
+
+    /// <summary>
+    /// The person came back to Trovolve: asks the server how the account stands, as this device may have been signed out or a
+    /// plan bought meanwhile. Not when it answered a moment ago, or could not be reached within the minute.
+    /// </summary>
+    public Task CheckAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return account.Mark is { } mark && IsDue(mark, JustNow) ? RefreshAsync(ct) : Task.CompletedTask;
     }
 
     /// <summary>Asks the server for the plan, with whoever is asking already.</summary>

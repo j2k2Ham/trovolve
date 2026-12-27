@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { accountEndingTold, cancelBrowserSignIn, connectedByBrowser, connectInBrowser, deleteAccount, leaveFullAccount, makeAccountRoom, refreshAccount, removeAccountDevice, sendAccountCode, sendPasswordCode, setAccountPassword, signedInByBrowser, signInToAccount, signInWithPassword, signOutOfAccount, startBrowserSignIn, useAccount, useAccountDevices, useBrowserSignIn, usePlan } from '../lib/apiClient';
+import { accountEndingTold, cancelBrowserSignIn, checkAccount, connectedByBrowser, connectInBrowser, deleteAccount, leaveFullAccount, makeAccountRoom, refreshAccount, removeAccountDevice, sendAccountCode, sendPasswordCode, setAccountPassword, signedInByBrowser, signInToAccount, signInWithPassword, signOutOfAccount, startBrowserSignIn, useAccount, useAccountDevices, useBrowserSignIn, usePlan } from '../lib/apiClient';
 import { deviceWord, PhoneContext } from '../lib/phone';
 import { planLine, planTitle, theStore } from '../lib/plan';
 import type { AccountBrowserDto, AccountDeviceDto, AccountDto, AccountProvider, AccountSignInDto } from '../types';
@@ -70,15 +70,16 @@ const ON_A_PHONE: Omit<Look, 'device'> = {
 };
 
 /**
- * Says once that this device was signed out of the account from another, wherever the person is: the service learns it as
- * it asks for the plan or the devices, and says so until it is told that the person knows.
+ * Says once that this device was signed out of the account elsewhere, wherever the person is: the service learns it as it
+ * asks for the plan or the devices, and says so until it is told that the person knows. It is asked as the person comes
+ * back to Trovolve too, so that they need not wait for the next time.
  * @param device What this is, as a sentence names it: "computer", "iPhone", "tablet".
  */
 export function useAccountEnding(device: string, notify: Props['notify']) {
-  const ended = useAccount().data?.endedElsewhere ?? false;
+  const account = useAccount().data, ended = account?.endedElsewhere ?? false, signedIn = !!account?.email;
   const told = useRef(false);
   const say = useEffectEvent(() => {
-    notify(`This ${device} was signed out of your account from another device.`, 'ok');
+    notify(`This ${device} was signed out of your account. The account was deleted, its password was changed, or this ${device} was removed on another device.`, 'ok');
     // Should the service not hear it, it is said again after a reload, which does no harm.
     accountEndingTold().catch(e => notify(said(e), 'error'));
   });
@@ -87,6 +88,17 @@ export function useAccountEnding(device: string, notify: Props['notify']) {
     if (ended && !told.current) say();
     told.current = ended;
   }, [ended]);
+  useEffect(() => {
+    if (!signedIn) return;
+    // Nobody asked for it, so nothing is said when it fails: it is asked again in a while anyway.
+    const back = () => { if (document.visibilityState === 'visible') void checkAccount().catch(() => undefined); };
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      window.removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [signedIn]);
 }
 
 /** How the account looks where it is drawn: in a phone's or tablet's frame, or in a computer's window. */
@@ -401,7 +413,7 @@ function Devices({ known, onRemove, onSignedOut, notify }: { readonly known: str
   const { data, error, mutate } = useAccountDevices(true);
   const [again, setAgain] = useState(false);
   const heading = useId();
-  // Asking for the devices may be how this one learns that it was signed out from another; useAccountEnding then says so.
+  // Asking for the devices may be how this one learns that it was signed out elsewhere; useAccountEnding then says so.
   const signedOut = useEffectEvent(onSignedOut);
   const state = data?.state;
   useEffect(() => { if (state === 'signedOut') signedOut(); }, [state]);

@@ -410,7 +410,13 @@ export function refreshAccount() {
   return mutate(accountUrl);
 }
 
-/** Says that the person has been told that this device was signed out from another. */
+/** The person came back to Trovolve: has the account's server asked how it stands, as this device may have been signed out or a plan bought meanwhile. */
+export async function checkAccount() {
+  await mutate(accountUrl, await json<AccountDto>(`${accountUrl}/check`, { method: 'POST' }), { revalidate: false });
+  await mutate(planUrl);
+}
+
+/** Says that the person has been told that this device was signed out elsewhere. */
 export async function accountEndingTold() {
   await mutate(accountUrl, await json<AccountDto>(`${accountUrl}/ended/told`, { method: 'POST' }), { revalidate: false });
   planMayChange();

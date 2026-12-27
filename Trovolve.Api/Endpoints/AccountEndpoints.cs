@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Web;
 using Trovolve.Api.Http;
 using Trovolve.Application.Accounts;
+using Trovolve.Application.Plans;
 using Trovolve.Contracts.Accounts;
 using Trovolve.Domain.Services;
 
@@ -10,7 +11,8 @@ namespace Trovolve.Api.Endpoints;
 
 /// <summary>The person's Trovolve account: signing in with an emailed code, a password, Google or Apple, the devices signed in, signing out and deleting it.</summary>
 /// <param name="account">The account; null in a program that has none.</param>
-internal sealed class AccountEndpoints(AccountSignIn? account)
+/// <param name="plan">The plan, which belongs to the account.</param>
+internal sealed class AccountEndpoints(AccountSignIn? account, Subscription plan)
 {
     private readonly AccountSignIn? _account = account is { Available: true } ? account : null;
 
@@ -70,7 +72,14 @@ internal sealed class AccountEndpoints(AccountSignIn? account)
         return await StateAsync(req, ct);
     }, ct);
 
-    /// <summary>POST /api/account/ended/told: the person has been told that this device was signed out from another.</summary>
+    /// <summary>POST /api/account/check: the person came back to Trovolve, so the account's server is asked how it stands; answers with the account then.</summary>
+    public Task<ApiResponse> CheckAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, async _ =>
+    {
+        await plan.CheckAccountAsync(ct);
+        return await StateAsync(req, ct);
+    }, ct);
+
+    /// <summary>POST /api/account/ended/told: the person has been told that this device was signed out elsewhere.</summary>
     public Task<ApiResponse> EndingToldAsync(ApiRequest req, CancellationToken ct) => WithAsync(req, account =>
     {
         account.EndingTold();
