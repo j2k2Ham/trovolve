@@ -62,7 +62,6 @@ public static class Pixels
     public static byte[] Resize(byte[] rgb, int width, int height, int toWidth, int toHeight, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (width == toWidth && height == toHeight) return [.. rgb];
         var across = Spans(width, toWidth);
         var down = Spans(height, toHeight);
         var resized = new byte[toHeight * toWidth * 3];
