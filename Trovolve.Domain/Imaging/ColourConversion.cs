@@ -107,33 +107,69 @@ public sealed class ColourConversion
     /// <returns>False, with nothing written, when the profile is of a grey picture and this one has colours.</returns>
     public bool TryConvert(ReadOnlySpan<byte> from, Span<byte> to)
     {
-        if (_isGrey)
-            for (var i = 0; i < from.Length; i += 3)
-                if (from[i] != from[i + 1] || from[i] != from[i + 2]) return false;
+        if (!Suits(from)) return false;
         Convert(from, to);
         return true;
     }
 
-    private void Convert(ReadOnlySpan<byte> from, Span<byte> to)
+    /// <summary>Converts a whole picture's pixels where they are, shared out over the processor's cores: the same bytes, sooner.</summary>
+    /// <param name="rgb">Its own numbers, which become the standard ones: red, green and blue, a byte each.</param>
+    /// <param name="ct">Stops it part way, the picture then being of no use.</param>
+    /// <returns>False, with nothing changed, when the profile is of a grey picture and this one has colours.</returns>
+    public bool TryConvert(byte[] rgb, CancellationToken ct)
+    {
+        if (!Suits(rgb)) return false;
+        var convert = Prepared();
+        Parallel.For(0, (rgb.Length + Share - 1) / Share, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct }, share =>
+        {
+            var pixels = rgb.AsSpan(share * Share, Math.Min(Share, rgb.Length - share * Share));
+            convert(pixels, pixels);
+        });
+        return true;
+    }
+
+    // How much of a picture a core converts at a time, in bytes: whole pixels, and enough that handing it out costs nothing.
+    private const int Share = 3 << 17;
+
+    private bool Suits(ReadOnlySpan<byte> rgb)
+    {
+        if (_isGrey)
+            for (var i = 0; i < rgb.Length; i += 3)
+                if (rgb[i] != rgb[i + 1] || rgb[i] != rgb[i + 2]) return false;
+        return true;
+    }
+
+    private delegate void Conversion(ReadOnlySpan<byte> from, Span<byte> to);
+
+    private void Convert(ReadOnlySpan<byte> from, Span<byte> to) => Prepared()(from, to);
+
+    // The conversion with what each level gives already looked up, for as many parts of a picture as there are.
+    private Conversion Prepared()
     {
         if (_table is not null)
         {
             // Of a grey picture the table takes the first number alone.
             ColourTable.Place[] reds = _table.Places(0), greens = _table.Places(1), blues = _table.Places(2);
-            for (var i = 0; i < from.Length; i += 3)
-                Write(Standard(_table.At(reds[from[i]], greens[from[i + 1]], blues[from[i + 2]])), to.Slice(i, 3));
+            return (from, to) =>
+            {
+                for (var i = 0; i < from.Length; i += 3)
+                    Write(Standard(_table.At(reds[from[i]], greens[from[i + 1]], blues[from[i + 2]])), to.Slice(i, 3));
+            };
         }
-        else if (_isGrey)
+        if (_isGrey)
         {
             var grey = Light(0);
-            for (var i = 0; i < from.Length; i += 3) Write(grey[from[i]], to.Slice(i, 3));
+            return (from, to) =>
+            {
+                for (var i = 0; i < from.Length; i += 3) Write(grey[from[i]], to.Slice(i, 3));
+            };
         }
-        else
+        // The light each level of each primary gives, so that a pixel is three look-ups and two sums.
+        Vector128<float>[] red = Light(0), green = Light(1), blue = Light(2);
+        return (from, to) =>
         {
-            // The light each level of each primary gives, so that a pixel is three look-ups and two sums.
-            Vector128<float>[] red = Light(0), green = Light(1), blue = Light(2);
             for (var i = 0; i < from.Length; i += 3) Write(red[from[i]] + green[from[i + 1]] + blue[from[i + 2]], to.Slice(i, 3));
-        }
+        };
     }
 
     private Vector128<float>[] Light(int channel)

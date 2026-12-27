@@ -146,6 +146,30 @@ public class ColourConversionTests
         await Assert.That(colours.AsSpan().SequenceEqual(apart)).IsTrue();
     }
 
+    [Test]
+    public async Task A_Picture_Shared_Out_Over_The_Cores_Comes_Out_As_On_One(CancellationToken ct)
+    {
+        foreach (var profile in new[] { MatrixProfiles().First()().Bytes, TableProfiles().First()().Bytes })
+        {
+            var conversion = ColourConversion.From(profile)!;
+            // Enough for several shares, and one that is not full.
+            var picture = Enumerable.Range(0, 3 * 400_001).Select(i => (byte)(i * 31 % 251)).ToArray();
+            var plain = new byte[picture.Length];
+            await Assert.That(conversion.TryConvert(picture, plain)).IsTrue();
+            await Assert.That(conversion.TryConvert(picture, ct)).IsTrue();
+            await Assert.That(picture.AsSpan().SequenceEqual(plain)).IsTrue();
+        }
+        // A picture with colours, some way in, is left whole where the profile is a grey one's.
+        var coloured = new byte[3 * 300_000];
+        coloured[^1] = 1;
+        await Assert.That(ColourConversion.From(GreyProfiles().First()().Bytes)!.TryConvert(coloured, ct)).IsFalse();
+        await Assert.That(coloured.Count(b => b != 0)).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_Conversion_Told_To_Stop_Stops()
+        => await Assert.That(() => ColourConversion.DisplayP3.TryConvert(new byte[3 * 300_000], new CancellationToken(true))).Throws<OperationCanceledException>();
+
     private static (string, byte[])[] Primaries(byte[]? curve = null, byte[]? red = null) =>
     [
         ("rTRC", curve ?? TestProfiles.Power(2.2)), ("gTRC", TestProfiles.Power(2.2)), ("bTRC", TestProfiles.Power(2.2)),

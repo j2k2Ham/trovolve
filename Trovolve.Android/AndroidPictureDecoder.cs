@@ -8,16 +8,17 @@ using Trovolve.Infrastructure.Imaging;
 namespace Trovolve.AndroidApp;
 
 /// <summary>
-/// Decodes pictures with Android's own decoder: whole, the right way up, in the colours the decoder finds in them, which
-/// Trovolve then turns to standard ones, or Android where Trovolve does not know them. Asked for standard colours outright, as it once was, Android 17 leaves an iPhone's
-/// as they are, and Android 16 fails on its HDR photos (docs/adr/0003).
+/// Decodes pictures with Android's own decoder: whole, the right way up, in the colours the decoder finds in them. Trovolve
+/// then turns those to standard ones, or Android does where Trovolve does not know them. Asked for standard colours outright,
+/// as it once was, Android 17 leaves an iPhone's as they are, and Android 16 fails on its HDR photos (docs/adr/0003).
 /// </summary>
 public sealed class AndroidPictureDecoder : IPictureDecoder
 {
     // Not the name used while Android reduced pictures as it decoded them: those are read again.
     private const string Main = "Android, whole pictures";
 
-    // How much of a picture is turned to standard colours at a time: a second whole one would take half as much memory again.
+    // How many rows are copied at a time, by each core; and turned to standard colours by Android, as a second whole picture
+    // would take half as much memory again.
     private const int Rows = 64;
 
     /// <inheritdoc />
@@ -55,11 +56,10 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
             var isDisplayP3 = colours?.Equals(displayP3) == true;
             // Pixels Trovolve can take as they are: four bytes each, none see-through, in colours it knows.
             var asTheyAre = !image.HasAlpha && Bitmap.Config.Argb8888!.Equals(image.GetConfig()) && (isDisplayP3 || colours?.IsSrgb == true);
-            var rgb = asTheyAre ? AsTheyAre(image) : InStandardColours(image, ct);
-            ct.ThrowIfCancellationRequested();
-            if (asTheyAre && isDisplayP3) ColourConversion.DisplayP3.TryConvert(rgb, rgb);
-            own?.TryConvert(rgb, rgb);
-            if (format == PictureFormat.Heic) ColourConversion.LeftBySystem(picture, asked.TakenForStandard)?.TryConvert(rgb, rgb);
+            var rgb = asTheyAre ? AsTheyAre(image, ct) : InStandardColours(image, ct);
+            if (asTheyAre && isDisplayP3) ColourConversion.DisplayP3.TryConvert(rgb, ct);
+            own?.TryConvert(rgb, ct);
+            if (format == PictureFormat.Heic) ColourConversion.LeftBySystem(picture, asked.TakenForStandard)?.TryConvert(rgb, ct);
             return new DecodedPicture(image.Width, image.Height, rgb);
         }
         // Android's own word for a picture it cannot decode, for any reason; the rest of Trovolve knows it by one of its own.
@@ -73,10 +73,21 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
         }
     }
 
-    private static byte[] AsTheyAre(Bitmap image)
+    // The picture's pixels in the colours it came in, shared out over the processor's cores.
+    private static byte[] AsTheyAre(Bitmap image, CancellationToken ct)
     {
-        var rgb = new byte[image.Width * image.Height * 3];
-        Copy(image, image.Height, rgb);
+        int width = image.Width, height = image.Height, stride = image.RowBytes;
+        var rgb = new byte[width * height * 3];
+        var from = image.LockPixels();
+        try
+        {
+            Parallel.For(0, (height + Rows - 1) / Rows, new ParallelOptions { MaxDegreeOfParallelism = System.Environment.ProcessorCount, CancellationToken = ct }, part =>
+            {
+                int top = part * Rows, rows = Math.Min(Rows, height - top);
+                CopyRows(from + top * stride, stride, width, rows, rgb.AsSpan(top * width * 3));
+            });
+        }
+        finally { image.UnlockPixels(); }
         return rgb;
     }
 
@@ -114,17 +125,18 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
                 (rgb[to], rgb[to + 1], rgb[to + 2]) = ((byte)(pixels[i] >> 16), (byte)(pixels[i] >> 8), (byte)pixels[i]);
             return;
         }
-        var row = new byte[width * 4];
-        var from = part.LockPixels();
-        try
-        {
-            for (var y = 0; y < rows; y++)
-            {
-                Marshal.Copy(from + y * part.RowBytes, row, 0, row.Length);
-                Pixels.WithoutAlpha(row, rgb.Slice(y * width * 3, width * 3));
-            }
-        }
+        try { CopyRows(part.LockPixels(), part.RowBytes, width, rows, rgb); }
         finally { part.UnlockPixels(); }
+    }
+
+    private static void CopyRows(IntPtr from, int stride, int width, int rows, Span<byte> rgb)
+    {
+        var row = new byte[width * 4];
+        for (var y = 0; y < rows; y++)
+        {
+            Marshal.Copy(from + y * stride, row, 0, row.Length);
+            Pixels.WithoutAlpha(row, rgb.Slice(y * width * 3, width * 3));
+        }
     }
 
     /// <summary>Asks for a picture as it is, with its pixels in memory, and notes the colours Android takes it to be in.</summary>

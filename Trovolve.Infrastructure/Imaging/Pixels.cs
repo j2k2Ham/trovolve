@@ -14,7 +14,11 @@ public static class Pixels
     /// <param name="rgb">Where they go, three bytes for each.</param>
     public static void WithoutAlpha(ReadOnlySpan<byte> rgba, Span<byte> rgb)
     {
-        for (int from = 0, to = 0; from < rgba.Length; from += 4, to += 3)
+        int from = 0, to = 0;
+        // Four pixels at a time: the four bytes left over at the end of each are written over by the next four.
+        for (; to + 16 <= rgb.Length && from + 16 <= rgba.Length; from += 16, to += 12)
+            Vector128.Shuffle(Vector128.Create(rgba[from..]), Vector128.Create((byte)0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 255, 255, 255, 255)).CopyTo(rgb[to..]);
+        for (; from < rgba.Length; from += 4, to += 3)
             (rgb[to], rgb[to + 1], rgb[to + 2]) = (rgba[from], rgba[from + 1], rgba[from + 2]);
     }
 

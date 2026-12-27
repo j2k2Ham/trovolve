@@ -447,6 +447,14 @@ public class PictureCodingTests
         var rgb = new byte[6];
         Pixels.WithoutAlpha([1, 2, 3, 255, 4, 5, 6, 0], rgb);
         await Assert.That(rgb).IsEquivalentTo(new byte[] { 1, 2, 3, 4, 5, 6 }, CollectionOrdering.Matching);
+        // Several at once come out as one at a time, however many are left over, and nothing past them is touched.
+        for (var pixels = 0; pixels < 40; pixels++)
+        {
+            var rgba = Enumerable.Range(0, pixels * 4).Select(i => (byte)(i * 7 + 1)).ToArray();
+            var kept = Enumerable.Repeat((byte)99, pixels * 3 + 5).ToArray();
+            Pixels.WithoutAlpha(rgba, kept.AsSpan(0, pixels * 3));
+            await Assert.That(kept.SequenceEqual([.. rgba.Where((_, i) => i % 4 != 3), .. Enumerable.Repeat((byte)99, 5)])).IsTrue().Because($"{pixels} pixels");
+        }
     }
 
     // A JPEG with the parts of a profile given, each with its number and how many it says there are, after a segment of another kind.
