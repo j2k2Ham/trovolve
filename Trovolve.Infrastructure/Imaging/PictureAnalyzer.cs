@@ -81,7 +81,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         async Task<(int, int, DecodedPicture)> Decode()
         {
             var picture = await decoder.DecodeAsync(bytes, format, ct);
-            return (picture.Width, picture.Height, Reduced(picture, maxEdge));
+            return (picture.Width, picture.Height, Reduced(picture, maxEdge, ct));
         }
 
         async Task<(int, int, DecodedPicture)?> DecodeOrNothing()
@@ -95,11 +95,11 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
     // The picture no larger than maxEdge on its long side, reduced here rather than by the decoder: one way for every
     // system, as a decoder's own reduction (WIC's scaler, a JPEG decoded at a fraction of its size) gives a picture its own
     // pixels, and the same picture decoded elsewhere would no longer measure alike.
-    private static DecodedPicture Reduced(DecodedPicture picture, int maxEdge)
+    private static DecodedPicture Reduced(DecodedPicture picture, int maxEdge, CancellationToken ct)
     {
         if (Math.Max(picture.Width, picture.Height) <= maxEdge) return picture;
         var (across, down) = DecodedPicture.Fit(picture.Width, picture.Height, maxEdge);
-        return picture with { Width = across, Height = down, Rgb = Pixels.Resize(picture.Rgb, picture.Width, picture.Height, across, down) };
+        return picture with { Width = across, Height = down, Rgb = Pixels.Resize(picture.Rgb, picture.Width, picture.Height, across, down, ct) };
     }
 
     // The picture's bytes, and what its first bytes say it is: it is decoded as that and nothing else, so that a script,

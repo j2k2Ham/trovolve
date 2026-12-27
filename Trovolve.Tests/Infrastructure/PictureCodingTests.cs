@@ -1,5 +1,6 @@
 using ImageMagick;
 using Trovolve.Desktop.Imaging;
+using Trovolve.Domain.Imaging;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Imaging;
@@ -74,6 +75,8 @@ public class PictureCodingTests
             await Assert.That(fast.AsSpan().SequenceEqual(plain)).IsTrue();
             // What the program itself asks for is the same, whichever this computer can do.
             await Assert.That(Pixels.Resize(picture, width, height, toWidth, toHeight).AsSpan().SequenceEqual(plain)).IsTrue();
+            // Nor does sharing it out over the cores change a byte.
+            await Assert.That(Pixels.Resize(picture, width, height, toWidth, toHeight, CancellationToken.None).AsSpan().SequenceEqual(plain)).IsTrue();
         }
     }
 
@@ -447,6 +450,14 @@ public class PictureCodingTests
         var rgb = new byte[6];
         Pixels.WithoutAlpha([1, 2, 3, 255, 4, 5, 6, 0], rgb);
         await Assert.That(rgb).IsEquivalentTo(new byte[] { 1, 2, 3, 4, 5, 6 }, CollectionOrdering.Matching);
+        // Several at once come out as one at a time, however many are left over, and nothing past them is touched.
+        for (var pixels = 0; pixels < 40; pixels++)
+        {
+            var rgba = Enumerable.Range(0, pixels * 4).Select(i => (byte)(i * 7 + 1)).ToArray();
+            var kept = Enumerable.Repeat((byte)99, pixels * 3 + 5).ToArray();
+            Pixels.WithoutAlpha(rgba, kept.AsSpan(0, pixels * 3));
+            await Assert.That(kept.SequenceEqual([.. rgba.Where((_, i) => i % 4 != 3), .. Enumerable.Repeat((byte)99, 5)])).IsTrue().Because($"{pixels} pixels");
+        }
     }
 
     // A JPEG with the parts of a profile given, each with its number and how many it says there are, after a segment of another kind.
@@ -471,12 +482,44 @@ public class PictureCodingTests
     [Test]
     public async Task A_Jpegs_Colour_Profile_Is_Taken_Out_Of_It()
     {
-        // Whatever number of parts it is in, and with bytes that fill room before one; the rest is left as it was.
-        await Assert.That(JpegProfile.TakenOut(WithParts((2, 2, [3]), (1, 2, [1, 2])), out var profile)!).IsEquivalentTo(WithParts(), CollectionOrdering.Matching);
-        await Assert.That(profile!).IsEquivalentTo(new byte[] { 1, 2, 3 }, CollectionOrdering.Matching);
-        await Assert.That(JpegProfile.TakenOut(WithParts(), out profile)).IsNull();
-        await Assert.That(profile).IsNull();
+        // Whatever number of parts it is in; the rest is left as it was.
+        byte[] colours = ColorProfiles.AdobeRGB1998.ToByteArray()!;
+        await Assert.That(JpegProfile.TakenOut(Beginning(3, (2, 2, colours[100..]), (1, 2, colours[..100])), out var own)!).IsEquivalentTo(Beginning(3), CollectionOrdering.Matching);
+        byte[] teal = [0, 128, 128], converted = [0, 128, 128];
+        await Assert.That(own!.TryConvert(converted, converted)).IsTrue();
+        await Assert.That(converted.SequenceEqual(teal)).IsFalse();
+        // A grey picture may carry either kind.
+        await Assert.That(JpegProfile.TakenOut(Beginning(1, (1, 1, colours)), out _)!).IsEquivalentTo(Beginning(1), CollectionOrdering.Matching);
+        await Assert.That(JpegProfile.TakenOut(Beginning(1, (1, 1, Grey())), out own)!).IsEquivalentTo(Beginning(1), CollectionOrdering.Matching);
+        await Assert.That(own!.IsGrey).IsTrue();
     }
+
+    [Test]
+    public async Task A_Jpeg_Whose_Colours_Its_Profile_Cannot_Tell_Is_Left_As_It_Is()
+    {
+        byte[] colours = ColorProfiles.AdobeRGB1998.ToByteArray()!;
+        foreach (var (what, jpeg) in new (string, byte[])[]
+        {
+            ("no profile", Beginning(3)),
+            ("a profile that cannot be read", Beginning(3, (1, 1, [1, 2, 3]))),
+            ("a printer's four inks, with a profile of three colours", Beginning(4, (1, 1, colours))),
+            ("colours, with a grey profile", Beginning(3, (1, 1, Grey()))),
+            ("a picture that does not say what it has", WithParts((1, 1, colours))),
+            ("a beginning cut short", [.. WithParts((1, 1, colours))[..^6], 0xFF, 0xC0, 0, 4, 8, 0, 0xFF, 0xDA, 0, 2, 9, 9]),
+            ("tables alone, whose markers lie among those of beginnings", [.. WithParts((1, 1, colours))[..^6],
+                .. new byte[] { 0xC4, 0xC8, 0xCC }.SelectMany(marker => (byte[])[0xFF, marker, 0, 8, 8, 0, 4, 0, 4, 3]), 0xFF, 0xDA, 0, 2, 9, 9]),
+        })
+        {
+            await Assert.That(JpegProfile.TakenOut(jpeg, out var own)).IsNull().Because(what);
+            await Assert.That(own).IsNull().Because(what);
+        }
+    }
+
+    // A JPEG with the parts of a profile given, whose picture has as many numbers for each pixel as asked.
+    private static byte[] Beginning(byte channels, params (byte Number, byte Of, byte[] Bytes)[] parts)
+        => [.. WithParts(parts)[..^6], 0xFF, 0xC2, 0, 8, 8, 0, 4, 0, 4, channels, 0xFF, 0xDA, 0, 2, 9, 9];
+
+    private static byte[] Grey() => TestProfiles.Holding([("kTRC", TestProfiles.Curve())], colours: "GRAY");
 
     [Test]
     public async Task A_Jpeg_With_No_Whole_Colour_Profile_Says_None()

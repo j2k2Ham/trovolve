@@ -1,3 +1,5 @@
+using Trovolve.Domain.Imaging;
+
 namespace Trovolve.Infrastructure.Imaging;
 
 /// <summary>
@@ -11,16 +13,25 @@ public static class JpegProfile
 
     /// <summary>The profile, put together from its parts; null when the bytes are no JPEG, or have none or only some of one.</summary>
     /// <param name="jpeg">The file's bytes.</param>
-    public static byte[]? Of(ReadOnlySpan<byte> jpeg) => Read(jpeg, []);
+    public static byte[]? Of(ReadOnlySpan<byte> jpeg) => Read(jpeg, [], out _);
 
-    /// <summary>The JPEG without its profile, its picture untouched; null when it has no whole one.</summary>
+    /// <summary>
+    /// The JPEG without its profile, its picture untouched, for Trovolve to convert the colours itself; null when it has none
+    /// Trovolve can convert these colours by, and is to be left to the system as it is.
+    /// </summary>
     /// <param name="jpeg">The file's bytes.</param>
-    /// <param name="profile">The profile that was in it.</param>
-    public static byte[]? TakenOut(byte[] jpeg, out byte[]? profile)
+    /// <param name="own">The conversion from the profile that was in it.</param>
+    public static byte[]? TakenOut(byte[] jpeg, out ColourConversion? own)
     {
         var where = new List<Range>();
-        profile = Read(jpeg, where);
-        if (profile is null) return null;
+        own = Read(jpeg, where, out var channels) is { } profile ? ColourConversion.From(profile) : null;
+        // A profile of another kind of colours than the picture's says nothing of them: a printer's four inks, which the
+        // system turns to red, green and blue first, or a grey one on a picture with colours.
+        if (own is null || channels != 1 && (channels != 3 || own.IsGrey))
+        {
+            own = null;
+            return null;
+        }
         var rest = new List<byte>(jpeg.Length);
         var from = 0;
         foreach (var part in where)
@@ -32,9 +43,10 @@ public static class JpegProfile
         return [.. rest];
     }
 
-    // The profile, and where in the file each of its parts is.
-    private static byte[]? Read(ReadOnlySpan<byte> jpeg, List<Range> where)
+    // The profile, where in the file each of its parts is, and how many numbers the picture has for each pixel (0 where it does not say).
+    private static byte[]? Read(ReadOnlySpan<byte> jpeg, List<Range> where, out int channels)
     {
+        channels = 0;
         if (jpeg.Length < 2 || jpeg[0] != 0xFF || jpeg[1] != 0xD8) return null;
         byte[]?[]? parts = null;
         // Up to the start of the picture's data (0xDA), after which there is none.
@@ -49,6 +61,8 @@ public static class JpegProfile
             var length = jpeg[at + 2] << 8 | jpeg[at + 3];
             if (length < 2 || at + 2 + length > jpeg.Length) return null;
             var segment = jpeg.Slice(at + 4, length - 2);
+            // What begins the picture itself, in any of JPEG's ways of coding one; the three left out are tables and the like.
+            if ((jpeg[at + 1] & 0xF0) == 0xC0 && jpeg[at + 1] is not (0xC4 or 0xC8 or 0xCC) && segment.Length > 5) channels = segment[5];
             if (jpeg[at + 1] == 0xE2 && segment.Length >= Name.Length + 2 && segment.StartsWith(Name))
             {
                 int number = segment[Name.Length], count = segment[Name.Length + 1];
