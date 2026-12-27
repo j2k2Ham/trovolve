@@ -355,6 +355,100 @@ public class PictureCodingTests
         await Task.WhenAll(all);
     }
 
+    /// <summary>A decoder that fails so many times before it reads anything, and notes how much time was left between.</summary>
+    private sealed class Failing(int times, Func<Exception> how) : IPictureDecoder
+    {
+        /// <summary>How many times it was asked.</summary>
+        public int Asked { get; private set; }
+
+        /// <inheritdoc />
+        public IReadOnlyList<string> Names => ["Failing"];
+
+        /// <inheritdoc />
+        public (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format) => (2, 1);
+
+        /// <inheritdoc />
+        public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
+            => ++Asked <= times ? Task.FromException<DecodedPicture>(how()) : Task.FromResult(new DecodedPicture(2, 1, new byte[6]));
+    }
+
+    /// <summary>A clock whose timers wait until the test lets them go off, noting how long each was to be.</summary>
+    private sealed class HeldClock : TimeProvider
+    {
+        private readonly TaskCompletionSource<Action> _set = new();
+
+        /// <summary>How long the timer was set for.</summary>
+        public TimeSpan Due { get; private set; }
+
+        /// <summary>Waits for a timer to be set.</summary>
+        public Task<Action> SetAsync(CancellationToken ct) => _set.Task.WaitAsync(ct);
+
+        /// <inheritdoc />
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Due = dueTime;
+            _set.TrySetResult(() => callback(state));
+            return System.CreateTimer(_ => { }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    [Test]
+    public async Task A_Picture_That_Fails_On_A_Phone_Is_Tried_Once_More_A_Few_Seconds_Later_With_Its_Room_Given_Back_Meanwhile(CancellationToken ct)
+    {
+        var clock = new HeldClock();
+        var room = new DecodingRoom(1);
+        var decoder = new Failing(1, () => new UnreadableImageException("Not now."));
+        var reading = new PictureAnalyzer(decoder, room: room, secondTry: clock).AnalyzeAsync(new MemoryStream(AJpeg), ct);
+        var goOff = await clock.SetAsync(ct);
+        await Assert.That((clock.Due, decoder.Asked, reading.IsCompleted)).IsEqualTo((PictureAnalyzer.SecondTryAfter, 1, false));
+        // Another picture that needs all the room there is does not wait for it.
+        await room.WithAsync(1, () => Task.FromResult(0), ct);
+        goOff();
+        await Assert.That(((await reading).Width, decoder.Asked)).IsEqualTo((2, 2));
+    }
+
+    [Test]
+    public async Task A_Picture_Read_At_Once_Is_Read_Once(CancellationToken ct)
+    {
+        // The clock is never let go off, so a wait would never end.
+        var decoder = new Failing(0, () => new UnreadableImageException("Never."));
+        await Assert.That((await new PictureAnalyzer(decoder, secondTry: new HeldClock()).AnalyzeAsync(new MemoryStream(AJpeg), ct)).Width).IsEqualTo(2);
+        await Assert.That(decoder.Asked).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_Picture_That_Fails_Twice_Is_Unreadable_And_On_A_Computer_Once_Is_Enough(CancellationToken ct)
+    {
+        var phone = new Failing(2, () => new UnreadableImageException("Broken."));
+        var failed = await Assert.ThrowsExactlyAsync<UnreadableImageException>(
+            () => new PictureAnalyzer(phone, secondTry: new HurriedClock(1000)).RenderJpegAsync(new MemoryStream(AJpeg), 100, ct));
+        await Assert.That((failed!.Message, phone.Asked)).IsEqualTo(("Broken.", 2));
+        var computer = new Failing(1, () => new UnreadableImageException("Broken."));
+        await Assert.ThrowsExactlyAsync<UnreadableImageException>(() => new PictureAnalyzer(computer).AnalyzeAsync(new MemoryStream(AJpeg), ct));
+        await Assert.That(computer.Asked).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task What_Another_Try_Cannot_Change_Is_Not_Tried_Again(CancellationToken ct)
+    {
+        // One that waits for a part of the system, and one too large to decode at all.
+        var waits = new Failing(1, () => new WaitingPictureException(SystemPart.HevcVideoExtensions));
+        await Assert.ThrowsExactlyAsync<WaitingPictureException>(() => new PictureAnalyzer(waits, secondTry: new HeldClock()).AnalyzeAsync(new MemoryStream(AJpeg), ct));
+        await Assert.That(waits.Asked).IsEqualTo(1);
+        var large = new Large((16_320, 12_240));
+        await Assert.ThrowsExactlyAsync<UnreadableImageException>(
+            () => new PictureAnalyzer(large, room: new DecodingRoom(DecodingRoom.OnAPhone), secondTry: new HeldClock()).AnalyzeAsync(new MemoryStream(AJpeg), ct));
+        await Assert.That(large.Begun).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Pixels_Of_Four_Bytes_Are_Kept_Without_How_See_Through_Each_Is()
+    {
+        var rgb = new byte[6];
+        Pixels.WithoutAlpha([1, 2, 3, 255, 4, 5, 6, 0], rgb);
+        await Assert.That(rgb).IsEquivalentTo(new byte[] { 1, 2, 3, 4, 5, 6 }, CollectionOrdering.Matching);
+    }
+
     // A JPEG with the parts of a profile given, each with its number and how many it says there are, after a segment of another kind.
     private static byte[] WithParts(params (byte Number, byte Of, byte[] Bytes)[] parts)
         => [0xFF, 0xD8, 0xFF, 0xE1, 0, 6, 1, 2, 3, 4,

@@ -4,8 +4,8 @@ namespace Trovolve.Infrastructure.Imaging;
 
 /// <summary>
 /// How much may be decoded at once on a phone, which ends an app that takes too much memory. A picture decoded whole takes
-/// memory by its size, 8 to 13 bytes a pixel through ImageIO, so ordinary photos are decoded two at a time, a large one by
-/// itself, and one no phone could hold not at all.
+/// memory by its size, 8 to 13 bytes a pixel through ImageIO and about 7 through Android's decoder, so ordinary photos are
+/// decoded two at a time, a large one by itself, and one no phone could hold not at all.
 /// </summary>
 /// <param name="pixels">The pixels that may be decoded at once. One picture may have twice as many, by itself.</param>
 public sealed class DecodingRoom(long pixels)

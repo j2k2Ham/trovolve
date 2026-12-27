@@ -127,6 +127,16 @@ public static class SelfCheck
             });
             const files = await step('Organize lists the camera folder', async () =>
               (await (await ask('organize/files?root=' + encodeURIComponent(camera))).json()).files);
+            // Decoded whole as every picture is, it takes more memory than any other the check has.
+            await step('a very large picture is read', async () => {
+              const large = files.filter(f => f.width * f.height > 40000000);
+              if (large.length < 1) throw new Error('none of ' + files.length + ' files is so large, and one was made');
+              for (const f of large) {
+                const answer = await ask('organize/files/' + f.id + '/thumbnail');
+                if (answer.headers.get('Content-Type') !== 'image/jpeg') throw new Error(f.name + ' has no preview');
+              }
+              return large.map(f => f.name + ' ' + f.width + ' x ' + f.height);
+            });
             const moved = await step('Organize moves a picture into a folder inside DCIM', async () => {
               const picture = files.find(f => !f.isVideo);
               const done = await (await post('organize/apply', { basePath: camera, folderName: 'Trovolve Check', direct: false, mode: 'move', companions: true,

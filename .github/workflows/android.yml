@@ -26,9 +26,18 @@ defaults:
 jobs:
   emulator:
     # Built for an emulator and checked there by the app itself: the page's own requests, made from inside its web
-    # view, on sample photos it adds to the emulator's storage first.
+    # view, on sample photos it adds to the emulator's storage first. Then the lasting check of the decoders.
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android 11, the oldest Trovolve supports; 14, the last whose HEIC the media server decodes; 16, where that
+        # changed; and 17, the newest (docs/adr/0003).
+        api: [ '30', '34', '36', '37.0' ]
+    name: emulator (API ${{ matrix.api }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      TROVOLVE_STAND_IN: ${{ github.workspace }}/stand-in
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -59,6 +68,26 @@ jobs:
           dotnet workload install android
           echo "::notice title=Android workload::$(dotnet workload list | grep -E '^android ' | tr -s ' ')"
 
+      # As ci.yml's decoders job keeps it: the same archives under the same name.
+      - name: Name the stand-in set
+        id: set
+        run: echo "key=$(grep -oE '[0-9a-f]{64}' Trovolve.Tests/LastingCheck/StandInSet.cs | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the stand-in set between runs
+        uses: actions/cache@v6
+        with:
+          path: stand-in/*.zip
+          key: stand-in-set-${{ steps.set.outputs.key }}
+          enableCrossOsArchive: true
+
+      - name: Lay out the stand-in set for the app to read
+        run: |
+          dotnet build Trovolve.Tests/Trovolve.Tests.csproj --configuration Release
+          dotnet Trovolve.Tests/bin/Release/net11.0/Trovolve.Tests.dll --treenode-filter "/*/*/LastingCheckTests/Lay_The_Set_Out_As_Files_For_A_Phones_App_To_Read"
+          # Cameras' and HDR HEIC wait for Trovolve's own reader (issue 184), so there is no need to carry them over.
+          rm -r stand-in/pictures/other/hdr stand-in/pictures/other/cameras stand-in/pictures/other/samples
+          echo "::notice title=Stand-in set::$(find stand-in/pictures -type f | wc -l) pictures, $(du -sh stand-in/pictures | cut -f1)"
+
       - name: Build the page for the app
         working-directory: Trovolve.ReactUI
         env:
@@ -69,7 +98,8 @@ jobs:
 
       - name: Make the sample photos
         run: |
-          # A picture, an exact copy of it, and another picture, as PNG files written without any tool to install.
+          # A picture, an exact copy of it, another picture, and one of 48 megapixels, as a phone's main camera takes at
+          # most, as PNG files written without any tool to install.
           mkdir -p samples
           python3 - samples <<'EOF'
           import struct, sys, zlib
@@ -79,6 +109,12 @@ jobs:
               open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
           png(sys.argv[1] + '/IMG_0001.png', 640, 480, lambda x, y: ((x // 40 + y // 40) % 2) * 200)
           png(sys.argv[1] + '/IMG_0003.png', 640, 480, lambda x, y: (x * y) % 256)
+          # Its rows are one row moved along, as working out each of so many pixels would take minutes.
+          w, h = 8064, 6048
+          row = bytes(c for x in range(w * 2) for c in ((x // 63) % 256, (x // 7) % 256, 255 - (x // 63) % 256))
+          chunk = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data) & 0xffffffff)
+          raw = b''.join(b'\0' + row[y * 3:(y + w) * 3] for y in range(h))
+          open(sys.argv[1] + '/IMG_0048.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 1)) + chunk(b'IEND', b''))
           EOF
           cp samples/IMG_0001.png samples/IMG_0002.png
           ls -l samples
@@ -153,15 +189,39 @@ jobs:
           adb shell cat "$report" > self-check.json 2>/dev/null || true
           grep -q '"steps"' self-check.json || echo '{"passed": false, "steps": [{"name": "the app reported back", "ok": false, "error": "no self-check.json"}]}' > self-check.json
           adb logcat -d > app.log || true
+
+          # The lasting check: the app started again, to read the stand-in set and nothing else.
+          adb shell am force-stop "$PACKAGE"
+          if ! out=$(adb push stand-in/pictures /data/local/tmp/stand-in 2>&1); then
+            echo "::error title=adb push::$(printf '%s' "$out" | tail -3 | tr '\n' ' ' | cut -c1-900)"; exit 1
+          fi
+          adb logcat -c
+          adb shell am start -W -n "$PACKAGE/$PACKAGE.MainActivity" --es standin /data/local/tmp/stand-in
+          readings="/sdcard/Android/data/$PACKAGE/files/stand-in-readings.jsonl"
+          for i in $(seq 1 2400); do
+            adb shell ls "$readings" >/dev/null 2>&1 && break
+            adb shell pidof "$PACKAGE" >/dev/null 2>&1 || { [ "$i" -gt 20 ] && break; }
+            sleep 1
+          done
+          # The most it held; an app on an emulator may be let have more than a phone would.
+          held=$(adb shell "cat /proc/\$(pidof $PACKAGE)/status" 2>/dev/null | grep VmHWM | tr -s '\t ' ' ')
+          echo "::notice title=Memory::${held:-not known}"
+          adb pull "$readings" stand-in/readings.jsonl || echo "::error title=Stand-in set::the app did not read the set"
+          adb logcat -d > stand-in.log || true
+          grep -oE 'stand-in: .*' stand-in.log | while read -r line; do echo "::notice title=Stand-in set::${line#stand-in: }"; done
           EOF
 
       - name: Start an emulator and let the app check itself
+        id: emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true
+          # Room for the stand-in set, and for whole pictures in memory.
+          disk-size: 8192M
+          ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: bash self-check.sh
 
@@ -181,6 +241,18 @@ jobs:
           sys.exit(0 if report['passed'] else 1)
           EOF
 
+      # Held even where the self-check failed, as the one says nothing of the other.
+      - name: Hold what the app read to Magick.NET
+        if: always() && steps.emulator.outcome == 'success'
+        run: |
+          TROVOLVE_STAND_IN_READINGS="$PWD/stand-in/readings.jsonl" dotnet Trovolve.Tests/bin/Release/net11.0/Trovolve.Tests.dll \
+            --treenode-filter "/*/*/LastingCheckTests/The_Android_App_Finds_What_Magick_Finds_In_The_Stand_In_Set"
+
+      - name: Say how the decoder reads
+        if: always()
+        # Cut short of the megabyte a summary may hold; the whole of it is kept with the run.
+        run: if [ -f stand-in/score-android.md ]; then head -c 900000 stand-in/score-android.md >> "$GITHUB_STEP_SUMMARY"; fi
+
       - name: What the app said
         if: failure()
         run: |
@@ -189,14 +261,18 @@ jobs:
           # The app's own lines, each request with its answer, and anything that ended it.
           grep -E ' Trovolve|AndroidRuntime|FATAL|mono-rt|DOTNET' app.log | tail -40 | while read -r line; do echo "::error title=App said::${line:0:500}"; done
           tail -150 app.log
+          [ -f stand-in.log ] && grep -E ' Trovolve|AndroidRuntime|FATAL|DOTNET|lowmemorykiller' stand-in.log | tail -30
 
       - name: Keep the report and the log
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: android-emulator
+          name: android-emulator-${{ matrix.api }}
           path: |
             self-check.json
             app.log
+            stand-in.log
+            stand-in/score-android.md
+            stand-in/readings.jsonl
             build.log
           if-no-files-found: ignore

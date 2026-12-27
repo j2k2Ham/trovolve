@@ -1546,6 +1546,13 @@ export const GUIDE: GuideTopic[] = [
         ],
       },
       {
+        heading: 'A very large picture counts as unreadable',
+        only: ANDROID,
+        text: [
+          'A picture of more than 100 megapixels, such as a scan or one taken in a camera’s 200-megapixel mode, takes more memory than your phone gives Trovolve. It stays where it is, and exact copies of it are still found. Your camera’s usual photos are much smaller than that.',
+        ],
+      },
+      {
         heading: 'An HDR photo from a camera looks different here',
         only: IOS,
         text: [
