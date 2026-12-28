@@ -81,4 +81,14 @@ public interface IPictureDecoder
     /// </exception>
     /// <exception cref="WaitingPictureException">It is a HEIC, and <see cref="Missing"/> is why it cannot be read yet.</exception>
     Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct);
+
+    /// <summary>
+    /// Decodes a picture that could not be a moment ago, for the last time: as <see cref="DecodeAsync"/> does, and, should
+    /// the system's decoder fail on it again, in whatever other way there is.
+    /// </summary>
+    /// <param name="picture">The picture's bytes.</param>
+    /// <param name="format">What its first bytes say it is.</param>
+    /// <param name="ct">Stops it before it starts.</param>
+    /// <exception cref="UnreadableImageException">As for <see cref="DecodeAsync"/>.</exception>
+    Task<DecodedPicture> DecodeAgainAsync(byte[] picture, PictureFormat format, CancellationToken ct) => DecodeAsync(picture, format, ct);
 }

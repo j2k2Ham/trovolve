@@ -1524,7 +1524,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'If something looks wrong',
     summary: 'What the commonest puzzles mean, and what to do about them.',
-    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'permission', 'cannot find'],
+    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'permission', 'cannot find', 'unreadable', 'hdr', 'hif', '10-bit'],
     sections: [
       {
         heading: 'Trovolve cannot see my photos',
@@ -1550,6 +1550,13 @@ export const GUIDE: GuideTopic[] = [
         only: ANDROID,
         text: [
           'A picture of more than 100 megapixels, such as a scan or one taken in a camera’s 200-megapixel mode, takes more memory than your phone gives Trovolve. It stays where it is, and exact copies of it are still found. Your camera’s usual photos are much smaller than that.',
+        ],
+      },
+      {
+        heading: 'Some photos from a camera cannot be read',
+        only: ANDROID,
+        text: [
+          'Many cameras, and a few phones, can save photos with finer colours (**10-bit**) or in **HDR** (**PQ** or **HLG**). Trovolve does not read HDR photos on your phone yet, and most phones cannot read the 10-bit ones either. They count as unreadable and stay where they are, and exact copies of them are still found. Trovolve on a computer reads them.',
         ],
       },
       {

@@ -776,4 +776,28 @@ public class HeifReaderTests
         var none = HeifFile.Read(new TestHeif { Kind = "hvc1" }.Write()).Colour;
         await Assert.That((none.Primaries, none.Transfer, none.Matrix, none.IsFullRange, none.Profile is null)).IsEqualTo((2, 2, 2, true, true));
     }
+
+    [Test]
+    public async Task A_Photo_Of_A_Kind_The_System_Does_Not_Decode_Is_Never_Offered_To_It(CancellationToken ct)
+    {
+        foreach (var coding in new[] { (1, 10, 10), (2, 8, 8), (3, 8, 8), (2, 10, 10) })
+        {
+            var hevc = new StandInHevc((_, _) => throw new InvalidOperationException()) { Only = HevcSamples.Usual };
+            await Assert.That(Read(new TestHeif { Coding = coding }, hevc, ct)).IsNull();
+            // One that is HDR besides is not left to the system either, which would make its own of it.
+            await Assert.That(() => Read(new TestHeif { Coding = coding, Boxes = [TestHeif.Nclx(9, 16, 9)] }, hevc, ct)).ThrowsExactly<UnreadableImageException>().WithMessage(HeifReader.HdrIsNotRead);
+        }
+        await Assert.That(Read(new TestHeif(), new StandInHevc((image, _) => StandInHevc.Even(image.Width, image.Height, 9, 128, 128)) { Only = HevcSamples.Usual }, ct)!.Rgb[0]).IsEqualTo((byte)9);
+    }
+
+    [Test]
+    public async Task How_Large_A_Photo_Is_Is_Told_Without_Decoding_It_By_Its_Tiles_Where_They_Are_Larger()
+    {
+        // As it is before it is turned or cropped, all of which has to be decoded.
+        await Assert.That(HeifFile.SizeOf(new TestHeif { Size = (7, 3), Boxes = [TestHeif.Cropped(2, 2), TestHeif.Turned(1)] }.Write())).IsEqualTo((7, 3));
+        await Assert.That(HeifFile.SizeOf(new TestHeif { Kind = "hvc1", Size = (5, 3) }.Write())).IsEqualTo((5, 3));
+        await Assert.That(HeifFile.SizeOf(new TestHeif { Size = (3, 2), Tile = (4096, 2048), Grid = (1, 1) }.Write())).IsEqualTo((4096, 2048));
+        await Assert.That(HeifFile.SizeOf(new TestHeif { Kind = "iden" }.Write())).IsNull();
+        await Assert.That(HeifFile.SizeOf(new TestHeif().Write()[..60])).IsNull();
+    }
 }

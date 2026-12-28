@@ -221,6 +221,21 @@ public sealed class HeifFile
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException) { return false; }
     }
 
+    /// <summary>
+    /// How large a file's photo is before it is cropped or turned, or each tile where that is larger: what decoding it takes
+    /// memory by. Null for a photo that is not read here, damaged or made in another way.
+    /// </summary>
+    /// <param name="file">The file's bytes.</param>
+    public static (int Width, int Height)? SizeOf(byte[] file)
+    {
+        try
+        {
+            var grid = Read(file).Grid(DecodedPicture.MaxEdge);
+            return (long)grid.Width * grid.Height >= (long)grid.TileWidth * grid.TileHeight ? (grid.Width, grid.Height) : (grid.TileWidth, grid.TileHeight);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException) { return null; }
+    }
+
     /// <summary>The photo's coded pictures, and how they are put together: one, or its tiles.</summary>
     /// <param name="largestEdge">The widest and tallest a photo and its tiles may be.</param>
     /// <exception cref="InvalidDataException">The file is damaged, or its photo larger than that.</exception>

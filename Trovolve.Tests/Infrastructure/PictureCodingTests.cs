@@ -359,7 +359,7 @@ public class PictureCodingTests
     }
 
     /// <summary>A decoder that fails so many times before it reads anything, and notes how much time was left between.</summary>
-    private sealed class Failing(int times, Func<Exception> how) : IPictureDecoder
+    private class Failing(int times, Func<Exception> how) : IPictureDecoder
     {
         /// <summary>How many times it was asked.</summary>
         public int Asked { get; private set; }
@@ -373,6 +373,14 @@ public class PictureCodingTests
         /// <inheritdoc />
         public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
             => ++Asked <= times ? Task.FromException<DecodedPicture>(how()) : Task.FromResult(new DecodedPicture(2, 1, new byte[6]));
+    }
+
+    /// <summary>One that always fails in its main way, and has another for the second time.</summary>
+    /// <param name="otherwise">What it reads in the other.</param>
+    private sealed class FailingWithAnotherWay(DecodedPicture otherwise) : Failing(int.MaxValue, () => new FailedDecoderException("Stalled.")), IPictureDecoder
+    {
+        /// <inheritdoc />
+        public Task<DecodedPicture> DecodeAgainAsync(byte[] picture, PictureFormat format, CancellationToken ct) => Task.FromResult(otherwise);
     }
 
     /// <summary>A clock whose timers wait until the test lets them go off, noting how long each was to be.</summary>
@@ -408,6 +416,16 @@ public class PictureCodingTests
         await room.WithAsync(1, () => Task.FromResult(0), ct);
         goOff();
         await Assert.That(((await reading).Width, decoder.Asked)).IsEqualTo((2, 2));
+    }
+
+    [Test]
+    public async Task The_Second_Try_May_Go_Another_Way_And_The_First_Never_Does(CancellationToken ct)
+    {
+        var decoder = new FailingWithAnotherWay(new DecodedPicture(3, 1, new byte[9]) { ReadBy = "otherwise" });
+        var read = await new PictureAnalyzer(decoder, secondTry: new HurriedClock(1000)).AnalyzeAsync(new MemoryStream(AJpeg), ct);
+        await Assert.That((read.Width, read.ReadBy, decoder.Asked)).IsEqualTo((3, "otherwise", 1));
+        // On a computer there is no second try, and so no other way.
+        await Assert.ThrowsExactlyAsync<FailedDecoderException>(() => new PictureAnalyzer(decoder).AnalyzeAsync(new MemoryStream(AJpeg), ct));
     }
 
     [Test]

@@ -56,6 +56,7 @@
 | `MagickPictureDecoder` | `Tests/MagickPictureDecoder.cs` | Magick.NET as a picture decoder, in the tests only: `Analyzer` is the program's `PictureAnalyzer` with it, what every test measures pictures with |
 | `TestProfiles` | `Tests/TestProfiles.cs` | Colour profiles written part by part: curves, formulas, old and newer tables, grey ones, and damaged ones |
 | `TestHeif`, `StandInHevc` | `Tests/TestHeif.cs` | A HEIC written box by box, in tiles or as one picture, and an HEVC decoder that hands back known samples, or fails |
+| `StandInCodecs`, `CodecClock` | `Tests/StandInCodecs.cs` | A phone's HEVC decoders, which stall, fail or mix tiles up as a test says, and a clock that moves on only as they are waited for |
 | `TestSequence` | `Tests/TestSequence.cs` | What an HEVC picture says of itself (its sequence parameter set), bit by bit, for a HEIC whose colours are named nowhere else |
 | `DecoderScore`, `StandInSet`, `Yardstick` | `Tests/LastingCheck/` | The lasting check of the system's decoder against Magick.NET (below) |
 | `FakePhotoLibrary` | `Tests/FakePhotoLibrary.cs` | An iPhone's library in memory, `Fetching` standing in for iCloud; `PhotosOnAPhoneTests` runs the iPhone stack through `InProcessApi`, with Magick.NET standing in for ImageIO |

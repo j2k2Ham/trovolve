@@ -15,13 +15,14 @@ namespace Trovolve.AndroidApp;
 /// </summary>
 public static class StandInCheck
 {
-    // A HEIC the decoder is known to read. Just after the phone has started Android 17 fails on good ones for a while.
+    // A HEIC the phone's codec is known to read. Just after the phone has started Android 17 fails on good ones for a while.
     private const string Known = "originals/IMG_3043.HEIC";
     private const int Tries = 60;
     private static readonly TimeSpan Between = TimeSpan.FromSeconds(5);
 
     // Decoded and measured as PhoneApp.Pictures does it, with nothing named in them: the readings hold no names.
-    private static readonly PictureAnalyzer Pictures = new(new AndroidPictureDecoder(), room: new DecodingRoom(DecodingRoom.OnAPhone), secondTry: TimeProvider.System);
+    private static readonly AndroidPictures Decoder = AndroidPictureDecoder.WithTrovolvesHeic(TimeProvider.System);
+    private static readonly PictureAnalyzer Pictures = new(Decoder, room: new DecodingRoom(DecodingRoom.OnAPhone), secondTry: TimeProvider.System);
 
     private static int _started;
 
@@ -56,12 +57,11 @@ public static class StandInCheck
     private static async Task WaitForTheDecoderAsync(string known, CancellationToken stop)
     {
         var picture = await File.ReadAllBytesAsync(known, stop);
-        var decoder = new AndroidPictureDecoder();
         for (var tried = 1; ; tried++)
         {
             try
             {
-                await decoder.DecodeAsync(picture, PictureFormat.Heic, stop);
+                await Decoder.DecodeAsync(picture, PictureFormat.Heic, stop);
                 Say($"a known HEIC was decoded at try {tried}");
                 return;
             }

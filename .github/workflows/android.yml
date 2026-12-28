@@ -30,8 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Android 11, the oldest Trovolve supports; 14, the last whose HEIC the media server decodes; 16, where that
-        # changed; and 17, the newest (docs/adr/0003).
+        # Android 11, the oldest Trovolve supports; 14, the last whose own HEIC reading was the media server's; 16, where
+        # that changed; and 17, the newest (docs/adr/0003).
         api: [ '30', '34', '36', '37.0' ]
     name: emulator (API ${{ matrix.api }})
     runs-on: ubuntu-latest
@@ -84,8 +84,8 @@ jobs:
         run: |
           dotnet build Trovolve.Tests/Trovolve.Tests.csproj --configuration Release
           dotnet Trovolve.Tests/bin/Release/net11.0/Trovolve.Tests.dll --treenode-filter "/*/*/LastingCheckTests/Lay_The_Set_Out_As_Files_For_A_Phones_App_To_Read"
-          # Cameras' and HDR HEIC wait for Trovolve's own reader (issue 184), so there is no need to carry them over.
-          rm -r stand-in/pictures/other/hdr stand-in/pictures/other/cameras stand-in/pictures/other/samples
+          # HDR is ten bits, which no emulator decodes (issue 185): cameras' HDR files are there to show it, so the 114 copies stay here.
+          rm -r stand-in/pictures/other/hdr
           echo "::notice title=Stand-in set::$(find stand-in/pictures -type f | wc -l) pictures, $(du -sh stand-in/pictures | cut -f1)"
 
       - name: Build the page for the app

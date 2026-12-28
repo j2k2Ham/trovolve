@@ -22,12 +22,13 @@ public sealed class HeifReader(IHevcDecoder hevc)
     /// <param name="ct">Stops it between two tiles.</param>
     /// <returns>
     /// Nothing for a photo it does not read, which the system's own reader may: one made of other pictures (but for tiles),
-    /// transparent, not of eight or ten bits, or in colours Trovolve cannot convert.
+    /// transparent, not of eight or ten bits, of a kind the system's decoder does not take, or in colours Trovolve cannot convert.
     /// </returns>
     /// <exception cref="UnreadableImageException">
     /// The file is damaged or larger than any Trovolve reads, or the system could not decode what it holds. Or it is an HDR
     /// photo it does not read (<see cref="HdrIsNotRead"/>), which is not left to the system: each makes its own of one.
     /// </exception>
+    /// <exception cref="FailedDecoderException">The system's decoder failed on it, and may not another time.</exception>
     /// <exception cref="WaitingPictureException">The file is whole, and the system has no HEVC decoder yet.</exception>
     public DecodedPicture? Read(byte[] file, CancellationToken ct)
     {
@@ -46,7 +47,7 @@ public sealed class HeifReader(IHevcDecoder hevc)
         var colour = heif.Colour;
         var toStandard = colour.Profile is not null ? ColourConversion.From(colour.Profile) : colour.Primaries == HeifColour.DisplayP3 ? ColourConversion.DisplayP3 : null;
         if (colour.Profile is not null && toStandard is null) return null;
-        return InItsNumbers(heif, ct) is { } picture && (toStandard is null || toStandard.TryConvert(picture.Rgb, picture.Rgb)) ? picture : null;
+        return InItsNumbers(heif, ct) is { } picture && (toStandard is null || toStandard.TryConvert(picture.Rgb, ct)) ? picture : null;
     }
 
     private DecodedPicture? Hdr(HeifFile heif, CancellationToken ct)
@@ -62,6 +63,7 @@ public sealed class HeifReader(IHevcDecoder hevc)
         HeifGrid grid;
         try { grid = heif.Grid(DecodedPicture.MaxEdge); }
         catch (NotSupportedException) { return null; }
+        if (!hevc.Takes(grid.Samples)) return null;
         if (YcbcrConversion.For(heif.Colour.Matrix, heif.Colour.IsFullRange, grid.Samples.Bits) is not { } conversion) return null;
         if ((long)grid.Width * grid.Height * 3 > Array.MaxLength)
             throw new InvalidDataException($"The picture says it is {grid.Width:N0} × {grid.Height:N0} pixels, more than any Trovolve reads.");
