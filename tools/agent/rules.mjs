@@ -138,8 +138,8 @@ export function repliesSince(comments, owner, mark = MARK) {
 /** Whether the owner has answered since the agent stopped on a ticket. */
 export const isAnswered = (comments, owner) => repliesSince(comments, owner, `${MARK} stuck`) !== '';
 
-/** The last thing the agents said on a ticket, without its mark. */
-export const lastSaid = (comments, owner) => comments.findLast((c) => c.author.login === owner && c.body.includes(MARK))?.body.replace(/<!--.*?-->\n?/g, '').trim();
+/** The last thing the agents said on a ticket, without its mark, which is the whole of its first line. */
+export const lastSaid = (comments, owner) => comments.findLast((c) => c.author.login === owner && c.body.startsWith(MARK))?.body.split('\n').slice(1).join('\n').trim();
 
 /** The comment that asks Jamie for something, while the agent waits. */
 export const asking = (question, mark) =>

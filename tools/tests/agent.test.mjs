@@ -517,6 +517,12 @@ describe("Jamie's answer, from any session", () => {
     assert.equal(lastSaid([], config.owner), undefined);
   });
 
+  it('is shown all the agent said but its mark, and nothing Jamie wrote', () => {
+    const said = 'Which of these?\n\n<!-- a\nnote -->\nThe second?';
+    const comments = [by(config.owner, `<!-- trovolve-agent asks j 1 -->\n${said}`), by(config.owner, '> <!-- trovolve-agent asks j 1 -->\n\nThe second.')];
+    assert.equal(lastSaid(comments, config.owner), said);
+  });
+
   it('is written on the ticket, fit for the public', async () => {
     const w = world({ tickets: [{ number: 1, labels: ['agent: asking'] }] });
     assert.match(await answers(w).answer(1, ' Done, as sam@example.com '), /^Answered on #1\./);
