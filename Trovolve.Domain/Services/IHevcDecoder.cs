@@ -53,6 +53,11 @@ public readonly ref struct HevcPlane(ReadOnlySpan<byte> bytes, int row, int step
 
     /// <summary>How many bytes on the next number of a row is.</summary>
     public int Step { get; } = step;
+
+    /// <summary>The plane from a number further in and further down, or nothing of it past its end.</summary>
+    /// <param name="left">How many numbers in.</param>
+    /// <param name="top">How many rows down.</param>
+    public HevcPlane From(int left, int top) => new(Bytes[(int)Math.Min((long)top * Row + (long)left * Step, Bytes.Length)..], Row, Step);
 }
 
 /// <summary>
@@ -80,7 +85,7 @@ public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, 
     /// <param name="kind">What its numbers are.</param>
     /// <param name="bytes">The rows, all of one length, which may be longer than the picture is wide.</param>
     /// <param name="row">How many bytes long the decoder says a row is; believed only where that can be. It tells rows below the picture from longer ones.</param>
-    /// <exception cref="UnreadableImageException">There are fewer than the picture has.</exception>
+    /// <exception cref="FailedDecoderException">There are fewer than the picture has.</exception>
     public static HevcPicture FromPlanes(int width, int height, HevcSamples kind, ReadOnlySpan<byte> bytes, int row = 0)
     {
         int across = kind.Across(width), down = kind.Down(height), least = Math.Max(width, across * 2) * kind.Bytes;
@@ -108,7 +113,7 @@ public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, 
     /// <param name="kind">What its numbers are: a colour for each two pixels side by side, or for each one.</param>
     /// <param name="bytes">The rows, all of one length, which may be longer than the picture is wide.</param>
     /// <param name="row">How many bytes long the decoder says a row is; believed only where that can be.</param>
-    /// <exception cref="UnreadableImageException">There are fewer than the picture has.</exception>
+    /// <exception cref="FailedDecoderException">There are fewer than the picture has.</exception>
     public static HevcPicture FromPacked(int width, int height, HevcSamples kind, ReadOnlySpan<byte> bytes, int row = 0)
     {
         var shared = kind.Chroma == ChromaSampling.TwoAcross;
@@ -149,9 +154,14 @@ public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, 
     /// <param name="luma">How bright each pixel is.</param>
     /// <param name="cb">How blue each colour is.</param>
     /// <param name="cr">How red.</param>
-    /// <exception cref="UnreadableImageException">There are fewer than the picture has.</exception>
-    public static HevcPicture FromParts(int width, int height, HevcSamples kind, HevcPlane luma, HevcPlane cb, HevcPlane cr)
+    /// <param name="left">How many pixels in the picture starts, as a codec works in whole blocks. Even where two pixels share a colour.</param>
+    /// <param name="top">How many rows down.</param>
+    /// <exception cref="FailedDecoderException">There are fewer than the picture has.</exception>
+    public static HevcPicture FromParts(int width, int height, HevcSamples kind, HevcPlane luma, HevcPlane cb, HevcPlane cr, int left = 0, int top = 0)
     {
+        luma = luma.From(left, top);
+        cb = cb.From(kind.Across(left), kind.Down(top));
+        cr = cr.From(kind.Across(left), kind.Down(top));
         int across = kind.Across(width), down = kind.Down(height);
         if (width <= 0 || height <= 0 || !Holds(luma, width, height) || !Holds(cb, across, down) || !Holds(cr, across, down)) throw TooFew();
         var picture = Empty(width, height, kind);
@@ -174,7 +184,7 @@ public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, 
         }
     }
 
-    private static UnreadableImageException TooFew() => new("The system's HEVC decoder handed back less than a picture.");
+    private static FailedDecoderException TooFew() => new("The system's HEVC decoder handed back less than a picture.");
 
     private static HevcPicture Empty(int width, int height, HevcSamples kind)
     {

@@ -22,8 +22,11 @@ public sealed class CodecHevcDecoder(IHevcCodecs codecs, TimeProvider clock) : I
     private HevcCodec? Chosen => _chosen ??= Choose(codecs.Listed);
 
     /// <inheritdoc />
-    /// <remarks>Eight bits in 4:2:0 alone, as phones save photos: no phone's codec reads 4:2:2 or 4:4:4, and some stall on them.</remarks>
-    public bool Takes(HevcSamples samples) => samples == HevcSamples.Usual && Chosen is not null;
+    /// <remarks>
+    /// Eight bits in 4:2:0 alone, as phones save photos: no phone's codec reads 4:2:2 or 4:4:4, and some stall on them.
+    /// Every Android has a codec for that, so one that lists none yet has failed, and is asked again.
+    /// </remarks>
+    public bool Takes(HevcSamples samples) => samples == HevcSamples.Usual;
 
     /// <inheritdoc />
     public IEnumerable<HevcPicture> Decode(IEnumerable<HevcImage> images, CancellationToken ct)
@@ -31,7 +34,8 @@ public sealed class CodecHevcDecoder(IHevcCodecs codecs, TimeProvider clock) : I
         // Every one taken from the file first, so that damage is found before anything is decoded, and the largest is known.
         var all = images.ToList();
         if (all.Count == 0) yield break;
-        using var run = codecs.Start(Chosen!, all[0], all.Max(i => i.ParameterSets.Length + i.Picture.Length));
+        var codec = Chosen ?? throw new FailedDecoderException("The phone has no HEVC decoder ready.");
+        using var run = codecs.Start(codec, all[0], all.Max(i => i.ParameterSets.Length + i.Picture.Length));
         var told = all[0].ParameterSets;
         int given = 0, taken = 0;
         var since = clock.GetTimestamp();
@@ -40,6 +44,7 @@ public sealed class CodecHevcDecoder(IHevcCodecs codecs, TimeProvider clock) : I
             ct.ThrowIfCancellationRequested();
             // As many as it has room for, and then that there are no more, or it would keep the last few back.
             while (given <= all.Count && TryGive()) given++;
+            // Held here and not awaited: a photo is put together tile by tile on a thread of its own (IHevcDecoder).
             var answer = run.Take(Wait);
             if (answer?.Picture is { } picture)
             {

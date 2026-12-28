@@ -98,10 +98,10 @@ public class HevcPictureTests
     [Arguments(4, 0, 12)]
     public async Task Less_Than_A_Picture_Is_Refused(int width, int height, int length)
     {
-        await Assert.That(() => HevcPicture.FromPlanes(width, height, Usual, new byte[length])).ThrowsExactly<UnreadableImageException>();
-        await Assert.That(() => HevcPicture.FromPlanes(width, height, Ten, new byte[length])).ThrowsExactly<UnreadableImageException>();
-        await Assert.That(() => HevcPicture.FromPacked(width, height, new(ChromaSampling.TwoAcross, 8), new byte[length])).ThrowsExactly<UnreadableImageException>();
-        await Assert.That(() => HevcPicture.FromPacked(width, height, new(ChromaSampling.EachPixel, 10), new byte[length])).ThrowsExactly<UnreadableImageException>();
+        await Assert.That(() => HevcPicture.FromPlanes(width, height, Usual, new byte[length])).ThrowsExactly<FailedDecoderException>();
+        await Assert.That(() => HevcPicture.FromPlanes(width, height, Ten, new byte[length])).ThrowsExactly<FailedDecoderException>();
+        await Assert.That(() => HevcPicture.FromPacked(width, height, new(ChromaSampling.TwoAcross, 8), new byte[length])).ThrowsExactly<FailedDecoderException>();
+        await Assert.That(() => HevcPicture.FromPacked(width, height, new(ChromaSampling.EachPixel, 10), new byte[length])).ThrowsExactly<FailedDecoderException>();
     }
 
     [Test]
@@ -118,6 +118,15 @@ public class HevcPictureTests
     }
 
     [Test]
+    public async Task What_Is_Shown_Of_Three_Planes_Is_Taken_From_Where_It_Starts()
+    {
+        // Two pixels in and two down, so one of each colour; a start past the end leaves nothing.
+        byte[] luma = [.. Enumerable.Range(0, 24).Select(n => (byte)n)], cb = [.. Enumerable.Range(50, 6).Select(n => (byte)n)], cr = [.. Enumerable.Range(60, 6).Select(n => (byte)n)];
+        await HoldsAsync(HevcPicture.FromParts(2, 2, Usual, new(luma, 6, 1), new(cb, 3, 1), new(cr, 3, 1), left: 2, top: 2), [14, 15, 20, 21], [54], [64]);
+        await Assert.That(() => HevcPicture.FromParts(2, 2, Usual, new(luma, 6, 1), new(cb, 3, 1), new(cr, 3, 1), left: 0, top: 9)).ThrowsExactly<FailedDecoderException>();
+    }
+
+    [Test]
     // Nothing to see; a number missing; rows that would overlap; numbers that would.
     [Arguments(0, 2, 8, 4, 1)]
     [Arguments(4, 0, 8, 4, 1)]
@@ -126,10 +135,10 @@ public class HevcPictureTests
     [Arguments(4, 2, 8, 4, 0)]
     public async Task Planes_That_Hold_Less_Than_The_Picture_Are_Refused(int width, int height, int length, int row, int step)
     {
-        await Assert.That(() => HevcPicture.FromParts(width, height, Usual, new(new byte[length], row, step), new(new byte[8], 2, 1), new(new byte[8], 2, 1))).ThrowsExactly<UnreadableImageException>();
+        await Assert.That(() => HevcPicture.FromParts(width, height, Usual, new(new byte[length], row, step), new(new byte[8], 2, 1), new(new byte[8], 2, 1))).ThrowsExactly<FailedDecoderException>();
         // Each plane is looked at, and one of two bytes a number whose steps are of odd bytes too.
-        await Assert.That(() => HevcPicture.FromParts(4, 2, Usual, new(new byte[8], 4, 1), new(new byte[1], 2, 1), new(new byte[8], 2, 1))).ThrowsExactly<UnreadableImageException>();
-        await Assert.That(() => HevcPicture.FromParts(4, 2, Usual, new(new byte[8], 4, 1), new(new byte[8], 2, 1), new(new byte[1], 2, 1))).ThrowsExactly<UnreadableImageException>();
-        await Assert.That(() => HevcPicture.FromParts(2, 1, Ten, new(new byte[9], 9, 3), new(new byte[8], 2, 2), new(new byte[8], 2, 2))).ThrowsExactly<UnreadableImageException>();
+        await Assert.That(() => HevcPicture.FromParts(4, 2, Usual, new(new byte[8], 4, 1), new(new byte[1], 2, 1), new(new byte[8], 2, 1))).ThrowsExactly<FailedDecoderException>();
+        await Assert.That(() => HevcPicture.FromParts(4, 2, Usual, new(new byte[8], 4, 1), new(new byte[8], 2, 1), new(new byte[1], 2, 1))).ThrowsExactly<FailedDecoderException>();
+        await Assert.That(() => HevcPicture.FromParts(2, 1, Ten, new(new byte[9], 9, 3), new(new byte[8], 2, 2), new(new byte[8], 2, 2))).ThrowsExactly<FailedDecoderException>();
     }
 }

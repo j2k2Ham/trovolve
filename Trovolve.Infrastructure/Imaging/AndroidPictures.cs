@@ -33,8 +33,8 @@ public sealed class AndroidPictures(IHevcDecoder hevc, IPictureDecoder others) :
 
     /// <inheritdoc />
     /// <remarks>
-    /// An HDR photo is never left to Android, which does not bring its light down as Trovolve does, or cannot read it. Nor is a damaged file, on which
-    /// it is not the phone's codec that failed.
+    /// An HDR photo is never left to Android, which does not bring its light down as Trovolve does, or cannot read it. Nor is
+    /// a damaged file, on which it is not the phone's codec that failed.
     /// </remarks>
     public async Task<DecodedPicture> DecodeAgainAsync(byte[] picture, PictureFormat format, CancellationToken ct)
     {

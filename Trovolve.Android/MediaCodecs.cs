@@ -112,7 +112,7 @@ public sealed class MediaCodecs : IHevcCodecs
         });
 
         /// <inheritdoc />
-        /// <remarks>Released and not stopped first, which waits for a codec that may never answer.</remarks>
+        /// <remarks>Released and not stopped first, as that is one thing more to ask of a codec that may have stalled.</remarks>
         public void Dispose()
         {
             codec.Release();
@@ -131,19 +131,14 @@ public sealed class MediaCodecs : IHevcCodecs
             try
             {
                 for (var i = 0; i < 3; i++) parts[i] = Bytes(planes[i]);
-                return HevcPicture.FromParts(shown.Width(), shown.Height(), HevcSamples.Usual, Plane(0, 1), Plane(1, 2), Plane(2, 2));
+                return HevcPicture.FromParts(shown.Width(), shown.Height(), HevcSamples.Usual, Plane(0), Plane(1), Plane(2), shown.Left, shown.Top);
             }
             finally
             {
                 foreach (var part in parts) if (part is not null) ArrayPool<byte>.Shared.Return(part);
             }
 
-            HevcPlane Plane(int i, int share)
-            {
-                int row = planes[i].RowStride, step = planes[i].PixelStride;
-                var from = Math.Min(shown.Top / share * row + shown.Left / share * step, planes[i].Buffer!.Remaining());
-                return new(parts[i].AsSpan(from..planes[i].Buffer!.Remaining()), row, step);
-            }
+            HevcPlane Plane(int i) => new(parts[i].AsSpan(0, planes[i].Buffer!.Remaining()), planes[i].RowStride, planes[i].PixelStride);
         }
 
         // All of a plane, in memory lent for the while.

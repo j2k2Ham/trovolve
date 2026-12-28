@@ -8,9 +8,10 @@ using Trovolve.Infrastructure.Imaging;
 namespace Trovolve.AndroidApp;
 
 /// <summary>
-/// Decodes pictures with Android's own decoder, which is all but the HEIC Trovolve reads itself (<see cref="AndroidPictures"/>): whole, the right way up, in the colours the decoder finds in them. Trovolve
-/// then turns those to standard ones, or Android does where Trovolve does not know them. Asked for standard colours outright,
-/// as it once was, Android 17 leaves an iPhone's as they are, and Android 16 fails on its HDR photos (docs/adr/0003).
+/// Decodes pictures with Android's own decoder, which is all but the HEIC Trovolve reads itself (<see cref="AndroidPictures"/>):
+/// whole, the right way up, in the colours the decoder finds in them. Trovolve then turns those to standard ones, or Android
+/// does where Trovolve does not know them. Asked for standard colours outright, as it once was, Android 17 leaves an iPhone's
+/// as they are, and Android 16 fails on its HDR photos (docs/adr/0003).
 /// </summary>
 public sealed class AndroidPictureDecoder : IPictureDecoder
 {

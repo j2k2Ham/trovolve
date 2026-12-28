@@ -23,7 +23,7 @@ internal sealed class CodecClock : TimeProvider
 /// <param name="clock">The clock its waits go by.</param>
 internal sealed class StandInCodecs(CodecClock clock) : IHevcCodecs
 {
-    /// <summary>A phone's own software decoder and its maker's.</summary>
+    /// <summary>A phone's own decoder, in software.</summary>
     public static HevcCodec Software { get; } = new("software", IsSoftwareOnly: true, IsAlias: false);
 
     /// <summary>A maker's decoder, in hardware.</summary>

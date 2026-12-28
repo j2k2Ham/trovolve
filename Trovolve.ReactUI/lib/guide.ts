@@ -1524,7 +1524,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'If something looks wrong',
     summary: 'What the commonest puzzles mean, and what to do about them.',
-    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'permission', 'cannot find'],
+    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'permission', 'cannot find', 'unreadable', 'hdr', 'hif', '10-bit'],
     sections: [
       {
         heading: 'Trovolve cannot see my photos',

@@ -66,13 +66,21 @@ public class CodecHevcDecoderTests
     }
 
     [Test]
-    public async Task Only_An_Iphones_Kind_Of_Numbers_Is_Ever_Offered_And_None_Where_The_Phone_Has_No_Codec()
+    public async Task Only_An_Iphones_Kind_Of_Numbers_Is_Ever_Offered()
     {
         foreach (var chroma in Enum.GetValues<ChromaSampling>())
             foreach (var bits in new[] { 8, 10 })
                 await Assert.That(_decoder.Takes(new(chroma, bits))).IsEqualTo((chroma, bits) == (ChromaSampling.TwoByTwo, 8));
+    }
+
+    [Test]
+    public async Task A_Phone_That_Lists_No_Codec_Yet_Has_Failed_And_Is_Asked_Again_The_Next_Time(CancellationToken ct)
+    {
         _codecs.Listed = [new("alias", IsSoftwareOnly: true, IsAlias: true)];
-        await Assert.That(new CodecHevcDecoder(_codecs, _clock).Takes(HevcSamples.Usual)).IsFalse();
+        await Assert.That(_decoder.Takes(HevcSamples.Usual)).IsTrue();
+        await Assert.That(() => _decoder.Decode(Tiles(1), ct).ToList()).ThrowsExactly<FailedDecoderException>();
+        _codecs.Listed = [StandInCodecs.Software];
+        await Assert.That(_decoder.Decode(Tiles(1), ct).Count()).IsEqualTo(1);
     }
 
     [Test]
