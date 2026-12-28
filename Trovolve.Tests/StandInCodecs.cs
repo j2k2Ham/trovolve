@@ -24,10 +24,13 @@ internal sealed class CodecClock : TimeProvider
 internal sealed class StandInCodecs(CodecClock clock) : IHevcCodecs
 {
     /// <summary>A phone's own decoder, in software.</summary>
-    public static HevcCodec Software { get; } = new("software", IsAlias: false) { IsSoftwareOnly = true, Widest = 4096, Highest = 4096 };
+    public static HevcCodec Software { get; } = new("software", IsAlias: false) { IsSoftwareOnly = true, Lists = UpTo(4096, 4096) };
 
     /// <summary>A maker's decoder, in hardware, for eight bits alone.</summary>
-    public static HevcCodec Hardware { get; } = new("hardware", IsAlias: false) { IsHardware = true, Widest = 4096, Highest = 4096 };
+    public static HevcCodec Hardware { get; } = new("hardware", IsAlias: false) { IsHardware = true, Lists = UpTo(4096, 4096) };
+
+    /// <summary>Says of a picture whether it is no wider and no higher than this.</summary>
+    public static Func<int, int, bool> UpTo(int widest, int highest) => (width, height) => width <= widest && height <= highest;
 
     /// <inheritdoc />
     public IReadOnlyList<HevcCodec> Listed { get; set; } = [Hardware, Software];

@@ -16,11 +16,11 @@ public sealed record HevcCodec(string Name, bool IsAlias)
     /// <summary>Whether it lists both HEVC in ten bits (Main10) and handing them back whole (P010), and not made into eight.</summary>
     public bool TakesTenBits { get; init; }
 
-    /// <summary>The widest picture it lists, in pixels.</summary>
-    public int Widest { get; init; }
-
-    /// <summary>The highest picture it lists, in pixels.</summary>
-    public int Highest { get; init; }
+    /// <summary>
+    /// Whether it lists pictures so wide and so high, in pixels. Asked of both at once: one that lists 8,192 either way may
+    /// not list as many both ways.
+    /// </summary>
+    public Func<int, int, bool> Lists { get; init; } = (_, _) => false;
 }
 
 /// <summary>What a codec hands back: a picture, that there are no more, or both.</summary>

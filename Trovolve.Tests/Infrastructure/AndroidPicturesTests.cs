@@ -75,7 +75,7 @@ public class AndroidPicturesTests
     private static (AndroidPictures Pictures, StandInCodecs Codecs, StandInAndroid Android) Phone(bool tenBits)
     {
         var clock = new CodecClock();
-        var codecs = new StandInCodecs(clock) { Listed = [StandInCodecs.Hardware with { TakesTenBits = tenBits, Widest = 8192, Highest = 8192 }, StandInCodecs.Software with { Widest = 4, Highest = 4 }] };
+        var codecs = new StandInCodecs(clock) { Listed = [StandInCodecs.Hardware with { TakesTenBits = tenBits, Lists = StandInCodecs.UpTo(8192, 8192) }, StandInCodecs.Software with { Lists = StandInCodecs.UpTo(4, 4) }] };
         codecs.Answers = place => new(place, StandInHevc.Of(9, 128, 128).Decode([codecs.Runs[^1].First], CancellationToken.None).Single(), IsLast: false);
         var android = new StandInAndroid();
         return (new AndroidPictures(new CodecHevcDecoder(codecs, clock), android), codecs, android);

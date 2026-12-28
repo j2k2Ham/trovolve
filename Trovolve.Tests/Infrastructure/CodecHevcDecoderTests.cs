@@ -88,12 +88,12 @@ public class CodecHevcDecoderTests
         yield return () => new("Galaxy A16, MediaTek Helio G99",
             [Maker("c2.mtk.hevc.decoder", 2560, tenBits: false), Maker("OMX.MTK.VIDEO.DECODER.HEVC", 2560, tenBits: false, isAlias: true), .. Androids(1920, 1088)], null, android);
         yield return () => new("Android 14 emulator", [.. Androids(4096, 4096), Maker("c2.goldfish.hevc.decoder", 4096, tenBits: false)], null, android);
-        yield return () => new("Android 11 emulator", [new("OMX.google.hevc.decoder", IsAlias: false) { IsSoftwareOnly = true, Widest = 2048, Highest = 2048 }], null, "OMX.google.hevc.decoder");
+        yield return () => new("Android 11 emulator", [new("OMX.google.hevc.decoder", IsAlias: false) { IsSoftwareOnly = true, Lists = StandInCodecs.UpTo(2048, 2048) }], null, "OMX.google.hevc.decoder");
 
-        static HevcCodec Maker(string name, int largest, bool tenBits = true, bool isAlias = false) => new(name, isAlias) { IsHardware = true, TakesTenBits = tenBits, Widest = largest, Highest = largest };
+        static HevcCodec Maker(string name, int largest, bool tenBits = true, bool isAlias = false) => new(name, isAlias) { IsHardware = true, TakesTenBits = tenBits, Lists = StandInCodecs.UpTo(largest, largest) };
 
         static HevcCodec[] Androids(int widest, int highest)
-            => [new(android, IsAlias: false) { IsSoftwareOnly = true, Widest = widest, Highest = highest }, new("OMX.google.hevc.decoder", IsAlias: true) { IsSoftwareOnly = true, Widest = widest, Highest = highest }];
+            => [new(android, IsAlias: false) { IsSoftwareOnly = true, Lists = StandInCodecs.UpTo(widest, highest) }, new("OMX.google.hevc.decoder", IsAlias: true) { IsSoftwareOnly = true, Lists = StandInCodecs.UpTo(widest, highest) }];
     }
 
     [Test]
@@ -119,11 +119,11 @@ public class CodecHevcDecoderTests
     [Test]
     public async Task A_Codec_Is_Chosen_By_What_It_Says_Of_Itself_And_Not_By_Its_Name_Or_Place(CancellationToken ct)
     {
-        HevcCodec alias = new("c2.android.hevc.decoder", IsAlias: true) { IsSoftwareOnly = true, TakesTenBits = true, Widest = 9000, Highest = 9000 },
-            makersAlias = new("OMX.maker", IsAlias: true) { IsHardware = true, TakesTenBits = true, Widest = 9000, Highest = 9000 },
+        HevcCodec alias = new("c2.android.hevc.decoder", IsAlias: true) { IsSoftwareOnly = true, TakesTenBits = true, Lists = StandInCodecs.UpTo(9000, 9000) },
+            makersAlias = new("OMX.maker", IsAlias: true) { IsHardware = true, TakesTenBits = true, Lists = StandInCodecs.UpTo(9000, 9000) },
             // A maker's that works in software, in part: its ten bits were never measured.
-            makersSoftware = new("maker's software", IsAlias: false) { TakesTenBits = true, Widest = 9000, Highest = 9000 };
-        HevcCodec wide = StandInCodecs.Hardware with { Name = "wide", Widest = 8192 }, high = StandInCodecs.Hardware with { Name = "high", Highest = 8192 };
+            makersSoftware = new("maker's software", IsAlias: false) { TakesTenBits = true, Lists = StandInCodecs.UpTo(9000, 9000) };
+        HevcCodec wide = StandInCodecs.Hardware with { Name = "wide", Lists = StandInCodecs.UpTo(8192, 4096) }, high = StandInCodecs.Hardware with { Name = "high", Lists = StandInCodecs.UpTo(4096, 8192) };
 
         await Assert.That(await Chosen([StandInCodecs.Hardware, alias, StandInCodecs.Software], HevcSamples.Usual, 512, 512, ct)).IsEqualTo("software");
         await Assert.That(await Chosen([alias, makersAlias, StandInCodecs.Hardware], HevcSamples.Usual, 512, 512, ct)).IsEqualTo("hardware");
@@ -134,6 +134,11 @@ public class CodecHevcDecoderTests
         await Assert.That(await Chosen([StandInCodecs.Software, makersSoftware, wide, high], HevcSamples.Usual, 6000, 3000, ct)).IsEqualTo("wide");
         await Assert.That(await Chosen([StandInCodecs.Software, makersSoftware, wide, high], HevcSamples.Usual, 3000, 6000, ct)).IsEqualTo("high");
         await Assert.That(await Chosen([StandInCodecs.Software, makersSoftware, wide, high], HevcSamples.Usual, 6000, 6000, ct)).IsEqualTo("software");
+        // As a maker's may: 8,192 either way, and not both ways at once.
+        var either = StandInCodecs.Hardware with { TakesTenBits = true, Lists = (width, height) => Math.Max(width, height) <= 8192 && Math.Min(width, height) <= 4320 };
+        await Assert.That(await Chosen([StandInCodecs.Software, either], HevcSamples.Usual, 5712, 4284, ct)).IsEqualTo("hardware");
+        await Assert.That(await Chosen([StandInCodecs.Software, either], HevcSamples.Usual, 8192, 6144, ct)).IsEqualTo("software");
+        await Assert.That(await Chosen([StandInCodecs.Software, either], TenBits, 8192, 6144, ct)).IsNull();
         // Ten bits only to hardware that lists them, never to another name for it.
         await Assert.That(await Chosen([alias, makersAlias, makersSoftware, StandInCodecs.Hardware, StandInCodecs.Software], TenBits, 512, 512, ct)).IsNull();
         await Assert.That(await Chosen([makersAlias, wide with { TakesTenBits = true }, high with { TakesTenBits = true }], TenBits, 3000, 6000, ct)).IsEqualTo("high");

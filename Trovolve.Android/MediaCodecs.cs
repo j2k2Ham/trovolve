@@ -25,26 +25,28 @@ public sealed class MediaCodecs : IHevcCodecs
         get
         {
             using var list = new MediaCodecList(MediaCodecListKind.RegularCodecs);
-            return [.. (list.GetCodecInfos() ?? []).Where(c => !c.IsEncoder && c.GetSupportedTypes()?.Contains(Hevc, StringComparer.OrdinalIgnoreCase) == true).Select(About)];
+            return [.. (list.GetCodecInfos() ?? []).Where(c => !c.IsEncoder)
+                .SelectMany(c => (c.GetSupportedTypes() ?? []).Where(t => t.Equals(Hevc, StringComparison.OrdinalIgnoreCase)).Take(1).Select(t => About(c, t)))];
         }
     }
 
-    // What the phone says of a codec.
-    private static HevcCodec About(MediaCodecInfo codec)
+    // What the phone says of a codec, asked by its own word for HEVC, as Android refuses one written otherwise.
+    private static HevcCodec About(MediaCodecInfo codec, string hevc)
     {
-        using var able = codec.GetCapabilitiesForType(Hevc);
-        using var video = able?.VideoCapabilities;
+        using var able = codec.GetCapabilitiesForType(hevc);
+        // Kept as long as the codec's description is, to be asked of each photo's size.
+        var video = able?.VideoCapabilities;
         return new HevcCodec(codec.Name, codec.IsAlias)
         {
             IsSoftwareOnly = codec.IsSoftwareOnly,
             IsHardware = codec.IsHardwareAccelerated,
             TakesTenBits = able?.ColorFormats?.Contains(P010) == true
                 && able.ProfileLevels?.Any(p => p.Profile == MediaCodecProfileType.Hevcprofilemain10) == true,
-            Widest = Most(video?.SupportedWidths),
-            Highest = Most(video?.SupportedHeights),
+            // In whole blocks, the least HEVC is coded in, as a codec says no to a size between them.
+            Lists = (width, height) => video?.IsSizeSupported(Whole(width), Whole(height)) == true,
         };
 
-        static int Most(Android.Util.Range? range) => range?.Upper is Java.Lang.Integer most ? most.IntValue() : 0;
+        static int Whole(int side) => (side + 7) & ~7;
     }
 
     /// <inheritdoc />
@@ -80,6 +82,8 @@ public sealed class MediaCodecs : IHevcCodecs
         private readonly MediaCodec.BufferInfo _about = new();
         private HevcSamples _samples;
 
+        private bool InTenBits => _samples.Bits > 8;
+
         /// <summary>Tells the codec what comes, and starts it.</summary>
         /// <param name="first">The first picture.</param>
         /// <param name="largest">The bytes of the largest.</param>
@@ -91,7 +95,7 @@ public sealed class MediaCodecs : IHevcCodecs
             // In memory, and eight bits in whichever order of its numbers the codec likes: an Image says which. Ten bits are asked
             // for as they are, or each maker makes eight of them its own way.
             _samples = first.Samples;
-            format.SetInteger(MediaFormat.KeyColorFormat, _samples.Bits > 8 ? P010 : (int)MediaCodecCapabilities.Formatyuv420flexible);
+            format.SetInteger(MediaFormat.KeyColorFormat, InTenBits ? P010 : (int)MediaCodecCapabilities.Formatyuv420flexible);
             format.SetInteger(MediaFormat.KeyMaxInputSize, largest);
             codec.Configure(format, null, null, MediaCodecConfigFlags.None);
             codec.Start();
@@ -149,7 +153,7 @@ public sealed class MediaCodecs : IHevcCodecs
         private HevcPicture Copied(Image image)
         {
             // Eight bits taken for ten, or ten for eight, would draw another picture.
-            if ((int)image.Format != (_samples.Bits > 8 ? P010 : (int)ImageFormatType.Yuv420888)) throw new Java.Lang.IllegalStateException($"The picture came in a form not asked for ({image.Format}).");
+            if ((int)image.Format != (InTenBits ? P010 : (int)ImageFormatType.Yuv420888)) throw new Java.Lang.IllegalStateException($"The picture came in a form not asked for ({image.Format}).");
             var planes = image.GetPlanes() ?? [];
             var shown = image.CropRect ?? new Rect(0, 0, image.Width, image.Height);
             if (planes.Length != 3) throw new Java.Lang.IllegalStateException("The picture came without its colours.");

@@ -77,10 +77,8 @@ public sealed class CodecHevcDecoder(IHevcCodecs codecs, TimeProvider clock) : I
     private HevcCodec? Choose(HevcSamples samples, int width, int height)
     {
         var listed = Listed;
-        if (samples.Bits > 8) return listed.FirstOrDefault(c => c is { IsHardware: true, TakesTenBits: true } && Lists(c));
-        return listed.FirstOrDefault(c => c.IsSoftwareOnly && Lists(c)) ?? listed.FirstOrDefault(c => c.IsHardware && Lists(c))
+        if (samples.Bits > 8) return listed.FirstOrDefault(c => c is { IsHardware: true, TakesTenBits: true } && c.Lists(width, height));
+        return listed.FirstOrDefault(c => c.IsSoftwareOnly && c.Lists(width, height)) ?? listed.FirstOrDefault(c => c.IsHardware && c.Lists(width, height))
             ?? listed.FirstOrDefault(c => c.IsSoftwareOnly) ?? listed.FirstOrDefault();
-
-        bool Lists(HevcCodec codec) => width <= codec.Widest && height <= codec.Highest;
     }
 }
