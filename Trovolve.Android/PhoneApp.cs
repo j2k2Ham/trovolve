@@ -30,7 +30,7 @@ public static class PhoneApp
     /// Pictures decoded by the phone itself and measured in the code every device shares, so that the same copies are found
     /// here as on a computer; ML Kit names what is in them.
     /// </summary>
-    private static readonly PictureAnalyzer Pictures = new(new AndroidPictureDecoder(), new MlKitLabeler(), new DecodingRoom(DecodingRoom.OnAPhone), TimeProvider.System);
+    private static readonly PictureAnalyzer Pictures = new(AndroidPictureDecoder.WithTrovolvesHeic(TimeProvider.System), new MlKitLabeler(), new DecodingRoom(DecodingRoom.OnAPhone), TimeProvider.System);
 
     private static ServiceProvider? _built;
     private static Task? _ready;

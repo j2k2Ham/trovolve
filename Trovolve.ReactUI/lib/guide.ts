@@ -1553,6 +1553,13 @@ export const GUIDE: GuideTopic[] = [
         ],
       },
       {
+        heading: 'Some photos from a camera cannot be read',
+        only: ANDROID,
+        text: [
+          'Many cameras, and a few phones, can save photos with finer colours (**10-bit**) or in **HDR** (**PQ** or **HLG**). Trovolve does not read HDR photos on your phone yet, and most phones cannot read the 10-bit ones either. They count as unreadable and stay where they are, and exact copies of them are still found. Trovolve on a computer reads them.',
+        ],
+      },
+      {
         heading: 'An HDR photo from a camera looks different here',
         only: IOS,
         text: [

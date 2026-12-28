@@ -39,6 +39,22 @@ public readonly record struct HevcSamples(ChromaSampling Chroma, int Bits)
 /// <param name="Samples">What its numbers are, which the decoder is to hand back as they are.</param>
 public sealed record HevcImage(byte[] ParameterSets, byte[] Picture, int Width, int Height, HevcSamples Samples);
 
+/// <summary>One of a picture's three planes as a phone's codec keeps it: its numbers in rows, with others between them perhaps.</summary>
+/// <param name="bytes">The plane, from its first number.</param>
+/// <param name="row">How many bytes on the next row starts.</param>
+/// <param name="step">How many bytes on the next number of a row is: more than one takes where two planes lie in each other.</param>
+public readonly ref struct HevcPlane(ReadOnlySpan<byte> bytes, int row, int step)
+{
+    /// <summary>The plane, from its first number.</summary>
+    public ReadOnlySpan<byte> Bytes { get; } = bytes;
+
+    /// <summary>How many bytes on the next row starts.</summary>
+    public int Row { get; } = row;
+
+    /// <summary>How many bytes on the next number of a row is.</summary>
+    public int Step { get; } = step;
+}
+
 /// <summary>
 /// A picture as an HEVC decoder hands it back, before it has red, green and blue: how bright each pixel is, and two numbers
 /// for each colour, row by row with nothing between the rows. A number of more than eight bits takes two bytes, the lower
@@ -126,6 +142,38 @@ public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, 
         return picture;
     }
 
+    /// <summary>A picture as Android keeps one: each plane by itself, whose rows and numbers may lie apart by more than they take.</summary>
+    /// <param name="width">The picture's width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="kind">What its numbers are.</param>
+    /// <param name="luma">How bright each pixel is.</param>
+    /// <param name="cb">How blue each colour is.</param>
+    /// <param name="cr">How red.</param>
+    /// <exception cref="UnreadableImageException">There are fewer than the picture has.</exception>
+    public static HevcPicture FromParts(int width, int height, HevcSamples kind, HevcPlane luma, HevcPlane cb, HevcPlane cr)
+    {
+        int across = kind.Across(width), down = kind.Down(height);
+        if (width <= 0 || height <= 0 || !Holds(luma, width, height) || !Holds(cb, across, down) || !Holds(cr, across, down)) throw TooFew();
+        var picture = Empty(width, height, kind);
+        TakeAll(luma, picture.Luma, width, height);
+        TakeAll(cb, picture.Cb, across, down);
+        TakeAll(cr, picture.Cr, across, down);
+        return picture;
+
+        // The last row may end with its last number, with nothing after it.
+        bool Holds(HevcPlane plane, int count, int rows)
+        {
+            var taken = (long)(count - 1) * plane.Step + kind.Bytes;
+            return plane.Step >= kind.Bytes && plane.Step % kind.Bytes == 0 && plane.Row >= taken && (rows - 1L) * plane.Row + taken <= plane.Bytes.Length;
+        }
+
+        void TakeAll(HevcPlane plane, byte[] to, int count, int rows)
+        {
+            var taken = (count - 1) * plane.Step + kind.Bytes;
+            for (var y = 0; y < rows; y++) picture.Take(plane.Bytes.Slice(y * plane.Row, taken), to, y * count, count, first: 0, plane.Step / kind.Bytes);
+        }
+    }
+
     private static UnreadableImageException TooFew() => new("The system's HEVC decoder handed back less than a picture.");
 
     private static HevcPicture Empty(int width, int height, HevcSamples kind)
@@ -153,17 +201,22 @@ public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, 
 
 /// <summary>
 /// The system's own HEVC decoder, which is all of a HEIC Trovolve leaves to the system (docs/adr/0003): Media Foundation's
-/// on Windows. Trovolve has none of its own, and ships none.
+/// on Windows, a phone's codec on Android. Trovolve has none of its own, and ships none.
 /// </summary>
 public interface IHevcDecoder
 {
     /// <summary>What the person has to add before the system can decode any HEVC; null while it can, as on every system but Windows.</summary>
     SystemPart? Missing => null;
 
-    /// <summary>Decodes the pictures one file holds, each handed back before the next is asked for.</summary>
+    /// <summary>Whether it decodes pictures of this kind at all; a photo of one it does not is never offered to it.</summary>
+    /// <param name="samples">What the numbers of the pictures are.</param>
+    bool Takes(HevcSamples samples) => true;
+
+    /// <summary>Decodes the pictures one file holds, one after another; it may take in several before it hands the first back.</summary>
     /// <param name="images">The coded pictures, all of one size and kind, whose numbers are handed back as they were coded: none made into another kind.</param>
     /// <param name="ct">Stops it between two pictures.</param>
     /// <returns>Each picture, in the same order.</returns>
     /// <exception cref="UnreadableImageException">One could not be decoded, or the system lacks the decoder, which the message says how to get.</exception>
+    /// <exception cref="FailedDecoderException">The decoder failed or stalled, and may not another time.</exception>
     IEnumerable<HevcPicture> Decode(IEnumerable<HevcImage> images, CancellationToken ct);
 }

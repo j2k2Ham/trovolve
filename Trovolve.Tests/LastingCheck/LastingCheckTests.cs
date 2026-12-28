@@ -140,9 +140,16 @@ public class LastingCheckTests
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
     }
 
-    // How far apart a HEIC and its twin, which names the same colours without a profile, may read. They read at most 0.04 apart
-    // from Android 14 and 0.24 on 11, which misreads every HEIC (issue 184); one whose colours are left as they are, up to 4.
-    private const double TwinLimit = 0.3;
+    // How far apart a HEIC and its twin, which names the same colours without a profile, may read. One whose colours are left as they are reads up to 4.
+    private const double TwinLimit = 0.05;
+
+    // What no emulator has a decoder for, as it has no maker's: ten bits, colours finer than a phone's, and so HDR (issue 185).
+    private static bool IsBeyondAnEmulator(string file)
+        => StandInSet.IsHdr(file) || file.Contains("_10bit.", StringComparison.Ordinal)
+            || (file.StartsWith("other/cameras/", StringComparison.Ordinal) && !file.Contains("420s8", StringComparison.Ordinal));
+
+    // Coded in one piece, or in tiles, wider than Android's own HEVC decoder says it takes from Android 14: 4,096 pixels (issue 185).
+    private static bool IsWide(string file) => file.Contains(".w420s8.", StringComparison.Ordinal) || file.Contains(".i420s8-big.", StringComparison.Ordinal);
 
     [Test]
     public async Task The_Android_App_Finds_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
@@ -151,28 +158,29 @@ public class LastingCheckTests
         Skip.When(string.IsNullOrEmpty(from), $"What the Android app read is held to the yardstick where {PhoneReadingsVariable} names it (android.yml).");
         var (set, folder) = await SetAsync(ct);
         var (readings, unread) = PhoneReadings.Of(await File.ReadAllLinesAsync(from!, ct));
-        await Assert.That(readings.Values.Select(r => r.ReadBy).Distinct().Single()!).StartsWith("Android");
 
-        // Every format is held to the bars but HEIC, which Android reads its own way until Trovolve does (issue 184), and TIFF, which it reads not at all.
+        // Everything is held to the bars but TIFF, which Android does not read, what an emulator cannot, and what is left to Android's own reading.
         var pictures = Held(set);
-        var others = pictures.Where(p => p.Format is not (PictureFormat.Heic or PictureFormat.Tiff)).ToList();
-        await Assert.That(others.Select(p => p.File).Where(f => !readings.ContainsKey(f) && !unread.ContainsKey(f))).IsEmpty();
-        var score = DecoderScore.Of("The Android app in an emulator, but for HEIC and TIFF", others, readings, unread);
-        // With HEIC, only reported: what is still to be mended there.
-        var all = DecoderScore.Of("The Android app in an emulator, HEIC among them, which is held to nothing yet",
-            [.. pictures.Where(p => p.Format != PictureFormat.Tiff)], readings, unread, hdrItsOwnWay: true);
-        await File.WriteAllTextAsync(Path.Combine(folder, "score-android.md"), $"{score.Report}\n{all.Report}", ct);
+        var held = pictures.Where(p => p.Format != PictureFormat.Tiff && !IsBeyondAnEmulator(p.File) && !LeftToTheSystem.Contains(p.File) && !(IsWide(p.File) && unread.ContainsKey(p.File))).ToList();
+        await Assert.That(held.Select(p => p.File).Where(f => !readings.ContainsKey(f) && !unread.ContainsKey(f))).IsEmpty();
+        var score = DecoderScore.Of("The Android app in an emulator", held, readings, unread);
+        await File.WriteAllTextAsync(Path.Combine(folder, "score-android.md"), score.Report, ct);
         Console.WriteLine(score.Report);
+        Console.WriteLine($"Files wider than Android's own HEVC decoder takes: {pictures.Count(p => IsWide(p.File) && readings.ContainsKey(p.File))} read, {pictures.Count(p => IsWide(p.File) && unread.ContainsKey(p.File))} not.");
 
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
-        // Should an Android come to read TIFF, it is to be scored before it is trusted (issue 90).
-        await Assert.That(pictures.Where(p => p.Format == PictureFormat.Tiff && readings.ContainsKey(p.File)).Select(p => p.File)).IsEmpty();
+        // Should an Android come to read any of these, it is to be scored before it is trusted (issues 90 and 162).
+        await Assert.That(pictures.Where(p => (p.Format == PictureFormat.Tiff || IsBeyondAnEmulator(p.File)) && readings.ContainsKey(p.File)).Select(p => p.File)).IsEmpty();
 
-        // Colours a HEIC only names as Display P3's are converted once: it reads as its original, whose profile Android reads itself.
+        // One name for a HEIC and the JPEG made from it. What Android reads of HEIC itself is never compared by its pixels, as it
+        // draws the three samples left to it alike, a turned one and a cropped one among them.
+        await Assert.That(readings.Values.Select(r => r.ReadBy!).Distinct()).IsEquivalentTo(["Android, Trovolve's HEIC and colours"]);
+        await Assert.That(LeftToTheSystem.Where(readings.ContainsKey)).IsEmpty();
+
+        // Colours a HEIC only names as Display P3's are converted once: it reads as its original, which has a profile.
         var twins = pictures.Select(p => p.File).Where(f => f.StartsWith(StandInSet.Twins + "12-", StringComparison.Ordinal))
             .Select(f => (File: f, Original: StandInSet.Originals + f[(f.LastIndexOf('/') + 1)..])).ToList();
         await Assert.That(twins).IsNotEmpty();
-        await Assert.That(twins.SelectMany(t => new[] { t.File, t.Original }).Distinct().Where(f => !readings.ContainsKey(f))).IsEmpty();
         await Assert.That(twins.Select(t => (t.File, Apart: PhotoMatcher.LumaDifference(readings[t.File].Signature, readings[t.Original].Signature)))
             .Where(t => t.Apart > TwinLimit).Select(t => $"{t.File}: {t.Apart:0.000} from its original")).IsEmpty();
     }

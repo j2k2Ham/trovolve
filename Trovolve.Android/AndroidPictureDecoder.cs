@@ -8,15 +8,12 @@ using Trovolve.Infrastructure.Imaging;
 namespace Trovolve.AndroidApp;
 
 /// <summary>
-/// Decodes pictures with Android's own decoder: whole, the right way up, in the colours the decoder finds in them. Trovolve
+/// Decodes pictures with Android's own decoder, which is all but the HEIC Trovolve reads itself (<see cref="AndroidPictures"/>): whole, the right way up, in the colours the decoder finds in them. Trovolve
 /// then turns those to standard ones, or Android does where Trovolve does not know them. Asked for standard colours outright,
 /// as it once was, Android 17 leaves an iPhone's as they are, and Android 16 fails on its HDR photos (docs/adr/0003).
 /// </summary>
 public sealed class AndroidPictureDecoder : IPictureDecoder
 {
-    // Not a name used while Android reduced pictures as it decoded them, or converted their colours: those are read again.
-    private const string Main = "Android, Trovolve's colours";
-
     // Android's own, one of each for the whole app, which every picture being decoded shares: never let go of.
     private static readonly ColorSpace DisplayP3 = ColorSpace.Get(ColorSpace.Named.DisplayP3!)!;
     private static readonly ColorSpace Standard = ColorSpace.Get(ColorSpace.Named.Srgb!)!;
@@ -25,8 +22,13 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
     // would take half as much memory again.
     private const int Rows = 64;
 
+    /// <summary>How the app reads every picture: this decoder, and Trovolve's own HEIC reader around the phone's HEVC codec.</summary>
+    /// <param name="clock">The clock a codec that stalls is told by.</param>
+    public static AndroidPictures WithTrovolvesHeic(TimeProvider clock) => new(new CodecHevcDecoder(new MediaCodecs(), clock), new AndroidPictureDecoder());
+
     /// <inheritdoc />
-    public IReadOnlyList<string> Names { get; } = [Main];
+    /// <remarks>Never kept with a picture: <see cref="AndroidPictures"/> has the names a record is given.</remarks>
+    public IReadOnlyList<string> Names { get; } = ["Android's own"];
 
     /// <inheritdoc />
     public (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format)

@@ -67,26 +67,24 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
     private async Task<(int Width, int Height, DecodedPicture Reduced)> DecodeAsync(byte[] bytes, PictureFormat format, int maxEdge, CancellationToken ct)
     {
         var size = room is null ? null : decoder.SizeOf(bytes, format);
-        if (secondTry is not null)
-        {
-            if (await InRoom(DecodeOrNothing) is { } read) return read;
-            // Its room is another picture's meanwhile.
-            await Task.Delay(SecondTryAfter, secondTry, ct);
-        }
-        return await InRoom(Decode);
+        if (secondTry is null) return await InRoom(() => Decode(decoder.DecodeAsync));
+        if (await InRoom(DecodeOrNothing) is { } read) return read;
+        // Its room is another picture's meanwhile.
+        await Task.Delay(SecondTryAfter, secondTry, ct);
+        return await InRoom(() => Decode(decoder.DecodeAgainAsync));
 
         // One too large is refused here, and not tried again: it is no smaller a moment later.
         Task<T> InRoom<T>(Func<Task<T>> work) => size is var (across, down) ? room!.WithAsync((long)across * down, work, ct) : work();
 
-        async Task<(int, int, DecodedPicture)> Decode()
+        async Task<(int, int, DecodedPicture)> Decode(Func<byte[], PictureFormat, CancellationToken, Task<DecodedPicture>> by)
         {
-            var picture = await decoder.DecodeAsync(bytes, format, ct);
+            var picture = await by(bytes, format, ct);
             return (picture.Width, picture.Height, Reduced(picture, maxEdge, ct));
         }
 
         async Task<(int, int, DecodedPicture)?> DecodeOrNothing()
         {
-            try { return await Decode(); }
+            try { return await Decode(decoder.DecodeAsync); }
             // One that waits for something the person has to add would only wait again.
             catch (UnreadableImageException ex) when (ex is not WaitingPictureException) { return null; }
         }
