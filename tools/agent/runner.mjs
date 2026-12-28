@@ -1,9 +1,9 @@
 // The steps a ticket agent takes, one ticket after another. Everything it does to the world goes through `io` (system.mjs).
-import { ANSWER, LABELS, WINDOWS_HEADING, branchName, ending, forPublic, forWindows, isAnswered, isIn, judge, notice, readSession, report, startable } from './rules.mjs';
+import { ANSWER, LABELS, WINDOWS_HEADING, asking, branchName, ending, forPublic, forWindows, isAnswered, isIn, judge, lastSaid, looksSecret, notice, readSession, repliesSince, report, startable, waitsForJamie } from './rules.mjs';
 
 const MINUTE = 60_000;
-/** How long to wait: for the plan's limit to reset, after an error, between looks at the checks, and before asking for a cancelled check again. */
-export const WAITS = { limit: 15 * MINUTE, error: 5 * MINUTE, checks: MINUTE, rerun: 30 * MINUTE, windows: 10 * MINUTE, turn: 5 * MINUTE };
+/** How long to wait: for the plan's limit to reset, after an error, between looks at the checks, and before asking for a cancelled check again; and between looks for Jamie's answer. */
+export const WAITS = { limit: 15 * MINUTE, error: 5 * MINUTE, checks: MINUTE, rerun: 30 * MINUTE, windows: 10 * MINUTE, turn: 5 * MINUTE, answer: 2 * MINUTE };
 /** How often each thing is tried before a ticket is called stuck. */
 export const TRIES = { errors: 10, fixes: 6, reruns: 12, checks: 8 * 60, rounds: 12 };
 
@@ -12,6 +12,8 @@ const DENIED = ['git push', 'gh pr create', 'gh pr merge', 'gh issue close', 'gh
 
 /** One ticket that cannot go on by itself. The others do. */
 export class Stuck extends Error {}
+/** One ticket that waits for Jamie, and then goes on from where it is. */
+class Asking extends Error {}
 /** The whole agent has to stop, and carries on from here when started again. */
 export class Halt extends Error {}
 
@@ -20,7 +22,7 @@ export function createRunner({ io, config, name, role }) {
   const agent = config.agents[name];
   const key = `${name}-${role}`;
   const file = `${key}.json`;
-  const state = { jobs: [], leftovers: [], ...io.read(file), pid: io.pid };
+  const state = { jobs: [], parked: [], leftovers: [], ...io.read(file), pid: io.pid };
   const save = () => io.write(file, state);
   let merging = Promise.resolve();
   /** The one ticket to work, when only one was asked for. */
@@ -59,7 +61,7 @@ export function createRunner({ io, config, name, role }) {
 
   /** What this computer may take on next. */
   async function ready(changing) {
-    const all = (await tickets()).filter((t) => !only || t.number === only);
+    const all = (await tickets()).filter((t) => (!only || t.number === only) && !state.parked.some((job) => job.issue === t.number));
     waiting = false;
     for (const one of all.filter((t) => t.state === 'open' && t.labels.includes('agent: stuck'))) {
       const { comments } = await ghJson('issue', 'view', String(one.number), ...repo, '--json', 'comments');
@@ -71,6 +73,7 @@ export function createRunner({ io, config, name, role }) {
         one.labels = one.labels.filter((l) => l !== 'agent: stuck');
       }
     }
+    if (role === 'lead') for (const one of all.filter(waitsForJamie)) one.reply = repliesSince((await ghJson('issue', 'view', String(one.number), ...repo, '--json', 'comments')).comments, config.owner);
     return role === 'lead' ? startable(all, config.owner) : forWindows(all, config.owner);
   }
 
@@ -132,12 +135,23 @@ export function createRunner({ io, config, name, role }) {
   async function answered(job, prompt) {
     const answer = await ask(job, prompt);
     if (answer.status === 'stuck') throw new Stuck(answer.summary);
-    // What an earlier answer listed still stands, unless this one says it again.
+    // What an earlier answer listed still stands, unless this one says it again. What waited on Jamie may be settled since.
     for (const [part, value] of Object.entries(answer)) {
-      job.answer[part] = Array.isArray(value) ? [...new Set([...(job.answer[part] ?? []), ...value])] : value;
+      job.answer[part] = Array.isArray(value) && part !== 'waitingOnJamie' ? [...new Set([...(job.answer[part] ?? []), ...value])] : value;
     }
+    job.reply = undefined;
+    job.question = answer.status === 'asking' ? answer.question || answer.summary : undefined;
+    if (job.question) job.asks = (job.asks ?? 0) + 1;
     save();
+    if (job.question) throw new Asking();
     if (await git(job.dir, 'status', '--porcelain')) await fix(job, 'Files are changed but not committed. Commit what belongs to the ticket and take away what does not, then answer again.');
+  }
+
+  /** Gives a session Jamie's answer to what it asked. False when there is none to give. */
+  async function takeReply(job) {
+    if (!job.reply) return false;
+    await answered(job, `You asked Jamie, on ticket #${job.issue}:\n\n${job.question}\n\nJamie has answered:\n\n${job.reply}\n\nGo on from there, on the branch you are on. Should you not remember it, read the ticket with its comments and what the branch holds already.`);
+    return true;
   }
 
   /** Which one of the other tickets can be worked beside the first, or none. */
@@ -172,7 +186,8 @@ export function createRunner({ io, config, name, role }) {
       save();
     }
     const only = role === 'windows' ? `, its Windows work only. The rest is done and in main. What to do here:\n\n${await windowsWork(job.issue)}` : '';
-    await answered(job, `/mattpocock-skills:implement #${job.issue}${only}`);
+    const rest = job.more ? `, what is left of it only. The rest is done and in main. What Jamie has written on the ticket since:\n\n${job.more}` : only;
+    if (!(await takeReply(job))) await answered(job, `/mattpocock-skills:implement #${job.issue}${rest}`);
     const commits = Number(await git(job.dir, 'rev-list', '--count', 'origin/main..HEAD'));
     job.phase = commits ? 'merge' : 'report';
     save();
@@ -210,6 +225,7 @@ export function createRunner({ io, config, name, role }) {
   const isMerged = async (job) => Boolean(job.pr) && (await ghJson('pr', 'view', String(job.pr), ...repo, '--json', 'state')).state === 'MERGED';
 
   async function merge(job) {
+    await takeReply(job);
     while (!(await isMerged(job))) {
       await takeInMain(job);
       await git(job.dir, 'push', '--quiet', 'origin', `HEAD:refs/heads/${job.branch}`);
@@ -247,7 +263,7 @@ export function createRunner({ io, config, name, role }) {
   }
 
   async function finish(job) {
-    const mark = `trovolve-agent ${job.branch}`;
+    const mark = `trovolve-agent ${job.branch} ${job.id}`;
     const labels = await comment(job.issue, mark, report({ answer: job.answer, pr: job.pr, role, mark }));
     const end = ending({ answer: job.answer, role, labels });
     await label(job.issue, end.add, end.remove);
@@ -262,6 +278,33 @@ export function createRunner({ io, config, name, role }) {
   async function tell(text) {
     const problem = await io.notify(notice(forPublic(`Trovolve ${text}`, io.home)));
     if (problem) io.log(`The notification was not sent: ${problem}`);
+  }
+
+  /** Puts a ticket aside with its question on it, its session, folder and branch kept, so that the others go on meanwhile. */
+  async function park(job) {
+    io.log(`#${job.issue}: asks Jamie. ${job.question}`);
+    const mark = `trovolve-agent asks ${job.id} ${job.asks}`;
+    await comment(job.issue, mark, asking(job.question, mark));
+    await label(job.issue, ['agent: asking']);
+    await tell(`#${job.issue} asks: ${job.question}`);
+    state.parked.push(job);
+  }
+
+  /** The first ticket put aside that Jamie has answered. One Jamie closed meanwhile is let go. */
+  async function answeredByJamie() {
+    for (const job of [...state.parked]) {
+      const { state: stands, comments } = await ghJson('issue', 'view', String(job.issue), ...repo, '--json', 'state,comments');
+      const reply = repliesSince(comments, config.owner, `trovolve-agent asks ${job.id} ${job.asks}`);
+      if (stands.toLowerCase() === 'closed') {
+        io.log(`#${job.issue}: closed by Jamie while it waited, so it is let go.`);
+        state.parked = state.parked.filter((other) => other !== job);
+        state.leftovers.push({ issue: job.issue, branch: job.branch, dir: job.dir, done: true });
+        await cleanUp();
+      } else if (reply) {
+        return { job, reply };
+      }
+    }
+    return undefined;
   }
 
   async function giveUp(job, why) {
@@ -313,12 +356,15 @@ export function createRunner({ io, config, name, role }) {
 
   async function finishTicket(job) {
     try {
+      // Cut short between asking and putting it aside.
+      if (job.question && !job.reply) throw new Asking();
       if (job.phase === 'work') await work(job);
       if (job.phase === 'merge') await inTurn(() => merge(job));
       await finish(job);
     } catch (error) {
-      if (!(error instanceof Stuck)) throw error;
-      await giveUp(job, error.message);
+      if (error instanceof Asking) await park(job);
+      else if (error instanceof Stuck) await giveUp(job, error.message);
+      else throw error;
     }
     state.jobs = state.jobs.filter((other) => other !== job);
     save();
@@ -330,14 +376,25 @@ export function createRunner({ io, config, name, role }) {
   const othersWorking = () =>
     Object.keys(config.agents).filter((other) => other !== name).map((other) => io.read(`${other}-${role}.json`)).filter((s) => s?.pid && io.alive(s.pid)).reduce((sum, s) => sum + s.jobs.length, 0);
 
+  /** What to work next: a ticket Jamie has answered before any new one. Undefined while the other agents leave no room. */
   async function choose() {
-    const found = await ready(true);
-    if (!found.length) return [];
+    const back = await answeredByJamie();
+    const found = back ? [] : await ready(true);
+    if (!back && !found.length) return [];
     const room = (role === 'lead' ? config.atOnce : 1) - othersWorking();
     if (room < 1) return undefined;
+    if (back) {
+      await label(back.job.issue, [], ['agent: asking']);
+      back.job.reply = back.reply;
+      state.parked = state.parked.filter((other) => other !== back.job);
+      io.log(`#${back.job.issue}: answered, so it goes on.`);
+      return [back.job];
+    }
     const [first, ...others] = found;
     const second = !only && room > 1 && others.length ? await beside(first, others) : undefined;
-    return second ? [first, second] : [first];
+    const chosen = second ? [first, second] : [first];
+    io.log(`Starting ${chosen.map((t) => `#${t.number} ${t.title}`).join(' and ')}.`);
+    return chosen.map((t) => ({ id: io.id(), issue: t.number, title: t.title, more: t.reply, phase: 'work', fixes: 0, answer: {} }));
   }
 
   /** Everything that would keep the agent from working, each in words. */
@@ -407,16 +464,46 @@ export function createRunner({ io, config, name, role }) {
         if (batch === undefined) {
           await io.sleep(WAITS.turn);
         } else if (batch.length) {
-          state.jobs = batch.map((t) => ({ id: io.id(), issue: t.number, title: t.title, phase: 'work', fixes: 0, answer: {} }));
+          state.jobs = batch;
           save();
-          io.log(`Starting ${batch.map((t) => `#${t.number} ${t.title}`).join(' and ')}.`);
-        } else if (role === 'lead' && (only || !waiting)) {
+        } else if (role === 'lead' && (only || !waiting) && !state.parked.length) {
           for (const one of state.leftovers) io.log(`Not cleaned up yet: ${one.branch}${one.dir ? `, in ${one.dir}` : ', on GitHub until its ticket is settled'}`);
           return io.log('Nothing is left that can be started.');
         } else {
-          await io.sleep(WAITS.windows);
+          await io.sleep(state.parked.length ? WAITS.answer : WAITS.windows);
         }
       }
+    },
+  };
+}
+
+/** Jamie's side: what the agents ask, and an answer given. Works on any computer with `gh` signed in, a session on a phone's included. */
+export function createAnswers({ io, config }) {
+  const repo = ['-R', config.repo];
+  async function gh(...args) {
+    const done = await io.run('gh', args, {});
+    if (done.code !== 0) throw new Halt(`GitHub: gh ${args.slice(0, 2).join(' ')} failed: ${(done.stderr || done.stdout).trim()}`);
+    return done.stdout.trim();
+  }
+  const ASKING = ['agent: asking', 'agent: stuck', 'waits: jamie'];
+  return {
+    /** Every open ticket that waits for Jamie, with what was last said on it. */
+    async questions() {
+      const found = (await Promise.all(ASKING.map((l) => gh('issue', 'list', ...repo, '--state', 'open', '--label', l, '--json', 'number,title,author,comments')))).flatMap((l) => JSON.parse(l));
+      const each = new Map(found.filter((t) => t.author.login === config.owner).map((t) => [t.number, t]));
+      return [...each.values()].map((t) => `#${t.number} ${t.title}\n${lastSaid(t.comments, config.owner) ?? 'Not started yet: the agent asks when it comes to it.'}`).join('\n\n---\n\n') || 'No ticket waits for you.';
+    },
+
+    /** Writes Jamie's answer on the ticket, where the agent looks for it. */
+    async answer(number, text) {
+      if (!text.trim()) throw new Halt('There is no answer to give.');
+      if (looksSecret(text)) throw new Halt('Not sent: this looks like it holds a key or a password, and tickets are public. Put it in a file on the computer the agent runs on, and answer with where it is.');
+      const who = await gh('api', 'user', '--jq', '.login');
+      if (who !== config.owner) throw new Halt(`Not sent: GitHub is signed in as ${who} here, and the agents believe only ${config.owner}. Write it as a comment on the ticket in GitHub's own app instead.`);
+      const { state, labels } = JSON.parse(await gh('issue', 'view', String(number), ...repo, '--json', 'state,labels'));
+      if (state.toLowerCase() !== 'open' || !labels.some((l) => ASKING.includes(l.name))) throw new Halt(`Not sent: ticket #${number} is not waiting for an answer.`);
+      await gh('issue', 'comment', String(number), ...repo, '--body', forPublic(text.trim(), io.home));
+      return `Answered on #${number}. The agent goes on with it within minutes, or once it has finished the ticket it is on.`;
     },
   };
 }

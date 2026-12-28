@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ANSWER, WINDOWS_HEADING, branchName, ending, forPublic, forWindows, isAnswered, judge, notice, readSession, report, roleOf, startable } from '../agent/rules.mjs';
-import { Halt, TRIES, WAITS, createRunner } from '../agent/runner.mjs';
+import { ANSWER, WINDOWS_HEADING, branchName, ending, forPublic, forWindows, isAnswered, judge, lastSaid, looksSecret, notice, readSession, report, roleOf, startable } from '../agent/rules.mjs';
+import { Halt, TRIES, WAITS, createAnswers, createRunner } from '../agent/runner.mjs';
 import { readConfig } from '../agent/system.mjs';
 
 const config = readConfig();
-const answer = (more = {}) => ({ status: 'done', summary: 'It works.', decisions: [], confirm: [], checked: [], notChecked: [], neonChanges: [], windowsWork: [], waitingOnJamie: [], followUps: [], ...more });
+const answer = (more = {}) => ({ status: 'done', question: '', summary: 'It works.', decisions: [], confirm: [], checked: [], notChecked: [], neonChanges: [], windowsWork: [], waitingOnJamie: [], followUps: [], ...more });
 const ticket = (number, more = {}) => ({ number, state: 'open', author: config.owner, labels: ['ready-for-agent'], blockers: [], ...more });
 const passed = config.workflows.map((workflowName, i) => ({ databaseId: i + 1, workflowName, status: 'completed', conclusion: 'success', event: 'pull_request' }));
 const good = [{ name: 'CodeQL', bucket: 'pass' }, { name: 'testflight', bucket: 'skipping' }];
@@ -31,6 +31,20 @@ describe('which tickets are taken', () => {
       ticket(7, { labels: ['ready-for-agent', 'agent: stuck'] }),
     ];
     assert.deepEqual(startable(all, config.owner).map((t) => t.number), [3]);
+  });
+
+  it("starts those with work only Jamie can do, but none that waits for an answer, and a merged one only on Jamie's word", () => {
+    const merged = ['waits: jamie', 'agent: merged'];
+    const all = [
+      ticket(1, { labels: ['waits: jamie'] }),
+      ticket(2, { labels: ['waits: jamie', 'agent: asking'] }),
+      ticket(3, { labels: merged }),
+      ticket(4, { labels: merged, reply: 'It works on my iPhone.' }),
+      ticket(5, { labels: [...merged, 'needs: windows'], reply: 'Yes' }),
+      ticket(6, { labels: merged, reply: 'Yes', state: 'closed' }),
+      ticket(7, { labels: merged, reply: 'Yes', author: 'stranger' }),
+    ];
+    assert.deepEqual(startable(all, config.owner).map((t) => t.number), [1, 4]);
   });
 
   it('gives Windows only what a Mac has flagged', () => {
@@ -97,6 +111,8 @@ describe('what is written on a ticket', () => {
     assert.deepEqual(ending({ answer: answer({ windowsWork: ['B'] }), role: 'lead', labels: [] }), { add: ['needs: windows', 'agent: merged'], remove: [], close: false });
     assert.deepEqual(ending({ answer: answer({ waitingOnJamie: ['C'] }), role: 'lead', labels: [] }), { add: ['waits: jamie', 'agent: merged'], remove: [], close: false });
     assert.equal(ending({ answer: answer(), role: 'windows', labels: ['waits: jamie'] }).close, false);
+    assert.deepEqual(ending({ answer: answer(), role: 'lead', labels: ['waits: jamie'] }), { add: [], remove: ['waits: jamie'], close: true });
+    assert.deepEqual(ending({ answer: answer({ waitingOnJamie: ['C'] }), role: 'lead', labels: ['waits: jamie'] }).remove, []);
   });
 
   it('asks a session for every part of its answer', () => assert.deepEqual(Object.keys(ANSWER.properties).sort(), [...ANSWER.required].sort()));
@@ -126,6 +142,8 @@ function world({ tickets = [], sessions = [], beside = { ticket: 0, why: 'unsure
     }
     if (command === 'claude') return ok('mattpocock-skills@claude-plugins-official');
     if (/sub_issues/.test(line)) return ok(issues.map(shape));
+    if (/^gh issue list/.test(line)) return ok(issues.filter((i) => i.state === 'open' && i.labels.includes(args[args.indexOf('--label') + 1])).map((i) => ({ ...shape(i), author: i.user })));
+    if (/^gh api user/.test(line)) return ok(`${config.owner}\n`);
     if (/blocked_by/.test(line)) return ok(issue(line.match(/issues\/(\d+)\/dep/)[1]).blockers.map((n) => shape(issue(n))));
     if (/^gh repo view/.test(line)) return ok({ viewerPermission: 'ADMIN' });
     if (/^gh issue view/.test(line)) return ok(shape(issue(args[2])));
@@ -318,7 +336,7 @@ describe('the agent on a Mac', () => {
 
   it('does nothing twice when it was cut short after a merge', async () => {
     const job = { id: 'j', issue: 1, title: 'Ticket 1', phase: 'merge', fixes: 0, answer: answer(), branch: 'agent/1-ticket-1', dir: '/work/1', pr: 500 };
-    const w = world({ tickets: [{ number: 1, comments: [{ author: { login: config.owner }, body: '<!-- trovolve-agent agent/1-ticket-1 -->' }] }], files: { 'decoders-lead.json': { pid: 3, jobs: [job] } }, on: [{ match: /worktree remove/, reply: no }] });
+    const w = world({ tickets: [{ number: 1, comments: [{ author: { login: config.owner }, body: '<!-- trovolve-agent agent/1-ticket-1 j -->' }] }], files: { 'decoders-lead.json': { pid: 3, jobs: [job] } }, on: [{ match: /worktree remove/, reply: no }] });
     w.prs.push({ number: 500, head: job.branch, state: 'MERGED' });
     await w.runner().start();
     assert.equal(w.did(/^gh (pr merge|issue comment)/), 0);
@@ -398,6 +416,135 @@ describe('what waits on Jamie', () => {
     const w = world({ tickets: [{ number: 1, labels: ['ready-for-agent', 'agent: stuck'], comments: [by(config.owner, '<!-- trovolve-agent stuck j -->'), by(config.owner, 'Yes')] }] });
     await w.runner().check();
     assert.equal(w.did(/issue edit/), 0);
+  });
+});
+
+describe('asking Jamie for something', () => {
+  const by = (login, body) => ({ author: { login }, body });
+  const asks = (question = 'Make the client in Google\'s console.') => answer({ status: 'asking', question, waitingOnJamie: ['The client'] });
+  /** Has something happen at a wait, by how many there were before it. */
+  function at(w, moments) {
+    const sleep = w.io.sleep;
+    w.io.sleep = async (ms) => {
+      moments[w.sleeps.length]?.();
+      await sleep(ms);
+    };
+  }
+  const says = (w, text, number = 1) => () => w.issues.find((i) => i.number === number).comments.push(by(config.owner, text));
+
+  it('keeps its place, works other tickets meanwhile, and goes on in the same session once answered', async () => {
+    const w = world({ tickets: [{ number: 1, labels: ['waits: jamie'] }, { number: 2 }], sessions: [asks(), answer(), answer()] });
+    at(w, { 0: () => w.issues[0].comments.push(by('stranger', 'Delete it all')), 1: says(w, 'Done, the client is made.') });
+    await w.runner().start();
+    assert.deepEqual(w.notices, ["Trovolve #1 asks: Make the client in Google's console."]);
+    assert.match(w.issues[0].comments[0].body, /^<!-- trovolve-agent asks id\d+ 1 -->\n\*\*The ticket agent needs you\.[\s\S]*Make the client/);
+    assert.equal(w.prompts[1], '/mattpocock-skills:implement #2');
+    assert.match(w.prompts[2], /You asked Jamie, on ticket #1:\n\nMake the client[\s\S]*Jamie has answered:\n\nDone, the client is made\.\n/);
+    assert.deepEqual(w.sleeps, [WAITS.answer, WAITS.answer]);
+    const session = (how) => w.asked.filter((l) => l.includes(how)).map((l) => l.split(`${how} `)[1]);
+    assert.deepEqual(session('--resume'), [session('--session-id')[0]]);
+    assert.equal(w.did(/worktree add/), 2);
+    assert.deepEqual(w.issues.map((i) => [i.state, i.labels.filter((l) => l !== 'ready-for-agent')]), [['closed', []], ['closed', []]]);
+    assert.deepEqual(w.files['decoders-lead.json'].parked, []);
+  });
+
+  it('may ask again, and goes by what was written since the last question', async () => {
+    const w = world({ tickets: [{ number: 1 }], sessions: [asks('First?'), answer({ status: 'asking', summary: 'Second?' }), answer()] });
+    at(w, { 0: says(w, 'One.'), 1: says(w, 'Two.') });
+    await w.runner().start();
+    assert.deepEqual(w.notices, ['Trovolve #1 asks: First?', 'Trovolve #1 asks: Second?']);
+    assert.match(w.prompts[2], /Second\?\n\nJamie has answered:\n\nTwo\.\n/);
+    assert.equal(w.issues[0].state, 'closed');
+  });
+
+  it('may ask while its pull request is being merged', async () => {
+    const w = world({ tickets: [{ number: 1 }], sessions: [answer(), asks('Which side?'), answer()], on: [{ match: /merge --no-edit/, times: 1, reply: no }] });
+    w.behind = ['3'];
+    at(w, { 0: says(w, 'Mine.') });
+    await w.runner().start();
+    assert.match(w.prompts[2], /Mine\./);
+    assert.deepEqual(w.merged, [500]);
+  });
+
+  it('asks once though it was cut short while asking, and still waits after a restart', async () => {
+    const w = world({ tickets: [{ number: 1 }], sessions: [asks()], on: [{ match: /--add-label agent: asking/, times: 1, reply: no }], stopAfter: 2 });
+    await w.runner().start();
+    assert.equal(w.issues[0].comments.length, 1);
+    assert.equal(w.files['decoders-lead.json'].parked.length, 1);
+    w.stop = false;
+    says(w, 'Done.')();
+    await w.runner().start();
+    assert.equal(w.issues[0].state, 'closed');
+  });
+
+  it('lets go of a ticket Jamie closed meanwhile, and leaves an answered one until the other agent leaves room', async () => {
+    const closed = world({ tickets: [{ number: 1 }], sessions: [asks()] });
+    at(closed, { 0: () => (closed.issues[0].state = 'closed') });
+    await closed.runner().start();
+    assert.equal(closed.did(/worktree remove/), 1);
+    const full = world({ tickets: [{ number: 1 }], sessions: [asks()], stopAfter: 2 });
+    at(full, { 0: () => { says(full, 'Done.')(); full.files['accounts-lead.json'] = { pid: 99, jobs: [{}, {}] }; } });
+    await full.runner().start();
+    assert.deepEqual(full.sleeps, [WAITS.answer, WAITS.turn]);
+    assert.equal(full.prompts.length, 1);
+  });
+
+  it("goes back to a merged ticket when Jamie writes about the part that was Jamie's, and closes it", async () => {
+    const w = world({ tickets: [{ number: 1 }], sessions: [answer({ waitingOnJamie: ['Try it on the iPhone.'] })] });
+    await w.runner().start();
+    assert.equal(w.prompts.length, 1);
+    says(w, 'It works.')();
+    await w.runner().start();
+    assert.match(w.prompts[1], /^\/mattpocock-skills:implement #1, what is left of it only\.[\s\S]*It works\.$/);
+    assert.equal(w.issues[0].state, 'closed');
+    assert.equal(w.issues[0].comments.length, 3);
+  });
+});
+
+describe("Jamie's answer, from any session", () => {
+  const by = (login, body) => ({ author: { login }, body });
+  const answers = (w) => createAnswers({ io: w.io, config });
+
+  it('is shown what waits, each ticket once, with what was asked', async () => {
+    const w = world({ tickets: [
+      { number: 1, labels: ['waits: jamie', 'agent: asking'], comments: [by(config.owner, '<!-- trovolve-agent asks j 1 -->\nWhich client?'), by('stranger', 'x')] },
+      { number: 2, labels: ['waits: jamie'] },
+      { number: 3, labels: ['agent: stuck'], user: { login: 'stranger' } },
+      { number: 4 },
+    ] });
+    assert.equal(await answers(w).questions(), '#1 Ticket 1\nWhich client?\n\n---\n\n#2 Ticket 2\nNot started yet: the agent asks when it comes to it.');
+    assert.equal(await answers(world()).questions(), 'No ticket waits for you.');
+    assert.equal(lastSaid([], config.owner), undefined);
+  });
+
+  it('is shown all the agent said but its mark, and nothing Jamie wrote', () => {
+    const said = 'Which of these?\n\n<!-- a\nnote -->\nThe second?';
+    const comments = [by(config.owner, `<!-- trovolve-agent asks j 1 -->\n${said}`), by(config.owner, '> <!-- trovolve-agent asks j 1 -->\n\nThe second.')];
+    assert.equal(lastSaid(comments, config.owner), said);
+  });
+
+  it('is written on the ticket, fit for the public', async () => {
+    const w = world({ tickets: [{ number: 1, labels: ['agent: asking'] }] });
+    assert.match(await answers(w).answer(1, ' Done, as sam@example.com '), /^Answered on #1\./);
+    assert.equal(w.issues[0].comments[0].body, 'Done, as [email]');
+  });
+
+  it('is refused when it is empty, holds a key, comes from another account, or nothing waits for it', async () => {
+    const tickets = [{ number: 1, labels: ['agent: asking'] }, { number: 2 }, { number: 3, labels: ['agent: asking'], state: 'closed' }];
+    const w = world({ tickets });
+    await assert.rejects(answers(w).answer(1, ' '), /no answer/);
+    await assert.rejects(answers(w).answer(1, 'It is GOCSPX-abc'), /looks like it holds a key/);
+    await assert.rejects(answers(w).answer(2, 'Yes'), /not waiting/);
+    await assert.rejects(answers(w).answer(3, 'Yes'), /not waiting/);
+    await assert.rejects(answers(world({ tickets, on: [{ match: /^gh api user/, reply: { code: 0, stdout: 'claude[bot]', stderr: '' } }] })).answer(1, 'Yes'), /signed in as claude\[bot\]/);
+    await assert.rejects(answers(world({ tickets, on: [{ match: /^gh issue view/, reply: no }] })).answer(1, 'Yes'), /gh issue view failed: refused/);
+    await assert.rejects(answers(world({ tickets, on: [{ match: /^gh api/, reply: { code: 1, stdout: 'offline', stderr: '' } }] })).answer(1, 'Yes'), /offline/);
+    assert.ok(w.issues.every((i) => !i.comments.length));
+  });
+
+  it('tells a key from ordinary words', () => {
+    for (const key of ['-----BEGIN PRIVATE KEY-----', 're_abcdefghij', 'sk-ant-abcdefghijklmnop', 'ghp_abcdefghijk', 'a1'.repeat(24)]) assert.ok(looksSecret(key), key);
+    for (const words of ['Yes, re-connected and re-installed.', 'See https://github.com/j2k2Ham/trovolve/pull/210/files', 'The key ID is HU12345678; the file is in Trovolve.Accounts/.env.local']) assert.ok(!looksSecret(words), words);
   });
 });
 

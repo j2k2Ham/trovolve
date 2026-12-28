@@ -6,6 +6,7 @@ export const LABELS = {
   'needs: jamie': 'Has questions for Jamie to answer',
   'waits: jamie': 'Has work only Jamie can do, so it stays open',
   'agent: merged': "The agent's work is in main, and the ticket stays open for the rest",
+  'agent: asking': 'The agent waits here for Jamie to answer or do something, and then goes on',
   'agent: stuck': 'The agent stopped on this one; answer on the ticket to have it tried again',
 };
 
@@ -18,7 +19,8 @@ const list = { type: 'array', items: { type: 'string' } };
 export const ANSWER = {
   type: 'object',
   properties: {
-    status: { type: 'string', enum: ['done', 'stuck'] },
+    status: { type: 'string', enum: ['done', 'asking', 'stuck'] },
+    question: { type: 'string' },
     summary: { type: 'string' },
     decisions: list,
     confirm: list,
@@ -29,7 +31,7 @@ export const ANSWER = {
     waitingOnJamie: list,
     followUps: list,
   },
-  required: ['status', 'summary', 'decisions', 'confirm', 'checked', 'notChecked', 'neonChanges', 'windowsWork', 'waitingOnJamie', 'followUps'],
+  required: ['status', 'question', 'summary', 'decisions', 'confirm', 'checked', 'notChecked', 'neonChanges', 'windowsWork', 'waitingOnJamie', 'followUps'],
 };
 
 /** Which part a computer plays: a Mac leads, a Windows PC does only what a Mac has handed over. */
@@ -42,13 +44,19 @@ export function roleOf(platform) {
 /** Whether a ticket no longer holds up those that depend on it. */
 export const isIn = (ticket) => ticket.state === 'closed' || ticket.labels.includes('agent: merged');
 
-/** The tickets a Mac may start, in their parent's order. */
+/** Whether an agent has stopped on a ticket until Jamie answers. */
+const isHeld = (ticket) => ticket.labels.includes('agent: stuck') || ticket.labels.includes('agent: asking');
+
+/** Whether a ticket's work is in main and only Jamie's part is left, so that Jamie's word on it is worth another look. */
+export const waitsForJamie = (ticket) => ticket.state === 'open' && ['agent: merged', 'waits: jamie'].every((l) => ticket.labels.includes(l)) && !ticket.labels.includes('needs: windows') && !isHeld(ticket);
+
+/** The tickets a Mac may start, in their parent's order: those with work only Jamie can do among them, as the agent asks for it. */
 export const startable = (tickets, owner) =>
-  tickets.filter((t) => !isIn(t) && t.author === owner && t.labels.includes('ready-for-agent') && !t.labels.includes('agent: stuck') && t.blockers.every(isIn));
+  tickets.filter((t) => t.author === owner && ((t.reply && waitsForJamie(t)) || (!isIn(t) && ['ready-for-agent', 'waits: jamie'].some((l) => t.labels.includes(l)) && !isHeld(t) && t.blockers.every(isIn))));
 
 /** The tickets a Windows PC may take: only those a Mac has flagged. */
 export const forWindows = (tickets, owner) =>
-  tickets.filter((t) => t.state === 'open' && t.author === owner && t.labels.includes('needs: windows') && !t.labels.includes('agent: stuck'));
+  tickets.filter((t) => t.state === 'open' && t.author === owner && t.labels.includes('needs: windows') && !isHeld(t));
 
 /** A branch's name from its ticket: "agent/182-iphone-pictures-read". */
 export function branchName(issue, title, role) {
@@ -118,11 +126,27 @@ export function report({ answer, pr, role, mark }) {
   );
 }
 
-/** Whether the owner has answered since the agent stopped on a ticket: its own comments, written from the same account, carry a mark. */
-export function isAnswered(comments, owner) {
-  const stopped = comments.findLastIndex((c) => c.author.login === owner && c.body.includes('<!-- trovolve-agent stuck'));
-  return stopped >= 0 && comments.slice(stopped + 1).some((c) => c.author.login === owner && !c.body.includes('<!-- trovolve-agent'));
+/** What starts every comment of the agents', which are written from Jamie's own account. */
+const MARK = '<!-- trovolve-agent';
+
+/** What the owner has written since the agent's last comment with a mark in it; nothing when there is none, or no such comment. */
+export function repliesSince(comments, owner, mark = MARK) {
+  const asked = comments.findLastIndex((c) => c.author.login === owner && c.body.includes(mark));
+  return asked < 0 ? '' : comments.slice(asked + 1).filter((c) => c.author.login === owner && !c.body.includes(MARK)).map((c) => c.body.trim()).join('\n\n');
 }
+
+/** Whether the owner has answered since the agent stopped on a ticket. */
+export const isAnswered = (comments, owner) => repliesSince(comments, owner, `${MARK} stuck`) !== '';
+
+/** The last thing the agents said on a ticket, without its mark, which is the whole of its first line. */
+export const lastSaid = (comments, owner) => comments.findLast((c) => c.author.login === owner && c.body.startsWith(MARK))?.body.split('\n').slice(1).join('\n').trim();
+
+/** The comment that asks Jamie for something, while the agent waits. */
+export const asking = (question, mark) =>
+  `<!-- ${mark} -->\n**The ticket agent needs you.** It keeps its place, and goes on from there once you have answered.\n\n${question}\n\n**To answer:** write a comment here, reply in the Claude session that sent the notice, or start a new one and say "answer the ticket agent on" with this ticket's number. This page is public: put no key or password in an answer.`;
+
+/** Whether text holds what must never be on a public ticket: a private key, a service's secret, or anything as long and random as one. */
+export const looksSecret = (text) => /-----BEGIN|GOCSPX-|\b(?:re|whsec|napi|npg|gh[pousr]|github_pat)_\w{8,}|\bsk-[\w-]{16,}|[\w+=-]{48,}/.test(text);
 
 /** A notification for a phone: one line, short enough not to be cut. */
 export const notice = (text) => text.replace(/\s+/g, ' ').trim().replace(/^(.{189}).{10,}$/, '$1…');
@@ -131,11 +155,14 @@ export const notice = (text) => text.replace(/\s+/g, ' ').trim().replace(/^(.{18
 export function ending({ answer, role, labels }) {
   const add = [];
   const remove = role === 'windows' ? ['needs: windows'] : [];
+  // A Mac's session had the whole ticket before it, Jamie's part too; one on Windows only its own.
+  const waited = labels.includes('waits: jamie');
+  if (role === 'lead' && waited && !answer.waitingOnJamie.length) remove.push('waits: jamie');
   if (answer.confirm.length) add.push('needs: jamie');
   if (answer.waitingOnJamie.length) add.push('waits: jamie');
   const windows = role === 'lead' && answer.windowsWork.length > 0;
   if (windows) add.push('needs: windows');
-  const open = windows || answer.waitingOnJamie.length > 0 || labels.includes('waits: jamie');
+  const open = windows || answer.waitingOnJamie.length > 0 || (role === 'windows' && waited);
   if (open) add.push('agent: merged');
   return { add, remove, close: !open };
 }
