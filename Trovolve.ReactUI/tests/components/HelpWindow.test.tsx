@@ -62,8 +62,8 @@ describe('the guide itself', () => {
     const ios = said('ios'), android = said('android'), computer = said('computer');
     for (const word of ['album', 'Trovolve Removed', 'Recently Deleted', 'App Store', 'Apple Account', 'iCloud', 'iPad', 'Favorites', '100 megapixels', 'the HDR photo is kept']) expect(ios).toContain(word);
     for (const word of ['Google Play', 'Pictures/Trovolve Removed', 'DCIM/Camera', 'Google account', 'about once an hour']) expect(ios).not.toContain(word);
-    for (const word of ['folder', 'Pictures/Trovolve Removed', 'DCIM/Camera', 'Google Play', 'Google account', 'bin', 'about once an hour', '200-megapixel mode', 'does not read HDR photos on your phone yet']) expect(android).toContain(word);
-    for (const word of ['App Store', 'Apple Account', 'Recently Deleted', 'iCloud', 'iPad', 'album', 'the HDR photo is kept']) expect(android).not.toContain(word);
+    for (const word of ['folder', 'Pictures/Trovolve Removed', 'DCIM/Camera', 'Google Play', 'Google account', 'bin', 'about once an hour', '200-megapixel mode', 'where your phone’s own video decoder can', 'the HDR photo is kept']) expect(android).toContain(word);
+    for (const word of ['App Store', 'Apple Account', 'Recently Deleted', 'iCloud', 'iPad', 'album']) expect(android).not.toContain(word);
     // A computer's guide has the computer's own screens, and a phone's has none of them.
     for (const word of ['_Trovolve_Removed', 'Browse', 'Recycle Bin', 'Pair a phone', 'Trovolve Free']) expect(computer).toContain(word);
     for (const word of ['App Store', 'Google Play', 'Library', 'Backup folder']) expect(computer).not.toContain(word);

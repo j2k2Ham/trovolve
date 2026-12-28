@@ -57,6 +57,21 @@ public class HdrConversionTests
         => await Becomes([(byte)red, (byte)green, (byte)blue], [toRed, toGreen, toBlue], transfer, primaries);
 
     [Test]
+    [Arguments(Pq)]
+    [Arguments(Hlg)]
+    public async Task A_Picture_Shared_Out_Over_The_Cores_Comes_Out_As_On_One(int transfer, CancellationToken ct)
+    {
+        var conversion = HdrConversion.For(Colour(transfer, Bt2020))!;
+        // Enough for several shares, and one that is not full.
+        var picture = Enumerable.Range(0, 3 * 400_001).Select(i => (byte)(i * 31 % 251)).ToArray();
+        var plain = picture.ToArray();
+        conversion.Convert(plain);
+        conversion.Convert(picture, ct);
+        await Assert.That(picture.AsSpan().SequenceEqual(plain)).IsTrue();
+        await Assert.That(() => conversion.Convert(picture, new CancellationToken(true))).Throws<OperationCanceledException>();
+    }
+
+    [Test]
     public async Task Colours_Not_Named_Are_Those_Hdr_Is_Defined_In_And_Unknown_Ones_Are_Not_Converted()
     {
         byte[] named = [150, 100, 60, 60, 120, 150], unsaid = [.. named];

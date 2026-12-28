@@ -167,8 +167,12 @@ internal sealed class StandInHevc(Func<HevcImage, int, HevcPicture> picture) : I
     /// <summary>The only kind it takes; every kind when null.</summary>
     public HevcSamples? Only { get; set; }
 
+    /// <summary>The widest and highest picture it takes; any when null.</summary>
+    public (int Width, int Height)? Largest { get; set; }
+
     /// <inheritdoc />
-    public bool Takes(HevcSamples samples) => Only is null || Only == samples;
+    public bool Takes(HevcSamples samples, int width, int height)
+        => (Only is null || Only == samples) && (Largest is not { } largest || (width <= largest.Width && height <= largest.Height));
 
     /// <summary>One whose every picture is of one brightness and colour, in numbers of the kind the file says.</summary>
     public static StandInHevc Of(int luma, int cb, int cr) => new((image, _) => Even(image.Width, image.Height, luma, cb, cr, image.Samples));

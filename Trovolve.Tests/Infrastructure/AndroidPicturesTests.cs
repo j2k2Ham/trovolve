@@ -11,7 +11,7 @@ namespace Trovolve.Tests.Infrastructure;
 /// </summary>
 public class AndroidPicturesTests
 {
-    private const string Own = "Android, its own HEIF";
+    private const string Own = "Android's own HEIF";
 
     /// <summary>Stands in for Android's own decoder: a picture of one pixel.</summary>
     /// <param name="refuses">Whether it can read nothing.</param>
@@ -69,6 +69,43 @@ public class AndroidPicturesTests
             var read = await new AndroidPictures(codec, new StandInAndroid()).DecodeAsync(heif.Write(), PictureFormat.Heic, ct);
             await Assert.That((read.Rgb[0], read.ReadBy, read.MatchesByPixels, codec.Asked.Count)).IsEqualTo(((byte)7, Own, false, 0));
         }
+    }
+
+    // A phone whose maker's codec reads ten bits and wide photos, as most do, beside Android's own; its clock stands still.
+    private static (AndroidPictures Pictures, StandInCodecs Codecs, StandInAndroid Android) Phone(bool tenBits)
+    {
+        var clock = new CodecClock();
+        var codecs = new StandInCodecs(clock) { Listed = [StandInCodecs.Hardware with { TakesTenBits = tenBits, Widest = 8192, Highest = 8192 }, StandInCodecs.Software with { Widest = 4, Highest = 4 }] };
+        codecs.Answers = place => new(place, StandInHevc.Of(9, 128, 128).Decode([codecs.Runs[^1].First], CancellationToken.None).Single(), IsLast: false);
+        var android = new StandInAndroid();
+        return (new AndroidPictures(new CodecHevcDecoder(codecs, clock), android), codecs, android);
+    }
+
+    [Test]
+    public async Task What_The_Makers_Codec_Decodes_Is_Read_Under_The_Readers_Own_Name(CancellationToken ct)
+    {
+        var (pictures, codecs, android) = Phone(tenBits: true);
+        // In tiles by Android's own; larger, in ten bits and in HDR by the maker's.
+        TestHeif tiles = new(), wide = new() { Kind = "hvc1" }, ten = new() { Coding = (1, 10, 10) }, hdr = new() { Coding = (1, 10, 10), Boxes = [TestHeif.Nclx(9, 16, 9)] };
+        foreach (var heif in new[] { tiles, wide, ten, hdr })
+        {
+            var read = await new PictureAnalyzer(pictures).AnalyzeAsync(new MemoryStream(heif.Write()), ct);
+            await Assert.That((read.ReadBy, read.Signature is null, read.IsHdr)).IsEqualTo((pictures.Names[0], false, heif == hdr));
+        }
+        await Assert.That(codecs.Runs.Select(r => (r.Codec.Name, r.First.Samples.Bits))).IsEquivalentTo([("software", 8), ("hardware", 8), ("hardware", 10), ("hardware", 10)], CollectionOrdering.Matching);
+        await Assert.That(android.Asked).IsEmpty();
+    }
+
+    [Test]
+    public async Task On_A_Phone_With_No_Codec_For_Ten_Bits_Android_Is_Asked_But_Never_For_An_Hdr_Photo(CancellationToken ct)
+    {
+        var (pictures, codecs, android) = Phone(tenBits: false);
+        var read = await pictures.DecodeAsync(new TestHeif { Coding = (1, 10, 10) }.Write(), PictureFormat.Heic, ct);
+        await Assert.That((read.ReadBy, read.MatchesByPixels, android.Asked.Count)).IsEqualTo((Own, false, 1));
+        var hdr = new TestHeif { Coding = (1, 10, 10), Boxes = [TestHeif.Nclx(9, 18, 9)] }.Write();
+        foreach (var decode in new[] { pictures.DecodeAsync, (Func<byte[], PictureFormat, CancellationToken, Task<DecodedPicture>>)pictures.DecodeAgainAsync })
+            await Assert.That(async () => await decode(hdr, PictureFormat.Heic, ct)).ThrowsExactly<UnreadableImageException>().WithMessage(HeifReader.HdrIsNotRead);
+        await Assert.That((android.Asked.Count, codecs.Runs.Count)).IsEqualTo((1, 0));
     }
 
     [Test]

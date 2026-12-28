@@ -15,15 +15,36 @@ public sealed class MediaCodecs : IHevcCodecs
 {
     private const string Hevc = "video/hevc";
 
+    // Ten bits as they are, two planes at the top of sixteen: Android numbers it alike among codecs' colours (COLOR_FormatYUVP010)
+    // and images' formats (YCBCR_P010). By number, as Android names it only from version 13, and what a phone lists is what counts.
+    private const int P010 = 54;
+
     /// <inheritdoc />
     public IReadOnlyList<HevcCodec> Listed
     {
         get
         {
             using var list = new MediaCodecList(MediaCodecListKind.RegularCodecs);
-            return [.. (list.GetCodecInfos() ?? []).Where(c => !c.IsEncoder && c.GetSupportedTypes()?.Contains(Hevc, StringComparer.OrdinalIgnoreCase) == true)
-                .Select(c => new HevcCodec(c.Name, c.IsSoftwareOnly, c.IsAlias))];
+            return [.. (list.GetCodecInfos() ?? []).Where(c => !c.IsEncoder && c.GetSupportedTypes()?.Contains(Hevc, StringComparer.OrdinalIgnoreCase) == true).Select(About)];
         }
+    }
+
+    // What the phone says of a codec.
+    private static HevcCodec About(MediaCodecInfo codec)
+    {
+        using var able = codec.GetCapabilitiesForType(Hevc);
+        using var video = able?.VideoCapabilities;
+        return new HevcCodec(codec.Name, codec.IsAlias)
+        {
+            IsSoftwareOnly = codec.IsSoftwareOnly,
+            IsHardware = codec.IsHardwareAccelerated,
+            TakesTenBits = able?.ColorFormats?.Contains(P010) == true
+                && able.ProfileLevels?.Any(p => p.Profile == MediaCodecProfileType.Hevcprofilemain10) == true,
+            Widest = Most(video?.SupportedWidths),
+            Highest = Most(video?.SupportedHeights),
+        };
+
+        static int Most(Android.Util.Range? range) => range?.Upper is Java.Lang.Integer most ? most.IntValue() : 0;
     }
 
     /// <inheritdoc />
@@ -44,8 +65,9 @@ public sealed class MediaCodecs : IHevcCodecs
     private static T Asked<T>(Func<T> ask)
     {
         try { return ask(); }
-        // A codec's own error (MediaCodec.CodecException) is one of the second kind.
-        catch (Exception ex) when (ex is Java.IO.IOException or Java.Lang.IllegalStateException or Java.Lang.IllegalArgumentException or Java.Nio.BufferOverflowException or Java.Lang.OutOfMemoryError)
+        // A codec's own error (MediaCodec.CodecException) is one of the second kind; an Android that cannot show ten bits as an Image throws the fourth.
+        catch (Exception ex) when (ex is Java.IO.IOException or Java.Lang.IllegalStateException or Java.Lang.IllegalArgumentException or Java.Lang.UnsupportedOperationException
+            or Java.Nio.BufferOverflowException or Java.Lang.OutOfMemoryError)
         {
             throw new FailedDecoderException($"The phone's HEVC decoder failed on the picture. {ex.Message}".TrimEnd(), ex);
         }
@@ -56,6 +78,7 @@ public sealed class MediaCodecs : IHevcCodecs
     private sealed class Run(MediaCodec codec) : IHevcCodecRun
     {
         private readonly MediaCodec.BufferInfo _about = new();
+        private HevcSamples _samples;
 
         /// <summary>Tells the codec what comes, and starts it.</summary>
         /// <param name="first">The first picture.</param>
@@ -65,8 +88,10 @@ public sealed class MediaCodecs : IHevcCodecs
             using var format = MediaFormat.CreateVideoFormat(Hevc, first.Width, first.Height);
             using var told = Java.Nio.ByteBuffer.Wrap(first.ParameterSets);
             format.SetByteBuffer("csd-0", told);
-            // In memory, and in whichever order of its numbers the codec likes: an Image says which.
-            format.SetInteger(MediaFormat.KeyColorFormat, (int)MediaCodecCapabilities.Formatyuv420flexible);
+            // In memory, and eight bits in whichever order of its numbers the codec likes: an Image says which. Ten bits are asked
+            // for as they are, or each maker makes eight of them its own way.
+            _samples = first.Samples;
+            format.SetInteger(MediaFormat.KeyColorFormat, _samples.Bits > 8 ? P010 : (int)MediaCodecCapabilities.Formatyuv420flexible);
             format.SetInteger(MediaFormat.KeyMaxInputSize, largest);
             codec.Configure(format, null, null, MediaCodecConfigFlags.None);
             codec.Start();
@@ -121,9 +146,10 @@ public sealed class MediaCodecs : IHevcCodecs
         }
 
         // The picture, out of the codec's own memory: what is shown of it, as a codec works in whole blocks.
-        private static HevcPicture Copied(Image image)
+        private HevcPicture Copied(Image image)
         {
-            if (image.Format != ImageFormatType.Yuv420888) throw new Java.Lang.IllegalStateException($"The picture came in a form not asked for ({image.Format}).");
+            // Eight bits taken for ten, or ten for eight, would draw another picture.
+            if ((int)image.Format != (_samples.Bits > 8 ? P010 : (int)ImageFormatType.Yuv420888)) throw new Java.Lang.IllegalStateException($"The picture came in a form not asked for ({image.Format}).");
             var planes = image.GetPlanes() ?? [];
             var shown = image.CropRect ?? new Rect(0, 0, image.Width, image.Height);
             if (planes.Length != 3) throw new Java.Lang.IllegalStateException("The picture came without its colours.");
@@ -131,7 +157,7 @@ public sealed class MediaCodecs : IHevcCodecs
             try
             {
                 for (var i = 0; i < 3; i++) parts[i] = Bytes(planes[i]);
-                return HevcPicture.FromParts(shown.Width(), shown.Height(), HevcSamples.Usual, Plane(0), Plane(1), Plane(2), shown.Left, shown.Top);
+                return HevcPicture.FromParts(shown.Width(), shown.Height(), _samples, Plane(0), Plane(1), Plane(2), shown.Left, shown.Top);
             }
             finally
             {

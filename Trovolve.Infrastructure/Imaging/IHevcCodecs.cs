@@ -4,9 +4,24 @@ namespace Trovolve.Infrastructure.Imaging;
 
 /// <summary>One of a phone's HEVC decoders, by what the phone says of it.</summary>
 /// <param name="Name">What the phone calls it, which says nothing sure: Android's own has had two names.</param>
-/// <param name="IsSoftwareOnly">Whether it works in software alone, as Android's own does, and so alike on every phone.</param>
 /// <param name="IsAlias">Whether it is only another name for one that is listed too.</param>
-public sealed record HevcCodec(string Name, bool IsSoftwareOnly, bool IsAlias);
+public sealed record HevcCodec(string Name, bool IsAlias)
+{
+    /// <summary>Whether it works in software alone, as Android's own does, and so alike on every phone.</summary>
+    public bool IsSoftwareOnly { get; init; }
+
+    /// <summary>Whether it works in the phone's hardware, as a maker's does. One may be neither: a maker's in software.</summary>
+    public bool IsHardware { get; init; }
+
+    /// <summary>Whether it lists both HEVC in ten bits (Main10) and handing them back whole (P010), and not made into eight.</summary>
+    public bool TakesTenBits { get; init; }
+
+    /// <summary>The widest picture it lists, in pixels.</summary>
+    public int Widest { get; init; }
+
+    /// <summary>The highest picture it lists, in pixels.</summary>
+    public int Highest { get; init; }
+}
 
 /// <summary>What a codec hands back: a picture, that there are no more, or both.</summary>
 /// <param name="Place">Which of those it was given the picture is, from nought.</param>
@@ -22,7 +37,10 @@ public interface IHevcCodecs
 
     /// <summary>Starts a decoder on the pictures of one file.</summary>
     /// <param name="codec">Which.</param>
-    /// <param name="first">The first picture, whose size it is to be ready for, and whose <see cref="HevcImage.ParameterSets"/> it is told.</param>
+    /// <param name="first">
+    /// The first picture, whose size it is to be ready for, whose <see cref="HevcImage.ParameterSets"/> it is told, and whose
+    /// <see cref="HevcImage.Samples"/> say what it is asked to hand back: ten bits as they are, never as eight, which each maker makes of them its own way.
+    /// </param>
     /// <param name="largest">The bytes of the largest picture it will be given.</param>
     /// <exception cref="FailedDecoderException">It would not start.</exception>
     IHevcCodecRun Start(HevcCodec codec, HevcImage first, int largest);

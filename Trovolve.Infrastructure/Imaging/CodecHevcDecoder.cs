@@ -16,17 +16,18 @@ public sealed class CodecHevcDecoder(IHevcCodecs codecs, TimeProvider clock) : I
     // How long it is waited for at a time, between which it is given more and may be stopped.
     private static readonly TimeSpan Wait = TimeSpan.FromMilliseconds(10);
 
-    private HevcCodec? _chosen;
+    private IReadOnlyList<HevcCodec> _listed = [];
 
-    // Looked for until there is one, as a phone just started may list none yet.
-    private HevcCodec? Chosen => _chosen ??= Choose(codecs.Listed);
+    // The phone's codecs, without their other names. Asked for until there are some, as a phone just started may list none yet.
+    private IReadOnlyList<HevcCodec> Listed => _listed.Count > 0 ? _listed : _listed = [.. codecs.Listed.Where(c => !c.IsAlias)];
 
     /// <inheritdoc />
     /// <remarks>
-    /// Eight bits in 4:2:0 alone, as phones save photos: no phone's codec reads 4:2:2 or 4:4:4, and some stall on them.
-    /// Every Android has a codec for that, so one that lists none yet has failed, and is asked again.
+    /// 4:2:0 alone, as phones save photos: no phone's codec reads 4:2:2 or 4:4:4, and some stall on them. Ten bits only where
+    /// a maker's reads them. Every Android has a codec, so one that lists none yet has failed, and is asked again.
     /// </remarks>
-    public bool Takes(HevcSamples samples) => samples == HevcSamples.Usual;
+    public bool Takes(HevcSamples samples, int width, int height)
+        => samples.Chroma == ChromaSampling.TwoByTwo && (Listed.Count == 0 || Choose(samples, width, height) is not null);
 
     /// <inheritdoc />
     public IEnumerable<HevcPicture> Decode(IEnumerable<HevcImage> images, CancellationToken ct)
@@ -34,7 +35,7 @@ public sealed class CodecHevcDecoder(IHevcCodecs codecs, TimeProvider clock) : I
         // Every one taken from the file first, so that damage is found before anything is decoded, and the largest is known.
         var all = images.ToList();
         if (all.Count == 0) yield break;
-        var codec = Chosen ?? throw new FailedDecoderException("The phone has no HEVC decoder ready.");
+        var codec = Choose(all[0].Samples, all[0].Width, all[0].Height) ?? throw new FailedDecoderException("The phone has no HEVC decoder ready.");
         using var run = codecs.Start(codec, all[0], all.Max(i => i.ParameterSets.Length + i.Picture.Length));
         var told = all[0].ParameterSets;
         int given = 0, taken = 0;
@@ -70,10 +71,16 @@ public sealed class CodecHevcDecoder(IHevcCodecs codecs, TimeProvider clock) : I
         }
     }
 
-    // Android's own, in software, reads a photo alike on every phone; a maker's is used only where there is none.
-    private static HevcCodec? Choose(IReadOnlyList<HevcCodec> listed)
+    // Eight bits go to Android's own, in software, which reads a photo alike on every phone, and to a maker's only where the
+    // photo is larger than Android's own lists. Where no maker's lists it either, Android's own is tried all the same: one
+    // that lists 1,920 pixels decodes 3,072. Ten bits only makers' hardware reads, alike on each where it was measured.
+    private HevcCodec? Choose(HevcSamples samples, int width, int height)
     {
-        var real = listed.Where(c => !c.IsAlias).ToList();
-        return real.FirstOrDefault(c => c.IsSoftwareOnly) ?? real.FirstOrDefault();
+        var listed = Listed;
+        if (samples.Bits > 8) return listed.FirstOrDefault(c => c is { IsHardware: true, TakesTenBits: true } && Lists(c));
+        return listed.FirstOrDefault(c => c.IsSoftwareOnly && Lists(c)) ?? listed.FirstOrDefault(c => c.IsHardware && Lists(c))
+            ?? listed.FirstOrDefault(c => c.IsSoftwareOnly) ?? listed.FirstOrDefault();
+
+        bool Lists(HevcCodec codec) => width <= codec.Widest && height <= codec.Highest;
     }
 }

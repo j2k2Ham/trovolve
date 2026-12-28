@@ -791,6 +791,22 @@ public class HeifReaderTests
     }
 
     [Test]
+    public async Task Whether_The_System_Decodes_A_Photo_Goes_By_Its_Tiles_And_Not_By_The_Whole(CancellationToken ct)
+    {
+        TestHeif inTiles = new() { Size = (12, 8), Tile = (4, 4), Grid = (3, 2) }, whole = new() { Kind = "hvc1", Size = (12, 8) };
+        await Assert.That(Read(inTiles, Taking(4, 4), ct)!.Rgb[0]).IsEqualTo((byte)9);
+        await Assert.That(Read(whole, Taking(12, 8), ct)!.Rgb[0]).IsEqualTo((byte)9);
+        foreach (var (heif, width, height) in new[] { (inTiles, 3, 4), (inTiles, 4, 3), (whole, 11, 8), (whole, 12, 7) })
+        {
+            var hevc = Taking(width, height);
+            await Assert.That(Read(heif, hevc, ct)).IsNull();
+            await Assert.That(hevc.Asked).IsEmpty();
+        }
+
+        static StandInHevc Taking(int width, int height) => new((image, _) => StandInHevc.Even(image.Width, image.Height, 9, 128, 128)) { Largest = (width, height) };
+    }
+
+    [Test]
     public async Task How_Large_A_Photo_Is_Is_Told_Without_Decoding_It_By_Its_Tiles_Where_They_Are_Larger()
     {
         // As it is before it is turned or cropped, all of which has to be decoded.
