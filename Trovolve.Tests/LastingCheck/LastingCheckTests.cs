@@ -52,8 +52,8 @@ public class LastingCheckTests
         await Assert.That(set.Files).IsEquivalentTo(pictures.Select(p => p.File)).Because("the yardstick has to hold the set as published: make it again");
 
         // Linux has no decoder of its own: there Magick.NET is held to its own readings, which shows the yardstick still stands.
-        var (name, decoder) = OperatingSystem.IsWindows() ? ("Windows' own decoder", new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder()))
-            : OperatingSystem.IsMacOS() ? ("ImageIO", (IPictureDecoder)new ImageIOPictureDecoder())
+        var (name, decoder) = OperatingSystem.IsWindows() ? ("Windows' own decoder", ThisSystems())
+            : OperatingSystem.IsMacOS() ? ("ImageIO", ThisSystems())
             : ("Magick.NET", await MagickAsync(set, ct));
         var (readings, unread) = await ReadAsync(set, pictures, decoder, ct);
 
@@ -269,6 +269,12 @@ public class LastingCheckTests
 
         Reading Original(string twin) => kept[StandInSet.Originals + twin[(twin.LastIndexOf('/') + 1)..]];
     }
+
+    /// <summary>The decoder the program has on this system, as it is put together there; Linux has none.</summary>
+    internal static IPictureDecoder ThisSystems()
+        => OperatingSystem.IsWindows() ? new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder())
+            : OperatingSystem.IsMacOS() ? new ImageIOPictureDecoder()
+            : throw new PlatformNotSupportedException("Linux has no picture decoder of its own.");
 
     // Magick.NET's readings of what there is of the set: all of it, but for a picture whoever gave it away has taken down.
     private static List<StandInPicture> Held(StandInSet set)

@@ -38,6 +38,14 @@ Use one to try anything that moves or deletes files, or that would disturb Jamie
 - **A report of odd behaviour:** reproduce it, or read a copy of the database, before changing any code.
 - **Size:** try a new feature on the largest, slowest real case: `F:\PC_backup`, about 48,000 files on an external disk.
 
+## Timing a first scan
+
+`node .claude/skills/trovolve-verify/scripts/first_scan.mjs <published program> <folder>` scans the folder once with a program made by `dotnet publish Trovolve.Server -c Release -o <folder>`, on a data folder and a temporary folder of its own that it then takes away, and only reads the photos. It prints the time, the processor time, the groups, and the temporary files left behind, and no names. It fails when the scan did not go through every file, and then says where the program's own log is, which may name photos: never paste that into an issue.
+
+- One at a time, with nothing else heavy running. Compare two versions in turns, more than once where the folder is small: the first run after a build is slower (17.8 s, then 12.7 and 13.0, on 182 files), and the system keeps files just read in memory, which helps whichever comes second. On a library too large to scan twice each, time the new version first, so that it is never the one helped.
+- The last `main` with Magick.NET is `c2b2a72`, what a first scan's budget is measured against (issue 62: at most 1.5 times).
+- On a Mac, build a scratch copy under `/private/tmp`, not `/tmp`: through that link the program is published without its packages, and with no error.
+
 ## Saying what was checked
 
 Name what was tried, on what data and how, and what was not tried. Try a command or key press before telling Jamie to use it. An override of the data path once hid a total failure, so check with the same settings and start-up Jamie uses.

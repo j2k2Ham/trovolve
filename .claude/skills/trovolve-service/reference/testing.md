@@ -40,6 +40,18 @@
 - When a verdict differs, `score.md` gives both decoders' measures. Never loosen a bar to pass: the bars are ADR 0003's, and Jamie's to change.
 - On a real Apple-silicon Mac one pair of made copies breaks the bar (STEPS.md, question 8); GitHub's Mac did not show it in issue 82.
 
+## The private ground truth
+
+`GroundTruthTests` scores this system's decoder, the reading of details and `PhotoMatcher` on Jamie's own judged photos (issue 46), which stay on Jamie's PC and out of the repository. It runs by hand, where `TROVOLVE_GROUND_TRUTH` names the JSON file the truth is in (`files`, `pairs`, `singles`); everywhere else that one test is skipped:
+
+```sh
+dotnet run --project Trovolve.Tests -c Release -- --treenode-filter "/*/*/GroundTruthTests/This_Systems_*" --output Detailed
+```
+
+- It only reads the photos, and prints counts and measures alone. Never put a photo's name or place in what is reported of it.
+- It fails when a pair could not be compared (a disk not connected, a file changed since, no HEVC extension), an iPhone's HEIC is not drawn as its JPEG is, more than 1 duplicate is missed, more than 2 similar shots are called duplicates, or a HEIC is paired by its details with a JPEG that is not of its capture. A miss is reported and gets a ticket; the limits stay.
+- Its first line says how many files are gone or have changed. Its times are the one place a test reads a clock.
+
 ## Helpers
 
 | Helper | Where | What it gives |
@@ -59,6 +71,7 @@
 | `StandInCodecs`, `CodecClock` | `Tests/StandInCodecs.cs` | A phone's HEVC decoders, which stall, fail or mix tiles up as a test says, and a clock that moves on only as they are waited for |
 | `TestSequence` | `Tests/TestSequence.cs` | What an HEVC picture says of itself (its sequence parameter set), bit by bit, for a HEIC whose colours are named nowhere else |
 | `DecoderScore`, `StandInSet`, `Yardstick` | `Tests/LastingCheck/` | The lasting check of the system's decoder against Magick.NET (below) |
+| `GroundTruth`, `GroundTruthScore`, `PairingScore` | `Tests/LastingCheck/` | The private ground truth, and what is made of it (above) |
 | `FakePhotoLibrary` | `Tests/FakePhotoLibrary.cs` | An iPhone's library in memory, `Fetching` standing in for iCloud; `PhotosOnAPhoneTests` runs the iPhone stack through `InProcessApi`, with Magick.NET standing in for ImageIO |
 | `FakeMediaStore` | `Tests/FakeMediaStore.cs` | An Android phone's media store in memory; `PhotosOnAndroidTests` runs the Android stack |
 | `MediaSamples` | `Tests/MediaSamples.cs` | A JPEG with an Apple maker note, a capture as iOS 27 saves it (`Capture`), and a QuickTime movie with the phone's metadata |
