@@ -52,8 +52,9 @@ public class LastingCheckTests
         await Assert.That(set.Files).IsEquivalentTo(pictures.Select(p => p.File)).Because("the yardstick has to hold the set as published: make it again");
 
         // Linux has no decoder of its own: there Magick.NET is held to its own readings, which shows the yardstick still stands.
-        var (name, decoder) = OperatingSystem.IsWindows() ? ("Windows' own decoder", new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder()))
-            : OperatingSystem.IsMacOS() ? ("ImageIO", (IPictureDecoder)new ImageIOPictureDecoder())
+        var secondTries = new CountingClock();
+        var (name, decoder) = OperatingSystem.IsWindows() ? ("Windows' own decoder", ThisSystems(secondTries))
+            : OperatingSystem.IsMacOS() ? ("ImageIO", ThisSystems())
             : ("Magick.NET", await MagickAsync(set, ct));
         var (readings, unread) = await ReadAsync(set, pictures, decoder, ct);
 
@@ -66,6 +67,8 @@ public class LastingCheckTests
             onlyRead: OperatingSystem.IsMacOS() ? AnotherPictureInImageIO : null);
         await File.WriteAllTextAsync(Path.Combine(folder, "score.md"), score.Report, ct);
         Console.WriteLine(score.Report);
+        // Said, so that a Windows that comes to fail more often is not hidden by being asked again.
+        if (OperatingSystem.IsWindows()) Console.WriteLine($"HEIC files Windows was asked for a second time, having failed on them: {secondTries.Set}.");
 
         if (Environment.GetEnvironmentVariable(NeedsHeicVariable) is not null)
             // Whatever the reason, as a decoder that is there and fails says nothing of an extension.
@@ -269,6 +272,29 @@ public class LastingCheckTests
 
         Reading Original(string twin) => kept[StandInSet.Originals + twin[(twin.LastIndexOf('/') + 1)..]];
     }
+
+    /// <summary>The system's clock, counting the waits it is asked for.</summary>
+    private sealed class CountingClock : TimeProvider
+    {
+        private int _set;
+
+        /// <summary>How many there were.</summary>
+        public int Set => _set;
+
+        /// <inheritdoc />
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Interlocked.Increment(ref _set);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    /// <summary>The decoder the program has on this system, as it is put together there; Linux has none.</summary>
+    /// <param name="clock">What Windows' waits before a second try by; the system's own when null.</param>
+    internal static IPictureDecoder ThisSystems(TimeProvider? clock = null)
+        => OperatingSystem.IsWindows() ? new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder(), clock ?? TimeProvider.System)
+            : OperatingSystem.IsMacOS() ? new ImageIOPictureDecoder()
+            : throw new PlatformNotSupportedException("Linux has no picture decoder of its own.");
 
     // Magick.NET's readings of what there is of the set: all of it, but for a picture whoever gave it away has taken down.
     private static List<StandInPicture> Held(StandInSet set)

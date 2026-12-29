@@ -61,7 +61,10 @@ public sealed class WicPictureDecoder : IPictureDecoder
             if (format == PictureFormat.Heic) readerFound = WindowsPackages.IsInstalled(WindowsPackages.HeifImageExtensions);
             // Windows' own error, its words and number, kept with the one Trovolve knows a picture it cannot read by.
             var windows = Marshal.GetExceptionForHR(result) ?? new COMException($"Windows could not read the picture (0x{result:X8}).", result);
-            throw new UnreadableImageException(WindowsExtensions.Missing(format, readerFound) ?? windows.Message, windows);
+            if (WindowsExtensions.Missing(format, readerFound) is { } toInstall) throw new UnreadableImageException(toInstall, windows);
+            var said = $"{windows.Message.Trim()} (0x{result:X8})";
+            // The extension that reads a HEIC may fail on one it reads the next time (WindowsPictureDecoder asks again).
+            throw format == PictureFormat.Heic ? new FailedDecoderException(said, windows) : new UnreadableImageException(said, windows);
         }
 
         var pinned = GCHandle.Alloc(picture, GCHandleType.Pinned);
