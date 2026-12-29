@@ -5,6 +5,12 @@ public enum WaitingReason
 {
     /// <summary>It is a HEIC, and the system has no HEVC decoder yet.</summary>
     Hevc = 0,
+    /// <summary>It is a HEIF photo saved in a way nothing on this phone reads, as cameras save them. For good, as far as is known.</summary>
+    Camera = 1,
+    /// <summary>It is an HDR photo (PQ or HLG) nothing on this phone reads. For good, as far as is known.</summary>
+    Hdr = 2,
+    /// <summary>It is a TIFF, which this phone does not read. For good, as far as is known.</summary>
+    Tiff = 3,
 }
 
 /// <summary>What has to be there before pictures that wait can be read: a part of the system the person can add, or Trovolve opened again.</summary>
@@ -29,6 +35,11 @@ public sealed class WaitingPictureException : UnreadableImageException
     /// <param name="inner">The system's own error, where it tried.</param>
     public WaitingPictureException(SystemPart missing, Exception? inner = null) : base(ToAdd(missing), inner) { }
 
+    /// <summary>A picture nothing on this phone reads, with no part of the system to add that would.</summary>
+    /// <param name="reason">Why it waits.</param>
+    /// <param name="unread">What was said of it when it could not be read.</param>
+    public WaitingPictureException(WaitingReason reason, UnreadableImageException unread) : base(unread.Message, unread) => Reason = reason;
+
     /// <summary>
     /// Whether all it holds was looked through and nothing was found wrong. Left to the system's own reader it was not, and
     /// may be damaged for all Trovolve knows.
@@ -39,7 +50,7 @@ public sealed class WaitingPictureException : UnreadableImageException
     public bool IsHdr { get; init; }
 
     /// <summary>Why it waits.</summary>
-    public WaitingReason Reason => WaitingReason.Hevc;
+    public WaitingReason Reason { get; } = WaitingReason.Hevc;
 
     private static string ToAdd(SystemPart missing) => missing switch
     {

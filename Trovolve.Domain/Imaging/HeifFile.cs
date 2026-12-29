@@ -222,6 +222,30 @@ public sealed class HeifFile
     }
 
     /// <summary>
+    /// Whether a file is plainly damaged: cut short, or a part of its photo never written. Damage that leaves the file well
+    /// formed shows only once it is decoded, and a photo made in a way that is not read here is not looked through.
+    /// </summary>
+    /// <param name="file">The whole file.</param>
+    public static bool IsDamaged(byte[] file)
+    {
+        try
+        {
+            foreach (var tile in Read(file).Grid(DecodedPicture.MaxEdge).Tiles) WithStartCodes(tile);
+            return false;
+        }
+        catch (InvalidDataException) { return true; }
+        catch (NotSupportedException) { return false; }
+    }
+
+    /// <summary>Whether a file's photo is coded as phones code theirs, in eight bits and 4:2:0, and not as cameras do. Not one that is damaged, or made in a way that is not read here.</summary>
+    /// <param name="file">The whole file.</param>
+    public static bool IsAsPhonesSave(byte[] file)
+    {
+        try { return Read(file).Grid(DecodedPicture.MaxEdge).Samples == HevcSamples.Usual; }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException) { return false; }
+    }
+
+    /// <summary>
     /// How large a file's photo is before it is cropped or turned, or each tile where that is larger: what decoding it takes
     /// memory by. Null for a photo that is not read here, damaged or made in another way.
     /// </summary>

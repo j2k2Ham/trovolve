@@ -63,7 +63,7 @@
 | `FakeMediaStore` | `Tests/FakeMediaStore.cs` | An Android phone's media store in memory; `PhotosOnAndroidTests` runs the Android stack |
 | `MediaSamples` | `Tests/MediaSamples.cs` | A JPEG with an Apple maker note, a capture as iOS 27 saves it (`Capture`), and a QuickTime movie with the phone's metadata |
 | `AppleRecord` | `Tests/AppleRecord.cs` | Apple's record `0x0054`, which an edit changes, whole or damaged |
-| `WaitingAnalyzer` | `Tests/WaitingAnalyzer.cs` | Magick.NET as the analyzer, but the files a test names wait as a HEIC does with no HEVC decoder |
+| `WaitingAnalyzer` | `Tests/WaitingAnalyzer.cs` | Magick.NET as the analyzer, but the files a test names wait as a HEIC does with no HEVC decoder (`Heic`), or as one a phone never reads (`NeverRead`) |
 | `TestFiles` | `Tests/TestFiles.cs` | `Disk`, `LinkFolder`, `DenyAccess`, `Remove` |
 | `MemoryPairs`, `Loopback`, `ScriptedStream`, `HurriedClock` | `Tests/TransferTesting.cs` | Pairings in memory; two ends of a connection over this computer's own network; a stream that answers what was written down; a clock whose timers go off sooner (`HurriedClock.Minute`: a minute in two seconds) |
 | `FakeAdvertiser` | `Tests/FakeAdvertiser.cs` | What a phone would tell the network |

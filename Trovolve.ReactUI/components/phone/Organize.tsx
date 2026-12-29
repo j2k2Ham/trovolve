@@ -7,13 +7,15 @@ import { newAlbumBase, whereIs, type Album, type Library } from '../../lib/libra
 import {
   checkFolderName, dateRange, joinPath, mapDots, monthOf, pathOf, RADII, relativeFolder, resolveNames, shortDate, type Clash, type ClashChoice, type MapDot, type Suggestion,
 } from '../../lib/organize';
-import { usePhone } from '../../lib/phone';
+import { useDevice, usePhone } from '../../lib/phone';
+import { namedWith } from '../../lib/waiting';
 import {
   ago, batchLine, files, goesTo, insideLine, optionsLine, placesFor, rowFacts, rowNote, sections, type FileKinds, type OrganizeRow, type PhoneOrganize,
 } from '../../lib/phoneOrganize';
-import type { OrganizeBatchDto, OrganizeFileDto, OrganizePlanDto } from '../../types';
+import type { OrganizeBatchDto, OrganizeFileDto, OrganizePlanDto, WaitingReason } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
 import { VideoStill } from '../VideoStill';
+import { Still } from '../WaitingStill';
 import { CheckingNames } from '../CheckingNames';
 import { Loading, LoadingMark } from '../Loading';
 import { EnlargeIcon } from '../organize/shared';
@@ -172,7 +174,7 @@ function Mosaic({ of, size = 60 }: { readonly of: readonly OrganizeFileDto[]; re
     <span aria-hidden className="grid shrink-0 grid-cols-2 gap-[2px] overflow-hidden rounded-xl bg-fill" style={{ width: size, height: size }}>
       {of.slice(0, 4).map(f => (f.isVideo
         ? <VideoStill key={f.id} src={organizeThumbnailUrl(f.id)} play={4} className="h-full w-full" />
-        : <img key={f.id} src={organizeThumbnailUrl(f.id)} alt="" loading="lazy" className="h-full w-full object-cover" />))}
+        : <Still key={f.id} waiting={f.waiting} src={organizeThumbnailUrl(f.id)} loading="lazy" className="h-full w-full object-cover" />))}
     </span>
   );
 }
@@ -406,6 +408,7 @@ const FIRST_ROWS = 2, MORE_ROWS = 5;
 function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, undoAction, removeLocation, onBack }: PreviewProps) {
   const gate = usePlanGate();
   const { ios, tablet, words, platform } = usePhone();
+  const device = useDevice();
   const root = library.root!;
   const [base, setBase] = useState(() => newAlbumBase(root, platform));
   const [excluded, setExcluded] = useState<Readonly<Record<string, boolean>>>({});
@@ -514,10 +517,10 @@ function Preview({ row, suggestion: s, organize, library, busy, onBusy, notify, 
             <ul className={`grid gap-[2px] ${tablet ? 'grid-cols-6' : 'grid-cols-4'}`}>
               {section.files.slice(0, rowsNow * columns).map(f => (
                 <li key={f.id}>
-                  <button type="button" aria-label={f.name} aria-pressed={!excluded[f.id]} onClick={() => tap(() => leaveOrTake(f.id), () => see(f))} className="relative block aspect-square w-full touch-manipulation overflow-hidden bg-fill">
+                  <button type="button" aria-label={namedWith(f.name, f, device)} aria-pressed={!excluded[f.id]} onClick={() => tap(() => leaveOrTake(f.id), () => see(f))} className="relative block aspect-square w-full touch-manipulation overflow-hidden bg-fill">
                     {f.isVideo
                       ? <VideoStill src={organizeThumbnailUrl(f.id)} className="absolute inset-0" />
-                      : <img src={organizeThumbnailUrl(f.id)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
+                      : <Still waiting={f.waiting} src={organizeThumbnailUrl(f.id)} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
                     {f.durationSeconds != null && <span className="absolute bottom-1 right-1.5 text-[12px] font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]">{formatDuration(f.durationSeconds)}</span>}
                     {excluded[f.id] && (
                       <span className="absolute inset-0 grid place-items-center bg-[color-mix(in_srgb,var(--bg)_74%,transparent)]">
@@ -597,7 +600,7 @@ interface NamesProps {
 }
 
 /** One of the two files that share a name, as the names sheet shows it. */
-interface Side { readonly id: string; readonly name: string; readonly where: string; readonly date: string; readonly sizeBytes: number; readonly isVideo: boolean; readonly folder: string }
+interface Side { readonly id: string; readonly name: string; readonly where: string; readonly date: string; readonly sizeBytes: number; readonly isVideo: boolean; readonly folder: string; readonly waiting?: WaitingReason | null }
 
 /**
  * The names already taken, one at a time: the file going in beside the one already there, either of which can be
@@ -610,8 +613,8 @@ function NamesSheet({ clashes, root, busy, onBusy, notify, onChoice, onDone, onC
   const gate = usePlanGate();
   const at = Math.min(index, clashes.length - 1), clash = clashes[at], there = clash.takenBy[0], last = at === clashes.length - 1;
   const where = (folder: string) => whereIs(folder, root, words);
-  const going: Side = { id: clash.file.id, name: clash.file.name, where: `From ${where(clash.file.folder)}`, date: clash.file.date, sizeBytes: clash.file.sizeBytes, isVideo: clash.file.isVideo, folder: clash.file.folder };
-  const other: Side = { id: there.id, name: there.ownName, where: there.incoming ? `Also from ${where(there.folder)}` : `In ${where(clash.folder)}`, date: there.date, sizeBytes: there.sizeBytes, isVideo: there.isVideo, folder: there.incoming ? there.folder : clash.folder };
+  const going: Side = { id: clash.file.id, name: clash.file.name, where: `From ${where(clash.file.folder)}`, date: clash.file.date, sizeBytes: clash.file.sizeBytes, isVideo: clash.file.isVideo, folder: clash.file.folder, waiting: clash.file.waiting };
+  const other: Side = { id: there.id, name: there.ownName, where: there.incoming ? `Also from ${where(there.folder)}` : `In ${where(clash.folder)}`, date: there.date, sizeBytes: there.sizeBytes, isVideo: there.isVideo, folder: there.incoming ? there.folder : clash.folder, waiting: there.waiting };
 
   async function remove(goes: Side, stays: Side) {
     onBusy(true);
@@ -632,7 +635,7 @@ function NamesSheet({ clashes, root, busy, onBusy, notify, onChoice, onDone, onC
     <div className="flex min-w-0 flex-col gap-1">
       <span className="text-[13px] font-semibold uppercase tracking-[.02em] text-t2">{heading}</span>
       <span className="relative block aspect-square overflow-hidden rounded-[14px] bg-fill">
-        {side.isVideo ? <VideoStill src={organizeThumbnailUrl(side.id)} className="absolute inset-0" /> : <img src={organizeThumbnailUrl(side.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+        {side.isVideo ? <VideoStill src={organizeThumbnailUrl(side.id)} className="absolute inset-0" /> : <Still waiting={side.waiting} src={organizeThumbnailUrl(side.id)} className="absolute inset-0 h-full w-full object-cover" />}
       </span>
       <span className="truncate pt-1 font-code text-[12.5px]">{side.name}</span>
       <span className="truncate text-[13px] text-t2">{side.where}</span>

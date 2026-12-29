@@ -7,7 +7,8 @@ import { beside, burstPair, bytesOf, counted, deletedSaid, largestIds, percentFu
 import { formatBytes, formatDuration } from '../../lib/format';
 import { shortDate } from '../../lib/organize';
 import { limitLine } from '../../lib/plan';
-import { deviceWord, usePhone } from '../../lib/phone';
+import { deviceWord, useDevice, usePhone } from '../../lib/phone';
+import { namedWith } from '../../lib/waiting';
 import type { BurstDto, CompressibleVideoDto, CompressionQuality, PhotoDto } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { ListGroup, ListRow, PhoneButton, Segmented, StickyFooter } from './Controls';
@@ -17,6 +18,7 @@ import { PushedHeader } from './Screens';
 import { CompareFiles } from './CompareFiles';
 import { play, PlayButton } from './PlayButton';
 import { VideoStill } from '../VideoStill';
+import { Still } from '../WaitingStill';
 import { useDoubleTap } from '../../lib/doubleTap';
 import { Loading, PicturesLoading } from '../Loading';
 
@@ -90,7 +92,7 @@ function Tile({ photo, className, play: mark = 7 }: { readonly photo: PhotoDto; 
       </span>
     );
   }
-  return <img src={thumbnailUrl(photo.id)} alt="" loading="lazy" className={`bg-fill object-cover ${className}`} />;
+  return <Still waiting={photo.waiting} src={thumbnailUrl(photo.id)} loading="lazy" className={`bg-fill object-cover ${className}`} />;
 }
 
 interface GridProps {
@@ -106,7 +108,8 @@ interface GridProps {
  * found; tap one to keep it, or twice to see it with its details. Select all or Deselect all in the header, and Delete N items at the foot.
  */
 export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
-  const { ios, platform, tablet } = usePhone();
+  const { ios, tablet } = usePhone();
+  const device = useDevice();
   const asked = useCategoryPhotos(category), photos = asked.data;
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const { busy, run, limit } = useDeleting(notify);
@@ -127,7 +130,7 @@ export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
       {!photos ? <Loading says={`Finding ${title.toLowerCase()}…`} failed={asked.error} /> : (
         <>
           <Total photos={chosen} of={`selected from ${counted(category, all.length)}`}
-            note={`Found on this ${deviceWord(platform, tablet)}. Nothing was uploaded. Tap a photo to keep it, or tap it twice to see it${category === 'messaging' ? ' or play it' : ''}.`} />
+            note={`Found on this ${device}. Nothing was uploaded. Tap a photo to keep it, or tap it twice to see it${category === 'messaging' ? ' or play it' : ''}.`} />
           <PicturesLoading of={category} says={`Loading ${title.toLowerCase()}…`} />
           {all.length === 0 && <p className="px-4 py-6 text-[15px] text-t2">Nothing left to review.</p>}
           <ul aria-label={title} className={`grid gap-[2px] pb-4 ${tablet ? 'grid-cols-6' : 'grid-cols-4'}`}>
@@ -135,7 +138,7 @@ export function CategoryGrid({ category, title, notify, onBack }: GridProps) {
               const on = !kept.has(p.id);
               return (
                 <li key={p.id}>
-                  <button type="button" aria-pressed={on} aria-label={`${p.fileName}: ${on ? 'to delete' : 'kept'}`} onClick={() => tap(() => toggle(p.id), () => see(p))} className="relative block aspect-square w-full touch-manipulation">
+                  <button type="button" aria-pressed={on} aria-label={namedWith(`${p.fileName}: ${on ? 'to delete' : 'kept'}`, p, device)} onClick={() => tap(() => toggle(p.id), () => see(p))} className="relative block aspect-square w-full touch-manipulation">
                     <Tile photo={p} className={`h-full w-full ${on ? '' : 'opacity-40'}`} />
                     <span aria-hidden className={`absolute grid h-6 w-6 place-items-center rounded-full border-2 border-white ${ios ? 'bottom-1.5 right-1.5' : 'left-1.5 top-1.5'} ${on ? 'bg-acc' : 'bg-black/30'}`}>
                       {on && <TickIcon size={12} />}

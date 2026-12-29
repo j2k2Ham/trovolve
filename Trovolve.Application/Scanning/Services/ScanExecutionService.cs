@@ -22,13 +22,13 @@ public class ScanExecutionService : IScanExecutionService
     /// <summary>
     /// Whether a record is out of date, so that the next scan reads its file again: an earlier version of the scan wrote it,
     /// its picture was read in a way <paramref name="analyzer"/> no longer reads by, as when the library is now on another chip,
-    /// or it waited for a part of the system that is there now.
+    /// or it waited for a part of the system that is there now. One that waits for good is read again only once its file changes.
     /// </summary>
     /// <param name="record">What a scan recorded.</param>
     /// <param name="analyzer">What reads pictures here now.</param>
     public static bool IsOutOfDate(Photo record, IImageAnalyzer analyzer)
         => record.AnalysisVersion != AnalysisVersion || (record.ReadBy is { } name && !analyzer.DecoderNames.Contains(name))
-            || (record.Waiting is not null && analyzer.Missing is null);
+            || (record.Waiting == WaitingReason.Hevc && analyzer.Missing is null);
 
     /// <summary>
     /// How pictures are read here now, "6 Windows": the version of the scan's measures and the decoder's names. It changes
@@ -126,9 +126,9 @@ public class ScanExecutionService : IScanExecutionService
             var stale = (await _repo.GetAllAsync(ct)).Select(p => p.Id).Where(id => !run.Touched.ContainsKey(id)).ToList();
             if (stale.Count > 0) await _repo.DeleteAllAsync(stale, ct);
 
-            var summary = new ScanSummary(run.Total, run.Analyzed, run.Unchanged, run.Unreadable, stale.Count, run.Waiting);
-            // Said once for them all: a library may hold thousands.
-            if (summary.Waiting > 0) _log?.Log(instanceId, "Warn", WaitingLine(summary.Waiting));
+            var summary = new ScanSummary(run.Total, run.Analyzed, run.Unchanged, run.Unreadable, stale.Count, run.Waiting.Values.Sum());
+            // Said once for all of a kind: a library may hold thousands.
+            foreach (var (reason, photos) in run.Waiting.OrderBy(w => w.Key)) _log?.Log(instanceId, "Warn", WaitingLine(reason, photos));
             _log?.Log(instanceId, "Info",
                 $"Scan complete: {summary.Analyzed} analyzed, {summary.Unchanged} unchanged, {summary.Waiting} waiting, {summary.Unreadable} unreadable, {summary.Pruned} no longer present");
             if (_history is not null)
@@ -151,7 +151,7 @@ public class ScanExecutionService : IScanExecutionService
         _progress.ScanStarted(instanceId, onlyWaiting: true);
         try
         {
-            var waiting = (await _repo.GetAllAsync(ct)).Where(p => p.Waiting is not null).ToList();
+            var waiting = (await _repo.GetAllAsync(ct)).Where(p => p.Waiting == WaitingReason.Hevc).ToList();
             var primary = waiting.Count(p => p.Set == PhotoSet.Primary);
             _progress.SetTotals(instanceId, primary, waiting.Count - primary);
             _log?.Log(instanceId, "Info", $"Reading {Photos(waiting.Count)} that waited");
@@ -164,7 +164,7 @@ public class ScanExecutionService : IScanExecutionService
 
             // Said once for them all, as a disk that has been unplugged may have held thousands.
             if (run.PassedOver > 0) _log?.Log(instanceId, "Warn", $"{Photos(run.PassedOver)} passed over: moved or gone since the last scan. Scan again to find any that moved.");
-            _log?.Log(instanceId, "Info", $"Finished: {run.Total - run.Waiting - run.Unreadable - run.PassedOver} read, {run.Waiting} still waiting, {run.Unreadable} unreadable, {run.PassedOver} passed over");
+            _log?.Log(instanceId, "Info", $"Finished: {run.Total - run.Waiting.Values.Sum() - run.Unreadable - run.PassedOver} read, {run.Waiting.Values.Sum()} still waiting, {run.Unreadable} unreadable, {run.PassedOver} passed over");
         }
         finally
         {
@@ -178,9 +178,18 @@ public class ScanExecutionService : IScanExecutionService
     private async Task ExpectAsync(string instanceId, IScanHistory history, int files, CancellationToken ct)
         => _progress.Expect(instanceId, ScanEstimate.SecondsPerFileRead(await history.RecentAsync(10, ct)) * files);
 
-    private static string WaitingLine(int photos) => photos == 1
-        ? "1 iPhone photo waits for HEVC Video Extensions. Exact copies of it are still found."
-        : $"{Photos(photos)} wait for HEVC Video Extensions. Exact copies of them are still found.";
+    private static string WaitingLine(WaitingReason reason, int photos)
+    {
+        var (one, more) = reason switch
+        {
+            WaitingReason.Camera => ("photo from a camera can't", "photos from a camera can't"),
+            WaitingReason.Hdr => ("HDR photo can't", "HDR photos can't"),
+            WaitingReason.Tiff => ("TIFF picture can't", "TIFF pictures can't"),
+            _ => ("iPhone photo waits", "iPhone photos wait"),
+        };
+        var why = reason == WaitingReason.Hevc ? "for HEVC Video Extensions" : "be read on this device";
+        return photos == 1 ? $"1 {one} {why}. Exact copies of it are still found." : $"{photos:N0} {more} {why}. Exact copies of them are still found.";
+    }
 
     // A file gone since the folder was listed has no size another can share.
     private long SizeOf(string file) => _files.Describe(file)?.Length ?? -1;
@@ -234,7 +243,7 @@ public class ScanExecutionService : IScanExecutionService
             }
             run.Touched[existing.Id] = true;
             Interlocked.Increment(ref run.Unchanged);
-            if (existing.Waiting is not null) Interlocked.Increment(ref run.Waiting);
+            if (existing.Waiting is { } reason) run.Waits(reason);
             if (existing.PerceptualHash is not null) _progress.Read(run.InstanceId, existing.Id.ToString());
             return;
         }
@@ -323,13 +332,13 @@ public class ScanExecutionService : IScanExecutionService
             await _thumbnails.SaveAsync(photo.ContentHash!, analysis.ThumbnailJpeg, ct);
             Interlocked.Increment(ref run.Analyzed);
         }
-        // Whole, but not to be read here yet: known by its bytes and its details until it can be.
+        // Whole, but not to be read here, or not yet: known by its bytes and its details until it can be.
         catch (WaitingPictureException ex)
         {
             photo.Waiting = ex.Reason;
             photo.IsHdr = ex.IsHdr;
-            photo.Format = nameof(PictureFormat.Heic).ToUpperInvariant();
-            Interlocked.Increment(ref run.Waiting);
+            photo.Format = (ex.Reason == WaitingReason.Tiff ? nameof(PictureFormat.Tiff) : nameof(PictureFormat.Heic)).ToUpperInvariant();
+            run.Waits(ex.Reason);
             return !ex.IsLookedThrough;
         }
         // A picture its decoder could not make sense of, or a preview the disk would not keep.
@@ -435,9 +444,14 @@ public class ScanExecutionService : IScanExecutionService
         public readonly ConcurrentDictionary<PhotoId, bool> Touched = new();
         /// <summary>For each picture's checksum, the turn to be measured and recorded: identical files take it one at a time.</summary>
         public readonly ConcurrentDictionary<string, SemaphoreSlim> Turns = new();
-        /// <summary>Files gone through, read and measured, skipped as unchanged, that could not be read, and that wait, new or unchanged.</summary>
-        public int Done, Analyzed, Unchanged, Unreadable, Waiting;
+        /// <summary>Files gone through, read and measured, skipped as unchanged, and that could not be read.</summary>
+        public int Done, Analyzed, Unchanged, Unreadable;
+        /// <summary>How many pictures wait for each reason, new or unchanged.</summary>
+        public readonly ConcurrentDictionary<WaitingReason, int> Waiting = new();
         /// <summary>Pictures that waited whose file or record had moved or gone by the time they were read.</summary>
         public int PassedOver;
+
+        /// <summary>Counts one more picture that waits for this reason.</summary>
+        public void Waits(WaitingReason reason) => Waiting.AddOrUpdate(reason, 1, (_, count) => count + 1);
     }
 }

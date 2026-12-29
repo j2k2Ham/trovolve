@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Trovolve.Domain.Services;
 
 namespace Trovolve.Tests.LastingCheck;
 
@@ -6,7 +7,12 @@ namespace Trovolve.Tests.LastingCheck;
 internal static class PhoneReadings
 {
     // A picture's reading, or why there is none.
-    private sealed record Line(string File, string? Unread, int Width, int Height, ulong Hash, byte[]? Signature, double? Sharpness, string? ReadBy);
+    private sealed record Line(string File, string? Unread, int Width, int Height, ulong Hash, byte[]? Signature, double? Sharpness, string? ReadBy, string? Waits);
+
+    /// <summary>Each file nothing read, and why it waits: null for one the app only calls unreadable.</summary>
+    public static Dictionary<string, WaitingReason?> NotRead(IEnumerable<string> lines)
+        => lines.Select(l => JsonSerializer.Deserialize<Line>(l)!).Where(l => l.Unread is not null)
+            .ToDictionary(l => l.File, l => l.Waits is { } why ? Enum.Parse<WaitingReason>(why) : (WaitingReason?)null);
 
     /// <summary>The app's readings by file, and why each other file has none.</summary>
     public static (Dictionary<string, Reading> Readings, Dictionary<string, string> Unread) Of(IEnumerable<string> lines)

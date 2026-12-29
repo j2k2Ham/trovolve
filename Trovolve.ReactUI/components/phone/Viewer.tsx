@@ -11,6 +11,7 @@ import type { OrganizeFileDto, OrganizePlaceDto } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { useSideSwipe } from '../../lib/sideSwipe';
 import { VideoStill } from '../VideoStill';
+import { Still } from '../WaitingStill';
 import { play, PlayButton } from './PlayButton';
 import { ListGroup, PhoneButton, PhoneSwitch } from './Controls';
 import { AddToFolderIcon, ChevronBackIcon, ArrowBackIcon, HeartIcon, InfoIcon, SendIcon, ShareIcon, TrashIcon } from './Icons';
@@ -115,8 +116,8 @@ export function Viewer({ file, places, root, removeLocation, notify, onClose, on
           : (
             // The small preview shows at once, under the whole picture, which can take a moment to arrive.
             <span key={file.id} className="relative h-full w-full max-w-[680px]">
-              <img src={organizeThumbnailUrl(file.id)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-contain" />
-              <img src={organizeImageUrl(file.id)} alt={file.name} draggable={false} className="absolute inset-0 h-full w-full object-contain" />
+              {!file.waiting && <img src={organizeThumbnailUrl(file.id)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-contain" />}
+              <Still waiting={file.waiting} src={organizeImageUrl(file.id)} name={file.name} draggable={false} className="absolute inset-0 h-full w-full object-contain" />
             </span>
           )}
       </div>
@@ -194,7 +195,7 @@ export function SharePhotoSheet({ file, path, place, removeLocation: startWithou
       <div className="flex flex-col gap-4 px-5 pb-2 pt-3 text-t1">
         <div className="flex items-center gap-3.5">
           <span className="grid h-[60px] w-[60px] shrink-0 place-items-center overflow-hidden rounded-[12px] bg-fill text-t2">
-            {file.isVideo ? <VideoStill src={organizeThumbnailUrl(file.id)} className="h-full w-full" /> : <img src={organizeThumbnailUrl(file.id)} alt="" className="h-full w-full object-cover" />}
+            {file.isVideo ? <VideoStill src={organizeThumbnailUrl(file.id)} className="h-full w-full" /> : <Still waiting={file.waiting} src={organizeThumbnailUrl(file.id)} className="h-full w-full object-cover" />}
           </span>
           <div className="min-w-0">
             <h2 className="font-title text-[20px] font-bold">Share photo</h2>

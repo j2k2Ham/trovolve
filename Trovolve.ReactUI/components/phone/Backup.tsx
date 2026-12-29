@@ -15,6 +15,7 @@ import { ConnectServerScreen, LocationsButtons, LocationsCard, LocationScreen, L
 import { LayerScreen, PlaceContext, PushedHeader, RootHeader, Screen, SplitView } from './Screens';
 import { ShareRow } from './Share';
 import { Loading } from '../Loading';
+import { Still } from '../WaitingStill';
 
 type Notify = (message: string, kind: ToastKind) => void;
 
@@ -147,7 +148,7 @@ export function BackupScreen({ state, failed, notify, onChoose, onPair, location
                 <ul aria-label="Being backed up" className="grid grid-cols-6 gap-1">
                   {state.strip.map(tile => (
                     <li key={tile.id} className={`relative aspect-square overflow-hidden rounded-[6px] bg-fill ${tile.done ? '' : 'opacity-60'}`}>
-                      <img src={organizeThumbnailUrl(tile.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                      <Still waiting={tile.waiting} src={organizeThumbnailUrl(tile.id)} className="absolute inset-0 h-full w-full object-cover" />
                       {tile.done && <span role="img" aria-label="On the computer" className="absolute bottom-1 left-1 grid h-4 w-4 place-items-center rounded-full bg-black/[.52] text-white"><TickIcon size={10} /></span>}
                     </li>
                   ))}

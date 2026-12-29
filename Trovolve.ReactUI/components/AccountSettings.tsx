@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { accountEndingTold, cancelBrowserSignIn, checkAccount, connectedByBrowser, connectInBrowser, deleteAccount, leaveFullAccount, makeAccountRoom, refreshAccount, removeAccountDevice, sendAccountCode, sendPasswordCode, setAccountPassword, signedInByBrowser, signInToAccount, signInWithPassword, signOutOfAccount, startBrowserSignIn, useAccount, useAccountDevices, useBrowserSignIn, usePlan } from '../lib/apiClient';
-import { deviceWord, PhoneContext } from '../lib/phone';
+import { PhoneContext, useDevice } from '../lib/phone';
 import { planLine, planTitle, theStore } from '../lib/plan';
 import type { AccountBrowserDto, AccountDeviceDto, AccountDto, AccountProvider, AccountSignInDto } from '../types';
 import { AppleLogo, GoogleLogo } from './AccountLogos';
@@ -103,8 +103,8 @@ export function useAccountEnding(device: string, notify: Props['notify']) {
 
 /** How the account looks where it is drawn: in a phone's or tablet's frame, or in a computer's window. */
 function useLook(): Look {
-  const frame = useContext(PhoneContext);
-  return frame ? { ...ON_A_PHONE, device: deviceWord(frame.platform, frame.tablet) } : ON_A_COMPUTER;
+  const phone = useContext(PhoneContext) !== null, device = useDevice();
+  return phone ? { ...ON_A_PHONE, device } : ON_A_COMPUTER;
 }
 
 interface AskProps {
