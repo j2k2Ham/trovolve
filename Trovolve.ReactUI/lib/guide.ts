@@ -1060,6 +1060,7 @@ export const GUIDE: GuideTopic[] = [
           'Similar shots are different pictures, so they are never deleted all at once: go through them a group at a time.',
           'The foot of Clean up says when Trovolve last read your library, and **Scan again** reads it again. A scan reads only what has changed since.',
           'A scan takes in every picture and video in your library, a camera’s HEIF photos (.HIF) among them.',
+          'When there are pictures your phone or tablet cannot read, Clean up says at its top how many and of which kind, and that exact copies of them are still found. There is nothing you need to do about them.',
           'Now and then an update of Trovolve reads pictures in a new way. A message then says once that the next scan reads every picture again, so it takes longer. Until then Clean up keeps the results you had, and what you marked keep stays marked.',
           'While any picture is still to be read again, as when that scan is stopped part way, Clean up says how many at its top, with **Scan again** to finish. Until then some duplicates may be missing.',
         ],
@@ -1524,7 +1525,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'If something looks wrong',
     summary: 'What the commonest puzzles mean, and what to do about them.',
-    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'permission', 'cannot find', 'unreadable', 'hdr', 'hif', '10-bit'],
+    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'permission', 'cannot find', 'unreadable', 'hdr', 'hif', 'heif', 'tiff', 'tif', '10-bit', 'camera', 'can’t be read'],
     sections: [
       {
         heading: 'Trovolve cannot see my photos',
@@ -1556,7 +1557,24 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Some photos from a camera cannot be read',
         only: ANDROID,
         text: [
-          'Many cameras, and a few phones, can save photos with finer colours (**10-bit**) or in **HDR** (**PQ** or **HLG**). Trovolve does not read HDR photos on your phone yet, and most phones cannot read the 10-bit ones either. They count as unreadable and stay where they are, and exact copies of them are still found. Trovolve on a computer reads them.',
+          'Many cameras, and a few phones, can save photos with finer colours (**10-bit**) or in **HDR** (**PQ** or **HLG**). Trovolve does not read HDR photos on your phone yet, and most phones cannot read the 10-bit ones either. Trovolve on a computer reads them.',
+          'After a scan Clean up says at its top how many there are of each kind: “12 photos from a camera can’t be read on this phone. Exact copies of them are still found.”, and the same of HDR photos. Library, Clean up, Organize, Search and the viewer say so where the picture would be.',
+          'Such a photo stays where it is. Only an exact copy of it is found as its duplicate, in **Delete all duplicates** too. It is never among similar shots, blurry shots or bursts, as nobody can say what it shows. You can still share it, send it, move it and delete it.',
+        ],
+      },
+      {
+        heading: 'TIFF pictures cannot be read',
+        only: ANDROID,
+        text: [
+          'Android does not show **TIFF** pictures, which some scanners and photo editors save. Clean up says how many you have, after any other kind: “2 TIFF pictures can’t be read on this phone. Exact copies of them are still found.” They stay where they are, and Trovolve on a computer reads them.',
+        ],
+      },
+      {
+        heading: 'A photo from a camera cannot be read',
+        only: IOS,
+        text: [
+          'Your iPhone or iPad reads the HEIF photos (.HIF) most cameras save. Where it cannot read one, Clean up says at its top how many there are (“12 photos from a camera can’t be read on this iPhone. Exact copies of them are still found.”), and Library, Clean up, Organize, Search and the viewer say so where the picture would be. An HDR photo is counted by itself.',
+          'Such a photo stays where it is. Only an exact copy of it is found as its duplicate, in **Delete all duplicates** too. It is never among similar shots, blurry shots or bursts, as nobody can say what it shows. You can still share it, send it, put it in an album and delete it.',
         ],
       },
       {

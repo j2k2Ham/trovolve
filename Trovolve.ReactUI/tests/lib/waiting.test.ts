@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEVC_IN_STORE, namedWith, notYetSaid, readSaid, stoppedEarly, waitingLine } from '../../lib/waiting';
+import { HEVC_IN_STORE, namedWith, notYetSaid, readSaid, stoppedEarly, waitingLine, whyNotShown } from '../../lib/waiting';
 
 describe('waitingLine', () => {
   it.each([
@@ -11,7 +11,18 @@ describe('waitingLine', () => {
     [2, 'trovolveOpenedAgain', '2 iPhone photos are waiting for HEVC Video Extensions, which are installed now. Close Trovolve and open it again to read them.', false, undefined],
     [1, 'trovolveOpenedAgain', '1 iPhone photo is waiting for HEVC Video Extensions, which are installed now. Close Trovolve and open it again to read it.', false, undefined],
   ] as const)('says how many wait, for what, and what to do (%i, %s)', (count, needs, says, store, read) => {
-    expect(waitingLine({ reason: 'hevc', count, needs })).toEqual({ says, store, read });
+    expect(waitingLine({ reason: 'hevc', count, needs }, 'computer')).toEqual({ says, store, read });
+  });
+
+  it.each([
+    ['camera', 12, 'phone', "12 photos from a camera can't be read on this phone. Exact copies of them are still found."],
+    ['camera', 1, 'iPhone', "1 photo from a camera can't be read on this iPhone. Exact copies of it are still found."],
+    ['hdr', 3, 'tablet', "3 HDR photos can't be read on this tablet. Exact copies of them are still found."],
+    ['hdr', 1, 'iPad', "1 HDR photo can't be read on this iPad. Exact copies of it are still found."],
+    ['tiff', 1240, 'phone', "1,240 TIFF pictures can't be read on this phone. Exact copies of them are still found."],
+    ['tiff', 1, 'phone', "1 TIFF picture can't be read on this phone. Exact copies of it are still found."],
+  ] as const)('says of those a phone never reads how many, of which kind, and that nothing can be done there (%s, %i)', (reason, count, device, says) => {
+    expect(waitingLine({ reason, count, needs: null }, device)).toEqual({ says, store: false });
   });
 
   it('opens the extension in the Store app', () => {
@@ -55,7 +66,17 @@ describe('readSaid', () => {
 
 describe('namedWith', () => {
   it('says in a button\'s name why its picture does not show, only while it waits', () => {
-    expect(namedWith('Compare IMG_1.HEIC', { waiting: 'hevc' })).toBe('Compare IMG_1.HEIC. Waiting for HEVC Video Extensions');
-    expect(namedWith('Compare IMG_1.HEIC', { waiting: null })).toBe('Compare IMG_1.HEIC');
+    expect(namedWith('Compare IMG_1.HEIC', { waiting: 'hevc' }, 'computer')).toBe('Compare IMG_1.HEIC. Waiting for HEVC Video Extensions');
+    expect(namedWith('Compare IMG_1.HEIC', { waiting: null }, 'computer')).toBe('Compare IMG_1.HEIC');
+    expect(namedWith('DSC1.HIF', { waiting: 'camera' }, 'iPhone')).toBe("DSC1.HIF. This HEIF photo can't be read on this iPhone");
+  });
+});
+
+describe('whyNotShown', () => {
+  it('says why a picture does not show, in full and in one word that is part of it', () => {
+    expect(whyNotShown('hevc', 'computer')).toEqual({ full: 'Waiting for HEVC Video Extensions', short: 'HEVC' });
+    expect(whyNotShown('camera', 'phone')).toEqual({ full: "This HEIF photo can't be read on this phone", short: 'HEIF' });
+    expect(whyNotShown('hdr', 'iPad')).toEqual({ full: "This HDR photo can't be read on this iPad", short: 'HDR' });
+    expect(whyNotShown('tiff', 'tablet')).toEqual({ full: "This TIFF picture can't be read on this tablet", short: 'TIFF' });
   });
 });

@@ -5,6 +5,7 @@ import { deviceWord, usePhone } from '../../lib/phone';
 import type { FixesDto, PhotoDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
 import { VideoStill } from '../VideoStill';
+import { Still } from '../WaitingStill';
 import { CalendarIcon, CheckIcon, FixIcon, ImageIcon, PinIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
 import { CollectionTile } from './CollectionTile';
@@ -32,7 +33,7 @@ function Thumbs({ photos }: { readonly photos: readonly PhotoDto[] }) {
       {photos.map(p => (
         <span key={p.id} className="relative aspect-square bg-fill">
           {p.isVideo ? <VideoStill src={thumbnailUrl(p.id)} play={5} className="absolute inset-0" />
-            : <img src={thumbnailUrl(p.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+            : <Still waiting={p.waiting} src={thumbnailUrl(p.id)} className="absolute inset-0 h-full w-full object-cover" />}
         </span>
       ))}
     </div>

@@ -5,10 +5,12 @@ import { useBackLayer } from '../../lib/backStack';
 import { detailRows, whereOf, type DetailRow } from '../../lib/cleanup';
 import type { ComparedFile } from '../../lib/categories';
 import { formatBytes } from '../../lib/format';
-import { usePhone } from '../../lib/phone';
+import { useDevice, usePhone } from '../../lib/phone';
+import { namedWith } from '../../lib/waiting';
 import type { PhotoDto } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { VideoStill } from '../VideoStill';
+import { WaitingStill } from '../WaitingStill';
 import { play, PlayButton } from './PlayButton';
 import { useSideSwipe } from '../../lib/sideSwipe';
 import { BestIcon, CloseIcon } from './Icons';
@@ -24,6 +26,7 @@ export const Badge = ({ label, icon, className }: { readonly label: string; read
  */
 export function Full({ photo, fit, marked }: { readonly photo: PhotoDto; readonly fit: 'cover' | 'contain'; readonly marked?: boolean }) {
   if (photo.isVideo) return <VideoStill src={imageUrl(photo.id)} fit={fit} play={marked ? 12 : 0} className="absolute inset-0" />;
+  if (photo.waiting) return <WaitingStill reason={photo.waiting} className="absolute inset-0" />;
   const f = fit === 'cover' ? 'object-cover' : 'object-contain';
   return (
     <>
@@ -93,6 +96,7 @@ interface CompareFilesProps {
  */
 export function CompareFiles({ shown, other, onStep, notify, onClose }: CompareFilesProps) {
   const { ios, words } = usePhone();
+  const device = useDevice();
   const [side, setSide] = useState<'shown' | 'other'>('shown');
   // The next file starts on itself, not on what it is compared with.
   const [seen, setSeen] = useState(shown.photo.id);
@@ -137,7 +141,7 @@ export function CompareFiles({ shown, other, onStep, notify, onClose }: CompareF
         <div className="shrink-0 touch-pan-y select-none" {...swipe}>
           <div className="relative mx-auto flex h-[58dvh] w-full max-w-[680px] px-4 py-3">
             {other
-              ? <button type="button" aria-label={`Show ${now === other ? shown.label.toLowerCase() : other.label.toLowerCase()}`} onClick={() => setSide(s => (s === 'shown' ? 'other' : 'shown'))}
+              ? <button type="button" aria-label={namedWith(`Show ${now === other ? shown.label.toLowerCase() : other.label.toLowerCase()}`, now.photo, device)} onClick={() => setSide(s => (s === 'shown' ? 'other' : 'shown'))}
                   className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">{picture}</button>
               : <div className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">{picture}</div>}
             {now.photo.isVideo && <PlayButton name={now.photo.fileName} onPlay={() => play(now.photo.sourcePath, notify)} />}

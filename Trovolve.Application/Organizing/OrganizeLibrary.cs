@@ -78,6 +78,8 @@ public sealed class OrganizeLibrary
     private readonly ConcurrentDictionary<string, string> _paths = new();
     private readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<LibraryFile>>>> _reading = new();
     private readonly ConcurrentDictionary<string, Reading> _progress = new();
+    // How the scans' records stood when each folder was last listed (IPhotoRepository.Version).
+    private readonly ConcurrentDictionary<string, long> _recordsAt = new();
 
     // How many files of a folder are read at the same moment. A disk serves only so many readers, and every
     // one of them holds a thread while it waits: with no limit, the service had none left to answer anything
@@ -167,14 +169,16 @@ public sealed class OrganizeLibrary
             try
             {
                 // What the scan recorded and what earlier listings read are fetched in one pass each, and only
-                // when some file is not already known: a question for every file takes far longer.
+                // when some file is not already known: a question for every file takes far longer. The records are gone
+                // through again when they have changed, as only a scan can tell which of the known pictures wait.
                 var scanned = new Dictionary<string, Domain.Entities.Photo>();
                 var kept = new Dictionary<string, StoredMediaDetails>();
-                if (paths.Exists(path => !_known.ContainsKey(PhotoPath.Key(path))))
-                {
+                var records = _repo.Version;
+                var someUnknown = paths.Exists(path => !_known.ContainsKey(PhotoPath.Key(path)));
+                if (someUnknown || _recordsAt.GetValueOrDefault(key, -1) != records)
                     foreach (var photo in await _repo.GetAllAsync(ct)) scanned[PhotoPath.Key(photo.SourcePath)] = photo;
+                if (someUnknown)
                     foreach (var details in _details.Under(folder)) kept[PhotoPath.Key(details.Path)] = details;
-                }
 
                 var read = new ConcurrentBag<StoredMediaDetails>();
                 await Parallel.ForEachAsync(paths, new ParallelOptions { MaxDegreeOfParallelism = ReadersAtOnce, CancellationToken = ct }, async (path, token) =>
@@ -182,13 +186,18 @@ public sealed class OrganizeLibrary
                     var at = PhotoPath.Key(path);
                     if (_files.Describe(path) is { } now)
                     {
-                        var file = Known(now, at) ?? await LearnAsync(path, now, at, scanned.GetValueOrDefault(at), kept.GetValueOrDefault(at), read.Add, token);
+                        var record = scanned.GetValueOrDefault(at);
+                        var known = Known(now, at);
+                        // Listed before the scan that found it waits: its record says why, without the file being read again.
+                        if (known is { FromScan: false } && record?.Waiting is not null && Stands(record, now)) known = null;
+                        var file = known ?? await LearnAsync(path, now, at, record, kept.GetValueOrDefault(at), read.Add, token);
                         // Kept in the order found, so that whoever is watching can be handed the new ones each time they ask.
                         lock (reading.Found) reading.Found.Add(file);
                     }
                     Interlocked.Increment(ref reading.Done);
                 });
                 _details.Save(read);
+                _recordsAt[key] = records;
                 return reading.Found.OrderByDescending(f => f.Date).ThenBy(f => f.Path, StringComparer.Ordinal).ToList();
             }
             finally { _progress.TryRemove(key, out _); }
@@ -232,17 +241,20 @@ public sealed class OrganizeLibrary
     private LibraryFile? Known(StoredFile now, string key)
         => _known.TryGetValue(key, out var known) && known.SizeBytes == now.Length && known.ModifiedUtc == now.ModifiedUtc ? known : null;
 
+    // Whether a scan's record is of the file as it is now.
+    private static bool Stands(Domain.Entities.Photo record, StoredFile now) => record.FileSizeBytes == now.Length && record.FileModifiedUtc == now.ModifiedUtc;
+
     // What is on record about a file holds for as long as the file has not changed since; otherwise the file is read.
     private async Task<LibraryFile> LearnAsync(string path, StoredFile now, string key, Domain.Entities.Photo? scanned, StoredMediaDetails? kept, Action<StoredMediaDetails> onRead, CancellationToken ct)
     {
         var id = IdOf(key);
         _paths[id] = path;
         LibraryFile file;
-        var scanStands = scanned is not null && scanned.FileSizeBytes == now.Length && scanned.FileModifiedUtc == now.ModifiedUtc;
+        var scanStands = scanned is not null && Stands(scanned, now);
         // On a phone whose library keeps them, the library's details stand for every file, scanned or not, so that a
         // Live Photo's picture and video are always paired the same way; the scan's hash is kept with them.
         if (_library?.DetailsOf(path) is { } inLibrary)
-            file = new LibraryFile(id, path, now.Length, now.ModifiedUtc, inLibrary, FromScan: scanStands, scanStands ? scanned!.ContentHash : null);
+            file = new LibraryFile(id, path, now.Length, now.ModifiedUtc, inLibrary, FromScan: scanStands, scanStands ? scanned!.ContentHash : null, scanStands ? scanned!.ShownOnlyWith : null);
         else if (scanStands)
             file = new LibraryFile(id, path, now.Length, now.ModifiedUtc,
                 new MediaDetails(scanned!.TakenOn, scanned.Width, scanned.Height, scanned.DurationSeconds, scanned.Latitude, scanned.Longitude, scanned.LivePhotoId), FromScan: true, scanned.ContentHash, scanned.ShownOnlyWith);

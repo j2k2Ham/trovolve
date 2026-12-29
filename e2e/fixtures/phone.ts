@@ -28,6 +28,8 @@ const IDLE = { stage: 'idle', quality: 'balanced', total: 0, done: 0, current: n
  */
 export class Phone {
   access: 'everything' | 'selected' | 'nothing';
+  /** Which phone's app it is. */
+  program: 'iphone' | 'android' = 'iphone';
   /** What the person answers when the phone asks what Trovolve may see. */
   answer: Phone['access'] = 'everything';
   /** The folder the phone's library is shown as, which Scan again reads; none unless the test gives one. */
@@ -61,7 +63,7 @@ export class Phone {
       route => json(route, { path: null, parent: null, folders: this.root ? [{ name: 'Photo Library', path: this.root }] : [] }));
     await page.route('**/api/about', async route => {
       const real = await (await route.fetch()).json();
-      await json(route, { ...real, program: 'iphone', timings: { ...real.timings, ...this.timings } });
+      await json(route, { ...real, program: this.program, timings: { ...real.timings, ...this.timings } });
     });
     await page.route('**/api/library/**', async route => {
       const what = new URL(route.request().url()).pathname.split('/').pop();

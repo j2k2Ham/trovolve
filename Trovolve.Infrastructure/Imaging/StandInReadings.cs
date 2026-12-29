@@ -44,11 +44,11 @@ public static class StandInReadings
         try
         {
             var read = await pictures.AnalyzeAsync(new MemoryStream(await File.ReadAllBytesAsync(file, ct)), ct);
-            return new StandInReading(name, null, read.Width, read.Height, read.PerceptualHash, read.Signature, read.Sharpness, read.ReadBy);
+            return new StandInReading(name, null, read.Width, read.Height, read.PerceptualHash, read.Signature, read.Sharpness, read.ReadBy, null);
         }
         catch (Exception ex) when (ex is UnreadableImageException or IOException or UnauthorizedAccessException)
         {
-            return new StandInReading(name, ex.Message, 0, 0, 0, null, null, null);
+            return new StandInReading(name, ex.Message, 0, 0, 0, null, null, null, (ex as WaitingPictureException)?.Reason.ToString());
         }
     }
 }
@@ -62,7 +62,8 @@ public static class StandInReadings
 /// <param name="Signature">Its grid of colours; null for one matched only as an identical file.</param>
 /// <param name="Sharpness">How sharp it is.</param>
 /// <param name="ReadBy">The name of the way it was read.</param>
-internal sealed record StandInReading(string File, string? Unread, int Width, int Height, ulong Hash, byte[]? Signature, double? Sharpness, string? ReadBy);
+/// <param name="Waits">Why it waits (<see cref="WaitingReason"/>), where that is why it could not be read; null for every other.</param>
+internal sealed record StandInReading(string File, string? Unread, int Width, int Height, ulong Hash, byte[]? Signature, double? Sharpness, string? ReadBy, string? Waits);
 
 /// <summary>Writes a reading by code the compiler writes rather than by reflection, which trimming a phone's app could break.</summary>
 [JsonSerializable(typeof(StandInReading))]

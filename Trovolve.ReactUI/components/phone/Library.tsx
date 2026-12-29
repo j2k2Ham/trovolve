@@ -21,6 +21,7 @@ import { SelectEverything, SelectionBar } from './PhotoGrid';
 import { PhotoMonths } from './PhotoMonths';
 import { PickArea } from './PickArea';
 import { VideoStill } from '../VideoStill';
+import { Still } from '../WaitingStill';
 import { play } from './PlayButton';
 import { PlaceContext, RootHeader, Screen } from './Screens';
 import { SearchField, SearchScreen } from './Search';
@@ -349,7 +350,7 @@ function HoldMenu({ file, onOpen, onShare, onSend, onPut, onDelete, onClose }: H
       <div className="flex flex-col gap-3 px-4 pb-3 pt-2">
         <span className="relative mx-auto block h-[min(280px,34dvh)] w-full overflow-hidden rounded-[14px] bg-fill">
           {file.isVideo ? <VideoStill src={organizeThumbnailUrl(file.id)} fit="contain" play={12} className="h-full w-full" />
-            : <img src={organizeThumbnailUrl(file.id)} alt="" className="h-full w-full object-contain" />}
+            : <Still waiting={file.waiting} src={organizeThumbnailUrl(file.id)} className="h-full w-full object-contain" />}
         </span>
         <ListGroup inSheet>
           {rows.map(([name, run]) => <ListRow key={name} onClick={run}>{name}</ListRow>)}

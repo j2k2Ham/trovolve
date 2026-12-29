@@ -24,6 +24,8 @@ public sealed class BackupTileDto
     [JsonPropertyName("id")] public string Id { get; init; } = string.Empty;
     /// <summary>It is on the computer, checked.</summary>
     [JsonPropertyName("done")] public bool Done { get; init; }
+    /// <summary>Why it cannot be shown, where this phone cannot read it, as a photo's own <c>waiting</c> says it; absent when it can be.</summary>
+    [JsonPropertyName("waiting")] public string? Waiting { get; init; }
 }
 
 /// <summary>How backing up stands on the phone.</summary>

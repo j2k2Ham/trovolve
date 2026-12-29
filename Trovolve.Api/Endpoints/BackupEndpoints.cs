@@ -44,7 +44,7 @@ internal sealed class BackupEndpoints
     public async Task<ApiResponse> StateAsync(ApiRequest req, CancellationToken ct)
     {
         if (Refused(req, _phone, OnlyAPhone, ct) is { } refused) return await refused;
-        return await AnswerAsync(req, Dto(await _phone!.StateAsync(ct)), ct);
+        return await AnswerAsync(req, Dto(await _phone!.StateAsync(ct), _analyzer), ct);
     }
 
     /// <summary>POST /api/backup/start: on a phone, backs up what waits, or carries on a backup paused; or sends the pictures and videos chosen (Send now).</summary>
@@ -54,7 +54,7 @@ internal sealed class BackupEndpoints
         var chosen = (await req.ReadJsonAsync<BackupStartRequest>(Json, ct))?.Files;
         try { await _phone!.StartAsync(chosen, ct); }
         catch (InvalidOperationException ex) { return await RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
-        return await AnswerAsync(req, Dto(await _phone.StateAsync(ct)), ct);
+        return await AnswerAsync(req, Dto(await _phone.StateAsync(ct), _analyzer), ct);
     }
 
     /// <summary>POST /api/backup/pause: on a phone, pauses the backup going on.</summary>
@@ -62,7 +62,7 @@ internal sealed class BackupEndpoints
     {
         if (Refused(req, _phone, OnlyAPhone, ct) is { } refused) return await refused;
         _phone!.Pause();
-        return await AnswerAsync(req, Dto(await _phone.StateAsync(ct)), ct);
+        return await AnswerAsync(req, Dto(await _phone.StateAsync(ct), _analyzer), ct);
     }
 
     /// <summary>POST /api/backup/auto: on a phone, backs up by itself if a backup is due, as the app opens or the system wakes it.</summary>
@@ -70,7 +70,7 @@ internal sealed class BackupEndpoints
     {
         if (Refused(req, _phone, OnlyAPhone, ct) is { } refused) return await refused;
         await _phone!.AutomaticAsync(ct);
-        return await AnswerAsync(req, Dto(await _phone.StateAsync(ct)), ct);
+        return await AnswerAsync(req, Dto(await _phone.StateAsync(ct), _analyzer), ct);
     }
 
     /// <summary>
@@ -96,7 +96,7 @@ internal sealed class BackupEndpoints
             return await RefuseAsync(req, HttpStatusCode.BadRequest, "Say how the phone backs up.", ct);
         try { await _phone!.SaveSettingsAsync(new BackupSettings(asked.Automatic, asked.OnlyWhileCharging, asked.IncludeVideos, asked.KeepFavorites, asked.KeepRecent), ct); }
         catch (InvalidOperationException ex) { return await RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
-        return await AnswerAsync(req, Dto(await _phone.StateAsync(ct)), ct);
+        return await AnswerAsync(req, Dto(await _phone.StateAsync(ct), _analyzer), ct);
     }
 
     /// <summary>GET /api/backup/library: on a phone, which of the library's pictures and videos are on the computer, and which wait.</summary>
@@ -241,11 +241,11 @@ internal sealed class BackupEndpoints
         };
     }
 
-    private static BackupStateDto Dto(BackupState s) => new()
+    private static BackupStateDto Dto(BackupState s, IImageAnalyzer analyzer) => new()
     {
         Stage = s.Stage.ToString().ToLowerInvariant(), Computer = s.Computer, Folder = s.Folder, Waiting = s.Waiting, WaitingBytes = s.WaitingBytes, OnComputer = s.OnComputer,
         Done = s.Done, Total = s.Total, Bytes = s.Bytes, TotalBytes = s.TotalBytes, LastChecked = Time(s.LastChecked), LastBackup = Time(s.LastBackup),
-        Strip = [.. s.Strip.Select(t => new BackupTileDto { Id = t.Id, Done = t.Done })], Problem = s.Problem, Settings = Dto(s.Settings),
+        Strip = [.. s.Strip.Select(t => new BackupTileDto { Id = t.Id, Done = t.Done, Waiting = WaitingNames.Now(t.Waits, analyzer) })], Problem = s.Problem, Settings = Dto(s.Settings),
         FreePerDay = s.FreePerDay, LeftToday = s.LeftToday, Held = s.Held,
     };
 

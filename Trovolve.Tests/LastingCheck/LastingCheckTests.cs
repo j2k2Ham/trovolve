@@ -157,7 +157,8 @@ public class LastingCheckTests
         var from = Environment.GetEnvironmentVariable(PhoneReadingsVariable);
         Skip.When(string.IsNullOrEmpty(from), $"What the Android app read is held to the yardstick where {PhoneReadingsVariable} names it (android.yml).");
         var (set, folder) = await SetAsync(ct);
-        var (readings, unread) = PhoneReadings.Of(await File.ReadAllLinesAsync(from!, ct));
+        var lines = await File.ReadAllLinesAsync(from!, ct);
+        var (readings, unread) = PhoneReadings.Of(lines);
 
         // Everything is held to the bars but TIFF, which Android does not read, what an emulator cannot, and what is left to Android's own reading.
         var pictures = Held(set);
@@ -171,6 +172,13 @@ public class LastingCheckTests
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
         // Should an Android come to read any of these, it is to be scored before it is trusted (issues 90 and 162).
         await Assert.That(pictures.Where(p => (p.Format == PictureFormat.Tiff || IsBeyondAnEmulator(p.File)) && readings.ContainsKey(p.File)).Select(p => p.File)).IsEmpty();
+
+        // What nothing read waits, for its own reason, and is not taken for a damaged file: all 12 TIFF, HDR photos, and those only cameras save.
+        var notRead = PhoneReadings.NotRead(lines);
+        await Assert.That(pictures.Count(p => p.Format == PictureFormat.Tiff && notRead.GetValueOrDefault(p.File) == WaitingReason.Tiff)).IsEqualTo(12);
+        await Assert.That(pictures.Where(p => notRead.ContainsKey(p.File)).Select(p => (p.File, Why: notRead[p.File], Should: p.Format == PictureFormat.Tiff ? WaitingReason.Tiff : StandInSet.IsHdr(p.File) ? WaitingReason.Hdr : WaitingReason.Camera))
+            .Where(p => p.Why != p.Should).Select(p => $"{p.File}: {p.Why?.ToString() ?? "unreadable"} ({unread[p.File]}), not {p.Should}")).IsEmpty();
+        Console.WriteLine($"Waiting: {string.Join(", ", notRead.Values.GroupBy(w => w).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.Key}"))}.");
 
         // One name for a HEIC and the JPEG made from it. What Android reads of HEIC itself is never compared by its pixels, as it
         // draws the three samples left to it alike, a turned one and a cropped one among them.

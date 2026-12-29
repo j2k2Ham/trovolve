@@ -26,7 +26,7 @@ export function Thumb({ file, className = '', play = 14, duration = false }: { r
         {duration && file.durationSeconds != null && <span className="absolute right-1.5 top-1.5 rounded bg-black/60 px-1.5 font-mono text-[11.5px] font-medium text-white">{formatDuration(file.durationSeconds)}</span>}
       </span>
     );
-  if (file.waiting) return <WaitingStill className={className} />;
+  if (file.waiting) return <WaitingStill reason={file.waiting} className={className} />;
   // The tile is what is dragged, not the picture inside it.
   return <img src={organizeThumbnailUrl(file.id)} alt="" loading="lazy" decoding="async" draggable={false} className={`bg-s3 object-cover ${className}`} />;
 }

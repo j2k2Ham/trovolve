@@ -42,7 +42,7 @@ const Part = memo(function Part({ files, first, selecting, selected, backedUp, o
     <div ref={box}>
       {near
         ? <PhotoGrid part selecting={selecting} selected={selected} onTap={onTap}
-            items={files.map(f => ({ id: f.id, name: f.name, isVideo: f.isVideo, thumbnail: organizeThumbnailUrl(f.id), duration: f.durationSeconds == null ? undefined : formatDuration(f.durationSeconds), backedUp: backedUp?.has(f.id) }))} />
+            items={files.map(f => ({ id: f.id, name: f.name, waiting: f.waiting, isVideo: f.isVideo, thumbnail: organizeThumbnailUrl(f.id), duration: f.durationSeconds == null ? undefined : formatDuration(f.durationSeconds), backedUp: backedUp?.has(f.id) }))} />
         : <div aria-hidden className="bg-fill" style={{ paddingTop: room }} />}
     </div>
   );

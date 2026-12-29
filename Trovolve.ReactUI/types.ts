@@ -26,8 +26,8 @@ export interface PhotoDto {
   waiting?: WaitingReason | null;
 }
 
-/** Why a picture waits: a HEIC on a Windows PC that lacks HEVC Video Extensions. */
-export type WaitingReason = 'hevc';
+/** Why a picture waits: a HEIC on a Windows PC that lacks HEVC Video Extensions; or for good on a phone or tablet that cannot read it, a HEIF photo as cameras save them, an HDR one or a TIFF. */
+export type WaitingReason = 'hevc' | 'camera' | 'hdr' | 'tiff';
 
 /** How sure the match between a photo and the one kept is. */
 export type MatchKind = 'identical' | 'samePicture' | 'byDetails' | 'similar';
@@ -152,7 +152,7 @@ export type ReadingWaitingDto = { instanceId: string; needs: null } | { instance
 export interface WaitingPicturesDto {
   reason: WaitingReason;
   count: number;
-  /** What has to be there first; null once they can be read. */
+  /** What has to be there first; null once they can be read, and where nothing can be added. */
   needs: WaitingNeeds | null;
 }
 
@@ -570,7 +570,7 @@ export interface BackupStateDto {
   totalBytes: number;
   lastChecked: string | null;
   lastBackup: string | null;
-  strip: { id: string; done: boolean }[];
+  strip: { id: string; done: boolean; waiting?: WaitingReason | null }[];
   problem: string | null;
   settings: BackupSettingsDto;
   /** How many photos and videos the free plan backs up each day. */

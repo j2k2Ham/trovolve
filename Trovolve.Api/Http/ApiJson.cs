@@ -130,9 +130,9 @@ internal sealed record ScanStatusAnswer(
     [property: JsonPropertyName("onlyWaiting")] bool OnlyWaiting);
 
 /// <summary>The pictures that wait for one reason.</summary>
-/// <param name="Reason">Why: "hevc" for a HEIC where there was no HEVC decoder.</param>
+/// <param name="Reason">Why: "hevc" for a HEIC where there was no HEVC decoder; for good on a phone, "camera" for a HEIF photo saved as cameras save them, "hdr" for an HDR one and "tiff".</param>
 /// <param name="Count">How many.</param>
-/// <param name="Needs">What the person has to add first: "hevcVideoExtensions" or "mediaFeaturePack", or "trovolveOpenedAgain" when only that is left; none once they can be read.</param>
+/// <param name="Needs">What the person has to add first: "hevcVideoExtensions" or "mediaFeaturePack", or "trovolveOpenedAgain" when only that is left; none once they can be read, and none where nothing can be added.</param>
 internal sealed record WaitingPictures(
     [property: JsonPropertyName("reason")] string Reason,
     [property: JsonPropertyName("count")] int Count,

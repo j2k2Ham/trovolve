@@ -4,7 +4,8 @@ import { useBackLayer } from '../../lib/backStack';
 import { formatBytes, formatDuration } from '../../lib/format';
 import { items, type Library } from '../../lib/library';
 import { pathOf, placeInFull, shortDate } from '../../lib/organize';
-import { deviceWord, usePhone } from '../../lib/phone';
+import { useDevice, usePhone } from '../../lib/phone';
+import { namedWith } from '../../lib/waiting';
 import type { ResultCard } from '../../lib/shareCard';
 import { TAP_WITHIN } from '../../lib/sideSwipe';
 import {
@@ -16,6 +17,7 @@ import { PhoneButton } from './Controls';
 import { CheckIcon, CloseIcon, ShareIcon, SwipeIcon, TrashIcon, UndoIcon } from './Icons';
 import { play } from './PlayButton';
 import { VideoStill } from '../VideoStill';
+import { Still } from '../WaitingStill';
 import { ShareRow } from './Share';
 import { usePlanGate } from './ProSheet';
 import { Loading } from '../Loading';
@@ -33,7 +35,7 @@ const fileOf = (library: Library, id: string) => library.files.find(f => f.id ==
 /** A card's small picture; for a video its still, under a play mark. */
 function Thumb({ file, id, className }: { readonly file?: OrganizeFileDto; readonly id: string; readonly className: string }) {
   if (file?.isVideo) return <VideoStill src={organizeThumbnailUrl(id)} play={5} className={className} />;
-  return <img src={organizeThumbnailUrl(id)} alt="" loading="lazy" className={`bg-fill object-cover ${className}`} />;
+  return <Still waiting={file?.waiting} src={organizeThumbnailUrl(id)} loading="lazy" className={`bg-fill object-cover ${className}`} />;
 }
 
 /** The last seven days as dots, each filled when something was swiped on it, today last. */
@@ -213,6 +215,7 @@ interface SessionProps {
  */
 export function SwipeSession({ state, decisions, library, computer, notify, onClose, onDone }: SessionProps) {
   const { words, tablet, timings } = usePhone();
+  const device = useDevice();
   const gate = usePlanGate();
   const [drag, setDrag] = useState<{ x: number; y: number; from?: { x: number; y: number } }>({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
@@ -294,7 +297,7 @@ export function SwipeSession({ state, decisions, library, computer, notify, onCl
 
       {card && (
         <div className="relative min-h-0 flex-1">
-          <div role="img" aria-label={file ? `${file.name}, ${shortDate(file.date)}` : 'A photo'}
+          <div role="img" aria-label={file ? namedWith(`${file.name}, ${shortDate(file.date)}`, file, device) : 'A photo'}
             onPointerDown={e => { if (settling) return; e.currentTarget.setPointerCapture?.(e.pointerId); setDrag({ x: 0, y: 0, from: { x: e.clientX, y: e.clientY } }); }}
             onPointerMove={e => { if (drag.from) setDrag({ ...drag, x: e.clientX - drag.from.x, y: e.clientY - drag.from.y }); }}
             onPointerUp={letGo}
@@ -305,8 +308,8 @@ export function SwipeSession({ state, decisions, library, computer, notify, onCl
               ? <VideoStill key={card.id} src={organizeImageUrl(card.id)} play={15} className="absolute inset-0" />
               : (
                 <React.Fragment key={card.id}>
-                  <img src={organizeThumbnailUrl(card.id)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
-                  <img src={organizeImageUrl(card.id)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+                  {!file?.waiting && <img src={organizeThumbnailUrl(card.id)} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
+                  <Still waiting={file?.waiting} src={organizeImageUrl(card.id)} draggable={false} className="absolute inset-0 h-full w-full object-cover" />
                 </React.Fragment>
               )}
             {card.onComputer && computer && (
@@ -326,7 +329,7 @@ export function SwipeSession({ state, decisions, library, computer, notify, onCl
           {/* A finger's tap is the card's own, so that a drag can start on the mark too; this is for the keyboard and a screen reader. */}
           {file?.isVideo && <button type="button" aria-label={`Play ${file.name}`} onClick={playCard} className="pointer-events-none absolute left-1/2 top-1/2 h-[60px] w-[60px] -translate-x-1/2 -translate-y-1/2 rounded-full" />}
           {/* The next card's picture is fetched while this one settles, so that it is there at once. */}
-          {settling && next && <img src={organizeImageUrl(next.id)} alt="" className="hidden" />}
+          {settling && next && !fileOf(library, next.id)?.waiting && <img src={organizeImageUrl(next.id)} alt="" className="hidden" />}
         </div>
       )}
 
@@ -368,7 +371,8 @@ interface SummaryProps {
  * free plan's removals left today, the largest that fit go now and the rest stay marked; Pro deletes them all.
  */
 export function SwipeSummary({ state, settled, library, notify, onClose, onShare }: SummaryProps) {
-  const { words, platform, tablet } = usePhone();
+  const { words } = usePhone();
+  const device = useDevice();
   const gate = usePlanGate();
   const [busy, setBusy] = useState(false);
   const [freed, setFreed] = useState<SwipeFreedDto>();
@@ -395,7 +399,7 @@ export function SwipeSummary({ state, settled, library, notify, onClose, onShare
   }
 
   // The share card of what was deleted: the amount as the summary says it, the streak and how many.
-  const cardOf = (done: SwipeFreedDto): ResultCard => ({ amount: formatBytes(done.bytes), device: deviceWord(platform, tablet), streak: state.streak, items: done.deleted });
+  const cardOf = (done: SwipeFreedDto): ResultCard => ({ amount: formatBytes(done.bytes), device, streak: state.streak, items: done.deleted });
   const stats: [string, number][] = freed
     ? [['Reviewed', reviewed(state)], ['Kept', kept(state)], ['Deleted', freed.deleted]]
     : [['Reviewed', reviewed(state)], ['Kept', kept(state)], ['To delete', going.length]];
@@ -435,7 +439,7 @@ export function SwipeSummary({ state, settled, library, notify, onClose, onShare
                 const file = fileOf(library, card.id);
                 return (
                   <li key={card.id}>
-                    <button type="button" aria-pressed={!card.spared} aria-label={`${file?.name ?? 'A photo'}: ${card.spared ? 'kept' : 'marked to delete'}`} onClick={() => void spare(card)}
+                    <button type="button" aria-pressed={!card.spared} aria-label={namedWith(`${file?.name ?? 'A photo'}: ${card.spared ? 'kept' : 'marked to delete'}`, { waiting: file?.waiting }, device)} onClick={() => void spare(card)}
                       className="relative block aspect-square w-full">
                       <Thumb file={file} id={card.id} className={`h-full w-full ${card.spared ? 'opacity-35' : ''}`} />
                       {card.spared && <span aria-hidden className="absolute inset-x-0 bottom-0.5 text-center text-[10px] font-bold text-t1">KEPT</span>}

@@ -128,19 +128,42 @@ public sealed class PhotosOnAndroidTests : IDisposable
     }
 
     [Test]
-    public async Task A_Heic_The_Phone_Cannot_Read_Stays_And_The_Jpeg_Made_From_It_Goes_Into_The_Bin(CancellationToken ct)
+    public async Task Pictures_The_Phone_Cannot_Read_Wait_Their_Exact_Copies_Go_Into_The_Bin_And_Nothing_Else_Does(CancellationToken ct)
     {
+        // Three shots of one second, as a burst is, and the JPEG a phone made from one, which only its details would tell.
         var record = AppleRecord.Of(("5", AppleRecord.Whole(1)));
-        var heic = MediaSamples.Capture("7A1C-0001", record);
-        _analyzer.Heic.Add(heic);
-        _store.Add("11", "DCIM/Camera/", "IMG_0001.HEIC", heic);
-        _store.Add("12", "Pictures/", "IMG_0001.jpg", MediaSamples.Capture("7A1C-0001", record, quality: 60));
+        byte[] camera = MediaSamples.Capture("7A1C-0001", record), hdr = MediaSamples.Capture("7A1C-0002", record, quality: 80), tiff = MediaSamples.Capture("7A1C-0003", record, quality: 70);
+        _analyzer.NeverRead.AddRange([(tiff, WaitingReason.Tiff), (camera, WaitingReason.Camera), (hdr, WaitingReason.Hdr)]);
+        _store.Add("11", "DCIM/Camera/", "DSC1.HIF", camera);
+        _store.Add("12", "Pictures/", "DSC1 copy.HIF", camera);
+        _store.Add("13", "DCIM/Camera/", "DSC2.HIF", hdr);
+        _store.Add("14", "DCIM/Camera/", "scan.tif", tiff);
+        _store.Add("15", "Pictures/", "DSC1.jpg", MediaSamples.Capture("7A1C-0001", record, quality: 60));
+        // Library is what a phone opens on, so it has listed them before any scan could say which wait.
+        await JsonAsync("GET", $"organize/files?root={Uri.EscapeDataString(_root)}", ct);
         await ScanAsync(ct);
+
+        // Each kind by itself, TIFF last, with nothing the person could add.
+        var status = await JsonAsync("GET", "scan/status", ct);
+        await Assert.That(status.GetProperty("waiting").EnumerateArray().Select(w => (w.GetProperty("reason").GetString()!, w.GetProperty("count").GetInt32(), w.GetProperty("needs").GetString() is null)))
+            .IsEquivalentTo([("camera", 2, true), ("hdr", 1, true), ("tiff", 1, true)], CollectionOrdering.Matching);
+        await Assert.That(status.GetProperty("picturesToReadAgain").GetInt32()).IsEqualTo(0);
+
+        // Said to wait wherever they would be shown.
+        var listed = await JsonAsync("GET", $"organize/files?root={Uri.EscapeDataString(_root)}", ct);
+        await Assert.That(listed.GetProperty("files").EnumerateArray().OrderBy(f => f.GetProperty("name").GetString(), StringComparer.Ordinal).Select(f => $"{f.GetProperty("name")}: {f.GetProperty("waiting")}"))
+            .IsEquivalentTo(["DSC1 copy.HIF: camera", "DSC1.HIF: camera", "DSC1.jpg: ", "DSC2.HIF: hdr", "scan.tif: tiff"], CollectionOrdering.Matching);
+
+        // The exact copy is a duplicate; nothing else is matched with any of them, by its pixels or its details, nor is there a burst or a blurry shot.
         var group = (await JsonAsync("GET", "scan/groups?mode=duplicates", ct)).GetProperty("items").EnumerateArray().Single();
-        await Assert.That((group.GetProperty("keeper").GetProperty("fileName").GetString(), group.GetProperty("members")[0].GetProperty("match").GetString())).IsEqualTo(("IMG_0001.HEIC", "byDetails"));
+        await Assert.That((group.GetProperty("members").GetArrayLength(), group.GetProperty("members")[0].GetProperty("match").GetString(), group.GetProperty("keeper").GetProperty("waiting").GetString())).IsEqualTo((1, "identical", "camera"));
+        await Assert.That((await JsonAsync("GET", "scan/groups?mode=similar", ct)).GetProperty("items").GetArrayLength()).IsEqualTo(0);
+        var kinds = (await JsonAsync("GET", "cleanup/categories", ct)).GetRawText();
+        await Assert.That((await JsonAsync("GET", "cleanup/categories/bursts", ct)).GetRawText()).DoesNotContain("DSC").Because(kinds);
+        await Assert.That((await JsonAsync("GET", "cleanup/categories/blurry", ct)).GetRawText()).DoesNotContain("DSC2").Because(kinds);
 
         await Assert.That((await JsonAsync("POST", "photos/bulk/remove-duplicates", ct)).GetProperty("removed").GetInt32()).IsEqualTo(1);
-        await Assert.That((_store.Trashed.Count, _store.Places().Values.Single())).IsEqualTo((1, "DCIM/Camera/IMG_0001.HEIC"));
+        await Assert.That((_store.Trashed.Count, _store.Places().Values.Count(p => p.Contains("DSC1", StringComparison.Ordinal) && p.EndsWith(".HIF", StringComparison.Ordinal)), _store.Places().Count)).IsEqualTo((1, 1, 4));
     }
 
     [Test]

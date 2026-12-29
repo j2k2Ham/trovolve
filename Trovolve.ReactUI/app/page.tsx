@@ -209,7 +209,7 @@ export default function HomePage() {
   const launchGone = useCallback(() => setLaunched(true), []);
   useReadAgainSaid(launched && !!status.data && !scanning && !fresh, status.data, push);
   const readAgain = readAgainLine(status.data);
-  const waiting = (status.data?.waiting ?? []).map(kind => ({ reason: kind.reason, ...waitingLine(kind) }));
+  const waiting = (status.data?.waiting ?? []).map(kind => ({ reason: kind.reason, ...waitingLine(kind, 'computer') }));
 
   // While the other tab's groups are still loading, the previous tab's are not shown in its place.
   const data = groups.data?.mode === mode ? groups.data : undefined;
