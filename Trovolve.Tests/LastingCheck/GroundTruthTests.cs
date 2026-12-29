@@ -152,7 +152,7 @@ public class GroundTruthTests
         if (PictureSignature.Of(bytes.AsSpan(0, Math.Min(bytes.Length, PictureSignature.Needed))) != PictureFormat.Heic) return null;
         var none = StandInHevc.Of(0, 0, 0);
         none.Missing = SystemPart.HevcVideoExtensions;
-        try { await new WindowsPictureDecoder(none, new ReadsNothing()).DecodeAsync(bytes, PictureFormat.Heic, ct); }
+        try { await new WindowsPictureDecoder(none, new ReadsNothing(), TimeProvider.System).DecodeAsync(bytes, PictureFormat.Heic, ct); }
         catch (WaitingPictureException ex)
         {
             var photo = new Photo { SourcePath = path, FileName = Path.GetFileName(path), Format = "HEIC", Waiting = ex.Reason, IsHdr = ex.IsHdr };

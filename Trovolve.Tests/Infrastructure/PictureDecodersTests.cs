@@ -33,7 +33,7 @@ public class PictureDecodersTests
         yield return () => new DecoderCase("Magick.NET", new MagickPictureDecoder(), Systems: false);
         if (OperatingSystem.IsWindows())
         {
-            var windows = new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder());
+            var windows = new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder(), TimeProvider.System);
             yield return () => new DecoderCase("Windows' own", windows, Systems: true);
         }
         if (OperatingSystem.IsMacOS())

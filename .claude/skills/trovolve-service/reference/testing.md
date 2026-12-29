@@ -37,6 +37,7 @@
 - `Heic_Read_By_Trovolve_…` reads the whole set as Windows does, with a Mac's HEVC decoder (`MacHevcDecoder`) in place of Windows': about 30 seconds, on a Mac only. After it, only Media Foundation's own part is left to GitHub's Windows 11.
 - `Lay_The_Set_Out_As_Files_For_A_Phones_App_To_Read` (explicit; name it in the filter) writes the set into `pictures` beside its archives, about 2 GB, for the phone apps in a simulator or an emulator. `The_IPhone_App_Finds_…` holds what the app read (`TROVOLVE_STAND_IN_READINGS`, a file) to the yardstick, and writes `score-iphone.md`; `The_Android_App_Finds_…` does the same for the Android app in an emulator, and writes `score-android.md`. Name the one wanted in the filter, as both take that variable.
 - When the measures, the shared reducing (`Pixels`), Magick.NET or the set changes, make the yardstick again and commit `yardstick.jsonl.br`; it comes out the same, byte for byte, when nothing changed: `--treenode-filter "/*/*/LastingCheckTests/Make_The_Yardstick_Again"`.
+- On Windows it also says how many HEIC files Windows was asked for a second time, having failed on them (`WindowsPictureDecoder.SecondTryAfter`). One is usual now and then, the first given to an extension; many would be a fault to look into.
 - When a verdict differs, `score.md` gives both decoders' measures. Never loosen a bar to pass: the bars are ADR 0003's, and Jamie's to change.
 - On a real Apple-silicon Mac one pair of made copies breaks the bar (STEPS.md, question 8); GitHub's Mac did not show it in issue 82.
 
