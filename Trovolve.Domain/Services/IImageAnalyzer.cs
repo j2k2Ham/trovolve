@@ -52,6 +52,14 @@ public interface IImageAnalyzer
     /// <exception cref="WaitingPictureException">The image is whole, but this device cannot read it.</exception>
     Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct);
 
+    /// <summary>
+    /// Makes the preview <see cref="AnalyzeAsync"/> gives (<see cref="ImageAnalysis.ThumbnailJpeg"/>), byte for byte, and that
+    /// alone: nothing is measured, nor named, which on a phone takes its own model.
+    /// </summary>
+    /// <exception cref="UnreadableImageException">The image could not be decoded.</exception>
+    /// <exception cref="WaitingPictureException">The image is whole, but this device cannot read it.</exception>
+    Task<byte[]> PreviewAsync(Stream imageStream, CancellationToken ct);
+
     /// <summary>Renders the image as an upright JPEG no larger than <paramref name="maxEdge"/> on its long side.</summary>
     /// <param name="imageStream">The image's bytes.</param>
     /// <param name="maxEdge">The longest side, in pixels.</param>

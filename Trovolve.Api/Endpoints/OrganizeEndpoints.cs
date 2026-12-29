@@ -225,7 +225,7 @@ internal sealed class OrganizeEndpoints
             try
             {
                 await using var stream = await _files.OpenReadAsync(file.Path, ct);
-                jpeg = (await _analyzer.AnalyzeAsync(stream, ct)).ThumbnailJpeg;
+                jpeg = await _analyzer.PreviewAsync(stream, ct);
                 await _thumbnails.SaveAsync(key, jpeg, ct);
             }
             // A picture that cannot be decoded, or read, has no preview to show.

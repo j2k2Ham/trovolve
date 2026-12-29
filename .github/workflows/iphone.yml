@@ -258,7 +258,14 @@ jobs:
           for i in $(seq 1 1500); do
             [ -f "$readings" ] && break
             # An app that has ended reads no more.
-            kill -0 "${out##*: }" 2>/dev/null || { echo "::error title=Stand-in set::the app ended before it had read the set. $(grep -h 'stand-in:' app-std*-stand-in.txt | sed 's/.*stand-in: //')"; exit 1; }
+            kill -0 "${out##*: }" 2>/dev/null || {
+              echo "::error title=Stand-in set::the app ended before it had read the set. $(grep -h 'stand-in:' app-std*-stand-in.txt | sed 's/.*stand-in: //')"
+              # A crash in Apple's code: what kind, and the libraries it was in. Said here, as GitHub shows only the first ten
+              # errors of a step, and the next one's go to the app's own lines.
+              said="$(grep -oE '^Got a SIG[A-Z]+' app-stdout-stand-in.txt || true) $(grep -oE '[A-Za-z]+\.framework/[A-Za-z]+ :' app-stdout-stand-in.txt | uniq | head -6 | tr '\n' ' ' || true)"
+              echo "::error title=Stand-in set, ended by::$said"
+              exit 1
+            }
             sleep 1
           done
           cp "$readings" stand-in/readings.jsonl
@@ -283,9 +290,6 @@ jobs:
           for file in app-stderr.txt app-stdout.txt; do
             [ -s "$file" ] && tail -40 "$file" | while read -r line; do echo "::error title=App said ($file)::${line:0:500}"; done
           done
-          # A crash in Apple's code while the stand-in set was read: what kind, and the library it was in.
-          grep -E '^Got a SIG' app-stdout-stand-in.txt 2>/dev/null | head -1 | while read -r line; do echo "::error title=Stand-in set::$line"; done
-          grep -oE '[A-Za-z]+\.framework/[A-Za-z]+ :' app-stdout-stand-in.txt 2>/dev/null | uniq | head -4 | while read -r line; do echo "::error title=Stand-in set, in::$line"; done
           for crash in ~/Library/Logs/DiagnosticReports/Trovolve*; do
             [ -f "$crash" ] || continue
             cp "$crash" .

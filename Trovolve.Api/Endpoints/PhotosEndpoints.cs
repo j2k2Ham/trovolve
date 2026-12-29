@@ -71,7 +71,7 @@ internal sealed class PhotosEndpoints
             try
             {
                 await using var stream = await _files.OpenReadAsync(photo.SourcePath, ct);
-                jpeg = (await _analyzer.AnalyzeAsync(stream, ct)).ThumbnailJpeg;
+                jpeg = await _analyzer.PreviewAsync(stream, ct);
                 await _thumbnails.SaveAsync(photo.ContentHash, jpeg, ct);
             }
             // A picture that cannot be decoded, or read, has no preview to show.

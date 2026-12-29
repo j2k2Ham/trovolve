@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using ImageMagick;
+using Trovolve.Infrastructure.Imaging;
 
 namespace Trovolve.Tests;
 
@@ -17,6 +18,15 @@ internal static class MediaSamples
         image.SetProfile(exif);
         image.Format = MagickFormat.Jpeg;
         return image.ToByteArray();
+    }
+
+    /// <summary>A JPEG far larger than a preview, with fine detail all over, so that each way of reducing it gives bytes of its own.</summary>
+    public static byte[] Large()
+    {
+        const int across = 1500, down = 1000;
+        var rgb = new byte[across * down * 3];
+        for (var i = 0; i < rgb.Length; i++) rgb[i] = (byte)(i / 3 % across * (i % 3 + 1) / 7 ^ i / (across * 3));
+        return JpegWriter.Write(rgb, across, down, quality: 90);
     }
 
     /// <summary>

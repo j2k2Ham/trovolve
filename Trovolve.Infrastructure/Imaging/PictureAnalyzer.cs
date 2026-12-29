@@ -48,8 +48,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         // Reduced once, at the size sharpness is measured at (ImageFingerprint.SharpnessEdge is WorkEdge); the preview and
         // the signature are made from it.
         var (width, height, work) = await DecodeAsync(bytes, format, ImageFingerprint.WorkEdge, ct);
-        var (across, down) = DecodedPicture.Fit(work.Width, work.Height, ImageFingerprint.ThumbnailEdge);
-        var thumbnail = JpegWriter.Write(Pixels.Resize(work.Rgb, work.Width, work.Height, across, down), across, down, PreviewQuality);
+        var thumbnail = PreviewOf(work);
         var sharpness = ImageFingerprint.Sharpness(work.Rgb, work.Width, work.Height);
         // Stretched to a square on purpose: aspect ratio is checked separately, and a fixed grid lets two signatures be compared cell by cell.
         var signature = Pixels.Resize(work.Rgb, work.Width, work.Height, ImageFingerprint.SignatureEdge, ImageFingerprint.SignatureEdge);
@@ -58,6 +57,21 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
             ImageFingerprint.PerceptualHash(signature), work.MatchesByPixels ? signature : null, thumbnail, work.ReadBy ?? decoder.Names[0], sharpness, labels,
             // Told from the file, as ImageIO reads an HDR photo without a word of it.
             IsHdr: format == PictureFormat.Heic && HeifFile.IsHdr(bytes));
+    }
+
+    /// <inheritdoc />
+    public async Task<byte[]> PreviewAsync(Stream imageStream, CancellationToken ct)
+    {
+        var (bytes, format) = await ReadAsync(imageStream, ct);
+        // Through the size a scan measures at, as reduced in one step its bytes would not be the scan's.
+        var (_, _, work) = await DecodeAsync(bytes, format, ImageFingerprint.WorkEdge, ct);
+        return PreviewOf(work);
+    }
+
+    private static byte[] PreviewOf(DecodedPicture work)
+    {
+        var (across, down) = DecodedPicture.Fit(work.Width, work.Height, ImageFingerprint.ThumbnailEdge);
+        return JpegWriter.Write(Pixels.Resize(work.Rgb, work.Width, work.Height, across, down), across, down, PreviewQuality);
     }
 
     /// <inheritdoc />

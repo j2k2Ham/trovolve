@@ -999,6 +999,9 @@ public sealed class ScanExecutionServiceTests : IDisposable
             => BitConverter.ToUInt64(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content)));
 
         /// <inheritdoc />
+        public Task<byte[]> PreviewAsync(Stream imageStream, CancellationToken ct) => throw new NotSupportedException();
+
+        /// <inheritdoc />
         public Task<byte[]> RenderJpegAsync(Stream imageStream, int maxEdge, CancellationToken ct) => throw new NotSupportedException();
     }
 

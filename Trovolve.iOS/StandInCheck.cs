@@ -13,6 +13,7 @@ public static class StandInCheck
 {
     // Decoded and measured as PhoneApp.Pictures does it, but with nothing named in them: the readings hold no names, and in
     // a simulator Apple's Vision draws through the Mac's graphics service, whose loss part way ends the whole app.
+    // The page beside it asks for nothing that names either: a preview is made without (IImageAnalyzer.PreviewAsync).
     private static readonly PictureAnalyzer Pictures = new(new ImageIOPictureDecoder(), room: new DecodingRoom(DecodingRoom.OnAPhone), waits: PicturesThatWait.OnAnIPhone);
 
     /// <summary>Reads the pictures, when the app was started to.</summary>

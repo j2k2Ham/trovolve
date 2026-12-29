@@ -33,7 +33,13 @@ internal sealed class WaitingAnalyzer : IImageAnalyzer
     public SystemPart? Missing => Heic.Count > 0 ? SystemPart.HevcVideoExtensions : null;
 
     /// <inheritdoc />
-    public async Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct)
+    public async Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct) => await _pictures.AnalyzeAsync(await ReadableAsync(imageStream, ct), ct);
+
+    /// <inheritdoc />
+    public async Task<byte[]> PreviewAsync(Stream imageStream, CancellationToken ct) => await _pictures.PreviewAsync(await ReadableAsync(imageStream, ct), ct);
+
+    // The file, unless it is one of those that wait.
+    private async Task<MemoryStream> ReadableAsync(Stream imageStream, CancellationToken ct)
     {
         var file = new MemoryStream();
         await imageStream.CopyToAsync(file, ct);
@@ -41,7 +47,7 @@ internal sealed class WaitingAnalyzer : IImageAnalyzer
         foreach (var (never, why) in NeverRead)
             if (never.AsSpan().SequenceEqual(file.ToArray())) throw new WaitingPictureException(why, new UnreadableImageException("No route reads it.")) { IsHdr = why == WaitingReason.Hdr };
         file.Position = 0;
-        return await _pictures.AnalyzeAsync(file, ct);
+        return file;
     }
 
     /// <inheritdoc />
