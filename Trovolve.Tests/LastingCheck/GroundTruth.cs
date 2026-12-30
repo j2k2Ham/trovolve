@@ -26,13 +26,18 @@ internal sealed record GroundTruth(IReadOnlyDictionary<string, string> Files, IR
     /// <summary>The kind of an iPhone's HEIC and the JPEG it made from it.</summary>
     public const string IPhoneTwins = "heic-jpeg";
 
-    /// <summary>Reads the file the truth is kept in ("files", "pairs" and "singles", as issue 46 made it).</summary>
+    /// <summary>
+    /// Reads the file the truth is kept in ("files", "pairs" and "singles", as issue 46 made it). Issue 46 names each file within
+    /// one of its "roots", by the root's name ("src"), so that the folders it was read from are said once.
+    /// </summary>
     public static GroundTruth Read(string json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
+        var roots = root.TryGetProperty("roots", out var named) ? named.EnumerateObject().ToDictionary(r => r.Name, r => r.Value.GetString()!) : [];
         return new(
-            root.GetProperty("files").EnumerateObject().ToDictionary(f => f.Name, f => Text(f.Value, "path")),
+            root.GetProperty("files").EnumerateObject().ToDictionary(f => f.Name,
+                f => f.Value.TryGetProperty("src", out var src) ? Path.Combine(roots[src.GetString()!], Text(f.Value, "path")) : Text(f.Value, "path")),
             [.. root.GetProperty("pairs").EnumerateArray().Where(p => !p.TryGetProperty("doubtful", out _))
                 .Select(p => new KnownPair(Text(p, "a"), Text(p, "b"), Text(p, "truth") == "same", p.TryGetProperty("kind", out var kind) ? kind.ToString() : "of no kind"))],
             root.GetProperty("singles").EnumerateArray().ToDictionary(s => Text(s, "file"), s => Text(s, "truth") == "blurry"));
