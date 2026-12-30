@@ -1,6 +1,6 @@
 ---
 name: trovolve-build-tools
-description: Use before changing or relying on Trovolve's build tools and release files, meaning tools/ (version.mjs, notices.mjs, site.mjs), version.json, product.json, notices/, site/pages/ and branding/, or after adding or updating any NuGet or npm package.
+description: Use before changing or relying on Trovolve's build tools and release files, meaning tools/ (version.mjs, notices.mjs, site.mjs, code.mjs), version.json, product.json, notices/, site/pages/ and branding/, or after adding or updating any NuGet or npm package.
 ---
 
 # Build tools and release files

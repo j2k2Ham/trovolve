@@ -23,10 +23,8 @@ jobs:
     uses: ./.github/workflows/dependency-review.yml
 
   macs:
-    # Which Mac jobs have passed on this very code already, notes apart (tools/code.mjs), so that they are not run again: a
-    # Mac's minutes are the dearest. Each that passes leaves a mark in GitHub's cache, of which only the name matters.
-    # A pull request's code is what merging it would give, so main moving on counts as other code, and main does not see a
-    # pull request's marks. Where it cannot be told, the Mac runs; started by hand, it always does.
+    # Which Mac jobs have passed on this very code already, notes apart, so that they are not run again (README.md, "The
+    # checks on GitHub's Macs"). Each leaves a mark in the cache, of which only the name matters: the file in it is any file.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -201,7 +199,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.macs.outputs.service == 'true' && '["windows-latest"]' || '["windows-latest", "macos-latest"]') }}
+        os: ${{ fromJSON(format('["windows-latest"{0}]', needs.macs.outputs.service != 'true' && ', "macos-latest"' || '')) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -271,7 +269,7 @@ jobs:
       matrix:
         # Windows Server has no HEVC extension, so its HEIC part is skipped and said so. Windows 11 has it, so there a
         # missing one fails the check: without it nothing would hold HEIC on Windows to anything.
-        os: ${{ fromJSON(needs.macs.outputs.decoders == 'true' && '["ubuntu-latest", "windows-latest", "windows-11-arm"]' || '["ubuntu-latest", "macos-latest", "windows-latest", "windows-11-arm"]') }}
+        os: ${{ fromJSON(format('["ubuntu-latest", "windows-latest", "windows-11-arm"{0}]', needs.macs.outputs.decoders != 'true' && ', "macos-latest"' || '')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:

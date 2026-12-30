@@ -1137,11 +1137,11 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
 - [ ] **GitHub's checks use fewer Mac minutes** (Jamie, 2026-12-30; #220, on `feature/fewer-mac-minutes`): built, not tried on GitHub yet, which was holding every run back for the account's usage.
   - **Notes only:** a Mac job that has passed leaves a mark in GitHub's cache, named by a fingerprint of everything committed but the notes (`tools/code.mjs`). A first job on Linux looks for it, and only where there is none does the Mac job run. The notes are `STEPS.md`, `CLAUDE.md`, `README.md`, `GLOSSARY.md`, `docs/` and `.claude/`, which no program carries and no test reads.
   - A pull request's code is what merging it would give, so its Mac jobs run again once `main` has moved on in more than notes. `main` does not see a pull request's marks, so they run there after a merge, as before.
-  - **Replaced runs:** a newer push to a pull request stops the older one's runs, on every system. The dependency review alone is not stopped by itself; it is short, and stops with the main CI that calls it.
-  - **TestFlight:** whether the Apple account's secrets are set is asked on Linux. Once they are, a build goes out as before, but not twice for the same code.
+  - **Replaced runs:** a newer push to a pull request stops the older one's runs, on every system. Only a pull request's own runs are: those a push to a branch starts (CodeQL, Dependencies, the accounts server), and the dependency review of a pull request into another branch, all on Linux and short, are not.
+  - **TestFlight:** whether the Apple account's secrets are set is asked on Linux. Once they are, a build goes out at every push to `main` as before, one of notes only too, so that code gone back to is sent again.
   - Checked: build tools 102 tests at 100%; the workflows by actionlint.
   - Not checked: any of it on GitHub, and so the Mac minutes saved: a push of notes only, one of code, and one replacing another; that a mark left by a Mac is found from Linux; TestFlight, which has no secrets yet.
-  - Known limits: GitHub clears its cache of what was used longest ago, and Trovolve's is full (10 GB), so a mark may go within days; the Mac jobs then run. The other jobs of `ci.yml` that share a list with a Mac one, on Windows and Linux, start some seconds later, after the first job.
+  - Known limits: GitHub clears its cache of what was used longest ago, and Trovolve's is full (10 GB), so a mark may go within days; the Mac jobs then run. Notes pushed while the Mac jobs still run on the code before them stop those, which start again: better to push notes once they have passed. The other jobs of `ci.yml` that share a list with a Mac one, on Windows and Linux, start some seconds later, after the first job.
   - Not confirmed by Jamie: the list of notes; started by hand, the Mac jobs always run.
 
 ### Phone and tablet design (Jamie, 2026-11-10)
