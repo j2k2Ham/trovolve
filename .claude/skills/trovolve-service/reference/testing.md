@@ -43,7 +43,7 @@
 
 ## The private ground truth
 
-`GroundTruthTests` scores this system's decoder, the reading of details and `PhotoMatcher` on Jamie's own judged photos (issue 46), which stay on Jamie's PC and out of the repository. It runs by hand, where `TROVOLVE_GROUND_TRUTH` names the JSON file the truth is in (`files`, `pairs`, `singles`); everywhere else that one test is skipped:
+`GroundTruthTests` scores this system's decoder, the reading of details and `PhotoMatcher` on Jamie's own judged photos (issue 46), which stay on Jamie's PC and out of the repository. It runs by hand, where `TROVOLVE_GROUND_TRUTH` names the JSON file the truth is in (`files`, `pairs`, `singles`, each file named within one of its `roots`; on Jamie's PC `truth.json` in `%LOCALAPPDATA%\Trovolve-groundtruth`); everywhere else that one test is skipped:
 
 ```sh
 dotnet run --project Trovolve.Tests -c Release -- --treenode-filter "/*/*/GroundTruthTests/This_Systems_*" --output Detailed

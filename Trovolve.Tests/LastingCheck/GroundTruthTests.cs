@@ -221,6 +221,20 @@ public class GroundTruthTests
     }
 
     [Test]
+    public async Task A_File_Named_Within_A_Root_Is_Found_In_That_Root()
+    {
+        var truth = GroundTruth.Read("""
+            {
+              "roots": { "phone": "pictures", "disk": "backup" },
+              "files": { "a": { "src": "phone", "path": "1.HEIC" }, "b": { "src": "disk", "path": "2.JPG" }, "c": { "path": "3.JPG" } },
+              "pairs": [],
+              "singles": []
+            }
+            """);
+        await Assert.That((truth.Files["a"], truth.Files["b"], truth.Files["c"])).IsEqualTo((Path.Combine("pictures", "1.HEIC"), Path.Combine("backup", "2.JPG"), "3.JPG"));
+    }
+
+    [Test]
     public async Task A_Pair_Made_By_Details_Is_Wrong_Unless_The_Truth_Or_The_Pixels_Say_It_Is_One_Capture()
     {
         var waits = Picture("1.HEIC", 0, OfOne);
