@@ -45,7 +45,7 @@ jobs:
 
       - name: Whether the service's tests on a Mac have passed on this code
         id: service
-        if: github.event_name != 'workflow_dispatch' && steps.code.outputs.code
+        if: steps.code.outputs.code
         continue-on-error: true
         uses: actions/cache/restore@v6
         with:
@@ -55,7 +55,7 @@ jobs:
 
       - name: Whether the check of a Mac's decoder has passed on this code
         id: decoders
-        if: github.event_name != 'workflow_dispatch' && steps.code.outputs.code
+        if: steps.code.outputs.code
         continue-on-error: true
         uses: actions/cache/restore@v6
         with:

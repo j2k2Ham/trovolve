@@ -623,11 +623,12 @@ The tests of `tools/notices.mjs` also check that the notices in `notices/` are u
 
 ### The checks on GitHub's Macs
 
-A Mac's minutes are the dearest of GitHub's, so the Mac jobs of `ci.yml` and `iphone.yml`, but for the one that sends the app to TestFlight, do not run again on code they have passed on. A first job, on Linux, names the code by a fingerprint of every committed file but the notes (`tools/code.mjs`, which lists them: files no program carries and no test reads), and looks in GitHub's cache for the mark each Mac job leaves when it passes.
+A Mac's minutes are the dearest of GitHub's, so the Mac jobs of `ci.yml` and `iphone.yml` do not run again on code they have passed on. A first job, on Linux, names the code by a fingerprint of every committed file but the notes (`tools/code.mjs`, which lists them: files no program carries and no test reads), and looks in GitHub's cache for the mark each Mac job leaves when it passes.
 
 - A pull request is checked as merging it would leave `main`, so when `main` has moved on in more than notes, the Mac jobs run again.
 - `main` does not see a pull request's marks: the Mac jobs run there after a merge, unless only notes changed since they last passed on `main`.
-- Where it cannot be told, as when GitHub has cleared the mark from its cache, they run. Started by hand, they always run, but for TestFlight's, which needs its secrets.
+- Where it cannot be told, as when GitHub has cleared the mark from its cache, they run. Started by hand, a workflow looks for the mark too. To run a Mac job once more on the same code, run that job again from the run it passed in.
+- The app is sent to TestFlight at each push to `main`, but not at one that changed only notes since code already sent. Code gone back to is sent again, and so is code whose sending failed.
 
 A newer push to a pull request stops the checks still running on the older one. Those on `main` are never stopped.
 

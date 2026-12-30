@@ -1134,15 +1134,15 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
     - The iPhone app ended part way through the stand-in set on GitHub's simulator, which had lost its graphics service inside Apple's Vision. Vision only names what is in a picture, which the readings do not hold, so the check no longer asks it (`StandInCheck`); it decodes and measures as before. The run now says what ended the app.
     - The ticked similar shots, failing on Windows since its own decoder came in: one of the test's two made-up pictures lay just outside what counts as alike through WIC (seed 30). Of 60 tried, two that stay well inside at three steps of brightness take their place (39 and 48). Checked: 10 of 10 here.
 
-- [ ] **GitHub's checks use fewer Mac minutes** (Jamie, 2026-12-30; #220, on `feature/fewer-mac-minutes`): built, not tried on GitHub yet, which was holding every run back for the account's usage.
+- [ ] **GitHub's checks use fewer Mac minutes** (Jamie, 2026-12-30; #220, on `feature/fewer-mac-minutes`): built, not tried on GitHub yet.
   - **Notes only:** a Mac job that has passed leaves a mark in GitHub's cache, named by a fingerprint of everything committed but the notes (`tools/code.mjs`). A first job on Linux looks for it, and only where there is none does the Mac job run. The notes are `STEPS.md`, `CLAUDE.md`, `README.md`, `GLOSSARY.md`, `docs/` and `.claude/`, which no program carries and no test reads.
   - A pull request's code is what merging it would give, so its Mac jobs run again once `main` has moved on in more than notes. `main` does not see a pull request's marks, so they run there after a merge, as before.
   - **Replaced runs:** a newer push to a pull request stops the older one's runs, on every system. Only a pull request's own runs are: those a push to a branch starts (CodeQL, Dependencies, the accounts server), and the dependency review of a pull request into another branch, all on Linux and short, are not.
-  - **TestFlight:** whether the Apple account's secrets are set is asked on Linux. Once they are, a build goes out at every push to `main` as before, one of notes only too, so that code gone back to is sent again.
-  - Checked: build tools 102 tests at 100%; the workflows by actionlint.
+  - **TestFlight:** whether the Apple account's secrets are set is asked on Linux. Once they are, a build goes out at every push to `main` but one that changed only notes since code already sent (Jamie, 2026-12-30). Code gone back to is sent again, and so is code whose sending failed. Started by hand, it is sent unless that code was sent before.
+  - Checked: build tools 103 tests at 100%; the workflows by actionlint.
   - Not checked: any of it on GitHub, and so the Mac minutes saved: a push of notes only, one of code, and one replacing another; that a mark left by a Mac is found from Linux; TestFlight, which has no secrets yet.
   - Known limits: GitHub clears its cache of what was used longest ago, and Trovolve's is full (10 GB), so a mark may go within days; the Mac jobs then run. Notes pushed while the Mac jobs still run on the code before them stop those, which start again: better to push notes once they have passed. The other jobs of `ci.yml` that share a list with a Mac one, on Windows and Linux, start some seconds later, after the first job.
-  - Not confirmed by Jamie: the list of notes; started by hand, the Mac jobs always run.
+  - Confirmed by Jamie (2026-12-30): the list of notes. Changed at Jamie's word the same day: a workflow started by hand skips the Mac jobs that have passed on the same code too; it always ran them before.
 
 ### Phone and tablet design (Jamie, 2026-11-10)
 

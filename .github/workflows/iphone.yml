@@ -48,6 +48,8 @@ jobs:
       code: ${{ steps.code.outputs.code }}
       simulator: ${{ steps.simulator.outputs.cache-hit }}
       apple: ${{ steps.apple.outputs.ready }}
+      # Code gone back to is sent again, so a push has to have changed only notes too, not only be of code sent once.
+      sent: ${{ steps.sent.outputs.cache-hit == 'true' && (github.event_name != 'push' || steps.before.outputs.code == steps.code.outputs.code) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -70,13 +72,34 @@ jobs:
 
       - name: Whether the simulator's job has passed on this code
         id: simulator
-        if: github.event_name != 'workflow_dispatch' && steps.code.outputs.code
+        if: steps.code.outputs.code
         continue-on-error: true
         uses: actions/cache/restore@v6
         with:
           path: version.json
           key: mac-passed-simulator-${{ steps.code.outputs.code }}
           lookup-only: true
+
+      - name: Whether this code has been sent to TestFlight
+        id: sent
+        if: steps.code.outputs.code
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: version.json
+          key: testflight-sent-${{ steps.code.outputs.code }}
+          lookup-only: true
+
+      - name: Name the code before this push
+        id: before
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git fetch --quiet --depth=1 origin "$BEFORE"
+          code=$(node tools/code.mjs "$BEFORE")
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
   simulator:
     # Built for the simulator, which needs no Apple account, and checked there by the app itself: the page's own
@@ -373,12 +396,12 @@ jobs:
   testflight:
     # Signed and sent to TestFlight, to be installed on an iPhone or iPad. Skipped until the Apple account's
     # certificate, profile and App Store Connect key are in the repository's secrets (see the README), which
-    # is asked on Linux, so that no Mac is taken to find out. The simulator's job is skipped where it has passed already;
-    # this one is not, as code gone back to on main has to be sent again.
+    # is asked on Linux, so that no Mac is taken to find out. Skipped too where the code has been sent
+    # and only notes have changed since.
     needs: [ macs, simulator ]
     if: >-
       ${{ !cancelled() && github.event_name != 'pull_request' && needs.macs.outputs.apple == 'true'
-      && contains(fromJSON('["success", "skipped"]'), needs.simulator.result) }}
+      && needs.macs.outputs.sent != 'true' && contains(fromJSON('["success", "skipped"]'), needs.simulator.result) }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -456,3 +479,11 @@ jobs:
           ipa=$(find publish Trovolve.iOS/bin -name '*.ipa' | head -1)
           xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
           echo "::notice title=TestFlight::Version $(node tools/version.mjs --part iphone) sent; it shows in TestFlight once Apple has processed it."
+
+      - name: Leave the mark that this code has been sent
+        if: needs.macs.outputs.code
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: version.json
+          key: testflight-sent-${{ needs.macs.outputs.code }}

@@ -11,8 +11,8 @@ const run = promisify(execFile);
 const tool = join(dirname(fileURLToPath(import.meta.url)), '..', 'code.mjs');
 const made = [];
 
-/** The code's fingerprint, asked for from a folder. */
-const fingerprint = async (cwd) => (await run(process.execPath, [tool], { cwd })).stdout.trim();
+/** The code's fingerprint, asked for from a folder, of the commit checked out or of the one named. */
+const fingerprint = async (cwd, ...commit) => (await run(process.execPath, [tool, ...commit], { cwd })).stdout.trim();
 
 /** A repository of a test's own, as the tests run at the same time. */
 async function repository() {
@@ -77,6 +77,13 @@ describe('the fingerprint of the code', { concurrency: 6 }, () => {
     const { root, commit } = await repository();
     const whole = await commit({ 'a.cs': 'code', 'tools/b.mjs': 'code' });
     assert.equal(await fingerprint(join(root, 'tools')), whole);
+  });
+
+  it('is of another commit when one is named', async () => {
+    const { root, commit } = await repository();
+    const before = await commit({ 'a.cs': 'one' });
+    assert.notEqual(await commit({ 'a.cs': 'two' }), before);
+    assert.equal(await fingerprint(root, 'HEAD~1'), before);
   });
 
   it('is none, with an error, where there is no commit to read', async () => {
