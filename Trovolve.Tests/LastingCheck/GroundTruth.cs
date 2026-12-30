@@ -36,13 +36,14 @@ internal sealed record GroundTruth(IReadOnlyDictionary<string, string> Files, IR
         var root = document.RootElement;
         var roots = root.TryGetProperty("roots", out var named) ? named.EnumerateObject().ToDictionary(r => r.Name, r => r.Value.GetString()!) : [];
         return new(
-            root.GetProperty("files").EnumerateObject().ToDictionary(f => f.Name,
-                f => f.Value.TryGetProperty("src", out var src) ? Path.Combine(roots[src.GetString()!], Text(f.Value, "path")) : Text(f.Value, "path")),
+            root.GetProperty("files").EnumerateObject().ToDictionary(f => f.Name, f => PathOf(f.Value)),
             [.. root.GetProperty("pairs").EnumerateArray().Where(p => !p.TryGetProperty("doubtful", out _))
                 .Select(p => new KnownPair(Text(p, "a"), Text(p, "b"), Text(p, "truth") == "same", p.TryGetProperty("kind", out var kind) ? kind.ToString() : "of no kind"))],
             root.GetProperty("singles").EnumerateArray().ToDictionary(s => Text(s, "file"), s => Text(s, "truth") == "blurry"));
 
         static string Text(JsonElement of, string name) => of.GetProperty(name).GetString()!;
+
+        string PathOf(JsonElement file) => file.TryGetProperty("src", out var src) ? Path.Combine(roots[src.GetString()!], Text(file, "path")) : Text(file, "path");
     }
 }
 

@@ -231,8 +231,7 @@ public class GroundTruthTests
               "singles": []
             }
             """);
-        await Assert.That(truth.Files.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => f.Value))
-            .IsEquivalentTo([Path.Combine("pictures", "1.HEIC"), Path.Combine("backup", "2.JPG"), "3.JPG"]);
+        await Assert.That((truth.Files["a"], truth.Files["b"], truth.Files["c"])).IsEqualTo((Path.Combine("pictures", "1.HEIC"), Path.Combine("backup", "2.JPG"), "3.JPG"));
     }
 
     [Test]
