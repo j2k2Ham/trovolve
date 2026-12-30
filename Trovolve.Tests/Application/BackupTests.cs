@@ -1,3 +1,4 @@
+using Trovolve.Application.Scanning;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Net;
 using System.Security.Cryptography;
@@ -33,6 +34,7 @@ public sealed class BackupTests : IDisposable
     private readonly FakeAppStore _app = new();
     private readonly FakeComputerFinder _computers = new();
     private readonly FakeDevice _device = new();
+    private readonly WaitingAnalyzer _pictures = new();
     private readonly ServiceProvider _phone;
     private readonly ApiRouter _router;
     private readonly MemoryPairs _computerPairs = new("computer-1");
@@ -49,7 +51,7 @@ public sealed class BackupTests : IDisposable
     public BackupTests()
     {
         _phone = new ServiceCollection()
-            .AddTrovolvePhone(_library, new FakePhotoAccess(), MagickPictureDecoder.Analyzer, In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(), _computers, _device,
+            .AddTrovolvePhone(_library, new FakePhotoAccess(), _pictures, In("Documents"), In("Caches"), new FakeAdvertiser(), _app, new FakeCodeScanner(), _computers, _device,
                 new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Jamie's iPhone", _root, new TcpTransferListener(0))
             .AddTrovolveApi()
             .AddSingleton(new ProgramInfo("iphone", "1.2.0.57", () => "notices"))
@@ -168,6 +170,22 @@ public sealed class BackupTests : IDisposable
     }
 
     private static string[] Names(JsonElement phone) => [.. phone.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("text").GetString()!)];
+
+    [Test]
+    public async Task A_Photo_The_Phone_Cannot_Read_Is_Said_To_Be_One_In_The_Strip_Before_And_While_It_Is_Backed_Up(CancellationToken ct)
+    {
+        Library();
+        byte[] camera = [.. MediaSamples.Picture(), 1];
+        _pictures.NeverRead.Add((camera, WaitingReason.Camera));
+        _library.Add("DDDDDDDD-4", (LibraryFileKind.Photo, "DSC1.HIF", camera));
+        await AskAsync("POST", "scan/start", ct, new { primaryLocation = _root, recursive = true });
+        await _phone.GetRequiredService<ScanRunner>().Running;
+        await PairedAsync(ct);
+        static string Strip(JsonElement backup) => string.Join(' ', backup.GetProperty("strip").EnumerateArray().Select(t => t.GetProperty("waiting").GetString() ?? "read").Order(StringComparer.Ordinal));
+        await Assert.That(Strip(await PhoneAsync("GET", "backup", ct))).IsEqualTo("camera read read read");
+        await Assert.That(Strip(await BackedUpAsync(ct))).IsEqualTo("camera read read read read");
+        await Assert.That(File.Exists(Path.Combine(Folder, "DSC1.HIF"))).IsTrue();
+    }
 
     [Test]
     public async Task A_Backup_Sends_What_Waits_Each_File_Checked_By_Its_Checksum_And_The_Next_Sends_Nothing(CancellationToken ct)

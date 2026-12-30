@@ -49,7 +49,8 @@ public sealed record RestoreRun(BackupStage Stage, string? Problem, int? Restore
 /// <summary>A picture or video in the strip of those backing up, by its id in the library, and whether it is on the computer yet.</summary>
 /// <param name="Id">Its id, as Organize and Library know it.</param>
 /// <param name="Done">It is on the computer, checked.</param>
-public sealed record BackupTile(string Id, bool Done);
+/// <param name="Waits">Why there is no preview of it, where this phone cannot read it (<see cref="LibraryFile.Waits"/>).</param>
+public sealed record BackupTile(string Id, bool Done, WaitingReason? Waits);
 
 /// <summary>How backing up stands on the phone.</summary>
 /// <param name="Stage">How it stands.</param>
@@ -238,7 +239,7 @@ public sealed class PhoneBackup
                     { FreePerDay = today.PerDay, LeftToday = today.Left };
             var run = _run;
             var strip = run is null
-                ? [.. waiting.Take(StripSize).Select(i => new BackupTile(i.Main.Id, false))]
+                ? [.. waiting.Take(StripSize).Select(i => new BackupTile(i.Main.Id, false, i.Main.Waits))]
                 : Strip(run);
             return new BackupState(run?.Stage ?? BackupStage.Ready, computer.Name, computer.Folder, waiting.Count, waiting.Sum(i => i.Bytes), onComputer,
                 run?.Done.Count ?? 0, run is null ? 0 : run.Queue.Count + run.Hidden.Count, run?.Bytes ?? 0, run is null ? 0 : run.Queue.Sum(f => f.SizeBytes) + run.Hidden.Sum(f => f.Length),
@@ -833,7 +834,7 @@ public sealed class PhoneBackup
     private static List<BackupTile> Strip(Run run)
     {
         var from = Math.Max(0, Math.Min(run.Next - StripSize / 2, run.Queue.Count - StripSize));
-        return [.. run.Queue.Skip(from).Take(StripSize).Select(f => new BackupTile(f.Id, run.Done.Contains(f.Id)))];
+        return [.. run.Queue.Skip(from).Take(StripSize).Select(f => new BackupTile(f.Id, run.Done.Contains(f.Id), f.Waits))];
     }
 
     // Every picture and video in the library, each with its files, and the checksums of those the computer holds.

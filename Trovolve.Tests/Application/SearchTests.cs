@@ -338,5 +338,8 @@ internal sealed class LabellingAnalyzer : IImageAnalyzer
     }
 
     /// <inheritdoc />
+    public Task<byte[]> PreviewAsync(Stream imageStream, CancellationToken ct) => _decoder.PreviewAsync(imageStream, ct);
+
+    /// <inheritdoc />
     public Task<byte[]> RenderJpegAsync(Stream imageStream, int maxEdge, CancellationToken ct) => _decoder.RenderJpegAsync(imageStream, maxEdge, ct);
 }

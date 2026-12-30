@@ -16,7 +16,12 @@ namespace Trovolve.Infrastructure.Imaging;
 /// The clock to wait by before a picture that could not be decoded is tried once more, on a phone whose decoder fails now and
 /// then on good pictures, as Android's does just after the phone has started; null where a failure is certain.
 /// </param>
-public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? labeler = null, DecodingRoom? room = null, TimeProvider? secondTry = null) : IImageAnalyzer
+/// <param name="waits">
+/// Why a picture that could not be decoded waits, on a phone (<see cref="PicturesThatWait"/>): null for one that is damaged, and
+/// in place of it on a computer, where every one is unreadable but for want of a part of the system.
+/// </param>
+public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? labeler = null, DecodingRoom? room = null, TimeProvider? secondTry = null,
+    Func<byte[], PictureFormat, WaitingReason?>? waits = null) : IImageAnalyzer
 {
     /// <summary>How long after a picture could not be decoded it is tried once more, where it is.</summary>
     public static readonly TimeSpan SecondTryAfter = TimeSpan.FromSeconds(3);
@@ -43,8 +48,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         // Reduced once, at the size sharpness is measured at (ImageFingerprint.SharpnessEdge is WorkEdge); the preview and
         // the signature are made from it.
         var (width, height, work) = await DecodeAsync(bytes, format, ImageFingerprint.WorkEdge, ct);
-        var (across, down) = DecodedPicture.Fit(work.Width, work.Height, ImageFingerprint.ThumbnailEdge);
-        var thumbnail = JpegWriter.Write(Pixels.Resize(work.Rgb, work.Width, work.Height, across, down), across, down, PreviewQuality);
+        var thumbnail = PreviewOf(work);
         var sharpness = ImageFingerprint.Sharpness(work.Rgb, work.Width, work.Height);
         // Stretched to a square on purpose: aspect ratio is checked separately, and a fixed grid lets two signatures be compared cell by cell.
         var signature = Pixels.Resize(work.Rgb, work.Width, work.Height, ImageFingerprint.SignatureEdge, ImageFingerprint.SignatureEdge);
@@ -53,6 +57,21 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
             ImageFingerprint.PerceptualHash(signature), work.MatchesByPixels ? signature : null, thumbnail, work.ReadBy ?? decoder.Names[0], sharpness, labels,
             // Told from the file, as ImageIO reads an HDR photo without a word of it.
             IsHdr: format == PictureFormat.Heic && HeifFile.IsHdr(bytes));
+    }
+
+    /// <inheritdoc />
+    public async Task<byte[]> PreviewAsync(Stream imageStream, CancellationToken ct)
+    {
+        var (bytes, format) = await ReadAsync(imageStream, ct);
+        // Through the size a scan measures at, as reduced in one step its bytes would not be the scan's.
+        var (_, _, work) = await DecodeAsync(bytes, format, ImageFingerprint.WorkEdge, ct);
+        return PreviewOf(work);
+    }
+
+    private static byte[] PreviewOf(DecodedPicture work)
+    {
+        var (across, down) = DecodedPicture.Fit(work.Width, work.Height, ImageFingerprint.ThumbnailEdge);
+        return JpegWriter.Write(Pixels.Resize(work.Rgb, work.Width, work.Height, across, down), across, down, PreviewQuality);
     }
 
     /// <inheritdoc />
@@ -67,11 +86,11 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
     private async Task<(int Width, int Height, DecodedPicture Reduced)> DecodeAsync(byte[] bytes, PictureFormat format, int maxEdge, CancellationToken ct)
     {
         var size = room is null ? null : decoder.SizeOf(bytes, format);
-        if (secondTry is null) return await InRoom(() => Decode(decoder.DecodeAsync));
+        if (secondTry is null) return await InRoom(() => DecodeOrSayWhy(decoder.DecodeAsync));
         if (await InRoom(DecodeOrNothing) is { } read) return read;
         // Its room is another picture's meanwhile.
         await Task.Delay(SecondTryAfter, secondTry, ct);
-        return await InRoom(() => Decode(decoder.DecodeAgainAsync));
+        return await InRoom(() => DecodeOrSayWhy(decoder.DecodeAgainAsync));
 
         // One too large is refused here, and not tried again: it is no smaller a moment later.
         Task<T> InRoom<T>(Func<Task<T>> work) => size is var (across, down) ? room!.WithAsync((long)across * down, work, ct) : work();
@@ -80,6 +99,16 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         {
             var picture = await by(bytes, format, ct);
             return (picture.Width, picture.Height, Reduced(picture, maxEdge, ct));
+        }
+
+        // The last try. One too large to be given room never comes here: it is unreadable, whatever it is.
+        async Task<(int, int, DecodedPicture)> DecodeOrSayWhy(Func<byte[], PictureFormat, CancellationToken, Task<DecodedPicture>> by)
+        {
+            try { return await Decode(by); }
+            catch (UnreadableImageException ex) when (ex is not WaitingPictureException && waits?.Invoke(bytes, format) is { } reason)
+            {
+                throw new WaitingPictureException(reason, ex) { IsHdr = reason == WaitingReason.Hdr };
+            }
         }
 
         async Task<(int, int, DecodedPicture)?> DecodeOrNothing()

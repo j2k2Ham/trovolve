@@ -5,6 +5,7 @@ using Moq;
 using Trovolve.Application.Organizing;
 using Trovolve.Domain.Services;
 using Trovolve.Api.Http;
+using Trovolve.Infrastructure.Imaging;
 using Trovolve.Tests.Application;
 
 namespace Trovolve.Tests.Endpoints;
@@ -449,7 +450,7 @@ public sealed class OrganizeEndpointsTests : IDisposable
         var unscanned = _f.Put("IMG_2.JPG");
         await _f.ScannedAsync(scanned, ct, contentHash: "ABCDEF");
         _thumbnails.Saved["ABCDEF"] = [9, 8, 7];
-        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ImageAnalysis(4, 3, "JPEG", null, 0, [], [1, 2], "Stand-in"));
+        _analyzer.Setup(a => a.PreviewAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ReturnsAsync([1, 2]);
 
         var cached = await _api.ThumbnailAsync(Http.Get("t"), await _f.IdAsync(scanned, ct), ct);
         await Assert.That(cached.Bytes()).IsEquivalentTo(new byte[] { 9, 8, 7 }, CollectionOrdering.Matching);
@@ -460,14 +461,31 @@ public sealed class OrganizeEndpointsTests : IDisposable
         var made = await _api.ThumbnailAsync(Http.Get("t"), id, ct);
         await Assert.That(made.Bytes()).IsEquivalentTo(new byte[] { 1, 2 }, CollectionOrdering.Matching);
         await Assert.That((await _api.ThumbnailAsync(Http.Get("t"), id, ct)).Bytes()).IsEquivalentTo(new byte[] { 1, 2 }, CollectionOrdering.Matching);
-        _analyzer.Verify(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Once);
+        _analyzer.Verify(a => a.PreviewAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Once);
         // Kept under a name made from its size and when it last changed, which go with it when it is moved.
         var key = _thumbnails.Saved.Keys.Single(k => k != "ABCDEF");
         await Assert.That((key.Length, key.All(char.IsAsciiHexDigit), made.Header("ETag"))).IsEqualTo((64, true, $"\"{key}\""));
         Directory.CreateDirectory(_f.In("moved"));
         File.Move(unscanned, _f.In("moved", "Another name.JPG"));
         await Assert.That((await _api.ThumbnailAsync(Http.Get("t"), await _f.IdAsync(_f.In("moved", "Another name.JPG"), ct), ct)).Header("ETag")).IsEqualTo($"\"{key}\"");
-        _analyzer.Verify(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Once);
+        _analyzer.Verify(a => a.PreviewAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task On_A_Phone_A_Preview_Is_Made_As_A_Scan_Makes_It_And_Names_Nothing_In_The_Picture(CancellationToken ct)
+    {
+        var unscanned = _f.Put("IMG_2.JPG");
+        await File.WriteAllBytesAsync(unscanned, MediaSamples.Large(), ct);
+        var labeler = new Mock<IPictureLabeler>();
+        var phone = new PictureAnalyzer(new MagickPictureDecoder(), labeler.Object);
+        var api = new OrganizeApi(new TestApi(s => s.AddSingleton(_f.Library).AddSingleton<IThumbnailStore>(_thumbnails).AddSingleton<IImageAnalyzer>(phone).AddSingleton<IPhotoFileSystem>(_f.Disk)));
+
+        var made = (await api.ThumbnailAsync(Http.Get("t"), await _f.IdAsync(unscanned, ct), ct)).Bytes();
+
+        // Naming takes the phone's own model, whose answer nobody asked for here.
+        labeler.VerifyNoOtherCalls();
+        await using var file = File.OpenRead(unscanned);
+        await Assert.That(made).IsEquivalentTo((await phone.AnalyzeAsync(file, ct)).ThumbnailJpeg, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -475,14 +493,14 @@ public sealed class OrganizeEndpointsTests : IDisposable
     {
         var video = await _f.IdAsync(_f.Put("clip.MOV"), ct);
         var broken = await _f.IdAsync(_f.Put("broken.JPG"), ct);
-        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ThrowsAsync(new UnreadableImageException("not an image"));
+        _analyzer.Setup(a => a.PreviewAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ThrowsAsync(new UnreadableImageException("not an image"));
         foreach (var id in new[] { video, broken, "never-given-out" })
         {
             await Assert.That((await _api.ThumbnailAsync(Http.Get("t"), id, ct)).StatusCode).IsEqualTo(HttpStatusCode.NotFound);
             if (id != broken) await Assert.That((await _api.ImageAsync(Http.Get("i"), id, ct)).StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         }
 
-        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OperationCanceledException());
+        _analyzer.Setup(a => a.PreviewAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OperationCanceledException());
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => _api.ThumbnailAsync(Http.Get("t"), broken, ct));
     }
 

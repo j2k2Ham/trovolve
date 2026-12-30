@@ -37,8 +37,21 @@
 - `Heic_Read_By_Trovolve_…` reads the whole set as Windows does, with a Mac's HEVC decoder (`MacHevcDecoder`) in place of Windows': about 30 seconds, on a Mac only. After it, only Media Foundation's own part is left to GitHub's Windows 11.
 - `Lay_The_Set_Out_As_Files_For_A_Phones_App_To_Read` (explicit; name it in the filter) writes the set into `pictures` beside its archives, about 2 GB, for the phone apps in a simulator or an emulator. `The_IPhone_App_Finds_…` holds what the app read (`TROVOLVE_STAND_IN_READINGS`, a file) to the yardstick, and writes `score-iphone.md`; `The_Android_App_Finds_…` does the same for the Android app in an emulator, and writes `score-android.md`. Name the one wanted in the filter, as both take that variable.
 - When the measures, the shared reducing (`Pixels`), Magick.NET or the set changes, make the yardstick again and commit `yardstick.jsonl.br`; it comes out the same, byte for byte, when nothing changed: `--treenode-filter "/*/*/LastingCheckTests/Make_The_Yardstick_Again"`.
+- On Windows it also says how many HEIC files Windows was asked for a second time, having failed on them (`WindowsPictureDecoder.SecondTryAfter`). One is usual now and then, the first given to an extension; many would be a fault to look into.
 - When a verdict differs, `score.md` gives both decoders' measures. Never loosen a bar to pass: the bars are ADR 0003's, and Jamie's to change.
 - On a real Apple-silicon Mac one pair of made copies breaks the bar (STEPS.md, question 8); GitHub's Mac did not show it in issue 82.
+
+## The private ground truth
+
+`GroundTruthTests` scores this system's decoder, the reading of details and `PhotoMatcher` on Jamie's own judged photos (issue 46), which stay on Jamie's PC and out of the repository. It runs by hand, where `TROVOLVE_GROUND_TRUTH` names the JSON file the truth is in (`files`, `pairs`, `singles`); everywhere else that one test is skipped:
+
+```sh
+dotnet run --project Trovolve.Tests -c Release -- --treenode-filter "/*/*/GroundTruthTests/This_Systems_*" --output Detailed
+```
+
+- It only reads the photos, and prints counts and measures alone. Never put a photo's name or place in what is reported of it.
+- It fails when a pair could not be compared (a disk not connected, a file changed since, no HEVC extension), an iPhone's HEIC is not drawn as its JPEG is, more than 1 duplicate is missed, more than 2 similar shots are called duplicates, or a HEIC is paired by its details with a JPEG that is not of its capture. A miss is reported and gets a ticket; the limits stay.
+- Its first line says how many files are gone or have changed. Its times are the one place a test reads a clock.
 
 ## Helpers
 
@@ -59,11 +72,12 @@
 | `StandInCodecs`, `CodecClock` | `Tests/StandInCodecs.cs` | A phone's HEVC decoders, which stall, fail or mix tiles up as a test says, and a clock that moves on only as they are waited for |
 | `TestSequence` | `Tests/TestSequence.cs` | What an HEVC picture says of itself (its sequence parameter set), bit by bit, for a HEIC whose colours are named nowhere else |
 | `DecoderScore`, `StandInSet`, `Yardstick` | `Tests/LastingCheck/` | The lasting check of the system's decoder against Magick.NET (below) |
+| `GroundTruth`, `GroundTruthScore`, `PairingScore` | `Tests/LastingCheck/` | The private ground truth, and what is made of it (above) |
 | `FakePhotoLibrary` | `Tests/FakePhotoLibrary.cs` | An iPhone's library in memory, `Fetching` standing in for iCloud; `PhotosOnAPhoneTests` runs the iPhone stack through `InProcessApi`, with Magick.NET standing in for ImageIO |
 | `FakeMediaStore` | `Tests/FakeMediaStore.cs` | An Android phone's media store in memory; `PhotosOnAndroidTests` runs the Android stack |
 | `MediaSamples` | `Tests/MediaSamples.cs` | A JPEG with an Apple maker note, a capture as iOS 27 saves it (`Capture`), and a QuickTime movie with the phone's metadata |
 | `AppleRecord` | `Tests/AppleRecord.cs` | Apple's record `0x0054`, which an edit changes, whole or damaged |
-| `WaitingAnalyzer` | `Tests/WaitingAnalyzer.cs` | Magick.NET as the analyzer, but the files a test names wait as a HEIC does with no HEVC decoder |
+| `WaitingAnalyzer` | `Tests/WaitingAnalyzer.cs` | Magick.NET as the analyzer, but the files a test names wait as a HEIC does with no HEVC decoder (`Heic`), or as one a phone never reads (`NeverRead`) |
 | `TestFiles` | `Tests/TestFiles.cs` | `Disk`, `LinkFolder`, `DenyAccess`, `Remove` |
 | `MemoryPairs`, `Loopback`, `ScriptedStream`, `HurriedClock` | `Tests/TransferTesting.cs` | Pairings in memory; two ends of a connection over this computer's own network; a stream that answers what was written down; a clock whose timers go off sooner (`HurriedClock.Minute`: a minute in two seconds) |
 | `FakeAdvertiser` | `Tests/FakeAdvertiser.cs` | What a phone would tell the network |

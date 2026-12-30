@@ -6,6 +6,7 @@ using Trovolve.Domain.Entities;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
+using Trovolve.Infrastructure.Imaging;
 using Trovolve.Tests.Application;
 
 namespace Trovolve.Tests.Endpoints;
@@ -95,13 +96,29 @@ public sealed class PhotosEndpointsTests : IDisposable
     public async Task A_Missing_Thumbnail_Is_Made_Again_From_The_File(CancellationToken ct)
     {
         var photo = await AddAsync("IMG_1.HEIC", ct);
-        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ImageAnalysis(4, 3, "HEIC", null, 0, [], [1, 2], "Stand-in"));
+        _analyzer.Setup(a => a.PreviewAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ReturnsAsync([1, 2]);
 
         var response = await _api.GetThumbnailAsync(Http.Get("t"), Id(photo), ct);
 
         await Assert.That(response.Bytes()).IsEquivalentTo(new byte[] { 1, 2 }, CollectionOrdering.Matching);
         await Assert.That(_thumbnails.Saved["ABCDEF"]).IsEquivalentTo(new byte[] { 1, 2 }, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task On_A_Phone_A_Thumbnail_Made_Again_Is_The_Scans_And_Names_Nothing_In_The_Picture(CancellationToken ct)
+    {
+        var photo = await AddAsync("IMG_1.JPG", ct);
+        await File.WriteAllBytesAsync(photo.SourcePath, MediaSamples.Large(), ct);
+        var labeler = new Mock<IPictureLabeler>();
+        var phone = new PictureAnalyzer(new MagickPictureDecoder(), labeler.Object);
+        var api = new PhotosApi(new TestApi(s => s.AddSingleton<IPhotoRepository>(_repo).AddSingleton<IThumbnailStore>(_thumbnails).AddSingleton<IImageAnalyzer>(phone)));
+
+        var made = (await api.GetThumbnailAsync(Http.Get("t"), Id(photo), ct)).Bytes();
+
+        // Naming takes the phone's own model, whose answer nobody asked for here.
+        labeler.VerifyNoOtherCalls();
+        await using var file = File.OpenRead(photo.SourcePath);
+        await Assert.That(made).IsEquivalentTo((await phone.AnalyzeAsync(file, ct)).ThumbnailJpeg, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -111,7 +128,7 @@ public sealed class PhotosEndpointsTests : IDisposable
         var video = await AddAsync("clip.MOV", ct);
         var gone = await AddAsync("gone.JPG", ct, contentHash: "AA", onDisk: false);
         var broken = await AddAsync("broken.JPG", ct, contentHash: "BB");
-        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ThrowsAsync(new UnreadableImageException("not an image"));
+        _analyzer.Setup(a => a.PreviewAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ThrowsAsync(new UnreadableImageException("not an image"));
 
         foreach (var id in new[] { UnknownId, Id(unhashed), Id(video), Id(gone), Id(broken) })
             await Assert.That((await _api.GetThumbnailAsync(Http.Get("t"), id, ct)).StatusCode).IsEqualTo(HttpStatusCode.NotFound);
@@ -121,7 +138,7 @@ public sealed class PhotosEndpointsTests : IDisposable
     public async Task A_Cancelled_Thumbnail_Request_Is_Not_Reported_As_A_Missing_Picture(CancellationToken ct)
     {
         var photo = await AddAsync("IMG_1.JPG", ct);
-        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OperationCanceledException());
+        _analyzer.Setup(a => a.PreviewAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OperationCanceledException());
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => _api.GetThumbnailAsync(Http.Get("t"), Id(photo), ct));
     }
 
@@ -228,8 +245,8 @@ public sealed class PhotosEndpointsTests : IDisposable
         await Assert.That((await _api.GetImageAsync(Http.Get("i"), Id(heic), ct)).StatusCode).IsEqualTo(HttpStatusCode.OK);
 
         var uncached = await AddAsync("IMG_2.JPG", ct, contentHash: "H2");
-        _analyzer.Setup(a => a.AnalyzeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
-            .Returns(() => { Moved(uncached); return Task.FromResult(new ImageAnalysis(4, 3, "JPEG", null, 0, [], [1, 2], "Stand-in")); });
+        _analyzer.Setup(a => a.PreviewAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .Returns(() => { Moved(uncached); return Task.FromResult<byte[]>([1, 2]); });
         await Assert.That((await _api.GetThumbnailAsync(Http.Get("t"), Id(uncached), ct)).StatusCode).IsEqualTo(HttpStatusCode.OK);
 
         // A video is read a piece at a time, each read as short as the disk allows; the same opening serves it.

@@ -115,6 +115,12 @@ export function deviceWord(platform: Platform, tablet: boolean): string {
 /** The frame a phone's screens are drawn in, given by the shell. */
 export const PhoneContext = createContext<PhoneFrame | null>(null);
 
+/** What the person is using, as sentences name it, wherever it is asked: "iPhone", "iPad", "phone", "tablet" or "computer". */
+export function useDevice(): string {
+  const frame = useContext(PhoneContext);
+  return frame ? deviceWord(frame.platform, frame.tablet) : 'computer';
+}
+
 /** The frame a phone's screens are drawn in. Only the phone layout's own parts ask for it. */
 export function usePhone(): PhoneFrame {
   const frame = useContext(PhoneContext);

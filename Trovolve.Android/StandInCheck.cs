@@ -22,7 +22,7 @@ public static class StandInCheck
 
     // Decoded and measured as PhoneApp.Pictures does it, with nothing named in them: the readings hold no names.
     private static readonly AndroidPictures Decoder = AndroidPictureDecoder.WithTrovolvesHeic(TimeProvider.System);
-    private static readonly PictureAnalyzer Pictures = new(Decoder, room: new DecodingRoom(DecodingRoom.OnAPhone), secondTry: TimeProvider.System);
+    private static readonly PictureAnalyzer Pictures = new(Decoder, room: new DecodingRoom(DecodingRoom.OnAPhone), secondTry: TimeProvider.System, waits: PicturesThatWait.OnAndroid);
 
     private static int _started;
 

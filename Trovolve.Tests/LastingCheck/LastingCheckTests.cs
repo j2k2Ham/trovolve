@@ -52,8 +52,9 @@ public class LastingCheckTests
         await Assert.That(set.Files).IsEquivalentTo(pictures.Select(p => p.File)).Because("the yardstick has to hold the set as published: make it again");
 
         // Linux has no decoder of its own: there Magick.NET is held to its own readings, which shows the yardstick still stands.
-        var (name, decoder) = OperatingSystem.IsWindows() ? ("Windows' own decoder", new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder()))
-            : OperatingSystem.IsMacOS() ? ("ImageIO", (IPictureDecoder)new ImageIOPictureDecoder())
+        var secondTries = new CountingClock();
+        var (name, decoder) = OperatingSystem.IsWindows() ? ("Windows' own decoder", ThisSystems(secondTries))
+            : OperatingSystem.IsMacOS() ? ("ImageIO", ThisSystems())
             : ("Magick.NET", await MagickAsync(set, ct));
         var (readings, unread) = await ReadAsync(set, pictures, decoder, ct);
 
@@ -66,6 +67,8 @@ public class LastingCheckTests
             onlyRead: OperatingSystem.IsMacOS() ? AnotherPictureInImageIO : null);
         await File.WriteAllTextAsync(Path.Combine(folder, "score.md"), score.Report, ct);
         Console.WriteLine(score.Report);
+        // Said, so that a Windows that comes to fail more often is not hidden by being asked again.
+        if (OperatingSystem.IsWindows()) Console.WriteLine($"HEIC files Windows was asked for a second time, having failed on them: {secondTries.Set}.");
 
         if (Environment.GetEnvironmentVariable(NeedsHeicVariable) is not null)
             // Whatever the reason, as a decoder that is there and fails says nothing of an extension.
@@ -158,7 +161,8 @@ public class LastingCheckTests
         var from = Environment.GetEnvironmentVariable(PhoneReadingsVariable);
         Skip.When(string.IsNullOrEmpty(from), $"What the Android app read is held to the yardstick where {PhoneReadingsVariable} names it (android.yml).");
         var (set, folder) = await SetAsync(ct);
-        var (readings, unread) = PhoneReadings.Of(await File.ReadAllLinesAsync(from!, ct));
+        var lines = await File.ReadAllLinesAsync(from!, ct);
+        var (readings, unread) = PhoneReadings.Of(lines);
 
         // Everything is held to the bars but TIFF, which Android does not read, what an emulator cannot, and what is left to Android's own reading.
         var pictures = Held(set);
@@ -175,6 +179,12 @@ public class LastingCheckTests
 
         // An HDR photo with no codec to take it is said to be one, and never tried by Android, which makes its own of one (issue 185).
         await Assert.That(unread.Where(u => StandInSet.IsHdr(u.Key) && u.Value != HeifReader.HdrIsNotRead).Select(u => $"{u.Key}: {u.Value}")).IsEmpty();
+        // What nothing read waits, for its own reason, and is not taken for a damaged file: all 12 TIFF, HDR photos, and those only cameras save.
+        var notRead = PhoneReadings.NotRead(lines);
+        await Assert.That(pictures.Count(p => p.Format == PictureFormat.Tiff && notRead.GetValueOrDefault(p.File) == WaitingReason.Tiff)).IsEqualTo(12);
+        await Assert.That(pictures.Where(p => notRead.ContainsKey(p.File)).Select(p => (p.File, Why: notRead[p.File], Should: p.Format == PictureFormat.Tiff ? WaitingReason.Tiff : StandInSet.IsHdr(p.File) ? WaitingReason.Hdr : WaitingReason.Camera))
+            .Where(p => p.Why != p.Should).Select(p => $"{p.File}: {p.Why?.ToString() ?? "unreadable"} ({unread[p.File]}), not {p.Should}")).IsEmpty();
+        Console.WriteLine($"Waiting: {string.Join(", ", notRead.Values.GroupBy(w => w).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.Key}"))}.");
 
         // One name for a HEIC and the JPEG made from it. What Android reads of HEIC itself is never compared by its pixels, as it
         // draws the three samples left to it alike, a turned one and a cropped one among them.
@@ -265,6 +275,29 @@ public class LastingCheckTests
 
         Reading Original(string twin) => kept[StandInSet.Originals + twin[(twin.LastIndexOf('/') + 1)..]];
     }
+
+    /// <summary>The system's clock, counting the waits it is asked for.</summary>
+    private sealed class CountingClock : TimeProvider
+    {
+        private int _set;
+
+        /// <summary>How many there were.</summary>
+        public int Set => _set;
+
+        /// <inheritdoc />
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Interlocked.Increment(ref _set);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    /// <summary>The decoder the program has on this system, as it is put together there; Linux has none.</summary>
+    /// <param name="clock">What Windows' waits before a second try by; the system's own when null.</param>
+    internal static IPictureDecoder ThisSystems(TimeProvider? clock = null)
+        => OperatingSystem.IsWindows() ? new WindowsPictureDecoder(new MediaFoundationHevcDecoder(), new WicPictureDecoder(), clock ?? TimeProvider.System)
+            : OperatingSystem.IsMacOS() ? new ImageIOPictureDecoder()
+            : throw new PlatformNotSupportedException("Linux has no picture decoder of its own.");
 
     // Magick.NET's readings of what there is of the set: all of it, but for a picture whoever gave it away has taken down.
     private static List<StandInPicture> Held(StandInSet set)

@@ -1,6 +1,9 @@
 import React from 'react';
-import { usePhone } from '../../lib/phone';
+import { useDevice, usePhone } from '../../lib/phone';
+import { namedWith } from '../../lib/waiting';
+import type { WaitingReason } from '../../types';
 import { VideoStill } from '../VideoStill';
+import { Still } from '../WaitingStill';
 import { AddToFolderIcon, SendIcon, TickIcon, TrashIcon } from './Icons';
 
 /** One picture or video in the grid. */
@@ -11,6 +14,8 @@ export interface GridItem {
   /** Its preview; a video's is a still from it. */
   readonly thumbnail: string;
   readonly isVideo: boolean;
+  /** Why there is no preview of it, where this device cannot read it. */
+  readonly waiting?: WaitingReason | null;
   /** How long a video plays, as shown on it ("0:42"); absent for a picture. */
   readonly duration?: string;
   /** It is on the computer, checked: a small tick at its foot says so. */
@@ -33,6 +38,7 @@ interface GridProps {
  */
 export function PhotoGrid({ items, selecting, selected, part, onTap }: GridProps) {
   const { ios, tablet } = usePhone();
+  const device = useDevice();
   return (
     <ul className={`grid gap-[2px] ${tablet ? `grid-cols-8 ${part ? '' : 'mx-4 overflow-hidden rounded-[14px]'}` : 'grid-cols-3'}`}>
       {items.map(item => {
@@ -41,11 +47,11 @@ export function PhotoGrid({ items, selecting, selected, part, onTap }: GridProps
         const shrunk = on && !ios ? 'left-2 top-2 h-[calc(100%-16px)] w-[calc(100%-16px)] rounded-[14px]' : 'left-0 top-0 h-full w-full';
         return (
           <li key={item.id}>
-            <button type="button" data-pick={item.id} aria-label={item.name} aria-pressed={selecting ? on : undefined} onClick={() => onTap(item.id)}
+            <button type="button" data-pick={item.id} aria-label={namedWith(item.name, item, device)} aria-pressed={selecting ? on : undefined} onClick={() => onTap(item.id)}
               className="relative block aspect-square w-full overflow-hidden bg-fill">
               {item.isVideo
                 ? <VideoStill src={item.thumbnail} className={`absolute transition-all duration-150 ${shrunk}`} />
-                : <img src={item.thumbnail} alt="" loading="lazy" draggable={false} className={`absolute object-cover transition-all duration-150 ${shrunk}`} />}
+                : <Still waiting={item.waiting} src={item.thumbnail} loading="lazy" draggable={false} className={`absolute object-cover transition-all duration-150 ${shrunk}`} />}
               {item.backedUp && (
                 <span role="img" aria-label="On the computer" className="absolute bottom-1.5 left-1.5 grid h-[18px] w-[18px] place-items-center rounded-full bg-black/[.52] text-white"><TickIcon size={11} /></span>
               )}

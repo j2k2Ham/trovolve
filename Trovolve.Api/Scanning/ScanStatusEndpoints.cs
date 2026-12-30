@@ -21,9 +21,9 @@ internal sealed class ScanStatusEndpoints
     public async Task<ApiResponse> GetStatusAsync(ApiRequest req, CancellationToken ct)
     {
         var photos = await _repo.GetAllAsync(ct);
-        // Those that wait are said on their own, whether or not they can be read by now.
-        var waiting = photos.Where(p => p.Waiting is not null).GroupBy(p => p.Waiting!.Value)
-            .Select(g => new WaitingPictures(WaitingNames.Of(g.Key), g.Count(), WaitingNames.Of(_analyzer.Missing))).ToList();
+        // Those that wait are said on their own, a kind at a time and in the kinds' own order, whether or not they can be read by now.
+        var waiting = photos.Where(p => p.Waiting is not null).GroupBy(p => p.Waiting!.Value).OrderBy(g => g.Key)
+            .Select(g => new WaitingPictures(WaitingNames.Of(g.Key), g.Count(), g.Key == WaitingReason.Hevc ? WaitingNames.Of(_analyzer.Missing) : null)).ToList();
         var outOfDate = photos.Where(p => p.Waiting is null && ScanExecutionService.IsOutOfDate(p, _analyzer)).ToList();
         var videos = outOfDate.Count(p => p.IsVideo);
         var snap = _progress.GetLatest();

@@ -11,7 +11,8 @@ import { limitLine } from '../../lib/plan';
 import { readAgainLine } from '../../lib/readAgain';
 import { formatBytes, groupSummary, leaf, matchLabel } from '../../lib/format';
 import { whereIs, type Library } from '../../lib/library';
-import { usePhone } from '../../lib/phone';
+import { useDevice, usePhone } from '../../lib/phone';
+import { namedWith, waitingLine } from '../../lib/waiting';
 import type { DuplicateGroupDto, GroupMemberDto, GroupMode, GroupsPageDto, PhotoDto, ScanStatusDto, SwipeStateDto } from '../../types';
 import type { ToastAction, ToastKind } from '../Toaster';
 import { Chip, ListGroup, ListRow, PhoneButton, PhoneSwitch, StickyFooter } from './Controls';
@@ -24,6 +25,7 @@ import { SwipePanel } from './Swipe';
 import { Badge, Details, Full } from './CompareFiles';
 import { play, PlayButton } from './PlayButton';
 import { VideoStill } from '../VideoStill';
+import { Still } from '../WaitingStill';
 import { Loading } from '../Loading';
 
 type Notify = (message: string, kind: ToastKind, action?: ToastAction) => void;
@@ -67,6 +69,7 @@ interface Props {
  */
 export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swipe, swipeFailed, onRetrySwipe, library, onSwipe, lowStorage, onLowStorage }: Props) {
   const { tablet, words, platform } = usePhone();
+  const device = useDevice();
   const { mode, data, items, group, copy } = cleanUp;
   const [asked, setAsked] = useState<Asked>();
   const [comparing, setComparing] = useState<'original' | 'copy'>();
@@ -138,12 +141,19 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
       {scanAgain}
     </section>
   );
+  // What this device never reads, by kind: nothing can be added to a phone to read it, so there is nothing to press.
+  const waiting = status !== undefined && status.waiting.length > 0 && (
+    <section aria-label="Can't be read here" className="flex flex-col gap-2 rounded-cell bg-cell px-[18px] py-3">
+      {status.waiting.map(kind => <p key={kind.reason} className="text-[15px] leading-[1.4] text-t2">{waitingLine(kind, device).says}</p>)}
+    </section>
+  );
   const home = (
     <>
       <RootHeader title="Clean up" subtitle={found > 0 ? `${formatBytes(found)} can be freed` : 'Daily swipes, duplicates and similar shots'} />
       <div className="flex flex-col gap-4 px-4 pb-4">
         {!report && <Loading says="Looking through your photos and videos…" failed={categories.error} />}
         {toReadAgain}
+        {waiting}
         {report?.storageTotal != null && report.storageFree != null && (
           <Storage found={found} total={report.storageTotal} free={report.storageFree} onOpen={() => cleanUp.open('free')} />
         )}
@@ -173,6 +183,7 @@ export function CleanUpScreen({ cleanUp, root, status, notify, onScanAgain, swip
       <PushedHeader title={KINDS[mode]} subtitle={subtitle} onBack={cleanUp.closeList} />
       <div className="flex flex-col gap-4 px-4 pb-4">
         {toReadAgain}
+        {waiting}
         {mode === 'duplicates' && removable > 0 && (
           <section aria-label="Duplicates to delete" className="flex flex-col gap-1.5 rounded-cell bg-cell p-[18px]">
             <h2 className="text-[26px] font-bold tabular-nums">{duplicates(removable)}</h2>
@@ -341,7 +352,7 @@ function GroupRows({ groups, mode, selected, onOpen }: { readonly groups: readon
 /** A small preview; a video's is its still, under a play mark. */
 function Small({ photo, className }: { readonly photo: PhotoDto; readonly className: string }) {
   if (photo.isVideo) return <VideoStill src={thumbnailUrl(photo.id)} play={5} className={className} />;
-  return <img src={thumbnailUrl(photo.id)} alt="" loading="lazy" className={`bg-fill object-cover ${className}`} />;
+  return <Still waiting={photo.waiting} src={thumbnailUrl(photo.id)} loading="lazy" className={`bg-fill object-cover ${className}`} />;
 }
 
 /** Two pictures of a group, the one that stays in front. */
@@ -420,9 +431,10 @@ interface PictureProps {
 
 /** One of the two pictures side by side: which it is, its format and size, its name and where it is. */
 function Picture({ photo, label, keeper, where, onOpen }: PictureProps) {
+  const device = useDevice();
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <button type="button" aria-label={`See ${photo.fileName} full screen`} onClick={onOpen}
+      <button type="button" aria-label={namedWith(`See ${photo.fileName} full screen`, photo, device)} onClick={onOpen}
         className={`relative w-full overflow-hidden rounded-2xl bg-fill ${photo.isVideo ? 'aspect-[16/11]' : 'aspect-[3/4]'}`}>
         <Full photo={photo} fit="cover" marked />
         {keeper && <span aria-hidden className="absolute inset-0 rounded-2xl shadow-[inset_0_0_0_2.5px_var(--keep)]" />}
@@ -454,6 +466,7 @@ interface CompareProps {
 /** The original or a copy full screen, on black: tapping the picture flips between the two, in the same spot. */
 function Compare({ group, member, index, mode, side, root, busy, onSide, onStep, onDelete, onClose, notify }: CompareProps) {
   const { words } = usePhone();
+  const device = useDevice();
   useBackLayer(true, onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -480,7 +493,7 @@ function Compare({ group, member, index, mode, side, root, busy, onSide, onStep,
         <span className="w-11 shrink-0" />
       </div>
       <div className="relative mx-auto flex min-h-0 w-full max-w-[680px] flex-1 px-4 py-4">
-        <button type="button" aria-label={original ? 'Show the copy' : 'Show the original'} onClick={flip} className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">
+        <button type="button" aria-label={namedWith(original ? 'Show the copy' : 'Show the original', shown, device)} onClick={flip} className="relative h-full w-full overflow-hidden rounded-[14px] bg-[#111]">
           <Full photo={shown} fit="contain" />
           <Badge label={label} className={`left-2.5 top-2.5 ${original ? 'bg-keep text-on-keep' : 'bg-white/[.22] text-white'}`} />
           <Badge label={`${shown.format ?? '?'} · ${formatBytes(shown.fileSizeBytes)}`} className="bottom-2.5 right-2.5 bg-black/55 text-white" />

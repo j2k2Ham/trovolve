@@ -43,7 +43,7 @@ function Picture({ file }: { readonly file: Shown }) {
     return (
       <VideoStill src={organizeImageUrl(file.id)} fit="contain" play={14} className="h-full w-full" />
     );
-  if (file.waiting) return <WaitingStill name={file.name} className="h-full w-full" />;
+  if (file.waiting) return <WaitingStill reason={file.waiting} name={file.name} className="h-full w-full" />;
   return (
     <span className="block h-full w-full bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url("${organizeThumbnailUrl(file.id)}")` }}>
       <img key={file.id} src={organizeImageUrl(file.id)} alt={file.name} className="h-full w-full object-contain" />

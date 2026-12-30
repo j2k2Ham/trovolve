@@ -4,12 +4,14 @@ import { chooseAway, chooseHome, makeTripFolder, renameTrip, thumbnailUrl, useTo
 import { useBackLayer } from '../../lib/backStack';
 import type { DistanceUnit } from '../../lib/distance';
 import { formatDuration } from '../../lib/format';
-import { deviceWord, usePhone } from '../../lib/phone';
+import { useDevice, usePhone } from '../../lib/phone';
+import { namedWith } from '../../lib/waiting';
 import { fileOf, filesOf } from '../../lib/search';
 import { awaySaid, awayStops, dayTitle, folderNote, homeNote, nearestStop, noTrips, townName, tripCount, tripDates, tripLine } from '../../lib/trips';
 import type { OrganizeFileDto, PhotoDto, TownDto, TripDto, TripsDto } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { VideoStill } from '../VideoStill';
+import { Still } from '../WaitingStill';
 import { WorldMap } from '../WorldMap';
 import { ListGroup, ListRow, PhoneButton, Radio, Segmented } from './Controls';
 import { CollectionTile } from './CollectionTile';
@@ -28,7 +30,7 @@ const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 function Cover({ photo }: { readonly photo: PhotoDto }) {
   return photo.isVideo
     ? <VideoStill src={thumbnailUrl(photo.id)} className="absolute inset-0" />
-    : <img src={thumbnailUrl(photo.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />;
+    : <Still waiting={photo.waiting} src={thumbnailUrl(photo.id)} className="absolute inset-0 h-full w-full object-cover" />;
 }
 
 /** How many trips there are, as Library's tile and card say it. */
@@ -49,9 +51,10 @@ export function TripsTile({ trips, onOpen }: { readonly trips: TripsDto | undefi
 /** T1: Trips in a tablet's row of cards, over the latest trip's cover, with how many there are and the latest's name. */
 export function TripsCard({ trips, onOpen }: { readonly trips: TripsDto | undefined; onOpen(): void }) {
   const latest = trips?.trips[0];
+  const device = useDevice();
   const line = latest ? `${tripsSaid(trips)} · ${latest.name} last` : tripsSaid(trips);
   return (
-    <button type="button" onClick={onOpen} aria-label={`Trips, ${line}`} className="relative flex min-h-[150px] min-w-0 flex-1 overflow-hidden rounded-[20px] bg-fill text-left">
+    <button type="button" onClick={onOpen} aria-label={latest ? namedWith(`Trips, ${line}`, latest.cover, device) : `Trips, ${line}`} className="relative flex min-h-[150px] min-w-0 flex-1 overflow-hidden rounded-[20px] bg-fill text-left">
       {latest ? <Cover photo={latest.cover} /> : <span className="absolute right-4 top-4 text-t2"><PlacesIcon /></span>}
       <span className={`relative mt-auto flex w-full flex-col gap-0.5 px-4 pb-3.5 pt-10 ${latest ? 'bg-[linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.72))] text-white' : ''}`}>
         <span className="text-[17px] font-semibold">Trips</span>
@@ -79,7 +82,7 @@ interface Props {
  * Make a folder on the computer. Built on the phone; nothing about where photos were taken leaves it.
  */
 export function TripsScreen({ files, unit, frozen = false, onOpen, notify, onClose }: Props) {
-  const { platform, tablet } = usePhone();
+  const { tablet } = usePhone();
   const trips = useTrips(true);
   const data = trips.data;
   const [view, setView] = useState<'list' | 'map'>('list');
@@ -92,7 +95,7 @@ export function TripsScreen({ files, unit, frozen = false, onOpen, notify, onClo
   useBackLayer(open !== undefined, closeTrip);
   useFolderEnded(data, notify);
   const trip = data?.trips.find(t => t.id === open);
-  const device = deviceWord(platform, tablet);
+  const device = useDevice();
 
   function openPhoto(photo: PhotoDto, all: readonly PhotoDto[]) {
     const file = fileOf(photo, files);
@@ -132,7 +135,7 @@ export function TripsScreen({ files, unit, frozen = false, onOpen, notify, onClo
             {data.trips.map(t => (
               <li key={t.id}>
                 <button type="button" aria-current={t.id === chosen?.id ? 'true' : undefined} onClick={() => { setPicked(t.id); setOpen(undefined); }}
-                  aria-label={`${t.name}, ${tripLine(t)}`} className={`flex w-full items-center gap-3 rounded-[14px] p-2 text-left ${t.id === chosen?.id ? 'bg-sel' : ''}`}>
+                  aria-label={namedWith(`${t.name}, ${tripLine(t)}`, t.cover, device)} className={`flex w-full items-center gap-3 rounded-[14px] p-2 text-left ${t.id === chosen?.id ? 'bg-sel' : ''}`}>
                   <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[12px]"><Cover photo={t.cover} /></span>
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate text-[16px] font-semibold">{t.name}</span>
@@ -185,7 +188,7 @@ export function TripsScreen({ files, unit, frozen = false, onOpen, notify, onClo
                 <ul aria-label="Trips" className="flex flex-col gap-3">
                   {data.trips.map(t => (
                     <li key={t.id}>
-                      <button type="button" onClick={() => setOpen(t.id)} aria-label={`${t.name}, ${tripLine(t)}`} className="relative block aspect-video w-full overflow-hidden rounded-[16px] text-left">
+                      <button type="button" onClick={() => setOpen(t.id)} aria-label={namedWith(`${t.name}, ${tripLine(t)}`, t.cover, device)} className="relative block aspect-video w-full overflow-hidden rounded-[16px] text-left">
                         <Cover photo={t.cover} />
                         <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-[linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.72))] px-3.5 pb-3 pt-10 text-white">
                           <span className="text-[17px] font-semibold">{t.name}</span>
@@ -306,7 +309,7 @@ function TripView({ trip, onBack, onPhoto, onRename }: { readonly trip: TripDto;
         <section key={day.date} aria-label={dayTitle(i, day.date)} className="mt-5">
           <h3 className="px-4 pb-2 text-[15px] font-semibold">{dayTitle(i, day.date)}</h3>
           <PhotoGrid onTap={id => onPhoto(day.photos.find(p => p.id === id)!, detail.data!.days.flatMap(d => d.photos))}
-            items={day.photos.map(p => ({ id: p.id, name: p.fileName, isVideo: p.isVideo, thumbnail: thumbnailUrl(p.id), duration: p.durationSeconds == null ? undefined : formatDuration(p.durationSeconds) }))} />
+            items={day.photos.map(p => ({ id: p.id, name: p.fileName, waiting: p.waiting, isVideo: p.isVideo, thumbnail: thumbnailUrl(p.id), duration: p.durationSeconds == null ? undefined : formatDuration(p.durationSeconds) }))} />
         </section>
       ))}
       </div>

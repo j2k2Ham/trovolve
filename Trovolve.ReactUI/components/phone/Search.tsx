@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { refreshSearch, thumbnailUrl, useSearch } from '../../lib/apiClient';
 import { useBackLayer } from '../../lib/backStack';
-import { deviceWord, usePhone } from '../../lib/phone';
+import { useDevice, usePhone } from '../../lib/phone';
+import { namedWith } from '../../lib/waiting';
 import { fileOf, filesOf, foundLine, PART_LABELS, proLine, SEARCH_TRY, useRecentSearches } from '../../lib/search';
 import type { OrganizeFileDto } from '../../types';
 import type { ToastKind } from '../Toaster';
 import { ListGroup, ListRow } from './Controls';
 import { VideoStill } from '../VideoStill';
+import { Still } from '../WaitingStill';
 import { ArrowBackIcon, ClockIcon, CloseIcon, SearchIcon } from './Icons';
 import { usePlanGate } from './ProSheet';
 import { Loading, PicturesLoading } from '../Loading';
@@ -38,7 +40,8 @@ interface Props {
  * the searches made.
  */
 export function SearchScreen({ files, onOpen, notify, onClose }: Props) {
-  const { platform, ios, tablet } = usePhone();
+  const { ios } = usePhone();
+  const device = useDevice();
   const gate = usePlanGate();
   const [typed, setTyped] = useState('');
   const [asked, setAsked] = useState('');
@@ -59,7 +62,7 @@ export function SearchScreen({ files, onOpen, notify, onClose }: Props) {
     else notify(`Trovolve is still reading ${photo.fileName}. Try again in a moment.`, 'info');
   }
 
-  const note = <p className="px-8 text-center text-[13.5px] leading-[1.4] text-t2">Search runs on this {deviceWord(platform, tablet)}. Your photos and searches are not uploaded.</p>;
+  const note = <p className="px-8 text-center text-[13.5px] leading-[1.4] text-t2">Search runs on this {device}. Your photos and searches are not uploaded.</p>;
   const list = (header: string, queries: readonly string[], icon: React.ReactNode) => queries.length > 0 && (
     <ListGroup header={header}>
       {queries.map(q => <ListRow key={q} onClick={() => run(q)}><span className="flex items-center gap-3"><span className="text-t2">{icon}</span>{q}</span></ListRow>)}
@@ -111,10 +114,10 @@ export function SearchScreen({ files, onOpen, notify, onClose }: Props) {
             <ul aria-label="Matches" className="grid grid-cols-4 gap-[2px]">
               {found.data.photos.map(photo => (
                 <li key={photo.id}>
-                  <button type="button" aria-label={photo.fileName} onClick={() => open(photo)} className="relative block aspect-square w-full overflow-hidden bg-fill">
+                  <button type="button" aria-label={namedWith(photo.fileName, photo, device)} onClick={() => open(photo)} className="relative block aspect-square w-full overflow-hidden bg-fill">
                     {photo.isVideo
                       ? <VideoStill src={thumbnailUrl(photo.id)} className="absolute inset-0" />
-                      : <img src={thumbnailUrl(photo.id)} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                      : <Still waiting={photo.waiting} src={thumbnailUrl(photo.id)} loading="lazy" className="h-full w-full object-cover" />}
                   </button>
                 </li>
               ))}

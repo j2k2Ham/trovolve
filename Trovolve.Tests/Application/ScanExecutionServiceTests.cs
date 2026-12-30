@@ -462,6 +462,64 @@ public sealed class ScanExecutionServiceTests : IDisposable
         _log.Verify(l => l.Log("ready", "Warn", It.IsAny<string>()), Times.Never);
     }
 
+    [Test]
+    public async Task Pictures_Nothing_On_The_Phone_Reads_Wait_For_Good_Each_Kind_Said_On_A_Line_Of_Its_Own(CancellationToken ct)
+    {
+        Write("scan.tif", FakeAnalyzer.ForGood(WaitingReason.Tiff) + "one");
+        Write("DSC1.HIF", FakeAnalyzer.ForGood(WaitingReason.Camera) + "one");
+        Write("DSC2.HIF", FakeAnalyzer.ForGood(WaitingReason.Camera) + "two");
+        Write("DSC3.HIF", FakeAnalyzer.ForGood(WaitingReason.Hdr) + "one");
+        Write("a.jpg", "picture a");
+        await Assert.That(await ScanAsync(ct)).IsEqualTo(new ScanSummary(Total: 5, Analyzed: 1, Unchanged: 0, Unreadable: 0, Pruned: 0, Waiting: 4));
+
+        var photos = (await _repo.GetAllAsync(ct)).ToDictionary(p => p.FileName);
+        await Assert.That((photos["scan.tif"].Waiting, photos["scan.tif"].Format, photos["scan.tif"].IsHdr)).IsEqualTo(((WaitingReason?)WaitingReason.Tiff, "TIFF", false));
+        await Assert.That((photos["DSC1.HIF"].Waiting, photos["DSC1.HIF"].Format, photos["DSC1.HIF"].IsHdr)).IsEqualTo(((WaitingReason?)WaitingReason.Camera, "HEIC", false));
+        await Assert.That((photos["DSC3.HIF"].Waiting, photos["DSC3.HIF"].Format, photos["DSC3.HIF"].IsHdr)).IsEqualTo(((WaitingReason?)WaitingReason.Hdr, "HEIC", true));
+
+        var said = _log.Invocations.Where(i => i.Arguments[1] is "Warn").Select(i => (string)i.Arguments[2]!);
+        string[] lines =
+        [
+            "2 photos from a camera can't be read on this device. Exact copies of them are still found.",
+            "1 HDR photo can't be read on this device. Exact copies of it are still found.",
+            "1 TIFF picture can't be read on this device. Exact copies of it are still found.",
+        ];
+        await Assert.That(said).IsEquivalentTo(lines, CollectionOrdering.Matching);
+
+        // No scan takes them up again until their files change, but each says they are there; nor does Read them now.
+        await Assert.That(await ScanAsync(ct, instance: "again")).IsEqualTo(new ScanSummary(Total: 5, Analyzed: 0, Unchanged: 5, Unreadable: 0, Pruned: 0, Waiting: 4));
+        foreach (var line in lines) _log.Verify(l => l.Log("again", "Warn", line), Times.Once);
+        await _service.ReadWaitingAsync("read", ct);
+        await Assert.That(_analyzer.Calls).IsEqualTo(5);
+        _log.Verify(l => l.Log("read", "Info", "Finished: 0 read, 0 still waiting, 0 unreadable, 0 passed over"), Times.Once);
+    }
+
+    [Test]
+    public async Task A_Picture_That_Waits_For_Good_Is_Tried_Again_Once_The_App_Reads_In_Another_Way(CancellationToken ct)
+    {
+        Write("DSC1.HIF", FakeAnalyzer.ForGood(WaitingReason.Hdr) + "one");
+        Write("DSC2.HIF", FakeAnalyzer.ForGood(WaitingReason.Camera) + "two");
+        await ScanAsync(ct);
+        var kept = (await _repo.GetAllAsync(ct)).Single(p => p.FileName == "DSC1.HIF");
+        kept.IsKept = true;
+        await _repo.AddOrUpdateAsync(kept, ct);
+
+        // An update that reads HDR photos, and has a new name for one of its ways.
+        _analyzer.Names.Add("Another");
+        _analyzer.Reads = WaitingReason.Hdr;
+        await Assert.That(await ScanAsync(ct, instance: "updated")).IsEqualTo(new ScanSummary(Total: 2, Analyzed: 1, Unchanged: 0, Unreadable: 0, Pruned: 0, Waiting: 1));
+        var read = (await _repo.GetAllAsync(ct)).Single(p => p.FileName == "DSC1.HIF");
+        await Assert.That((read.Id, read.IsKept, read.Waiting, read.TriedBy, read.ReadBy)).IsEqualTo((kept.Id, true, (WaitingReason?)null, (string?)null, (string?)"Stand-in"));
+
+        // The one refused again is left alone from then on. One on record from before the ways were noted is tried once more.
+        await Assert.That((await ScanAsync(ct, instance: "after")).Unchanged).IsEqualTo(2);
+        var before = (await _repo.GetAllAsync(ct)).Single(p => p.FileName == "DSC2.HIF");
+        before.TriedBy = null;
+        await _repo.AddOrUpdateAsync(before, ct);
+        await Assert.That(await ScanAsync(ct, instance: "noted")).IsEqualTo(new ScanSummary(Total: 2, Analyzed: 0, Unchanged: 1, Unreadable: 0, Pruned: 0, Waiting: 1));
+        await Assert.That(_analyzer.Calls).IsEqualTo(5);
+    }
+
     // Photos scanned while nothing could read them, by name, now that it can be: the first in the base folder, the rest in a second.
     private async Task<Dictionary<string, Photo>> WaitedForAsync(CancellationToken ct, params string[] names)
     {
@@ -931,6 +989,10 @@ public sealed class ScanExecutionServiceTests : IDisposable
         public const string Heic = "heic ";
         /// <inheritdoc />
         public SystemPart? Missing { get; set; }
+        /// <summary>What a picture starts with that nothing here reads, for this reason.</summary>
+        public static string ForGood(WaitingReason reason) => $"never {reason} ";
+        /// <summary>The kind of picture nothing read before that is read now; null for none.</summary>
+        public WaitingReason? Reads { get; set; }
         /// <summary>What an HDR photo starts with.</summary>
         public const string Hdr = "hdr ";
         /// <summary>What a file read by the decoder's fallback starts with.</summary>
@@ -952,6 +1014,8 @@ public sealed class ScanExecutionServiceTests : IDisposable
             if (Meanwhile is not null) await Meanwhile(content);
             ct.ThrowIfCancellationRequested();
             if (content.StartsWith(Heic) && Missing is { } missing) throw new WaitingPictureException(missing);
+            foreach (var reason in Enum.GetValues<WaitingReason>())
+                if (reason != Reads && content.StartsWith(ForGood(reason))) throw new WaitingPictureException(reason, new UnreadableImageException("not read here")) { IsHdr = reason == WaitingReason.Hdr };
             // Those it never decodes are not counted, as they may come first: each system lists a folder in its own order.
             if (content == Undecodable || Interlocked.Increment(ref _decodable) <= FailsFirst) throw new UnreadableImageException("no decode delegate");
             return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0], Sharpness: 250.5, Labels, IsHdr: content.StartsWith(Hdr));
@@ -961,6 +1025,9 @@ public sealed class ScanExecutionServiceTests : IDisposable
         /// <summary>A hash of some content: different content gives an unrelated hash, as different pictures do.</summary>
         public static ulong HashOf(string content)
             => BitConverter.ToUInt64(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content)));
+
+        /// <inheritdoc />
+        public Task<byte[]> PreviewAsync(Stream imageStream, CancellationToken ct) => throw new NotSupportedException();
 
         /// <inheritdoc />
         public Task<byte[]> RenderJpegAsync(Stream imageStream, int maxEdge, CancellationToken ct) => throw new NotSupportedException();
