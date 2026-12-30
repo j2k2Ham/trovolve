@@ -48,39 +48,112 @@ public class CodecHevcDecoderTests
         await Assert.That(run.Largest).IsEqualTo(10);
     }
 
-    [Test]
-    public async Task The_Phones_Software_Codec_Is_Found_By_What_It_Says_Of_Itself_And_The_Makers_Used_Only_Without_One(CancellationToken ct)
-    {
-        HevcCodec alias = new("c2.android.hevc.decoder", IsSoftwareOnly: true, IsAlias: true), makersAlias = new("OMX.maker", IsSoftwareOnly: false, IsAlias: true);
-        await Assert.That(await Chosen([StandInCodecs.Hardware, alias, StandInCodecs.Software])).IsEqualTo("software");
-        await Assert.That(await Chosen([alias, makersAlias, StandInCodecs.Hardware])).IsEqualTo("hardware");
+    private static readonly HevcSamples TenBits = new(ChromaSampling.TwoByTwo, 10);
 
-        async Task<string> Chosen(IReadOnlyList<HevcCodec> listed)
-        {
-            var codecs = new StandInCodecs(_clock) { Listed = listed };
-            var decoder = new CodecHevcDecoder(codecs, _clock);
-            await Assert.That(decoder.Takes(HevcSamples.Usual)).IsTrue();
-            _ = decoder.Decode(Tiles(1), ct).ToList();
-            return codecs.Runs.Single().Codec.Name;
-        }
+    // The name of the codec a picture of a kind and size goes to on a phone with these; null where it is offered to none.
+    private async Task<string?> Chosen(IReadOnlyList<HevcCodec> listed, HevcSamples samples, int width, int height, CancellationToken ct)
+    {
+        var codecs = new StandInCodecs(_clock) { Listed = listed };
+        var decoder = new CodecHevcDecoder(codecs, _clock);
+        // Asked of a small one first, as a scan meets photos of every size: the choice is each photo's own.
+        _ = decoder.Decode(Tiles(1), ct).ToList();
+        codecs.Runs.Clear();
+        if (!decoder.Takes(samples, width, height)) return null;
+        // Which it is is known once it has started, so no photo of that size is made up here.
+        codecs.Answers = _ => throw new FailedDecoderException("Started.");
+        await Assert.That(() => decoder.Decode([new HevcImage([1], [2], width, height, samples)], ct).ToList()).ThrowsExactly<FailedDecoderException>().WithMessage("Started.");
+        return codecs.Runs.Single().Codec.Name;
+    }
+
+    /// <summary>The HEVC decoders of a phone, by what it said of them (issue 161), but for those for protected films, which an app is not told of.</summary>
+    /// <param name="Name">The phone.</param>
+    /// <param name="Codecs">Its decoders, in its own order.</param>
+    /// <param name="TenBit">The one its ten-bit photos go to; null for none.</param>
+    /// <param name="Wide">The one its eight-bit photos of 5,712 pixels in one piece go to.</param>
+    public sealed record Phone(string Name, HevcCodec[] Codecs, string? TenBit, string Wide)
+    {
+        /// <inheritdoc />
+        public override string ToString() => Name;
+    }
+
+    /// <summary>The phones measured, and GitHub's emulators.</summary>
+    public static IEnumerable<Func<Phone>> Phones()
+    {
+        const string android = "c2.android.hevc.decoder";
+        yield return () => new("Galaxy S24, Qualcomm",
+            [Maker("c2.qti.hevc.decoder", 8192), Maker("OMX.qcom.video.decoder.hevc", 8192, isAlias: true), Maker("c2.qti.hevc.decoder.low_latency", 8192), .. Androids(4096, 4096)], "c2.qti.hevc.decoder", "c2.qti.hevc.decoder");
+        yield return () => new("Galaxy A35, Exynos", [Maker("c2.exynos.hevc.decoder", 8192), .. Androids(4096, 4096)], "c2.exynos.hevc.decoder", "c2.exynos.hevc.decoder");
+        yield return () => new("Pixel 8a, Tensor", [Maker("c2.exynos.hevc.decoder", 7680), .. Androids(4096, 4096)], "c2.exynos.hevc.decoder", "c2.exynos.hevc.decoder");
+        // Eight bits alone, and nothing wide: Android's own is given what it does not list either, and decodes it all the same.
+        yield return () => new("Galaxy A16, MediaTek Helio G99",
+            [Maker("c2.mtk.hevc.decoder", 2560, tenBits: false), Maker("OMX.MTK.VIDEO.DECODER.HEVC", 2560, tenBits: false, isAlias: true), .. Androids(1920, 1088)], null, android);
+        yield return () => new("Android 14 emulator", [.. Androids(4096, 4096), Maker("c2.goldfish.hevc.decoder", 4096, tenBits: false)], null, android);
+        yield return () => new("Android 11 emulator", [new("OMX.google.hevc.decoder", IsAlias: false) { IsSoftwareOnly = true, Lists = StandInCodecs.UpTo(2048, 2048) }], null, "OMX.google.hevc.decoder");
+
+        static HevcCodec Maker(string name, int largest, bool tenBits = true, bool isAlias = false) => new(name, isAlias) { IsHardware = true, TakesTenBits = tenBits, Lists = StandInCodecs.UpTo(largest, largest) };
+
+        static HevcCodec[] Androids(int widest, int highest)
+            => [new(android, IsAlias: false) { IsSoftwareOnly = true, Lists = StandInCodecs.UpTo(widest, highest) }, new("OMX.google.hevc.decoder", IsAlias: true) { IsSoftwareOnly = true, Lists = StandInCodecs.UpTo(widest, highest) }];
     }
 
     [Test]
-    public async Task Only_An_Iphones_Kind_Of_Numbers_Is_Ever_Offered()
+    [MethodDataSource(nameof(Phones))]
+    public async Task Each_Photo_Goes_To_The_Codec_That_Reads_It_As_Every_Phone_Does(Phone phone, CancellationToken ct)
     {
-        foreach (var chroma in Enum.GetValues<ChromaSampling>())
+        // An iPhone's tiles, always Android's own, so that every phone reads them alike.
+        var own = phone.Codecs.First(c => c is { IsSoftwareOnly: true, IsAlias: false }).Name;
+        await Assert.That(await Chosen(phone.Codecs, HevcSamples.Usual, 512, 512, ct)).IsEqualTo(own);
+        await Assert.That(await Chosen(phone.Codecs, HevcSamples.Usual, 5712, 4284, ct)).IsEqualTo(phone.Wide);
+        // Ten bits in tiles, and in one piece as cameras save them.
+        await Assert.That(await Chosen(phone.Codecs, TenBits, 512, 512, ct)).IsEqualTo(phone.TenBit);
+        await Assert.That(await Chosen(phone.Codecs, TenBits, 5712, 4284, ct)).IsEqualTo(phone.TenBit);
+        // Wider than any lists: a phone has no way to read it in ten bits, and Android's own is tried in eight.
+        await Assert.That(await Chosen(phone.Codecs, TenBits, 9000, 6000, ct)).IsNull();
+        await Assert.That(await Chosen(phone.Codecs, HevcSamples.Usual, 9000, 6000, ct)).IsEqualTo(own);
+        // No phone's codec reads finer colours, and some stall on them.
+        foreach (var chroma in new[] { ChromaSampling.TwoAcross, ChromaSampling.EachPixel })
             foreach (var bits in new[] { 8, 10 })
-                await Assert.That(_decoder.Takes(new(chroma, bits))).IsEqualTo((chroma, bits) == (ChromaSampling.TwoByTwo, 8));
+                await Assert.That(await Chosen(phone.Codecs, new(chroma, bits), 512, 512, ct)).IsNull();
+    }
+
+    [Test]
+    public async Task A_Codec_Is_Chosen_By_What_It_Says_Of_Itself_And_Not_By_Its_Name_Or_Place(CancellationToken ct)
+    {
+        HevcCodec alias = new("c2.android.hevc.decoder", IsAlias: true) { IsSoftwareOnly = true, TakesTenBits = true, Lists = StandInCodecs.UpTo(9000, 9000) },
+            makersAlias = new("OMX.maker", IsAlias: true) { IsHardware = true, TakesTenBits = true, Lists = StandInCodecs.UpTo(9000, 9000) },
+            // A maker's that works in software, in part: its ten bits were never measured.
+            makersSoftware = new("maker's software", IsAlias: false) { TakesTenBits = true, Lists = StandInCodecs.UpTo(9000, 9000) };
+        HevcCodec wide = StandInCodecs.Hardware with { Name = "wide", Lists = StandInCodecs.UpTo(8192, 4096) }, high = StandInCodecs.Hardware with { Name = "high", Lists = StandInCodecs.UpTo(4096, 8192) };
+
+        await Assert.That(await Chosen([StandInCodecs.Hardware, alias, StandInCodecs.Software], HevcSamples.Usual, 512, 512, ct)).IsEqualTo("software");
+        await Assert.That(await Chosen([alias, makersAlias, StandInCodecs.Hardware], HevcSamples.Usual, 512, 512, ct)).IsEqualTo("hardware");
+        // With no software one, any there is, even for a photo larger than it lists.
+        await Assert.That(await Chosen([alias, StandInCodecs.Hardware], HevcSamples.Usual, 8000, 6000, ct)).IsEqualTo("hardware");
+        await Assert.That(await Chosen([alias, makersSoftware], HevcSamples.Usual, 512, 512, ct)).IsEqualTo("maker's software");
+        // Both ways count, and only hardware takes the software one's place.
+        await Assert.That(await Chosen([StandInCodecs.Software, makersSoftware, wide, high], HevcSamples.Usual, 6000, 3000, ct)).IsEqualTo("wide");
+        await Assert.That(await Chosen([StandInCodecs.Software, makersSoftware, wide, high], HevcSamples.Usual, 3000, 6000, ct)).IsEqualTo("high");
+        await Assert.That(await Chosen([StandInCodecs.Software, makersSoftware, wide, high], HevcSamples.Usual, 6000, 6000, ct)).IsEqualTo("software");
+        // As a maker's may: 8,192 either way, and not both ways at once.
+        var either = StandInCodecs.Hardware with { TakesTenBits = true, Lists = (width, height) => Math.Max(width, height) <= 8192 && Math.Min(width, height) <= 4320 };
+        await Assert.That(await Chosen([StandInCodecs.Software, either], HevcSamples.Usual, 5712, 4284, ct)).IsEqualTo("hardware");
+        await Assert.That(await Chosen([StandInCodecs.Software, either], HevcSamples.Usual, 8192, 6144, ct)).IsEqualTo("software");
+        await Assert.That(await Chosen([StandInCodecs.Software, either], TenBits, 8192, 6144, ct)).IsNull();
+        // Ten bits only to hardware that lists them, never to another name for it.
+        await Assert.That(await Chosen([alias, makersAlias, makersSoftware, StandInCodecs.Hardware, StandInCodecs.Software], TenBits, 512, 512, ct)).IsNull();
+        await Assert.That(await Chosen([makersAlias, wide with { TakesTenBits = true }, high with { TakesTenBits = true }], TenBits, 3000, 6000, ct)).IsEqualTo("high");
     }
 
     [Test]
     public async Task A_Phone_That_Lists_No_Codec_Yet_Has_Failed_And_Is_Asked_Again_The_Next_Time(CancellationToken ct)
     {
-        _codecs.Listed = [new("alias", IsSoftwareOnly: true, IsAlias: true)];
-        await Assert.That(_decoder.Takes(HevcSamples.Usual)).IsTrue();
+        // Every Android has one, so a photo is not given up for one not listed yet; one of a kind no phone reads is.
+        _codecs.Listed = [new("alias", IsAlias: true) { IsSoftwareOnly = true }];
+        await Assert.That((_decoder.Takes(HevcSamples.Usual, 512, 512), _decoder.Takes(TenBits, 512, 512), _decoder.Takes(new(ChromaSampling.TwoAcross, 10), 512, 512))).IsEqualTo((true, true, false));
         await Assert.That(() => _decoder.Decode(Tiles(1), ct).ToList()).ThrowsExactly<FailedDecoderException>();
         _codecs.Listed = [StandInCodecs.Software];
         await Assert.That(_decoder.Decode(Tiles(1), ct).Count()).IsEqualTo(1);
+        await Assert.That(_decoder.Takes(TenBits, 512, 512)).IsFalse();
     }
 
     [Test]

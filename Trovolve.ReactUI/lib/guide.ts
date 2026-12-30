@@ -1557,9 +1557,16 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Some photos from a camera cannot be read',
         only: ANDROID,
         text: [
-          'Many cameras, and a few phones, can save photos with finer colours (**10-bit**) or in **HDR** (**PQ** or **HLG**). Trovolve does not read HDR photos on your phone yet, and most phones cannot read the 10-bit ones either. Trovolve on a computer reads them.',
+          'Many cameras, and a few phones, can save photos with finer colours (**10-bit**) or in **HDR** (**PQ** or **HLG**). Trovolve reads them where your phone’s own video decoder can, and some phones’ cannot. No phone we have tried reads the finest kinds (**4:2:2** and **4:4:4**), which many cameras save. Trovolve on a computer reads them.',
           'After a scan Clean up says at its top how many there are of each kind: “12 photos from a camera can’t be read on this phone. Exact copies of them are still found.”, and the same of HDR photos. Library, Clean up, Organize, Search and the viewer say so where the picture would be.',
           'Such a photo stays where it is. Only an exact copy of it is found as its duplicate, in **Delete all duplicates** too. It is never among similar shots, blurry shots or bursts, as nobody can say what it shows. You can still share it, send it, move it and delete it.',
+        ],
+      },
+      {
+        heading: 'An HDR photo from a camera looks different here',
+        only: ANDROID,
+        text: [
+          'Where your phone can read a photo a camera saved in **PQ** or **HLG**, Trovolve shows and compares it with its light brought down to an ordinary screen’s, so it may look a little different from the JPEG the camera saved beside it. The two are then usually found as **similar shots**, for you to choose between. Where they match as copies and are the same size, the HDR photo is kept. The file itself is never changed.',
         ],
       },
       {

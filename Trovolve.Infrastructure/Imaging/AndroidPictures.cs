@@ -17,8 +17,9 @@ public sealed class AndroidPictures(IHevcDecoder hevc, IPictureDecoder others) :
 {
     private readonly HeifReader _heic = new(hevc);
 
-    // Not a name used while Android read their HEIC, or converted their colours: those are read again.
-    private const string Main = "Android, Trovolve's HEIC and colours", AndroidHeif = "Android, its own HEIF";
+    // Not a name used while Android read their HEIC, or converted their colours: those are read again. Nor the second while
+    // photos in ten bits and very wide ones were left to Android that a maker's codec can read ("Android, its own HEIF").
+    private const string Main = "Android, Trovolve's HEIC and colours", AndroidHeif = "Android's own HEIF";
 
     /// <inheritdoc />
     public IReadOnlyList<string> Names { get; } = [Main, AndroidHeif];

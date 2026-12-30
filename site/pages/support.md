@@ -94,7 +94,7 @@ A Windows edition with N in its name needs its Media Feature Pack first, from Wi
 
 ### Does {{name}} read the HEIF photos (.HIF) my camera saves?
 
-Yes: a scan takes in files ending in .hif beside .heic and .heif. On Windows they need HEVC Video Extensions, as an iPhone's photos do. An HDR photo, one a camera saved in PQ or HLG, is shown and compared with its light brought down to what an ordinary screen shows; the file itself is not changed. On an Android phone {{name}} does not read HDR photos yet, and most phones cannot read a camera's 10-bit ones either.
+Yes: a scan takes in files ending in .hif beside .heic and .heif. On Windows they need HEVC Video Extensions, as an iPhone's photos do. An HDR photo, one a camera saved in PQ or HLG, is shown and compared with its light brought down to what an ordinary screen shows; the file itself is not changed. On an Android phone {{name}} reads 10-bit and HDR photos where the phone's own video decoder can. Some phones' cannot, and none we have tried reads the finest colours many cameras save (4:2:2 and 4:4:4), so those photos wait, as below.
 
 ### Why does {{name}} say that photos can't be read on my phone?
 

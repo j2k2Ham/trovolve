@@ -26,6 +26,8 @@ internal sealed class PhotoDocument
     public string? ReadBy { get; set; }
     /// <summary>Why the picture waits, by its number; null for one that does not.</summary>
     public int? Waiting { get; set; }
+    /// <summary>The names of the ways of reading pictures that refused one that waits.</summary>
+    public string? TriedBy { get; set; }
     /// <summary>The folder the scan was started on.</summary>
     public string? ScanRoot { get; set; }
     /// <summary>The hash of the file's bytes.</summary>
@@ -85,6 +87,7 @@ internal sealed class PhotoDocument
         AnalysisVersion = p.AnalysisVersion,
         ReadBy = p.ReadBy,
         Waiting = (int?)p.Waiting,
+        TriedBy = p.TriedBy,
         ScanRoot = p.ScanRoot,
         ContentHash = p.ContentHash,
         PerceptualHash = p.PerceptualHash,
@@ -123,6 +126,7 @@ internal sealed class PhotoDocument
             AnalysisVersion = AnalysisVersion,
             ReadBy = ReadBy,
             Waiting = (WaitingReason?)Waiting,
+            TriedBy = TriedBy,
             ScanRoot = ScanRoot,
             ContentHash = ContentHash,
             PerceptualHash = PerceptualHash,
