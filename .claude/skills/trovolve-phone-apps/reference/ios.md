@@ -44,4 +44,4 @@
   - Launches the app with `TROVOLVE_SELF_CHECK=1` and waits for `self-check.json` to say `"finished":true`.
   - Fails when the widget extension crashed (`TrovolveWidgets-*.ips`), and says how many times it started: being registered with iOS is not enough.
   - Runs the account's stand-in servers (`node e2e/accounts-server.mjs`) beside the simulator, which shares the Mac's network.
-  - Its TestFlight job is skipped until the Apple account's secrets are set.
+  - Its first job, `macs`, runs on Linux and says which of the others need a Mac: the simulator's is skipped where it has passed on the same code, notes apart (`tools/code.mjs`), and TestFlight's until the Apple account's secrets are set. Start the workflow by hand to run the simulator's all the same.

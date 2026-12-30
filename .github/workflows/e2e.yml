@@ -7,6 +7,12 @@ on:
     branches: [ master, main ]
   workflow_dispatch:
 
+# A newer push to a pull request stops the runs of the older one. Any other run, one on main among them, is a group of
+# its own and never stopped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 # The token may read the repository and nothing more: no step writes to GitHub.
 permissions:
   contents: read

@@ -621,6 +621,16 @@ node --test --experimental-test-coverage --test-coverage-include="tools/*.mjs" -
 
 The tests of `tools/notices.mjs` also check that the notices in `notices/` are up to date, so they need a restore (`dotnet restore Trovolve.sln`) and the page's packages (`npm ci` in `Trovolve.ReactUI`) first.
 
+### The checks on GitHub's Macs
+
+A Mac's minutes are the dearest of GitHub's, so the Mac jobs of `ci.yml` and `iphone.yml` do not run again on code they have passed on. A first job, on Linux, names the code by a fingerprint of every committed file but the notes (`node tools/code.mjs`, which lists them: `STEPS.md`, `CLAUDE.md`, this file, `GLOSSARY.md`, `docs/` and `.claude/`), and looks in GitHub's cache for the mark each Mac job leaves when it passes.
+
+- A pull request is checked as merging it would leave `main`, so when `main` has moved on in more than notes, the Mac jobs run again.
+- `main` does not see a pull request's marks: the Mac jobs run there after a merge, unless only notes changed since they last passed on `main`.
+- Where it cannot be told, as when GitHub has cleared the mark from its cache, they run. Started by hand, they always run.
+
+A newer push to a pull request stops the checks still running on the older one. Those on `main` are never stopped.
+
 ### End to end (Playwright)
 
 `e2e/` drives Trovolve as one program, its page in Chrome at a computer's size and in WebKit at a phone's, on photos each test makes for itself in a folder of its own: scanning, Clean up, Organize, Delete permanently, the menu, Help, About, sending between a phone and a computer, and an accessibility check of every screen in both themes. Each test starts its own program on its own data, so they run side by side.
@@ -818,7 +828,7 @@ No longer offered by the page since Backup replaced it (Jamie, 2026-11-13); the 
 
 ### Building it
 
-The app builds only where Apple's tools are. The `iPhone app` workflow (`.github/workflows/iphone.yml`) builds it on GitHub's Macs on every push: first the page, with `NEXT_PUBLIC_API_BASE=/api`, then the app for the simulator. It then starts a simulator, puts a photo, a copy of it and a JPEG of it in the simulator's library, and starts the app with `TROVOLVE_SELF_CHECK=1`. The app then makes the page's own requests from inside its web view: the library offered, a scan started and finished, the copies found, a preview and a whole picture shown, Organize's listing, two 48-megapixel photos read, a removal refused. Each step is reported as a note on the run. Started again with `TROVOLVE_STAND_IN_PICTURES` naming a folder, the app reads the public stand-in set there (`StandInCheck`), and the tests hold what it measured to Magick.NET's readings, as `ci.yml` does each computer's decoder (docs/adr/0003). On a Mac with Xcode the same build is:
+The app builds only where Apple's tools are. The `iPhone app` workflow (`.github/workflows/iphone.yml`) builds it on GitHub's Macs, on every push that changes more than notes ([The checks on GitHub's Macs](#the-checks-on-githubs-macs)): first the page, with `NEXT_PUBLIC_API_BASE=/api`, then the app for the simulator. It then starts a simulator, puts a photo, a copy of it and a JPEG of it in the simulator's library, and starts the app with `TROVOLVE_SELF_CHECK=1`. The app then makes the page's own requests from inside its web view: the library offered, a scan started and finished, the copies found, a preview and a whole picture shown, Organize's listing, two 48-megapixel photos read, a removal refused. Each step is reported as a note on the run. Started again with `TROVOLVE_STAND_IN_PICTURES` naming a folder, the app reads the public stand-in set there (`StandInCheck`), and the tests hold what it measured to Magick.NET's readings, as `ci.yml` does each computer's decoder (docs/adr/0003). On a Mac with Xcode the same build is:
 
 ```bash
 cd Trovolve.ReactUI && npm ci && NEXT_PUBLIC_API_BASE=/api npm run build && cd ..
@@ -830,7 +840,7 @@ The iPhone app is still built with the .NET 10 SDK and its iOS workload (`net10.
 
 ### Putting it on an iPhone or iPad
 
-The workflow's second job signs the app and sends it to TestFlight, once these are in the repository's secrets (Settings > Secrets and variables > Actions). Until then it is skipped.
+The workflow's last job signs the app and sends it to TestFlight, once these are in the repository's secrets (Settings > Secrets and variables > Actions). Until then it is skipped, and takes no Mac.
 
 | Secret | What it is |
 |---|---|
