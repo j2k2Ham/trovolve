@@ -22,19 +22,23 @@ public class ScanExecutionService : IScanExecutionService
     /// <summary>
     /// Whether a record is out of date, so that the next scan reads its file again: an earlier version of the scan wrote it,
     /// its picture was read in a way <paramref name="analyzer"/> no longer reads by, as when the library is now on another chip,
-    /// or it waited for a part of the system that is there now. One that waits for good is read again only once its file changes.
+    /// or it waited for a part of the system that is there now. One that waits for good is tried again only once its file changes,
+    /// or the app has other ways of reading pictures than those that refused it, as after an update that reads more.
     /// </summary>
     /// <param name="record">What a scan recorded.</param>
     /// <param name="analyzer">What reads pictures here now.</param>
     public static bool IsOutOfDate(Photo record, IImageAnalyzer analyzer)
         => record.AnalysisVersion != AnalysisVersion || (record.ReadBy is { } name && !analyzer.DecoderNames.Contains(name))
-            || (record.Waiting == WaitingReason.Hevc && analyzer.Missing is null);
+            || (record.Waiting is { } why && (why == WaitingReason.Hevc ? analyzer.Missing is null : record.TriedBy != Ways(analyzer)));
 
     /// <summary>
     /// How pictures are read here now, "6 Windows": the version of the scan's measures and the decoder's names. It changes
     /// whenever records go out of date, so that the page says so once for each change.
     /// </summary>
-    public static string ReadsAs(IImageAnalyzer analyzer) => $"{AnalysisVersion} {string.Join(", ", analyzer.DecoderNames)}";
+    public static string ReadsAs(IImageAnalyzer analyzer) => $"{AnalysisVersion} {Ways(analyzer)}";
+
+    // Every way there is of reading pictures here, by name.
+    private static string Ways(IImageAnalyzer analyzer) => string.Join(", ", analyzer.DecoderNames);
 
     private readonly IPhotoRepository _repo;
     private readonly IImageHashingService _hash;
@@ -336,6 +340,7 @@ public class ScanExecutionService : IScanExecutionService
         catch (WaitingPictureException ex)
         {
             photo.Waiting = ex.Reason;
+            photo.TriedBy = Ways(_analyzer);
             photo.IsHdr = ex.IsHdr;
             photo.Format = (ex.Reason == WaitingReason.Tiff ? nameof(PictureFormat.Tiff) : nameof(PictureFormat.Heic)).ToUpperInvariant();
             run.Waits(ex.Reason);

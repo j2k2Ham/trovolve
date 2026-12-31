@@ -26,6 +26,11 @@ public class Photo
     /// <summary>Why the picture waits, where this device could not read it though it is whole (<see cref="WaitingPictureException"/>); null for every other.</summary>
     public WaitingReason? Waiting { get; set; }
     /// <summary>
+    /// The names of every way there was of reading pictures (<see cref="IPictureDecoder.Names"/>) when this one, which waits,
+    /// was refused by them all: once there are others it is worth trying again. Null for a picture that does not wait.
+    /// </summary>
+    public string? TriedBy { get; set; }
+    /// <summary>
     /// Why the picture cannot be shown wherever the system lacks what reads it: it waits, or it was read while the system
     /// could, by an earlier version or before the extension went, and has not been scanned since. Null for every other,
     /// a damaged one among them.
@@ -127,6 +132,7 @@ public class Photo
             AnalysisVersion = AnalysisVersion,
             ReadBy = ReadBy,
             Waiting = Waiting,
+            TriedBy = TriedBy,
             ScanRoot = ScanRoot,
             ContentHash = ContentHash,
             PerceptualHash = PerceptualHash,

@@ -494,6 +494,32 @@ public sealed class ScanExecutionServiceTests : IDisposable
         _log.Verify(l => l.Log("read", "Info", "Finished: 0 read, 0 still waiting, 0 unreadable, 0 passed over"), Times.Once);
     }
 
+    [Test]
+    public async Task A_Picture_That_Waits_For_Good_Is_Tried_Again_Once_The_App_Reads_In_Another_Way(CancellationToken ct)
+    {
+        Write("DSC1.HIF", FakeAnalyzer.ForGood(WaitingReason.Hdr) + "one");
+        Write("DSC2.HIF", FakeAnalyzer.ForGood(WaitingReason.Camera) + "two");
+        await ScanAsync(ct);
+        var kept = (await _repo.GetAllAsync(ct)).Single(p => p.FileName == "DSC1.HIF");
+        kept.IsKept = true;
+        await _repo.AddOrUpdateAsync(kept, ct);
+
+        // An update that reads HDR photos, and has a new name for one of its ways.
+        _analyzer.Names.Add("Another");
+        _analyzer.Reads = WaitingReason.Hdr;
+        await Assert.That(await ScanAsync(ct, instance: "updated")).IsEqualTo(new ScanSummary(Total: 2, Analyzed: 1, Unchanged: 0, Unreadable: 0, Pruned: 0, Waiting: 1));
+        var read = (await _repo.GetAllAsync(ct)).Single(p => p.FileName == "DSC1.HIF");
+        await Assert.That((read.Id, read.IsKept, read.Waiting, read.TriedBy, read.ReadBy)).IsEqualTo((kept.Id, true, (WaitingReason?)null, (string?)null, (string?)"Stand-in"));
+
+        // The one refused again is left alone from then on. One on record from before the ways were noted is tried once more.
+        await Assert.That((await ScanAsync(ct, instance: "after")).Unchanged).IsEqualTo(2);
+        var before = (await _repo.GetAllAsync(ct)).Single(p => p.FileName == "DSC2.HIF");
+        before.TriedBy = null;
+        await _repo.AddOrUpdateAsync(before, ct);
+        await Assert.That(await ScanAsync(ct, instance: "noted")).IsEqualTo(new ScanSummary(Total: 2, Analyzed: 0, Unchanged: 1, Unreadable: 0, Pruned: 0, Waiting: 1));
+        await Assert.That(_analyzer.Calls).IsEqualTo(5);
+    }
+
     // Photos scanned while nothing could read them, by name, now that it can be: the first in the base folder, the rest in a second.
     private async Task<Dictionary<string, Photo>> WaitedForAsync(CancellationToken ct, params string[] names)
     {
@@ -965,6 +991,8 @@ public sealed class ScanExecutionServiceTests : IDisposable
         public SystemPart? Missing { get; set; }
         /// <summary>What a picture starts with that nothing here reads, for this reason.</summary>
         public static string ForGood(WaitingReason reason) => $"never {reason} ";
+        /// <summary>The kind of picture nothing read before that is read now; null for none.</summary>
+        public WaitingReason? Reads { get; set; }
         /// <summary>What an HDR photo starts with.</summary>
         public const string Hdr = "hdr ";
         /// <summary>What a file read by the decoder's fallback starts with.</summary>
@@ -987,7 +1015,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
             ct.ThrowIfCancellationRequested();
             if (content.StartsWith(Heic) && Missing is { } missing) throw new WaitingPictureException(missing);
             foreach (var reason in Enum.GetValues<WaitingReason>())
-                if (content.StartsWith(ForGood(reason))) throw new WaitingPictureException(reason, new UnreadableImageException("not read here")) { IsHdr = reason == WaitingReason.Hdr };
+                if (reason != Reads && content.StartsWith(ForGood(reason))) throw new WaitingPictureException(reason, new UnreadableImageException("not read here")) { IsHdr = reason == WaitingReason.Hdr };
             // Those it never decodes are not counted, as they may come first: each system lists a folder in its own order.
             if (content == Undecodable || Interlocked.Increment(ref _decodable) <= FailsFirst) throw new UnreadableImageException("no decode delegate");
             return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0], Sharpness: 250.5, Labels, IsHdr: content.StartsWith(Hdr));

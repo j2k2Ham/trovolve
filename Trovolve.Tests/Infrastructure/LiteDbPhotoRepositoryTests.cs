@@ -62,10 +62,12 @@ public sealed class LiteDbPhotoRepositoryTests
     {
         using var db = new LiteDatabase(new MemoryStream());
         Photo waiting = TestPhotos.Waiting("IMG_0001.HEIC"), plain = TestPhotos.Make("IMG_0002.JPG");
+        waiting.TriedBy = "Main, Fallback";
         await db.Photos().SaveAllAsync([waiting, plain], ct);
 
         var back = await db.Photos().GetAsync(waiting.Id, ct);
         await Assert.That((back!.Waiting, back.MovedTo(Path.Combine(Path.GetTempPath(), "Trips", "IMG_0001.HEIC")).Waiting)).IsEqualTo(((WaitingReason?)WaitingReason.Hevc, (WaitingReason?)WaitingReason.Hevc));
+        await Assert.That((back.TriedBy, back.MovedTo(Path.Combine(Path.GetTempPath(), "Trips", "IMG_0001.HEIC")).TriedBy)).IsEqualTo(((string?)"Main, Fallback", (string?)"Main, Fallback"));
         await Assert.That((await db.Photos().GetAsync(plain.Id, ct))!.Waiting).IsNull();
     }
 

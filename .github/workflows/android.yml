@@ -90,7 +90,7 @@ jobs:
         run: |
           dotnet build Trovolve.Tests/Trovolve.Tests.csproj --configuration Release
           dotnet Trovolve.Tests/bin/Release/net11.0/Trovolve.Tests.dll --treenode-filter "/*/*/LastingCheckTests/Lay_The_Set_Out_As_Files_For_A_Phones_App_To_Read"
-          # HDR is ten bits, which no emulator decodes (issue 185): cameras' HDR files are there to show it, so the 114 copies stay here.
+          # HDR is ten bits, which no emulator decodes, having no maker's decoder: cameras' HDR files are there to show it, so the 114 copies stay here.
           rm -r stand-in/pictures/other/hdr
           echo "::notice title=Stand-in set::$(find stand-in/pictures -type f | wc -l) pictures, $(du -sh stand-in/pictures | cut -f1)"
 

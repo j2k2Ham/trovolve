@@ -218,9 +218,11 @@ public interface IHevcDecoder
     /// <summary>What the person has to add before the system can decode any HEVC; null while it can, as on every system but Windows.</summary>
     SystemPart? Missing => null;
 
-    /// <summary>Whether it decodes pictures of this kind at all; a photo of one it does not is never offered to it.</summary>
+    /// <summary>Whether it decodes pictures of this kind and size at all; a photo of one it does not is never offered to it.</summary>
     /// <param name="samples">What the numbers of the pictures are.</param>
-    bool Takes(HevcSamples samples) => true;
+    /// <param name="width">How wide each picture is, a tile where the photo is in tiles.</param>
+    /// <param name="height">How high.</param>
+    bool Takes(HevcSamples samples, int width, int height) => true;
 
     /// <summary>Decodes the pictures one file holds, one after another; it may take in several before it hands the first back.</summary>
     /// <param name="images">The coded pictures, all of one size and kind, whose numbers are handed back as they were coded: none made into another kind.</param>

@@ -146,12 +146,13 @@ public class LastingCheckTests
     // How far apart a HEIC and its twin, which names the same colours without a profile, may read. One whose colours are left as they are reads up to 4.
     private const double TwinLimit = 0.05;
 
-    // What no emulator has a decoder for, as it has no maker's: ten bits, colours finer than a phone's, and so HDR (issue 185).
+    // What no emulator has a decoder for, as it has no maker's that takes ten bits, nor any phone one for colours finer than its own. HDR is ten bits here.
     private static bool IsBeyondAnEmulator(string file)
         => StandInSet.IsHdr(file) || file.Contains("_10bit.", StringComparison.Ordinal)
             || (file.StartsWith("other/cameras/", StringComparison.Ordinal) && !file.Contains("420s8", StringComparison.Ordinal));
 
-    // Coded in one piece, or in tiles, wider than Android's own HEVC decoder says it takes from Android 14: 4,096 pixels (issue 185).
+    // Coded in one piece, or in tiles, wider than Android's own HEVC decoder says it takes from Android 14: 4,096 pixels. With
+    // no maker's to take them it is tried all the same, and Android 11's reads them.
     private static bool IsWide(string file) => file.Contains(".w420s8.", StringComparison.Ordinal) || file.Contains(".i420s8-big.", StringComparison.Ordinal);
 
     [Test]
@@ -176,6 +177,8 @@ public class LastingCheckTests
         // Should an Android come to read any of these, it is to be scored before it is trusted (issues 90 and 162).
         await Assert.That(pictures.Where(p => (p.Format == PictureFormat.Tiff || IsBeyondAnEmulator(p.File)) && readings.ContainsKey(p.File)).Select(p => p.File)).IsEmpty();
 
+        // An HDR photo with no codec to take it is said to be one, and never tried by Android, which makes its own of one (issue 185).
+        await Assert.That(unread.Where(u => StandInSet.IsHdr(u.Key) && u.Value != HeifReader.HdrIsNotRead).Select(u => $"{u.Key}: {u.Value}")).IsEmpty();
         // What nothing read waits, for its own reason, and is not taken for a damaged file: all 12 TIFF, HDR photos, and those only cameras save.
         var notRead = PhoneReadings.NotRead(lines);
         await Assert.That(pictures.Count(p => p.Format == PictureFormat.Tiff && notRead.GetValueOrDefault(p.File) == WaitingReason.Tiff)).IsEqualTo(12);

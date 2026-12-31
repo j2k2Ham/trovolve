@@ -77,6 +77,11 @@ public sealed class HdrConversion
         return colour.IsHdr && primaries is not null ? new(colour.Transfer == HeifColour.Hlg, primaries) : null;
     }
 
+    /// <summary>Converts a whole picture's pixels where they are, shared out over the processor's cores: the same bytes, sooner.</summary>
+    /// <param name="rgb">The photo's own numbers, red, green and blue, a byte each; then the standard ones.</param>
+    /// <param name="ct">Stops it part way, the picture then being of no use.</param>
+    public void Convert(byte[] rgb, CancellationToken ct) => PixelShares.Each(rgb, Convert, ct);
+
     /// <summary>Converts a picture's pixels where they are.</summary>
     /// <param name="rgb">The photo's own numbers, red, green and blue, a byte each; then the standard ones.</param>
     public void Convert(Span<byte> rgb)

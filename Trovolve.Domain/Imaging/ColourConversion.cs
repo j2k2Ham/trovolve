@@ -122,16 +122,9 @@ public sealed class ColourConversion
         ct.ThrowIfCancellationRequested();
         if (!Suits(rgb)) return false;
         var convert = Prepared();
-        Parallel.For(0, (rgb.Length + Share - 1) / Share, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct }, share =>
-        {
-            var pixels = rgb.AsSpan(share * Share, Math.Min(Share, rgb.Length - share * Share));
-            convert(pixels, pixels);
-        });
+        PixelShares.Each(rgb, pixels => convert(pixels, pixels), ct);
         return true;
     }
-
-    // How much of a picture a core converts at a time, in bytes: whole pixels, and enough that handing it out costs nothing.
-    private const int Share = 3 << 17;
 
     private bool Suits(ReadOnlySpan<byte> rgb)
     {
