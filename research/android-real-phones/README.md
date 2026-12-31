@@ -66,6 +66,12 @@ than 4096 on all but the MediaTek, and asked for P010 gives the same measures on
 through #92's BT.2446 A on the phone keep #92's verdicts. Nothing decodes 4:2:2 or 4:4:4. ImageDecoder decodes a
 different set of 10-bit and wide files on each phone.
 
+## What issue #187 found (2026-12-31)
+
+In [scores187.md](scores187.md), with the Trovolve app itself (`app/`, `research-test-lab-app.yml`): `starter/` is the
+instrumentation test Test Lab needs, which starts the app through `run-app.sh` as adb does on an emulator. A Galaxy S24, a
+Pixel 8a and a Galaxy A16 read the stand-in pictures to ADR 0003's bar, after a crash found on the S24 was fixed.
+
 ## What it costs
 
 The project is on Firebase's free plan (Spark) with no billing account: a few runs a day on real phones and more on
