@@ -10,6 +10,7 @@ using Trovolve.Application.Plans;
 using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Services;
 using Trovolve.Infrastructure.Imaging;
 using Trovolve.Infrastructure.Library;
 using Trovolve.Infrastructure.Transfer;
@@ -26,11 +27,14 @@ public static class PhoneApp
     private static readonly DevMode Dev = DevMode.Off;
 #endif
 
+    // The phone's codecs, whose reading of ten bits is held to other phones' as the app starts.
+    private static readonly TenBitRoute Codecs = AndroidPictureDecoder.Codecs(TimeProvider.System);
+
     /// <summary>
     /// Pictures decoded by the phone itself and measured in the code every device shares, so that the same copies are found
     /// here as on a computer; ML Kit names what is in them.
     /// </summary>
-    private static readonly PictureAnalyzer Pictures = new(AndroidPictureDecoder.WithTrovolvesHeic(TimeProvider.System), new MlKitLabeler(), new DecodingRoom(DecodingRoom.OnAPhone), TimeProvider.System, PicturesThatWait.OnAndroid);
+    private static readonly PictureAnalyzer Pictures = new(AndroidPictureDecoder.WithTrovolvesHeic(Codecs), new MlKitLabeler(), new DecodingRoom(DecodingRoom.OnAPhone), TimeProvider.System, PicturesThatWait.OnAndroid);
 
     private static ServiceProvider? _built;
     private static Task? _ready;
@@ -58,7 +62,8 @@ public static class PhoneApp
                 new KeystoreVaultKeys(context), new DeviceUnlocker(), new AndroidWidgets(context), new KeystoreLocationSecrets(context), new WebSignIn(),
                 $"{Build.Manufacturer} {Build.Model}".Trim(),
                 vaultFolder: Path.Combine(context.NoBackupFilesDir!.AbsolutePath, "Hidden"),
-                account: new(new KeystoreAccountSecrets(context), AccountOptions.BuiltIn(typeof(PhoneApp).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())))
+                account: new(new KeystoreAccountSecrets(context), AccountOptions.BuiltIn(typeof(PhoneApp).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())),
+                tenBits: Codecs)
             .AddTrovolveApi()
             .AddSingleton(ProgramInfo.From(typeof(PhoneApp).Assembly, "android"))
             .AddSingleton(Dev)
@@ -70,6 +75,13 @@ public static class PhoneApp
             foreach (var sentence in await Services.GetRequiredService<FileChanges>().RecoverAsync(CancellationToken.None)) log.Log("audit", "Warning", sentence);
             // The plan's reminders follow the plan, and the swipe reminders are set for the week ahead.
             await Services.GetRequiredService<PhoneNotices>().RemindAsync(CancellationToken.None);
+        });
+        // Whether Android still reads pictures as it did before its last update, and ten bits as other phones do: found out
+        // once the app is ready, as nothing but a scan waits for it.
+        _ = Task.Run(async () =>
+        {
+            await Ready;
+            await Services.GetRequiredService<IImageAnalyzer>().CheckedAsync(CancellationToken.None);
         });
         // Not part of being ready, which every request of the page waits for: a low-storage alert and what the widgets
         // show are worked out from the whole library, minutes on a real phone's, and the page stayed blank meanwhile.

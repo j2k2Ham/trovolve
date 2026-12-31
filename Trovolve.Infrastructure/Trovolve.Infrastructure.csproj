@@ -17,6 +17,11 @@
     <EmbeddedResource Include="Places\zips.tsv.gz" />
     <!-- The map every program draws: OpenStreetMap's, to zoom 6, ODbL (see Map/README.md). -->
     <EmbeddedResource Include="Map\world.pmtiles" />
+    <!-- The pictures a changed decoder is noticed by, from the public stand-in set (see Imaging/Check/README.md). -->
+    <EmbeddedResource Include="Imaging\Check\check.heic" />
+    <EmbeddedResource Include="Imaging\Check\check.jpg" />
+    <EmbeddedResource Include="Imaging\Check\check-10bit.heic" />
+    <EmbeddedResource Include="Imaging\Check\check-10bit.reading" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MetadataExtractor" Version="2.9.3" />

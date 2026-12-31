@@ -17,6 +17,7 @@ using Trovolve.Infrastructure.Transfer;
 using Trovolve.Application.Accounts;
 using Trovolve.Application.Changes;
 using Trovolve.Application.Plans;
+using Trovolve.Application.Scanning.Services;
 using Trovolve.Application.Transfer;
 using Trovolve.Domain.Repositories;
 
@@ -49,7 +50,9 @@ internal static class TrovolveServices
         // Pictures are decoded by the system's own decoder, and measured alike whichever it is.
         // Made as the program starts, not when first asked for: on Windows it notes which extensions were there from the start.
         s.AddSingleton(ThisComputersDecoder());
-        s.AddSingleton<IImageAnalyzer>(sp => new PictureAnalyzer(sp.GetRequiredService<IPictureDecoder>()));
+        // An update of the system that changes how it reads them is noticed as the program starts.
+        s.AddSingleton<IImageAnalyzer>(sp => new NoticingAnalyzer(new PictureAnalyzer(sp.GetRequiredService<IPictureDecoder>()), CheckPictures.All, sp.GetRequiredService<IDecoderReadingStore>(),
+            sp.GetRequiredService<ILogger<NoticingAnalyzer>>()));
         s.AddSingleton<ISystemViewer, ShellSystemViewer>();
         // A video's still is written as every other preview is.
         s.AddSingleton<IVideoFrames>(sp => new ComputerVideoFrames(sp.GetRequiredService<IPictureDecoder>(), p => JpegWriter.Write(p.Rgb, p.Width, p.Height, PictureAnalyzer.PreviewQuality)));
@@ -78,9 +81,10 @@ internal static class TrovolveServices
             Environment.MachineName, () => [.. MdnsPhoneFinder.Networks().Select(a => a.ToString())], sp.GetRequiredService<ComputerBackup>(), sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<ComputerPairing>>()));
         s.AddHostedService<OpenToPhones>();
+        s.AddHostedService<CheckDecoder>();
         s.AddHostedService<SendUsage>();
-        // Sending uses is never worth stopping the program for: an error it did not expect is written to the log by the
-        // host, which carries on, and sending waits for the next start.
+        // Neither sending uses nor checking the decoder is worth stopping the program for: an error it did not expect is
+        // written to the log by the host, which carries on. Sending waits for the next start, and a scan checks again.
         s.Configure<HostOptions>(o => o.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
         return s.AddTrovolveApplication().AddTrovolveCore();
     }
