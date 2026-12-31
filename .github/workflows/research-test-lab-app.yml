@@ -2,11 +2,12 @@
 # Firebase Test Lab, where a maker's hardware decodes ten bits as no emulator's does. Beside research-test-lab.yml (#83)
 # and research-test-lab-161.yml, which measured the same steps in a probe.
 #
-#   app       main at TROVOLVE_CODE with app/app.patch (the reading of the ten-bit check picture and the app's own log
-#             written where Test Lab can fetch them, and the test that scores a real phone), built for a phone; and the
-#             starter, the instrumentation test Test Lab needs to start it
+#   app       Trovolve at TROVOLVE_CODE and, to time a first scan against, at BEFORE_CODE, each with app/time_scan.py's one
+#             addition (a scan started by adb and timed), built for a phone; and the starter, the instrumentation test Test
+#             Lab needs to start them
 #   pack      the stand-in pictures each phone gets (app/pack.sh)
-#   test-lab  app/run-app.sh on each phone: the app's self-check, then its reading of the pictures
+#   test-lab  app/run-app.sh on each phone: the app's self-check, its reading of the pictures and of one of 48 megapixels,
+#             then whole first scans by both apps in turns
 #   score     each phone's readings held to Magick.NET's by Trovolve's own tests
 #
 # Started by a push that touches app/ or this file, on a virtual phone with a few pictures, or by hand with phones:
@@ -37,8 +38,10 @@ permissions:
 env:
   GRADLE_VERSION: '8.11.1'
   DOTNET_SDK: '11.0.100'
-  # main, with issues #185, #186 and #187 merged.
-  TROVOLVE_CODE: '6fc6c9e901611a4f55db7d0d69c7532bd2e52eaa'
+  # What is scored: before a release, the commit to be released.
+  TROVOLVE_CODE: '184d265'
+  # The last main before the systems' own decoders, what a first scan's time is held to (at most 1.5 times, issue #62).
+  BEFORE_CODE: 'c2b2a72'
   # Where this branch is checked out, inside Trovolve's own code.
   HERE: this-branch/research/android-real-phones/app
   VIRTUAL_DEVICE: 'model=MediumPhone.arm,version=34'
@@ -50,15 +53,18 @@ jobs:
   app:
     if: ${{ !inputs.results_from }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       # The whole history and its tags: a build is numbered by them (tools/version.mjs).
       - uses: actions/checkout@v7
-        with: { ref: '${{ env.TROVOLVE_CODE }}', fetch-depth: 0 }
+        with: { fetch-depth: 0, ref: main }
+      - run: git checkout -q "$TROVOLVE_CODE"
       - uses: actions/checkout@v7
         with: { path: this-branch }
-      - name: What this run adds to the app
-        run: git apply "$HERE/app.patch" && git diff --stat
+      - name: What this run adds to both apps
+        run: |
+          git worktree add -q "$RUNNER_TEMP/before" "$BEFORE_CODE"
+          for app in . "$RUNNER_TEMP/before"; do python3 -I "$HERE/time_scan.py" "$app" "$HERE/TimeScan.cs"; git -C "$app" diff --stat; done
       - uses: actions/setup-node@v7
         with: { node-version: 26 }
       - uses: actions/setup-java@v6
@@ -96,7 +102,11 @@ jobs:
         run: |
           dotnet build Trovolve.Android/Trovolve.Android.csproj --configuration Release -r android-arm64 \
             -p:AndroidSdkDirectory="$ANDROID_HOME" -p:TrovolveSamples="$PWD/samples" 2>&1 | tail -20
+          # The page is the same for both, as nothing of it is timed.
+          mkdir -p "$RUNNER_TEMP/before/Trovolve.ReactUI/out" && cp -R Trovolve.ReactUI/out/. "$RUNNER_TEMP/before/Trovolve.ReactUI/out/"
+          (cd "$RUNNER_TEMP/before" && dotnet build Trovolve.Android/Trovolve.Android.csproj --configuration Release -r android-arm64 -p:AndroidSdkDirectory="$ANDROID_HOME" 2>&1 | tail -20)
           mkdir apks
+          cp "$(find "$RUNNER_TEMP/before/Trovolve.Android/bin/Release" -name '*-Signed.apk' | head -1)" apks/before.apk
           cp "$(find Trovolve.Android/bin/Release -name '*-Signed.apk' | head -1)" apks/trovolve.apk
           cp "$HERE"/starter/build/outputs/apk/debug/*.apk apks/starter.apk
           cp "$HERE"/starter/build/outputs/apk/androidTest/debug/*.apk apks/starter-test.apk
@@ -111,10 +121,10 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-        with: { ref: '${{ env.TROVOLVE_CODE }}', fetch-depth: 0 }
+        with: { fetch-depth: 0, ref: main }
+      - run: git checkout -q "$TROVOLVE_CODE"
       - uses: actions/checkout@v7
         with: { path: this-branch }
-      - run: git apply "$HERE/app.patch"
       - uses: actions/setup-dotnet@v6
         with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
       # As android.yml keeps it: the same archives under the same name, which main's runs have put there.
@@ -166,7 +176,7 @@ jobs:
           gcloud firebase test android run --type instrumentation \
             --app apks/starter.apk --test apks/starter-test.apk --additional-apks apks/trovolve.apk "${args[@]}" \
             --timeout 45m --num-flaky-test-attempts 0 --no-record-video \
-            --other-files "/data/local/tmp/stand-in.zip=pack/stand-in.zip,/data/local/tmp/run-app.sh=apks/run-app.sh" \
+            --other-files "/data/local/tmp/stand-in.zip=pack/stand-in.zip,/data/local/tmp/run-app.sh=apks/run-app.sh,/data/local/tmp/trovolve.apk=apks/trovolve.apk,/data/local/tmp/before.apk=apks/before.apk" \
             --results-dir "$dir" --results-history-name 'Trovolve app' \
             --directories-to-pull /sdcard/Download/trovolve-app \
             2>&1 | tee run.log || status=$?
@@ -207,10 +217,10 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v7
-        with: { ref: '${{ env.TROVOLVE_CODE }}', fetch-depth: 0 }
+        with: { fetch-depth: 0, ref: main }
+      - run: git checkout -q "$TROVOLVE_CODE"
       - uses: actions/checkout@v7
         with: { path: this-branch }
-      - run: git apply "$HERE/app.patch"
       - uses: actions/setup-dotnet@v6
         with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
       - uses: actions/download-artifact@v8

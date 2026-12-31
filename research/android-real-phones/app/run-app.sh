@@ -1,6 +1,6 @@
 # Run on a phone in Test Lab by RunTheApp, with a shell's rights: the Trovolve app started twice as android.yml starts it
 # on an emulator, once to check itself and once to read the stand-in pictures. What it wrote is kept in Download, which
-# Test Lab brings back. Test Lab stops a real phone at 45 minutes, so the reading is given up at 40 and what there is kept.
+# Test Lab brings back. Test Lab stops a real phone at 45 minutes, so the reading is given up at 25, no scan begun after 37, and what there is kept.
 exec 2>&1
 package=com.lostcreekforge.trovolve
 own=/sdcard/Android/data/$package/files
@@ -41,7 +41,7 @@ rm -f $own/stand-in-readings.jsonl*
 logcat -c
 say "reading: $(am start -W -n $package/$package.MainActivity --es standin /data/local/tmp/stand-in | tr '\n' ' ')"
 i=0
-while [ "$(since)" -lt 2400 ]; do
+while [ "$(since)" -lt 1500 ]; do
   [ -f $own/stand-in-readings.jsonl ] && break
   [ $i -gt 10 ] && ! pidof $package > /dev/null && { say "the app ended by itself"; break; }
   sleep 2; i=$((i + 1))
@@ -52,5 +52,51 @@ logcat -d -v threadtime > $out/stand-in.log
 grep -oE 'stand-in: .*' $out/stand-in.log | while read -r line; do say "$line"; done
 say "$(ls -l $out | tr '\n' ';')"
 am force-stop $package
-rm -rf /data/local/tmp/stand-in
+
+# A 48-megapixel HEIC, as an iPhone saves one, by itself; beside the one the app waits for before it reads any.
+mkdir -p /data/local/tmp/large/originals
+mv /data/local/tmp/stand-in/large /data/local/tmp/large/large
+cp /data/local/tmp/stand-in/originals/IMG_3043.HEIC /data/local/tmp/large/originals/
+chmod -R a+rX /data/local/tmp/large
+rm -f $own/stand-in-readings.jsonl*
+logcat -c
+am start -W -n $package/$package.MainActivity --es standin /data/local/tmp/large > /dev/null
+i=0; while [ $i -lt 120 ]; do [ -f $own/stand-in-readings.jsonl ] && break; [ $i -gt 10 ] && ! pidof $package > /dev/null && { say "the app ended by itself on 48 megapixels"; break; }; sleep 1; i=$((i + 1)); done
+say "48 megapixels: $(grep 48mp $own/stand-in-readings.jsonl | sed 's/"Signature":"[^"]*",//'), most memory held: $(grep VmHWM /proc/$(pidof $package)/status | tr -s '\t ' ' ')"
+cp $own/stand-in-readings.jsonl $out/large-readings.jsonl
+logcat -d -v threadtime > $out/large.log
+am force-stop $package
+
+# Whole first scans of photos in the camera's folder, by the app of today and the one before the decoders changed (issue
+# #189): each time a fresh install, in turns that begin and end with neither favoured, the same photos already there.
+mkdir -p /sdcard/DCIM/Heic /sdcard/DCIM/Jpeg
+cd /data/local/tmp/stand-in
+n=0; for f in originals/*.HEIC; do cp $f /sdcard/DCIM/Heic/; done
+for f in originals/*.JPG iphone-jpeg/*.JPEG made/*.jpg; do [ -f "$f" ] && cp "$f" /sdcard/DCIM/Jpeg/; done
+cd /
+rm -rf /data/local/tmp/stand-in /data/local/tmp/large
+content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1
+sleep 5
+say "to scan: $(ls /sdcard/DCIM/Heic | wc -l) HEIC, $(ls /sdcard/DCIM/Jpeg | wc -l) JPEG"
+scan() {
+  # Room for one scan as slow as any, or none: Test Lab stops a phone at 45 minutes.
+  [ "$(since)" -gt 2250 ] && { say "scan $1 $2: no time left"; return; }
+  pm uninstall $package > /dev/null 2>&1
+  installed=$(pm install -g /data/local/tmp/$1.apk 2>&1 | tr '\n' ' ')
+  case "$installed" in *Success*) ;; *) say "scan $1 $2: not installed: $installed"; return;; esac
+  for permission in READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_VISUAL_USER_SELECTED READ_EXTERNAL_STORAGE ACCESS_MEDIA_LOCATION; do pm grant $package android.permission.$permission > /dev/null 2>&1; done
+  sleep 3
+  logcat -c
+  am start -W -n $package/$package.MainActivity --es timescan "/Phone/DCIM/$2" > /dev/null
+  j=0; while [ $j -lt 400 ]; do [ -f $own/time-scan.json ] && break; [ $j -gt 10 ] && ! pidof $package > /dev/null && break; sleep 1; j=$((j + 1)); done
+  say "scan $1 $2: $(cat $own/time-scan.json 2>/dev/null || echo 'no answer: the app ended or took too long') memory:$(grep VmHWM /proc/$(pidof $package)/status | tr -s '\t ' ' ' | cut -d: -f2) heat:$(dumpsys thermalservice 2>/dev/null | grep -m1 -i 'Thermal Status' | tr -dc 0-9)"
+  logcat -d -v threadtime > "$out/scan-$1-$2-$(since).log"
+  am force-stop $package
+}
+for turn in 1 2; do
+  for what in Heic Jpeg; do
+    if [ $turn = 1 ]; then scan before $what; scan trovolve $what; else scan trovolve $what; scan before $what; fi
+  done
+done
+rm -rf /sdcard/DCIM/Heic /sdcard/DCIM/Jpeg
 echo done

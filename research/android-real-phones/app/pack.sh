@@ -4,6 +4,7 @@
 #          two of every three captures' HDR copies (the third kept is the one issue #161 took)
 # Usage: pack.sh <the set laid out as files> <few|whole> <out folder>
 set -eu
+here=$(dirname "$(realpath "$0")")
 from=$1; which=$2; out=$(realpath -m "$3"); mkdir -p "$out"
 cd "$from"
 find . -type f | sed 's|^\./||' | LC_ALL=C sort > "$out/all.txt"
@@ -18,5 +19,7 @@ fi
 grep -qx 'originals/IMG_3043.HEIC' "$out/given.txt"
 rm "$out/all.txt"
 zip -q -0 "$out/stand-in.zip" -@ < "$out/given.txt"
+# And a photo of 48 megapixels (IMG_3043 enlarged and saved by a Mac), read apart as the yardstick has none.
+(cd "$here" && zip -q -0 "$out/stand-in.zip" large/*)
 echo "$(wc -l < "$out/given.txt") pictures: $(cut -d/ -f1,2 "$out/given.txt" | sed 's|/IMG_.*||; s|/[^/]*\.[A-Za-z]*$||' | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
 ls -l "$out"
