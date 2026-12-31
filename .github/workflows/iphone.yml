@@ -65,7 +65,7 @@ jobs:
       - name: Whether the Apple account's secrets are set up
         id: apple
         env:
-          READY: ${{ secrets.APPLE_CERTIFICATE_P12 != '' && secrets.APPLE_PROFILE != '' && secrets.APPSTORE_KEY_P8 != '' }}
+          READY: ${{ secrets.APPLE_CERTIFICATE_P12 != '' && secrets.APPLE_PROFILE != '' && secrets.APPLE_WIDGETS_PROFILE != '' && secrets.APPSTORE_KEY_P8 != '' }}
         run: |
           echo "ready=$READY" >> "$GITHUB_OUTPUT"
           if [ "$READY" != "true" ]; then echo "::notice title=TestFlight::Skipped; the Apple account's secrets are not set up yet."; fi
@@ -395,7 +395,7 @@ jobs:
 
   testflight:
     # Signed and sent to TestFlight, to be installed on an iPhone or iPad. Skipped until the Apple account's
-    # certificate, profile and App Store Connect key are in the repository's secrets (see the README), which
+    # certificate, two profiles and App Store Connect key are in the repository's secrets (see the README), which
     # is asked on Linux, so that no Mac is taken to find out. Skipped too where the code has been sent
     # and only notes have changed since.
     needs: [ macs, simulator ]
@@ -439,11 +439,12 @@ jobs:
           npm ci
           npm run build
 
-      - name: Put the signing certificate and profile on this Mac
+      - name: Put the signing certificate and profiles on this Mac
         env:
           CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.APPLE_PROFILE }}
+          WIDGETS_PROFILE: ${{ secrets.APPLE_WIDGETS_PROFILE }}
         run: |
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password=$(uuidgen)
@@ -459,14 +460,16 @@ jobs:
           uuid=$(security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" | plutil -extract UUID raw -)
           cp "$RUNNER_TEMP/profile.mobileprovision" ~/Library/MobileDevice/Provisioning\ Profiles/"$uuid".mobileprovision
           echo "PROFILE_UUID=$uuid" >> "$GITHUB_ENV"
+          echo "$WIDGETS_PROFILE" | base64 --decode > "$RUNNER_TEMP/widgets.mobileprovision"
 
+      # With no -o: given one, .NET puts the app's compiled parts inside it by their whole path, and the app has no program.
       - name: Build the signed app
         run: >-
           dotnet publish Trovolve.iOS/Trovolve.iOS.csproj --configuration Release -r ios-arm64 -p:TrovolveSharedTargets="$SHARED_TARGETS"
           -p:ArchiveOnBuild=false -p:BuildIpa=true
           -p:CodesignKey="Apple Distribution"
           -p:CodesignProvision="$PROFILE_UUID"
-          -o publish/ios
+          -p:WidgetsProvision="$RUNNER_TEMP/widgets.mobileprovision"
 
       - name: Send it to TestFlight
         env:
@@ -476,7 +479,7 @@ jobs:
         run: |
           mkdir -p ~/.appstoreconnect/private_keys
           echo "$KEY" > ~/.appstoreconnect/private_keys/AuthKey_"$KEY_ID".p8
-          ipa=$(find publish Trovolve.iOS/bin -name '*.ipa' | head -1)
+          ipa=$(find Trovolve.iOS/bin -name '*.ipa' | head -1)
           xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
           echo "::notice title=TestFlight::Version $(node tools/version.mjs --part iphone) sent; it shows in TestFlight once Apple has processed it."
 
