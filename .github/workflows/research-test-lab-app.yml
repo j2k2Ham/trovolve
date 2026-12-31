@@ -233,7 +233,11 @@ jobs:
             cat "$phone/score.txt" | tee >(head -c 200000 >> "$GITHUB_STEP_SUMMARY")
             echo '```' >> "$GITHUB_STEP_SUMMARY"
           done < <(find results -name stand-in-readings.jsonl | sort)
-          [ -n "$(find results -name stand-in-readings.jsonl)" ] || { echo '::error::No phone brought back readings.'; failed=1; }
+          # A phone on which the app died has a run.txt and no readings, which must not pass unseen.
+          while read -r run; do
+            [ -f "$(dirname "$run")/stand-in-readings.jsonl" ] || { echo "::error::No readings from ${run#results/}: $(grep -E 'ended by itself' "$run" | tr '\n' ' ')"; failed=1; }
+          done < <(find results -name run.txt | sort)
+          [ -n "$(find results -name run.txt)" ] || { echo '::error::No phone brought anything back.'; failed=1; }
           exit $failed
       - uses: actions/upload-artifact@v7
         if: always()

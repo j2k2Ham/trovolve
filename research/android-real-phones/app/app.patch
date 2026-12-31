@@ -64,6 +64,185 @@ index 7f78d1f..900b8e2 100644
 +
      private static void Say(string text) => Log.Info("Trovolve", "stand-in: " + text);
  }
+diff --git a/Trovolve.Domain/Imaging/HeifFile.cs b/Trovolve.Domain/Imaging/HeifFile.cs
+index 8fdf43a..ee69871 100644
+--- a/Trovolve.Domain/Imaging/HeifFile.cs
++++ b/Trovolve.Domain/Imaging/HeifFile.cs
+@@ -260,6 +260,21 @@ public sealed class HeifFile
+         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException) { return null; }
+     }
+ 
++    /// <summary>
++    /// How many pixels the largest piece of a file's photo has: a tile, or the whole of a photo coded in one. Null for a
++    /// photo that is not read here, damaged or made in another way.
++    /// </summary>
++    /// <param name="file">The file's bytes.</param>
++    public static long? PieceOf(byte[] file)
++    {
++        try
++        {
++            var grid = Read(file).Grid(DecodedPicture.MaxEdge);
++            return (long)grid.TileWidth * grid.TileHeight;
++        }
++        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException) { return null; }
++    }
++
+     /// <summary>The photo's coded pictures, and how they are put together: one, or its tiles.</summary>
+     /// <param name="largestEdge">The widest and tallest a photo and its tiles may be.</param>
+     /// <exception cref="InvalidDataException">The file is damaged, or its photo larger than that.</exception>
+diff --git a/Trovolve.Domain/Services/IPictureDecoder.cs b/Trovolve.Domain/Services/IPictureDecoder.cs
+index d42acd5..f441ec6 100644
+--- a/Trovolve.Domain/Services/IPictureDecoder.cs
++++ b/Trovolve.Domain/Services/IPictureDecoder.cs
+@@ -69,6 +69,13 @@ public interface IPictureDecoder
+     /// <param name="format">What its first bytes say it is.</param>
+     (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format) => null;
+ 
++    /// <summary>
++    /// Whether decoding a picture takes so much more memory than its size says that a phone is to decode it by itself.
++    /// </summary>
++    /// <param name="picture">The picture's bytes.</param>
++    /// <param name="format">What its first bytes say it is.</param>
++    bool IsHeavy(byte[] picture, PictureFormat format) => false;
++
+     /// <summary>
+     /// Decodes a picture at full size, the right way up, in standard colours.
+     /// </summary>
+diff --git a/Trovolve.Infrastructure/Imaging/AndroidPictures.cs b/Trovolve.Infrastructure/Imaging/AndroidPictures.cs
+index 9d4ad84..27a3d99 100644
+--- a/Trovolve.Infrastructure/Imaging/AndroidPictures.cs
++++ b/Trovolve.Infrastructure/Imaging/AndroidPictures.cs
+@@ -15,6 +15,9 @@ namespace Trovolve.Infrastructure.Imaging;
+ /// <param name="others">Android's own picture decoder.</param>
+ public sealed class AndroidPictures(IHevcDecoder hevc, IPictureDecoder others) : IPictureDecoder
+ {
++    // Two pieces of so many pixels take no more than one of 24 megapixels, which a phone was seen to decode by itself.
++    private const long LargestLightPiece = DecodingRoom.OnAPhone / 4;
++
+     private readonly HeifReader _heic = new(hevc);
+ 
+     // Not a name used while Android read their HEIC, or converted their colours: those are read again. Nor the second while
+@@ -28,6 +31,13 @@ public sealed class AndroidPictures(IHevcDecoder hevc, IPictureDecoder others) :
+     public (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format)
+         => (format == PictureFormat.Heic ? HeifFile.SizeOf(picture) : null) ?? others.SizeOf(picture, format);
+ 
++    /// <inheritdoc />
++    /// <remarks>
++    /// One in large pieces: a codec keeps several whole pieces at once, about 75 MB each for 24 megapixels in ten bits, and two
++    /// such photos together had Android end the app on a Galaxy S24. In a phone's own small tiles they are nothing.
++    /// </remarks>
++    public bool IsHeavy(byte[] picture, PictureFormat format) => format == PictureFormat.Heic && HeifFile.PieceOf(picture) > LargestLightPiece;
++
+     /// <inheritdoc />
+     public async Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
+         => format == PictureFormat.Heic ? await Task.Run(() => _heic.Read(picture, ct), ct) ?? await ByAndroidAsync(picture, ct) : await others.DecodeAsync(picture, format, ct);
+diff --git a/Trovolve.Infrastructure/Imaging/DecodingRoom.cs b/Trovolve.Infrastructure/Imaging/DecodingRoom.cs
+index 7f711d5..eb2bc33 100644
+--- a/Trovolve.Infrastructure/Imaging/DecodingRoom.cs
++++ b/Trovolve.Infrastructure/Imaging/DecodingRoom.cs
+@@ -17,6 +17,9 @@ public sealed class DecodingRoom(long pixels)
+     /// </summary>
+     public const long OnAPhone = 50_000_000;
+ 
++    /// <summary>The pixels that may be decoded at once.</summary>
++    public long Pixels => pixels;
++
+     // Room is counted a million pixels at a time.
+     private const int Part = 1_000_000;
+ 
+diff --git a/Trovolve.Infrastructure/Imaging/PictureAnalyzer.cs b/Trovolve.Infrastructure/Imaging/PictureAnalyzer.cs
+index 9626652..eb0ac77 100644
+--- a/Trovolve.Infrastructure/Imaging/PictureAnalyzer.cs
++++ b/Trovolve.Infrastructure/Imaging/PictureAnalyzer.cs
+@@ -90,7 +90,9 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
+     // The picture's full size, and the picture reduced. The whole one is let go of in here, before its room is given to another.
+     private async Task<(int Width, int Height, DecodedPicture Reduced)> DecodeAsync(byte[] bytes, PictureFormat format, int maxEdge, CancellationToken ct)
+     {
+-        var size = room is null ? null : decoder.SizeOf(bytes, format);
++        var size = room is null || decoder.SizeOf(bytes, format) is not var (across, down) ? (long?)null : (long)across * down;
++        // All the room there is, for one that takes more memory than its size says.
++        if (size < room?.Pixels && decoder.IsHeavy(bytes, format)) size = room.Pixels;
+         if (secondTry is null) return await InRoom(() => DecodeOrSayWhy(decoder.DecodeAsync));
+         if (await InRoom(DecodeOrNothing) is { } read) return read;
+         // Its room is another picture's meanwhile.
+@@ -98,7 +100,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
+         return await InRoom(() => DecodeOrSayWhy(decoder.DecodeAgainAsync));
+ 
+         // One too large is refused here, and not tried again: it is no smaller a moment later.
+-        Task<T> InRoom<T>(Func<Task<T>> work) => size is var (across, down) ? room!.WithAsync((long)across * down, work, ct) : work();
++        Task<T> InRoom<T>(Func<Task<T>> work) => size is { } pixels ? room!.WithAsync(pixels, work, ct) : work();
+ 
+         async Task<(int, int, DecodedPicture)> Decode(Func<byte[], PictureFormat, CancellationToken, Task<DecodedPicture>> by)
+         {
+diff --git a/Trovolve.Tests/Infrastructure/AndroidPicturesTests.cs b/Trovolve.Tests/Infrastructure/AndroidPicturesTests.cs
+index e7330bd..9f32953 100644
+--- a/Trovolve.Tests/Infrastructure/AndroidPicturesTests.cs
++++ b/Trovolve.Tests/Infrastructure/AndroidPicturesTests.cs
+@@ -81,6 +81,21 @@ public class AndroidPicturesTests
+         return (new AndroidPictures(new CodecHevcDecoder(codecs, clock), android), codecs, android);
+     }
+ 
++    [Test]
++    public async Task A_Large_Heic_In_One_Piece_Is_Heavy_And_One_In_Tiles_Is_Not()
++    {
++        IPictureDecoder pictures = new AndroidPictures(Codec(), new StandInAndroid());
++        // As an iPhone and other phones save 24 megapixels, in tiles, and as some programs do, in one piece.
++        byte[] tiles = new TestHeif { Size = (5712, 4284), Tile = (512, 512), Grid = (12, 9) }.Write(), whole = new TestHeif { Kind = "hvc1", Size = (5712, 4284) }.Write();
++        await Assert.That((pictures.IsHeavy(tiles, PictureFormat.Heic), pictures.IsHeavy(whole, PictureFormat.Heic))).IsEqualTo((false, true));
++        // Two of 12 megapixels in one piece take no more than one of 24.
++        await Assert.That(pictures.IsHeavy(new TestHeif { Kind = "hvc1", Size = (4032, 3024) }.Write(), PictureFormat.Heic)).IsFalse();
++        // One in large tiles is as heavy as they are; a damaged one and another format say nothing.
++        await Assert.That(pictures.IsHeavy(new TestHeif { Size = (8064, 6048), Tile = (4096, 4096), Grid = (2, 2) }.Write(), PictureFormat.Heic)).IsTrue();
++        await Assert.That((pictures.IsHeavy(whole[..60], PictureFormat.Heic), pictures.IsHeavy(whole, PictureFormat.Jpeg))).IsEqualTo((false, false));
++        await Assert.That(((IPictureDecoder)new StandInAndroid()).IsHeavy(whole, PictureFormat.Heic)).IsFalse();
++    }
++
+     [Test]
+     public async Task What_The_Makers_Codec_Decodes_Is_Read_Under_The_Readers_Own_Name(CancellationToken ct)
+     {
+diff --git a/Trovolve.Tests/Infrastructure/PictureCodingTests.cs b/Trovolve.Tests/Infrastructure/PictureCodingTests.cs
+index 0c15ec0..239a86b 100644
+--- a/Trovolve.Tests/Infrastructure/PictureCodingTests.cs
++++ b/Trovolve.Tests/Infrastructure/PictureCodingTests.cs
+@@ -219,7 +219,7 @@ public class PictureCodingTests
+     }
+ 
+     /// <summary>A decoder that says how large a picture is before decoding it, and notes how many it has decoding at once.</summary>
+-    private sealed class Large((int Width, int Height)? says, TaskCompletionSource? hold = null) : IPictureDecoder
++    private sealed class Large((int Width, int Height)? says, TaskCompletionSource? hold = null, bool heavy = false) : IPictureDecoder
+     {
+         private readonly Lock _counting = new();
+         private int _decoding;
+@@ -236,6 +236,9 @@ public class PictureCodingTests
+         /// <inheritdoc />
+         public (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format) => says;
+ 
++        /// <inheritdoc />
++        public bool IsHeavy(byte[] picture, PictureFormat format) => heavy;
++
+         /// <inheritdoc />
+         public async Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
+         {
+@@ -315,6 +318,19 @@ public class PictureCodingTests
+         await Assert.That((decoder.Begun, decoder.Most)).IsEqualTo((12, atOnce));
+     }
+ 
++    [Test]
++    public async Task A_Picture_That_Takes_More_Memory_Than_Its_Size_Says_Is_Decoded_By_Itself(CancellationToken ct)
++    {
++        // Two of so many pixels fit, but not two such as these.
++        var decoder = new Large((24_000, 1000), heavy: true);
++        var analyzer = new PictureAnalyzer(decoder, room: new DecodingRoom(DecodingRoom.OnAPhone));
++        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => analyzer.AnalyzeAsync(new MemoryStream(AJpeg), ct)));
++        await Assert.That((decoder.Begun, decoder.Most)).IsEqualTo((6, 1));
++        // One is no less refused for being too large.
++        await Assert.That(async () => await new PictureAnalyzer(new Large((16_320, 12_240), heavy: true), room: new DecodingRoom(DecodingRoom.OnAPhone)).AnalyzeAsync(new MemoryStream(AJpeg), ct))
++            .ThrowsExactly<UnreadableImageException>();
++    }
++
+     [Test]
+     public async Task A_Picture_Too_Large_For_A_Phone_To_Hold_Is_Refused_Before_It_Is_Decoded(CancellationToken ct)
+     {
 diff --git a/Trovolve.Tests/LastingCheck/LastingCheckTests.cs b/Trovolve.Tests/LastingCheck/LastingCheckTests.cs
 index 123b293..e008e47 100644
 --- a/Trovolve.Tests/LastingCheck/LastingCheckTests.cs
