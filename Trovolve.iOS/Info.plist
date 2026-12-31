@@ -93,8 +93,6 @@
         <string>ShortcutBackup</string>
       </dict>
     </array>
-    <key>ITSAppUsesNonExemptEncryption</key>
-    <true/>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>
