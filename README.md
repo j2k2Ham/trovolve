@@ -854,7 +854,10 @@ The workflow's last job signs the app and sends it to TestFlight, once these are
 | `APPLE_CERTIFICATE_P12` | An Apple Distribution certificate with its private key, as a `.p12` file in base64 |
 | `APPLE_CERTIFICATE_PASSWORD` | The password the `.p12` file was saved with |
 | `APPLE_PROFILE` | An App Store provisioning profile for the app's id, `com.lostcreekforge.trovolve`, in base64 |
+| `APPLE_WIDGETS_PROFILE` | Another for the widgets' id, `com.lostcreekforge.trovolve.widgets`, in base64. Both ids need the App Group `group.com.lostcreekforge.trovolve` |
 | `APPSTORE_KEY_ID`, `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_P8` | An App Store Connect API key (Users and Access > Integrations), its issuer, and the `.p8` file's text |
+
+A build for a phone made by hand needs both profiles too: the app's by name or UUID, `-p:CodesignProvision=…`, and the widgets' as a file, `-p:WidgetsProvision=…`. Without the second it stops and says so, as iOS would keep the widgets from what the app writes for them (`Native/Widgets/provision.sh`).
 
 Without a Mac, the certificate's request can be made with OpenSSL, which comes with Git for Windows:
 
