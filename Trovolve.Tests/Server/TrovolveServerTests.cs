@@ -1,3 +1,7 @@
+using Trovolve.Domain.ValueObjects;
+using Trovolve.Domain.Services;
+using Trovolve.Domain.Repositories;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Trovolve.Server;
@@ -100,5 +104,42 @@ public sealed class TrovolveServerTests : IDisposable
         await Assert.That((await Client.GetAsync(At(app, "/api/health"), ct)).StatusCode).IsEqualTo(HttpStatusCode.OK);
 
         await app.StopAsync(ct);
+    }
+
+    [Test]
+    public async Task The_Decoder_Is_Checked_As_The_Program_Starts_Without_Holding_It_Up(CancellationToken ct)
+    {
+        var (hold, readings) = (new TaskCompletionSource(), new MemoryDecoderReadingStore());
+        await using var app = TrovolveServer.Build(
+        [
+            "--urls=http://127.0.0.1:0",
+            $"--PhotoStorage:DatabasePath={Path.Combine(_root.FullName, "data", "trovolve.db")}",
+            $"--PhotoStorage:ThumbnailPath={Path.Combine(_root.FullName, "data", "thumbnails")}",
+        ], _root.FullName, s => s.AddStandInStores().AddSingleton<IDecoderReadingStore>(readings).AddSingleton<IPictureDecoder>(new HeldDecoder(hold.Task)));
+        // Started, and saying how things stand, with neither picture read yet.
+        await app.StartAsync(ct);
+        using var asking = new HttpRequestMessage(HttpMethod.Get, At(app, "/api/scan/status"));
+        asking.Headers.Add("x-trovolve-client", "1");
+        await Assert.That((await Client.SendAsync(asking, ct)).StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(readings.Saved).IsEqualTo(0);
+
+        hold.SetResult();
+        await app.Services.GetRequiredService<IImageAnalyzer>().CheckedAsync(ct);
+        await Assert.That((readings.Saved, readings.Decoders.Single())).IsEqualTo((1, "6 Held"));
+        await app.StopAsync(ct);
+    }
+
+    /// <summary>A decoder that reads nothing until it is let go.</summary>
+    private sealed class HeldDecoder(Task hold) : IPictureDecoder
+    {
+        /// <inheritdoc />
+        public IReadOnlyList<string> Names => ["Held"];
+
+        /// <inheritdoc />
+        public async Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
+        {
+            await hold.WaitAsync(ct);
+            return new DecodedPicture(1, 1, [1, 2, 3]);
+        }
     }
 }

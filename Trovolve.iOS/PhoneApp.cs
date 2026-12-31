@@ -74,6 +74,15 @@ public static class PhoneApp
         // Not part of being ready, which every request of the page waits for: working out what the widgets show reads the
         // whole library, minutes on a real phone's, and the page stayed blank meanwhile.
         _ = RefreshWidgetsAsync();
+        _ = CheckDecoderAsync();
+    }
+
+    // Whether iOS still reads pictures as it did before its last update: found out once the app is ready, as nothing but a scan waits for it.
+    private static async Task CheckDecoderAsync()
+    {
+        await Ready;
+        // Nothing stops it part way: it reads two small pictures and writes down what it made of them.
+        await Services.GetRequiredService<IImageAnalyzer>().CheckedAsync(CancellationToken.None);
     }
 
     /// <summary>Sends a low-storage alert if one is due, and sets the swipe reminders for the week ahead, once the app is ready.</summary>

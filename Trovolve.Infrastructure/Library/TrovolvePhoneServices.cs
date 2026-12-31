@@ -6,12 +6,14 @@ using Trovolve.Application.Accounts;
 using Trovolve.Application.Organizing;
 using Trovolve.Application.Plans;
 using Trovolve.Application.Removal;
+using Trovolve.Application.Scanning.Services;
 using Trovolve.Application.Transfer;
 using Trovolve.Application.Vault;
 using Trovolve.Application.Locations;
 using Trovolve.Infrastructure.Locations;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
+using Trovolve.Infrastructure.Imaging;
 using Trovolve.Infrastructure.Metadata;
 using Trovolve.Infrastructure.Transfer;
 using Trovolve.Infrastructure.Vault;
@@ -102,18 +104,19 @@ public static class TrovolvePhoneServices
     /// <param name="network">Sends the locations' requests; the phone's own network by default.</param>
     /// <param name="vaultFolder">Where the hidden vault's files are kept; a folder inside <paramref name="dataFolder"/> by default. Android's own backup of the app stops for good once it grows past 25 MB, so the app keeps them where that backup does not go.</param>
     /// <param name="account">What the person's Trovolve account needs; none by default.</param>
+    /// <param name="tenBits">The way <paramref name="analyzer"/> reads photos in ten bits, held to what other phones give as the app starts; none by default.</param>
     public static IServiceCollection AddTrovolveAndroid(this IServiceCollection s, IMediaStore store, IPhotoAccess access, IImageAnalyzer analyzer,
         string dataFolder, string cacheFolder, ITransferAdvertiser advertiser, IAppStore appStore,
         ICodeScanner scanner, IComputerFinder computers, IDeviceStatus device, INotifier notifier, IShareSheet share, IVaultKeyStore vaultKeys, IUnlocker unlocker, IWidgets widgets,
         ILocationSecrets locationSecrets, IWebSignIn signIn, string name, string root = StorageRoot, ITransferListener? listener = null, CloudAppOptions? cloudApps = null,
-        HttpMessageHandler? network = null, string? vaultFolder = null, PhoneAccount? account = null)
+        HttpMessageHandler? network = null, string? vaultFolder = null, PhoneAccount? account = null, ITenBitRoute? tenBits = null)
     {
         var photos = new MediaFileSystem(store, root);
         s.AddSingleton(photos);
         s.AddAccount(account, device, name);
         s.AddLocations(locationSecrets, signIn, cloudApps, network);
         return s.AddPhone(photos, photos, root, access, analyzer, dataFolder, cacheFolder, advertiser, appStore, scanner, computers, device, notifier, share, vaultKeys, unlocker, widgets, name, listener,
-            vaultFolder);
+            vaultFolder, tenBits);
     }
 
     // The person's Trovolve account: signed in with on the same system page as the cloud services, and kept by the phone.
@@ -140,7 +143,7 @@ public static class TrovolvePhoneServices
 
     private static IServiceCollection AddPhone<TPhotos>(this IServiceCollection s, TPhotos photos, IVideoCompressor compressor, string root, IPhotoAccess access, IImageAnalyzer analyzer,
         string dataFolder, string cacheFolder, ITransferAdvertiser advertiser, IAppStore appStore, ICodeScanner scanner, IComputerFinder computers, IDeviceStatus device,
-        INotifier notifier, IShareSheet share, IVaultKeyStore vaultKeys, IUnlocker unlocker, IWidgets widgets, string name, ITransferListener? listener, string? vaultFolder = null)
+        INotifier notifier, IShareSheet share, IVaultKeyStore vaultKeys, IUnlocker unlocker, IWidgets widgets, string name, ITransferListener? listener, string? vaultFolder = null, ITenBitRoute? tenBits = null)
         where TPhotos : class, IPhotoFileSystem, IPhotoChangesTogether, IFavoritePhotos, ISharingCopies, IPhotoDetails, IPhotoImport, IVideoFrames, IVideoPlayer
     {
         // The hidden vault's own files, beside what Trovolve records, where the phone never empties them.
@@ -154,7 +157,8 @@ public static class TrovolvePhoneServices
         s.AddTrovolveLogFile(_ => Path.Combine(dataFolder, "logs"));
         s.AddSingleton<IPhotoFileSystem>(photos);
         s.AddSingleton(access);
-        s.AddSingleton(analyzer);
+        // Which notices when an update of the phone changes how it reads them.
+        s.AddSingleton<IImageAnalyzer>(sp => new NoticingAnalyzer(analyzer, CheckPictures.All, sp.GetRequiredService<IDecoderReadingStore>(), sp.GetRequiredService<ILogger<NoticingAnalyzer>>(), tenBits));
         s.AddSingleton(appStore);
         s.AddSingleton<ISystemViewer, PhoneViewer>();
         s.AddSingleton<IFolderBrowser>(new PhotoLibraryBrowser(photos, Path.TrimEndingDirectorySeparator(root)));

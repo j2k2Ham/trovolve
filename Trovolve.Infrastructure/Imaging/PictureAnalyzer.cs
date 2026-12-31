@@ -42,7 +42,12 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
     public SystemPart? Missing => decoder.Missing;
 
     /// <inheritdoc />
-    public async Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct)
+    public Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct) => MeasureAsync(imageStream, labeler, ct);
+
+    /// <inheritdoc />
+    public Task<ImageAnalysis> MeasureAsync(Stream imageStream, CancellationToken ct) => MeasureAsync(imageStream, null, ct);
+
+    private async Task<ImageAnalysis> MeasureAsync(Stream imageStream, IPictureLabeler? named, CancellationToken ct)
     {
         var (bytes, format) = await ReadAsync(imageStream, ct);
         // Reduced once, at the size sharpness is measured at (ImageFingerprint.SharpnessEdge is WorkEdge); the preview and
@@ -52,7 +57,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         var sharpness = ImageFingerprint.Sharpness(work.Rgb, work.Width, work.Height);
         // Stretched to a square on purpose: aspect ratio is checked separately, and a fixed grid lets two signatures be compared cell by cell.
         var signature = Pixels.Resize(work.Rgb, work.Width, work.Height, ImageFingerprint.SignatureEdge, ImageFingerprint.SignatureEdge);
-        var labels = labeler is null ? null : await labeler.LabelsAsync(work, ct);
+        var labels = named is null ? null : await named.LabelsAsync(work, ct);
         return new ImageAnalysis(width, height, format.ToString().ToUpperInvariant(), format == PictureFormat.Jpeg ? JpegQuality.Estimate(bytes) : null,
             ImageFingerprint.PerceptualHash(signature), work.MatchesByPixels ? signature : null, thumbnail, work.ReadBy ?? decoder.Names[0], sharpness, labels,
             // Told from the file, as ImageIO reads an HDR photo without a word of it.

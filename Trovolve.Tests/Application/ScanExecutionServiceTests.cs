@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Trovolve.Application.Scanning;
 using Trovolve.Application.Scanning.Interfaces;
@@ -695,6 +696,41 @@ public sealed class ScanExecutionServiceTests : IDisposable
     }
 
     [Test]
+    public async Task Once_A_Decoder_Is_Found_To_Have_Changed_The_Next_Scan_Reads_Every_Picture_Again_And_Those_It_Refused(CancellationToken ct)
+    {
+        var readings = new MemoryDecoderReadingStore();
+        // The program as it starts, on the same records.
+        ScanExecutionService Started() => new(_repo, new Sha256ImageHashingService(), new NoticingAnalyzer(_analyzer, [new CheckPicture("JPEG", "check"u8.ToArray())], readings, NullLogger<NoticingAnalyzer>.Instance),
+            Mock.Of<IPhotoMetadataExtractor>(), _thumbnails, _progress, _disk, _log.Object);
+        Write("a.jpg", "picture a");
+        Write("DSC1.HIF", FakeAnalyzer.ForGood(WaitingReason.Camera) + "one");
+        var request = new ScanRequest(_root.FullName, null, true);
+        await Started().RunAsync(request, "first", ct);
+        await Assert.That((await Started().RunAsync(request, "second", ct)).Unchanged).IsEqualTo(2);
+
+        // The system's update: the scan waits for the check, so that every record it writes goes by one name.
+        _analyzer.Signature = TestPhotos.Signature(0.2);
+        var updated = Started();
+        await Assert.That(await updated.RunAsync(request, "third", ct)).IsEqualTo(new ScanSummary(Total: 2, Analyzed: 1, Unchanged: 0, Unreadable: 0, Pruned: 0, Waiting: 1));
+        await Assert.That((await _repo.GetAllAsync(ct)).Single(p => p.FileName == "a.jpg").ReadBy).IsEqualTo("Stand-in, change 1");
+        await Assert.That((await Started().RunAsync(request, "fourth", ct)).Unchanged).IsEqualTo(2);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_Scan_Waits_Until_The_Decoder_Has_Been_Checked(bool onlyWaiting, CancellationToken ct)
+    {
+        Write("a.jpg", "picture a");
+        var hold = new TaskCompletionSource();
+        _analyzer.Checked = hold.Task;
+        Task scan = onlyWaiting ? _service.ReadWaitingAsync("read", ct) : ScanAsync(ct);
+        await Assert.That(await Task.WhenAny(scan, Task.Delay(200, ct)) == scan).IsFalse();
+        hold.SetResult();
+        await scan;
+    }
+
+    [Test]
     public async Task Of_Several_Identical_Files_Read_At_The_Same_Time_One_Is_Decoded_And_All_Have_Its_Measures_And_Preview(CancellationToken ct)
     {
         // Held in the decoder until the other files have had time to get there too, should nothing stop them.
@@ -999,6 +1035,12 @@ public sealed class ScanExecutionServiceTests : IDisposable
         public const string ByFallback = "fallback ";
         /// <inheritdoc />
         public IReadOnlyCollection<string> DecoderNames => Names;
+        /// <summary>What it measures of every picture's pixels.</summary>
+        public byte[] Signature { get; set; } = new byte[TestPhotos.SignatureLength];
+        /// <summary>Done once it is known whether it has changed.</summary>
+        public Task Checked { get; set; } = Task.CompletedTask;
+        /// <inheritdoc />
+        public Task CheckedAsync(CancellationToken ct) => Checked.WaitAsync(ct);
         /// <summary>What happens elsewhere while a picture is decoded, given what its file holds.</summary>
         public Func<string, Task>? Meanwhile { get; set; }
         /// <summary>How many pictures were decoded.</summary>
@@ -1018,7 +1060,7 @@ public sealed class ScanExecutionServiceTests : IDisposable
                 if (reason != Reads && content.StartsWith(ForGood(reason))) throw new WaitingPictureException(reason, new UnreadableImageException("not read here")) { IsHdr = reason == WaitingReason.Hdr };
             // Those it never decodes are not counted, as they may come first: each system lists a folder in its own order.
             if (content == Undecodable || Interlocked.Increment(ref _decodable) <= FailsFirst) throw new UnreadableImageException("no decode delegate");
-            return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), new byte[TestPhotos.SignatureLength], [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0], Sharpness: 250.5, Labels, IsHdr: content.StartsWith(Hdr));
+            return new ImageAnalysis(640, 480, "JPEG", 90, HashOf(content), Signature, [1, 2, 3], content.StartsWith(ByFallback) ? Names[^1] : Names[0], Sharpness: 250.5, Labels, IsHdr: content.StartsWith(Hdr));
         }
 
         // Different content gives an unrelated hash, as different pictures do.

@@ -46,6 +46,9 @@ internal static class Stores
     /// <summary>A phone's notification settings, kept in <paramref name="db"/>.</summary>
     public static INoticeStore Notices(this LiteDatabase db) => On(db).GetRequiredService<INoticeStore>();
 
+    /// <summary>What each decoder made of the check pictures, kept in <paramref name="db"/>.</summary>
+    public static IDecoderReadingStore DecoderReadings(this LiteDatabase db) => On(db).GetRequiredService<IDecoderReadingStore>();
+
     /// <summary>The fixes made to a phone's dates and places, kept in <paramref name="db"/>.</summary>
     public static IDetailsFixStore Fixes(this LiteDatabase db) => On(db).GetRequiredService<IDetailsFixStore>();
 

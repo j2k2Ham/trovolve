@@ -117,4 +117,20 @@ internal static partial class TrovolveLog
     /// <summary>A purchase was given to the account's server, which said whose it is.</summary>
     [LoggerMessage(EventId = 1706, Level = LogLevel.Information, Message = "A purchase in {Store} {Whose}")]
     public static partial void PurchaseLinked(ILogger log, string store, string whose);
+
+    /// <summary>A decoder reads a check picture otherwise than before, though its name stayed.</summary>
+    [LoggerMessage(EventId = 1800, Level = LogLevel.Warning, Message = "{Decoder} no longer reads the {Picture} check picture as it did: {Apart:0.00} grey levels apart. The next scan reads every picture again")]
+    public static partial void DecoderChanged(ILogger log, string decoder, string picture, double apart);
+
+    /// <summary>A check picture could not be read, which says nothing of a change.</summary>
+    [LoggerMessage(EventId = 1801, Level = LogLevel.Warning, Message = "{Decoder} could not read the {Picture} check picture, so it is not known whether it has changed: {Why}")]
+    public static partial void CheckPictureUnread(ILogger log, string decoder, string picture, string why);
+
+    /// <summary>A phone's hardware does not read ten bits as those measured do.</summary>
+    [LoggerMessage(EventId = 1802, Level = LogLevel.Warning, Message = "This phone's hardware reads ten bits {Apart:0.00} grey levels from what was measured on others: photos in ten bits are no longer given to it")]
+    public static partial void TenBitsShut(ILogger log, double apart);
+
+    /// <summary>A phone's hardware that did not read ten bits as those measured do does now.</summary>
+    [LoggerMessage(EventId = 1803, Level = LogLevel.Information, Message = "This phone's hardware reads ten bits as was measured on others now, {Apart:0.00} grey levels apart: photos in ten bits are given to it again")]
+    public static partial void TenBitsOpened(ILogger log, double apart);
 }

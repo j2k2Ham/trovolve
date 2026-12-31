@@ -112,7 +112,7 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'After an update that reads pictures in a new way',
         text: [
-          'Now and then an update of Trovolve reads and measures pictures better than before. A message then says once that the next scan reads every picture again, so it takes about as long as a first scan. Until you scan, Clean up keeps the results you had, and what you marked keep stays marked.',
+          'Now and then an update of Trovolve reads and measures pictures better than before, or an update of Windows or macOS changes how this computer reads them. A message then says once that the next scan reads every picture again, so it takes about as long as a first scan. Until you scan, Clean up keeps the results you had, and what you marked keep stays marked.',
           'While any picture is still to be read again, as when that scan is stopped part way, Clean up says how many above its results: “1,240 pictures still to be read again. Scan again to finish.” **Go to the scan screen**, beside it, takes you there. Until the scan is finished some duplicates may be missing, as pictures read the old way and the new way are matched only when they are exact copies.',
         ],
       },
@@ -1061,7 +1061,7 @@ export const GUIDE: GuideTopic[] = [
           'The foot of Clean up says when Trovolve last read your library, and **Scan again** reads it again. A scan reads only what has changed since.',
           'A scan takes in every picture and video in your library, a camera’s HEIF photos (.HIF) among them.',
           'When there are pictures your phone or tablet cannot read, Clean up says at its top how many and of which kind, and that exact copies of them are still found. There is nothing you need to do about them.',
-          'Now and then an update of Trovolve reads pictures in a new way. A message then says once that the next scan reads every picture again, so it takes longer. Until then Clean up keeps the results you had, and what you marked keep stays marked.',
+          'Now and then an update of Trovolve, or of the system on your device, changes how pictures are read. A message then says once that the next scan reads every picture again, so it takes longer. Until then Clean up keeps the results you had, and what you marked keep stays marked.',
           'While any picture is still to be read again, as when that scan is stopped part way, Clean up says how many at its top, with **Scan again** to finish. Until then some duplicates may be missing.',
         ],
       },

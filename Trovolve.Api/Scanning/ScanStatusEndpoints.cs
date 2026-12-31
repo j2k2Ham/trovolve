@@ -20,6 +20,8 @@ internal sealed class ScanStatusEndpoints
     /// <summary>GET /api/scan/status: how far the latest scan has got, so the page can follow one still running after a reload.</summary>
     public async Task<ApiResponse> GetStatusAsync(ApiRequest req, CancellationToken ct)
     {
+        // How the decoder reads as far as is known: asked for every few seconds, this never waits for it to decode anything.
+        await _analyzer.NamesKnownAsync(ct);
         var photos = await _repo.GetAllAsync(ct);
         // Those that wait are said on their own, a kind at a time and in the kinds' own order, whether or not they can be read by now.
         var waiting = photos.Where(p => p.Waiting is not null).GroupBy(p => p.Waiting!.Value).OrderBy(g => g.Key)

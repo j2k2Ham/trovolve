@@ -284,7 +284,8 @@ public class PictureCodingTests
         await Assert.That((await analyzer.AnalyzeAsync(new MemoryStream(AJpeg), ct)).Labels!).IsEquivalentTo(["dog", "beach"], CollectionOrdering.Matching);
         // At the size it is measured at, not whole, and once.
         await Assert.That(labeler.Shown.Select(p => (p.Width, p.Height))).IsEquivalentTo([(ImageFingerprint.WorkEdge, 1)]);
-        // Shown in the viewer, a picture is not labelled again.
+        // Shown in the viewer, or measured alone, a picture is not labelled again.
+        await Assert.That((await analyzer.MeasureAsync(new MemoryStream(AJpeg), ct)).Labels).IsNull();
         await analyzer.RenderJpegAsync(new MemoryStream(AJpeg), 100, ct);
         await Assert.That(labeler.Shown.Count).IsEqualTo(1);
     }
