@@ -21,7 +21,7 @@ public static class StandInCheck
     private static readonly TimeSpan Between = TimeSpan.FromSeconds(5);
 
     // Decoded and measured as PhoneApp.Pictures does it, with nothing named in them: the readings hold no names.
-    private static readonly AndroidPictures Decoder = AndroidPictureDecoder.WithTrovolvesHeic(TimeProvider.System);
+    private static readonly AndroidPictures Decoder = AndroidPictureDecoder.WithTrovolvesHeic(AndroidPictureDecoder.Codecs(TimeProvider.System));
     private static readonly PictureAnalyzer Pictures = new(Decoder, room: new DecodingRoom(DecodingRoom.OnAPhone), secondTry: TimeProvider.System, waits: PicturesThatWait.OnAndroid);
 
     private static int _started;

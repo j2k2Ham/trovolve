@@ -23,9 +23,13 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
     // would take half as much memory again.
     private const int Rows = 64;
 
-    /// <summary>How the app reads every picture: this decoder, and Trovolve's own HEIC reader around the phone's HEVC codec.</summary>
+    /// <summary>The phone's HEVC codecs, from which photos in ten bits can be kept.</summary>
     /// <param name="clock">The clock a codec that stalls is told by.</param>
-    public static AndroidPictures WithTrovolvesHeic(TimeProvider clock) => new(new CodecHevcDecoder(new MediaCodecs(), clock), new AndroidPictureDecoder());
+    public static TenBitRoute Codecs(TimeProvider clock) => new(new CodecHevcDecoder(new MediaCodecs(), clock), clock);
+
+    /// <summary>How the app reads every picture: this decoder, and Trovolve's own HEIC reader around the phone's HEVC codecs.</summary>
+    /// <param name="codecs">The phone's codecs.</param>
+    public static AndroidPictures WithTrovolvesHeic(IHevcDecoder codecs) => new(codecs, new AndroidPictureDecoder());
 
     /// <inheritdoc />
     /// <remarks>Never kept with a picture: <see cref="AndroidPictures"/> has the names a record is given.</remarks>

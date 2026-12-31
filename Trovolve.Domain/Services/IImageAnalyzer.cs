@@ -47,10 +47,37 @@ public interface IImageAnalyzer
     /// </summary>
     SystemPart? Missing => null;
 
+    /// <summary>
+    /// Done once <see cref="DecoderNames"/> says how this device was last known to read, which takes no decoding. Where a
+    /// change in the decoder is looked for, the names are another decoder's before.
+    /// </summary>
+    Task NamesKnownAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Done once the decoder is known to read as it did when this device's photos were last read, or not to: the names then
+    /// say so (<see cref="DecoderNames"/>), and stay while a scan runs that waited for this first.
+    /// </summary>
+    Task CheckedAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.CompletedTask;
+    }
+
     /// <summary>Decodes the image once and measures it.</summary>
     /// <exception cref="UnreadableImageException">The image could not be decoded.</exception>
     /// <exception cref="WaitingPictureException">The image is whole, but this device cannot read it.</exception>
     Task<ImageAnalysis> AnalyzeAsync(Stream imageStream, CancellationToken ct);
+
+    /// <summary>
+    /// Measures the image as <see cref="AnalyzeAsync"/> does, without naming what is in it, which on a phone takes its own model.
+    /// </summary>
+    /// <exception cref="UnreadableImageException">The image could not be decoded.</exception>
+    /// <exception cref="WaitingPictureException">The image is whole, but this device cannot read it.</exception>
+    Task<ImageAnalysis> MeasureAsync(Stream imageStream, CancellationToken ct) => AnalyzeAsync(imageStream, ct);
 
     /// <summary>
     /// Makes the preview <see cref="AnalyzeAsync"/> gives (<see cref="ImageAnalysis.ThumbnailJpeg"/>), byte for byte, and that

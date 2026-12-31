@@ -195,4 +195,17 @@ public sealed class PhotosOnAndroidTests : IDisposable
         await Assert.That(copied.GetRawText()).Contains("Photos are not copied on the phone");
         await Assert.That(_store.Places().Values.Order(StringComparer.Ordinal)).IsEquivalentTo(["DCIM/Camera/IMG_0001.jpg", "DCIM/Camera/IMG_0002.jpg"], CollectionOrdering.Matching);
     }
+
+    [Test]
+    public async Task A_Phone_Whose_Hardware_Misreads_Ten_Bits_Gives_It_None_And_Reads_The_Library_Under_Another_Name(CancellationToken ct)
+    {
+        var route = new StandInRoute { Apart = 0.3 };
+        await using var services = new ServiceCollection()
+            .AddTrovolveAndroid(_store, new FakePhotoAccess(), _analyzer, In("files"), In("cache"), new FakeAdvertiser(), new FakeAppStore(), new FakeCodeScanner(), new FakeComputerFinder(), new FakeDevice { Kind = "Android phone" }, new FakeNotifier(), new FakeShareSheet(), new FakeVaultKeys(), new FakeUnlocker(), new FakeWidgets(), new MemoryLocationSecrets(), new FakeWebSignIn(), "Pixel 8", _root, new TcpTransferListener(0), tenBits: route)
+            .AddStandInStores()
+            .BuildServiceProvider();
+        var analyzer = services.GetRequiredService<IImageAnalyzer>();
+        await analyzer.CheckedAsync(ct);
+        await Assert.That((route.IsShut, analyzer.DecoderNames.Single())).IsEqualTo((true, "Magick.NET, without ten bits"));
+    }
 }

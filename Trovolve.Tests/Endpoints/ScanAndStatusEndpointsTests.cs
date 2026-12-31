@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Trovolve.Application.Scanning;
 using Trovolve.Application.Scanning.Interfaces;
@@ -9,6 +10,8 @@ using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Matching;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
+using Trovolve.Domain.ValueObjects;
+using Trovolve.Tests.Application;
 
 namespace Trovolve.Tests.Endpoints;
 
@@ -160,6 +163,21 @@ public sealed class ScanAndStatusEndpointsTests : IDisposable
 
         await Assert.That((json.GetProperty("totalPhotos").GetInt32(), json.GetProperty("picturesToReadAgain").GetInt32(), json.GetProperty("videosToReadAgain").GetInt32())).IsEqualTo((5, 2, 1));
         await Assert.That(json.GetProperty("readsAs").GetString()).IsEqualTo($"{now} Magick.NET");
+    }
+
+    [Test]
+    public async Task Status_Says_A_Change_Of_The_Decoder_Known_Before_Without_Waiting_For_This_Starts_Check(CancellationToken ct)
+    {
+        const int now = ScanExecutionService.AnalysisVersion;
+        var (repo, readings) = (new InMemoryPhotoRepository(), new MemoryDecoderReadingStore());
+        await repo.SaveAllAsync([TestPhotos.Make("before.jpg", version: now, readBy: "Main"), TestPhotos.Make("since.jpg", version: now, readBy: "Main, change 1")], ct);
+        await readings.SaveAsync($"{now} Main", new DecoderReadings(new Dictionary<string, byte[]>(), Changes: 1), ct);
+        // A decoder that never finishes the check picture.
+        var analyzer = new NoticingAnalyzer(new ChangingDecoder { Holds = new TaskCompletionSource().Task }, [new CheckPicture("JPEG", [1])], readings, NullLogger<NoticingAnalyzer>.Instance);
+
+        var json = (await Scans(s => s.AddSingleton<IPhotoRepository>(repo).AddSingleton<IImageAnalyzer>(analyzer)).GetStatusAsync(Http.Get("scan/status"), ct)).Json();
+
+        await Assert.That((json.GetProperty("picturesToReadAgain").GetInt32(), json.GetProperty("readsAs").GetString())).IsEqualTo((1, $"{now} Main, change 1, Fallback, change 1"));
     }
 
     [Test]

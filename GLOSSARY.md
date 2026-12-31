@@ -26,3 +26,7 @@ A run of **Captures** taken in quick succession; its frames are **Similar shots*
 **Waiting picture**:
 A picture this device cannot read, for now or for good: known only by its bytes and its details, never by what it shows, so its **Duplicates** are found but it is never one of **Similar shots**.
 _Avoid_: Unreadable picture (a damaged file), unsupported file
+
+**Check picture**:
+A small picture that comes with Trovolve and is read each time it starts, so that a decoder a system update has changed is noticed by what it makes of it.
+_Avoid_: Test photo, sample

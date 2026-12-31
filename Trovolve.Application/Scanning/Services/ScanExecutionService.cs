@@ -95,6 +95,9 @@ public class ScanExecutionService : IScanExecutionService
                 return new ScanSummary(0, 0, 0, 0, 0);
             }
 
+            // The names the decoder goes by are to be the same from the first record to the last.
+            await _analyzer.CheckedAsync(ct);
+
             // Only once the folders are known to be there: a mistyped path must not cost the earlier results.
             if (request.StartOver)
             {
@@ -155,6 +158,7 @@ public class ScanExecutionService : IScanExecutionService
         _progress.ScanStarted(instanceId, onlyWaiting: true);
         try
         {
+            await _analyzer.CheckedAsync(ct);
             var waiting = (await _repo.GetAllAsync(ct)).Where(p => p.Waiting == WaitingReason.Hevc).ToList();
             var primary = waiting.Count(p => p.Set == PhotoSet.Primary);
             _progress.SetTotals(instanceId, primary, waiting.Count - primary);

@@ -463,6 +463,37 @@ internal sealed class MemoryDetailsFixStore : IDetailsFixStore
     }
 }
 
+/// <summary>What each decoder made of the check pictures, in memory.</summary>
+internal sealed class MemoryDecoderReadingStore : IDecoderReadingStore
+{
+    private readonly Dictionary<string, DecoderReadings> _kept = [];
+
+    /// <summary>How many times anything was written.</summary>
+    public int Saved { get; private set; }
+
+    /// <summary>The decoders with readings kept.</summary>
+    public IReadOnlyCollection<string> Decoders { get { lock (_kept) return [.. _kept.Keys]; } }
+
+    /// <inheritdoc />
+    public Task<DecoderReadings> GetAsync(string decoder, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_kept) return Task.FromResult(_kept.GetValueOrDefault(decoder, DecoderReadings.None));
+    }
+
+    /// <inheritdoc />
+    public Task SaveAsync(string decoder, DecoderReadings readings, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_kept)
+        {
+            _kept[decoder] = readings;
+            Saved++;
+        }
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>Every store a program keeps, replaced by a stand-in in memory, so that no test but the stores' own touches the database.</summary>
 internal static class StandInStores
 {
@@ -481,6 +512,7 @@ internal static class StandInStores
             .AddSingleton<IBackupLedger>(new MemoryBackupLedger())
             .AddSingleton<ISwipeStore>(new MemorySwipeStore())
             .AddSingleton<INoticeStore>(new MemoryNoticeStore())
+            .AddSingleton<IDecoderReadingStore>(new MemoryDecoderReadingStore())
             .AddSingleton<ITripStore>(new MemoryTripStore())
             .AddSingleton<IDetailsFixStore>(new MemoryDetailsFixStore())
             .AddSingleton<ILocationStore>(new MemoryLocationStore())

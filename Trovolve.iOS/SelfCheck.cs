@@ -80,6 +80,11 @@ public static class SelfCheck
               }
               throw new Error('not within five minutes');
             });
+            // The check pictures were read as the app started, for the first time here, which is no change.
+            await step('a decoder met for the first time is not taken for a changed one', async () => {
+              if (/, change|, without/.test(status.readsAs)) throw new Error(status.readsAs);
+              return status.readsAs;
+            });
             const groups = await step('copies are found', async () => {
               const page = await (await ask('scan/groups?mode=duplicates&page=1&pageSize=50')).json();
               if (page.total < 1) throw new Error('no group of copies');
