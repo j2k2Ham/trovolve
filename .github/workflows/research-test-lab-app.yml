@@ -1,0 +1,240 @@
+# Research for the decoder map (never merged), issue #187 (and #185): the Trovolve app itself on real Android phones in
+# Firebase Test Lab, where a maker's hardware decodes ten bits as no emulator's does. Beside research-test-lab.yml (#83)
+# and research-test-lab-161.yml, which measured the same steps in a probe.
+#
+#   app       main at TROVOLVE_CODE with app/app.patch (the reading of the ten-bit check picture and the app's own log
+#             written where Test Lab can fetch them, and the test that scores a real phone), built for a phone; and the
+#             starter, the instrumentation test Test Lab needs to start it
+#   pack      the stand-in pictures each phone gets (app/pack.sh)
+#   test-lab  app/run-app.sh on each phone: the app's self-check, then its reading of the pictures
+#   score     each phone's readings held to Magick.NET's by Trovolve's own tests
+#
+# Started by a push that touches app/ or this file, on a virtual phone with a few pictures, or by hand with phones:
+#   gh workflow run research-test-lab-app.yml --ref research/android-real-phones -f pictures=whole -f devices='model=MODEL,version=API ...'
+name: Research - the Trovolve app on real Android phones
+on:
+  push:
+    branches: [research/android-real-phones]
+    paths:
+      - '.github/workflows/research-test-lab-app.yml'
+      - 'research/android-real-phones/app/**'
+  workflow_dispatch:
+    inputs:
+      devices:
+        description: "Test Lab's --device values, separated by spaces (gcloud firebase test android models list). Empty: a virtual phone."
+        required: false
+        default: ''
+      pictures:
+        description: 'few, or whole'
+        required: false
+        default: few
+      results_from:
+        description: "Score this earlier run's Test Lab results instead of running Test Lab again (a run id)"
+        required: false
+        default: ''
+permissions:
+  contents: read
+env:
+  GRADLE_VERSION: '8.11.1'
+  DOTNET_SDK: '11.0.100'
+  # main, with issues #185, #186 and #187 merged.
+  TROVOLVE_CODE: '6fc6c9e901611a4f55db7d0d69c7532bd2e52eaa'
+  # Where this branch is checked out, inside Trovolve's own code.
+  HERE: this-branch/research/android-real-phones/app
+  VIRTUAL_DEVICE: 'model=MediumPhone.arm,version=34'
+  TROVOLVE_STAND_IN: ${{ github.workspace }}/stand-in
+defaults:
+  run:
+    shell: bash
+jobs:
+  app:
+    if: ${{ !inputs.results_from }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # The whole history and its tags: a build is numbered by them (tools/version.mjs).
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', fetch-depth: 0 }
+      - uses: actions/checkout@v7
+        with: { path: this-branch }
+      - name: What this run adds to the app
+        run: git apply "$HERE/app.patch" && git diff --stat
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { gradle-version: '${{ env.GRADLE_VERSION }}' }
+      # Each part needs nothing of the others, so they run together.
+      - name: The page, the starter and the Android workload
+        run: |
+          (cd Trovolve.ReactUI && npm ci && NEXT_PUBLIC_API_BASE=/api npm run build) > page.log 2>&1 & page=$!
+          # Three tries a minute apart: Maven Central has refused a runner with 429 (too many requests).
+          (for try in 1 2 3; do gradle -p "$HERE/starter" --no-daemon -q assembleDebug assembleDebugAndroidTest && exit 0; sleep 60; done; exit 1) > starter.log 2>&1 & starter=$!
+          (dotnet workload install android && dotnet build Trovolve.Android/Trovolve.Android.csproj -t:InstallAndroidDependencies -f net11.0-android \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True) > workload.log 2>&1 & workload=$!
+          failed=0
+          wait $page || { tail -40 page.log; failed=1; }
+          wait $starter || { tail -40 starter.log; failed=1; }
+          wait $workload || { tail -40 workload.log; failed=1; }
+          exit $failed
+      - name: The self-check's sample photos, as android.yml makes them
+        run: |
+          mkdir -p samples
+          # Taken from android.yml itself, so that they stay the same.
+          python3 -I - > make-samples.py <<'EOF2'
+          text = open('.github/workflows/android.yml').read()
+          body = text.split("python3 - samples <<'EOF'\n", 1)[1].split("\n          EOF\n", 1)[0]
+          print('\n'.join(line[10:] for line in body.split('\n')))
+          EOF2
+          python3 -I make-samples.py samples
+          cp samples/IMG_0001.png samples/IMG_0002.png
+          ls -l samples
+      - name: Build the app for a phone
+        run: |
+          dotnet build Trovolve.Android/Trovolve.Android.csproj --configuration Release -r android-arm64 \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:TrovolveSamples="$PWD/samples" 2>&1 | tail -20
+          mkdir apks
+          cp "$(find Trovolve.Android/bin/Release -name '*-Signed.apk' | head -1)" apks/trovolve.apk
+          cp "$HERE"/starter/build/outputs/apk/debug/*.apk apks/starter.apk
+          cp "$HERE"/starter/build/outputs/apk/androidTest/debug/*.apk apks/starter-test.apk
+          cp "$HERE/run-app.sh" apks/
+          ls -l apks
+      - uses: actions/upload-artifact@v7
+        with: { name: apks, path: apks }
+
+  pack:
+    if: ${{ !inputs.results_from }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', fetch-depth: 0 }
+      - uses: actions/checkout@v7
+        with: { path: this-branch }
+      - run: git apply "$HERE/app.patch"
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      # As android.yml keeps it: the same archives under the same name, which main's runs have put there.
+      - id: set
+        run: echo "key=$(grep -oE '[0-9a-f]{64}' Trovolve.Tests/LastingCheck/StandInSet.cs | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: stand-in/*.zip
+          key: stand-in-set-${{ steps.set.outputs.key }}
+          enableCrossOsArchive: true
+      - name: Lay out the stand-in set and pack what the phones get
+        run: |
+          dotnet build Trovolve.Tests/Trovolve.Tests.csproj --configuration Release 2>&1 | tail -4
+          dotnet Trovolve.Tests/bin/Release/net11.0/Trovolve.Tests.dll --treenode-filter "/*/*/LastingCheckTests/Lay_The_Set_Out_As_Files_For_A_Phones_App_To_Read"
+          bash "$HERE/pack.sh" stand-in/pictures "${{ inputs.pictures || 'few' }}" pack
+      - uses: actions/upload-artifact@v7
+        with: { name: pack, path: pack, compression-level: 0 }
+
+  test-lab:
+    needs: [app, pack]
+    if: vars.TEST_LAB_PROJECT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      # The token from GitHub that Google exchanges for the service account's.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: apks, path: apks }
+      - uses: actions/download-artifact@v8
+        with: { name: pack, path: pack }
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.TEST_LAB_PROJECT }}
+          workload_identity_provider: ${{ vars.TEST_LAB_PROVIDER }}
+          service_account: ${{ vars.TEST_LAB_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Run on Test Lab
+        env:
+          DEVICES: ${{ inputs.devices }}
+        run: |
+          args=()
+          for device in ${DEVICES:-$VIRTUAL_DEVICE}; do args+=(--device "$device"); done
+          dir="trovolve-app/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "RESULTS_DIR=$dir" >> "$GITHUB_ENV"
+          status=0
+          # Tried once: another try would use up the day's free runs.
+          gcloud firebase test android run --type instrumentation \
+            --app apks/starter.apk --test apks/starter-test.apk --additional-apks apks/trovolve.apk "${args[@]}" \
+            --timeout 45m --num-flaky-test-attempts 0 --no-record-video \
+            --other-files "/data/local/tmp/stand-in.zip=pack/stand-in.zip,/data/local/tmp/run-app.sh=apks/run-app.sh" \
+            --results-dir "$dir" --results-history-name 'Trovolve app' \
+            --directories-to-pull /sdcard/Download/trovolve-app \
+            2>&1 | tee run.log || status=$?
+          echo "STATUS=$status" >> "$GITHUB_ENV"
+      - name: Bring back what the phones wrote
+        if: always()
+        run: |
+          bucket=$(grep -oE 'test-lab-[a-z0-9_-]+' run.log | head -1 || true)
+          mkdir -p results
+          cp run.log pack/given.txt results/
+          if [ -n "$bucket" ]; then
+            # Only what the phones wrote, not the pictures and apps sent to them.
+            gcloud storage ls "gs://$bucket/$RESULTS_DIR/**" | grep -vE '\.(apk|zip|mp4)$|run-app\.sh$' > wanted.txt || true
+            while read -r file; do
+              to="results/${file#"gs://$bucket/$RESULTS_DIR/"}"; mkdir -p "$(dirname "$to")"; echo "$file $to"
+            done < wanted.txt | xargs -P 8 -L 1 gcloud storage cp -q || true
+          fi
+          {
+            echo '### What each phone said'
+            find results -name run.txt | sort | while read -r file; do echo; echo "\`${file#results/}\`"; echo '```'; cat "$file"; echo '```'; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          find results -type f | sort | head -60
+          find results -name run.txt | sort | while read -r file; do echo "== $file"; cat "$file"; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: test-lab-results, path: results }
+      - name: The run's outcome
+        run: exit "${STATUS:-1}"
+
+  score:
+    needs: [test-lab]
+    if: always() && (needs.test-lab.result == 'success' || needs.test-lab.result == 'failure' || inputs.results_from)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # To download an earlier run's results (results_from).
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ env.TROVOLVE_CODE }}', fetch-depth: 0 }
+      - uses: actions/checkout@v7
+        with: { path: this-branch }
+      - run: git apply "$HERE/app.patch"
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: '${{ env.DOTNET_SDK }}' }
+      - uses: actions/download-artifact@v8
+        if: ${{ !inputs.results_from }}
+        with: { name: test-lab-results, path: results }
+      - if: ${{ inputs.results_from }}
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh run download "${{ inputs.results_from }}" -R "$GITHUB_REPOSITORY" -n test-lab-results -D results
+      - name: Hold each phone's readings to Magick.NET's
+        run: |
+          dotnet build Trovolve.Tests/Trovolve.Tests.csproj --configuration Release 2>&1 | tail -4
+          failed=0
+          while read -r readings; do
+            phone=$(dirname "$readings")
+            grep -q 'ten bits: no decoder' "$phone/run.txt" && ten=no || ten=yes
+            { echo "### $readings (a decoder for ten bits: $ten)"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+            TROVOLVE_STAND_IN_READINGS="$PWD/$readings" TROVOLVE_STAND_IN_GIVEN="$PWD/results/given.txt" TROVOLVE_STAND_IN_TEN_BITS=$ten \
+              dotnet Trovolve.Tests/bin/Release/net11.0/Trovolve.Tests.dll --output Detailed \
+              --treenode-filter "/*/*/LastingCheckTests/A_Real_Android_Phone_Finds_What_Magick_Finds_In_What_It_Was_Given" > "$phone/score.txt" 2>&1 || failed=1
+            cat "$phone/score.txt" | tee >(head -c 200000 >> "$GITHUB_STEP_SUMMARY")
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          done < <(find results -name stand-in-readings.jsonl | sort)
+          [ -n "$(find results -name stand-in-readings.jsonl)" ] || { echo '::error::No phone brought back readings.'; failed=1; }
+          exit $failed
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: scores-app, path: results }

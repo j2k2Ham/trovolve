@@ -1,0 +1,124 @@
+diff --git a/Trovolve.Android/StandInCheck.cs b/Trovolve.Android/StandInCheck.cs
+index 7f78d1f..900b8e2 100644
+--- a/Trovolve.Android/StandInCheck.cs
++++ b/Trovolve.Android/StandInCheck.cs
+@@ -1,6 +1,7 @@
+ using System.Diagnostics;
+ using Android.Content;
+ using Android.Util;
++using Microsoft.Extensions.DependencyInjection;
+ using Trovolve.Domain.Services;
+ using Trovolve.Domain.ValueObjects;
+ using Trovolve.Infrastructure.Imaging;
+@@ -21,7 +22,8 @@ public static class StandInCheck
+     private static readonly TimeSpan Between = TimeSpan.FromSeconds(5);
+ 
+     // Decoded and measured as PhoneApp.Pictures does it, with nothing named in them: the readings hold no names.
+-    private static readonly AndroidPictures Decoder = AndroidPictureDecoder.WithTrovolvesHeic(AndroidPictureDecoder.Codecs(TimeProvider.System));
++    private static readonly TenBitRoute Codecs = AndroidPictureDecoder.Codecs(TimeProvider.System);
++    private static readonly AndroidPictures Decoder = AndroidPictureDecoder.WithTrovolvesHeic(Codecs);
+     private static readonly PictureAnalyzer Pictures = new(Decoder, room: new DecodingRoom(DecodingRoom.OnAPhone), secondTry: TimeProvider.System, waits: PicturesThatWait.OnAndroid);
+ 
+     private static int _started;
+@@ -40,10 +42,12 @@ public static class StandInCheck
+         try
+         {
+             await WaitForTheDecoderAsync(Path.Combine(folder, Known), stop);
++            await SayTenBitsAsync(stop);
+             var started = Stopwatch.StartNew();
+             // The app may be ended as soon as the readings are there to be found, so they take their name once this is said.
+             var files = await StandInReadings.WriteAsync(Pictures, folder, to + ".read", stop);
+             Say($"{files} pictures read in {started.Elapsed.TotalSeconds:0.0} s, {StandInReadings.AtOnce} at once");
++            await KeepTheLogAsync(Path.GetDirectoryName(to)!, stop);
+             File.Move(to + ".read", to, overwrite: true);
+         }
+         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UnreadableImageException or Java.Lang.Throwable)
+@@ -69,5 +73,30 @@ public static class StandInCheck
+         }
+     }
+ 
++    // How far this phone's hardware reads the ten-bit check picture from the phones measured: the app itself says so only when it is too far.
++    private static async Task SayTenBitsAsync(CancellationToken stop)
++    {
++        if (!Codecs.IsThere) { Say("ten bits: no decoder in hardware takes them"); return; }
++        try { Say(FormattableString.Invariant($"ten bits: the check picture reads {await Codecs.ApartAsync(stop):0.0000} from the phones measured")); }
++        catch (UnreadableImageException ex) { Say($"ten bits: the check picture could not be read. {ex.Message}"); }
++    }
++
++    // The app's own log, once its check of the decoders is done, where it can be fetched from a phone nobody can look into.
++    private static async Task KeepTheLogAsync(string to, CancellationToken stop)
++    {
++        var pictures = PhoneApp.Services.GetRequiredService<IImageAnalyzer>();
++        await pictures.CheckedAsync(stop);
++        Say($"the app reads pictures as: {string.Join(" | ", pictures.DecoderNames)}");
++        var logs = Path.Combine(PhoneApp.DataFolder(Android.App.Application.Context), "logs");
++        if (!Directory.Exists(logs)) { Say("the app has written no log"); return; }
++        foreach (var log in Directory.GetFiles(logs))
++        {
++            // The app still has the day's file open to write.
++            await using var from = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
++            await using var copy = File.Create(Path.Combine(to, Path.GetFileName(log)));
++            await from.CopyToAsync(copy, stop);
++        }
++    }
++
+     private static void Say(string text) => Log.Info("Trovolve", "stand-in: " + text);
+ }
+diff --git a/Trovolve.Tests/LastingCheck/LastingCheckTests.cs b/Trovolve.Tests/LastingCheck/LastingCheckTests.cs
+index 123b293..e008e47 100644
+--- a/Trovolve.Tests/LastingCheck/LastingCheckTests.cs
++++ b/Trovolve.Tests/LastingCheck/LastingCheckTests.cs
+@@ -199,6 +199,53 @@ public class LastingCheckTests
+             .Where(t => t.Apart > TwinLimit).Select(t => $"{t.File}: {t.Apart:0.000} from its original")).IsEmpty();
+     }
+ 
++    /// <summary>The environment variable naming the files a real phone was given, one a line, as it is given fewer than the whole set.</summary>
++    public const string PhoneGivenVariable = "TROVOLVE_STAND_IN_GIVEN";
++
++    /// <summary>The environment variable saying whether the real phone's maker gives it a decoder for ten bits: "yes" or "no".</summary>
++    public const string PhoneTenBitsVariable = "TROVOLVE_STAND_IN_TEN_BITS";
++
++    // Colours finer than one for every four pixels, which no phone measured has a decoder for.
++    private static bool IsFinerInColour(string file) => file.StartsWith("other/cameras/", StringComparison.Ordinal) && !file.Contains("420", StringComparison.Ordinal);
++
++    [Test]
++    public async Task A_Real_Android_Phone_Finds_What_Magick_Finds_In_What_It_Was_Given(CancellationToken ct)
++    {
++        var given = Environment.GetEnvironmentVariable(PhoneGivenVariable);
++        Skip.When(string.IsNullOrEmpty(given), $"What a real phone read is held to the yardstick where {PhoneGivenVariable} names what it was given.");
++        var tenBits = Environment.GetEnvironmentVariable(PhoneTenBitsVariable) == "yes";
++        var from = Environment.GetEnvironmentVariable(PhoneReadingsVariable)!;
++        var files = (await File.ReadAllLinesAsync(given!, ct)).Where(l => l.Length > 0).ToHashSet();
++        var lines = await File.ReadAllLinesAsync(from, ct);
++        var (readings, unread) = PhoneReadings.Of(lines);
++        var notRead = PhoneReadings.NotRead(lines);
++        var pictures = Yardstick.Kept().Where(p => files.Contains(p.File)).ToList();
++
++        // As in an emulator, but that a maker's decoder is to read ten bits and what is wider than Android's own takes.
++        bool Beyond(string file) => tenBits ? IsFinerInColour(file) : IsBeyondAnEmulator(file);
++        var held = pictures.Where(p => p.Format != PictureFormat.Tiff && !Beyond(p.File) && !LeftToTheSystem.Contains(p.File) && !(!tenBits && IsWide(p.File) && unread.ContainsKey(p.File))).ToList();
++        var score = DecoderScore.Of("The Android app on a real phone", held, readings, unread);
++        await File.WriteAllTextAsync(from + ".score.md", score.Report, ct);
++        Console.WriteLine(score.Report);
++        Console.WriteLine($"Given {files.Count}, held {held.Count}, read {readings.Count}, HDR read {readings.Keys.Count(StandInSet.IsHdr)}, ten bits read {readings.Keys.Count(IsBeyondAnEmulator)}, wide read {readings.Keys.Count(IsWide)}.");
++        Console.WriteLine($"Waiting: {string.Join(", ", notRead.Values.GroupBy(w => w).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.Key?.ToString() ?? "unreadable"}"))}.");
++        foreach (var (file, why) in unread.OrderBy(u => u.Key, StringComparer.Ordinal)) Console.WriteLine($"  not read: {file}: {why}");
++
++        using (Assert.Multiple())
++        {
++            // One the app never came to would be held to nothing.
++            await Assert.That(readings.Keys.Concat(unread.Keys)).IsEquivalentTo(files);
++            await Assert.That(pictures.Count).IsEqualTo(files.Count);
++            await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
++            await Assert.That(pictures.Where(p => (p.Format == PictureFormat.Tiff || Beyond(p.File)) && readings.ContainsKey(p.File)).Select(p => p.File)).IsEmpty();
++            // No HDR photo is ever left to Android, and what nothing read waits, for its own reason.
++            await Assert.That(unread.Where(u => StandInSet.IsHdr(u.Key) && !notRead.ContainsKey(u.Key)).Select(u => $"{u.Key}: {u.Value}")).IsEmpty();
++            await Assert.That(pictures.Where(p => notRead.ContainsKey(p.File)).Select(p => (p.File, Why: notRead[p.File], Should: p.Format == PictureFormat.Tiff ? WaitingReason.Tiff : StandInSet.IsHdr(p.File) ? WaitingReason.Hdr : WaitingReason.Camera))
++                .Where(p => p.Why != p.Should).Select(p => $"{p.File}: {p.Why?.ToString() ?? "unreadable"} ({unread[p.File]}), not {p.Should}")).IsEmpty();
++            await Assert.That(readings.Values.Select(r => r.ReadBy!).Distinct()).IsEquivalentTo(["Android, Trovolve's HEIC and colours"]);
++        }
++    }
++
+     /// <summary>Reads HEIC with Trovolve's reader, and other pictures with Magick.NET and Trovolve's colours, as Windows' decoder does with WIC.</summary>
+     private sealed class WindowsWay(HeifReader reader) : IPictureDecoder
+     {

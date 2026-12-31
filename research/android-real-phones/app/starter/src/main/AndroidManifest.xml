@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing to open: its instrumentation test runs run-app.sh, which starts Trovolve. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Trovolve starter" />
+</manifest>
