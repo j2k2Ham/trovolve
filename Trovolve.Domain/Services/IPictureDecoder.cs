@@ -70,6 +70,14 @@ public interface IPictureDecoder
     (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format) => null;
 
     /// <summary>
+    /// How many pixels of a picture the system decodes in one piece, where it keeps several such pieces in memory at once
+    /// and so takes more than the picture's size says; nought where it does not.
+    /// </summary>
+    /// <param name="picture">The picture's bytes.</param>
+    /// <param name="format">What its first bytes say it is.</param>
+    long LargestPiece(byte[] picture, PictureFormat format) => 0;
+
+    /// <summary>
     /// Decodes a picture at full size, the right way up, in standard colours.
     /// </summary>
     /// <param name="picture">The picture's bytes.</param>

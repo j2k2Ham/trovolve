@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Android.Content;
 using Android.Util;
+using Microsoft.Extensions.DependencyInjection;
 using Trovolve.Domain.Services;
 using Trovolve.Domain.ValueObjects;
 using Trovolve.Infrastructure.Imaging;
@@ -21,7 +22,8 @@ public static class StandInCheck
     private static readonly TimeSpan Between = TimeSpan.FromSeconds(5);
 
     // Decoded and measured as PhoneApp.Pictures does it, with nothing named in them: the readings hold no names.
-    private static readonly AndroidPictures Decoder = AndroidPictureDecoder.WithTrovolvesHeic(AndroidPictureDecoder.Codecs(TimeProvider.System));
+    private static readonly TenBitRoute Codecs = AndroidPictureDecoder.Codecs(TimeProvider.System);
+    private static readonly AndroidPictures Decoder = AndroidPictureDecoder.WithTrovolvesHeic(Codecs);
     private static readonly PictureAnalyzer Pictures = new(Decoder, room: new DecodingRoom(DecodingRoom.OnAPhone), secondTry: TimeProvider.System, waits: PicturesThatWait.OnAndroid);
 
     private static int _started;
@@ -40,10 +42,13 @@ public static class StandInCheck
         try
         {
             await WaitForTheDecoderAsync(Path.Combine(folder, Known), stop);
+            await SayTenBitsAsync(stop);
             var started = Stopwatch.StartNew();
             // The app may be ended as soon as the readings are there to be found, so they take their name once this is said.
             var files = await StandInReadings.WriteAsync(Pictures, folder, to + ".read", stop);
             Say($"{files} pictures read in {started.Elapsed.TotalSeconds:0.0} s, {StandInReadings.AtOnce} at once");
+            try { await KeepTheLogAsync(Path.GetDirectoryName(to)!, stop); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Say($"the app's log could not be kept. {ex.Message}"); }
             File.Move(to + ".read", to, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UnreadableImageException or Java.Lang.Throwable)
@@ -66,6 +71,31 @@ public static class StandInCheck
                 return;
             }
             catch (UnreadableImageException) when (tried < Tries) { await Task.Delay(Between, stop); }
+        }
+    }
+
+    // How far this phone's hardware reads the ten-bit check picture from the phones measured: the app itself says so only when it is too far.
+    private static async Task SayTenBitsAsync(CancellationToken stop)
+    {
+        if (!Codecs.IsThere) { Say("ten bits: no decoder in hardware takes them"); return; }
+        try { Say(FormattableString.Invariant($"ten bits: the check picture reads {await Codecs.ApartAsync(stop):0.0000} from the phones measured")); }
+        catch (UnreadableImageException ex) { Say($"ten bits: the check picture could not be read. {ex.Message}"); }
+    }
+
+    // The app's own log, once its check of the decoders is done, where it can be fetched from a phone nobody can look into.
+    private static async Task KeepTheLogAsync(string to, CancellationToken stop)
+    {
+        var pictures = PhoneApp.Services.GetRequiredService<IImageAnalyzer>();
+        await pictures.CheckedAsync(stop);
+        Say($"the app reads pictures as: {string.Join(" | ", pictures.DecoderNames)}");
+        var logs = Path.Combine(PhoneApp.DataFolder(Android.App.Application.Context), "logs");
+        if (!Directory.Exists(logs)) { Say("the app has written no log"); return; }
+        foreach (var log in Directory.GetFiles(logs))
+        {
+            // The app still has the day's file open to write.
+            await using var from = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            await using var copy = File.Create(Path.Combine(to, Path.GetFileName(log)));
+            await from.CopyToAsync(copy, stop);
         }
     }
 

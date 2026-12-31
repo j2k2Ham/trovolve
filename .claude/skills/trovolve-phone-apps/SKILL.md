@@ -9,7 +9,7 @@ Both apps are the same page in a web view, with its `/api` requests answered ins
 
 - **Only the thin layer over Apple's or Google's frameworks lives in an app project:** the photo library, Android's picture decoder, naming what is in a picture, Bonjour, permissions and the web view.
 - **Anything that decides goes in shared code, tested to 100%:** `PhotoLibraryFileSystem` for the iPhone, `MediaFileSystem` for Android, `PhoneSending`. How each phone shows photos as folders is in `trovolve-service`'s `reference/patterns.md`.
-- **On real devices** both are checked by hand, as Jamie agreed; nothing has been run on one yet.
+- **On real devices** both are checked by hand, as Jamie agreed. The Android app's self-check and reading of the stand-in set have run on three in Firebase Test Lab (issue 187).
 
 ## Building and checking
 

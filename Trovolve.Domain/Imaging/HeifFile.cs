@@ -251,12 +251,17 @@ public sealed class HeifFile
     /// </summary>
     /// <param name="file">The file's bytes.</param>
     public static (int Width, int Height)? SizeOf(byte[] file)
+        => GridOf(file) is not { } grid ? null
+            : (long)grid.Width * grid.Height >= (long)grid.TileWidth * grid.TileHeight ? (grid.Width, grid.Height) : (grid.TileWidth, grid.TileHeight);
+
+    /// <summary>How many pixels each tile of a file's photo has, or the whole of one coded in one piece. Nought for a photo that is not read here, damaged or made in another way.</summary>
+    /// <param name="file">The file's bytes.</param>
+    public static long LargestPiece(byte[] file) => GridOf(file) is { } grid ? (long)grid.TileWidth * grid.TileHeight : 0;
+
+    // Nothing for a photo that is damaged or made in another way.
+    private static HeifGrid? GridOf(byte[] file)
     {
-        try
-        {
-            var grid = Read(file).Grid(DecodedPicture.MaxEdge);
-            return (long)grid.Width * grid.Height >= (long)grid.TileWidth * grid.TileHeight ? (grid.Width, grid.Height) : (grid.TileWidth, grid.TileHeight);
-        }
+        try { return Read(file).Grid(DecodedPicture.MaxEdge); }
         catch (Exception ex) when (ex is InvalidDataException or NotSupportedException) { return null; }
     }
 

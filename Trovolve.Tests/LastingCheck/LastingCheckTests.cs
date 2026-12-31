@@ -199,6 +199,58 @@ public class LastingCheckTests
             .Where(t => t.Apart > TwinLimit).Select(t => $"{t.File}: {t.Apart:0.000} from its original")).IsEmpty();
     }
 
+    /// <summary>The environment variable naming the files a real phone was given, one a line, as it is given fewer than the whole set.</summary>
+    public const string PhoneGivenVariable = "TROVOLVE_STAND_IN_GIVEN";
+
+    /// <summary>The environment variable saying whether the real phone's maker gives it a decoder for ten bits: "yes" or "no".</summary>
+    public const string PhoneTenBitsVariable = "TROVOLVE_STAND_IN_TEN_BITS";
+
+    // Colours finer than one for every four pixels, which no phone measured has a decoder for.
+    private static bool IsFinerInColour(string file) => file.StartsWith("other/cameras/", StringComparison.Ordinal) && !file.Contains("420", StringComparison.Ordinal);
+
+    [Test]
+    public async Task A_Real_Android_Phone_Finds_What_Magick_Finds_In_What_It_Was_Given(CancellationToken ct)
+    {
+        var given = Environment.GetEnvironmentVariable(PhoneGivenVariable);
+        Skip.When(string.IsNullOrEmpty(given), $"What a real phone read is held to the yardstick where {PhoneGivenVariable} names what it was given.");
+        var tenBits = Environment.GetEnvironmentVariable(PhoneTenBitsVariable) switch
+        {
+            "yes" => true,
+            "no" => false,
+            var other => throw new InvalidOperationException($"{PhoneTenBitsVariable} has to say yes or no, not \"{other}\"."),
+        };
+        var from = Environment.GetEnvironmentVariable(PhoneReadingsVariable) ?? throw new InvalidOperationException($"{PhoneReadingsVariable} has to name what the phone read.");
+        var files = (await File.ReadAllLinesAsync(given!, ct)).Where(l => l.Length > 0).ToHashSet();
+        var lines = await File.ReadAllLinesAsync(from, ct);
+        var (readings, unread) = PhoneReadings.Of(lines);
+        var notRead = PhoneReadings.NotRead(lines);
+        var pictures = Yardstick.Kept().Where(p => files.Contains(p.File)).ToList();
+
+        // As in an emulator, but that a maker's decoder is to read ten bits and what is wider than Android's own takes.
+        bool Beyond(string file) => tenBits ? IsFinerInColour(file) : IsBeyondAnEmulator(file);
+        var held = pictures.Where(p => p.Format != PictureFormat.Tiff && !Beyond(p.File) && !LeftToTheSystem.Contains(p.File) && !(!tenBits && IsWide(p.File) && unread.ContainsKey(p.File))).ToList();
+        var score = DecoderScore.Of("The Android app on a real phone", held, readings, unread);
+        await File.WriteAllTextAsync(from + ".score.md", score.Report, ct);
+        Console.WriteLine(score.Report);
+        Console.WriteLine($"Given {files.Count}, held {held.Count}, read {readings.Count}, HDR read {readings.Keys.Count(StandInSet.IsHdr)}, ten bits read {readings.Keys.Count(IsBeyondAnEmulator)}, wide read {readings.Keys.Count(IsWide)}.");
+        Console.WriteLine($"Waiting: {string.Join(", ", notRead.Values.GroupBy(w => w).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.Key?.ToString() ?? "unreadable"}"))}.");
+        foreach (var (file, why) in unread.OrderBy(u => u.Key, StringComparer.Ordinal)) Console.WriteLine($"  not read: {file}: {why}");
+
+        using (Assert.Multiple())
+        {
+            // One the app never came to would be held to nothing.
+            await Assert.That(readings.Keys.Concat(unread.Keys)).IsEquivalentTo(files);
+            await Assert.That(pictures.Count).IsEqualTo(files.Count);
+            await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
+            await Assert.That(pictures.Where(p => (p.Format == PictureFormat.Tiff || Beyond(p.File)) && readings.ContainsKey(p.File)).Select(p => p.File)).IsEmpty();
+            // No HDR photo is ever left to Android, and what nothing read waits, for its own reason.
+            await Assert.That(unread.Where(u => StandInSet.IsHdr(u.Key) && !notRead.ContainsKey(u.Key)).Select(u => $"{u.Key}: {u.Value}")).IsEmpty();
+            await Assert.That(pictures.Where(p => notRead.ContainsKey(p.File)).Select(p => (p.File, Why: notRead[p.File], Should: p.Format == PictureFormat.Tiff ? WaitingReason.Tiff : StandInSet.IsHdr(p.File) ? WaitingReason.Hdr : WaitingReason.Camera))
+                .Where(p => p.Why != p.Should).Select(p => $"{p.File}: {p.Why?.ToString() ?? "unreadable"} ({unread[p.File]}), not {p.Should}")).IsEmpty();
+            await Assert.That(readings.Values.Select(r => r.ReadBy!).Distinct()).IsEquivalentTo(["Android, Trovolve's HEIC and colours"]);
+        }
+    }
+
     /// <summary>Reads HEIC with Trovolve's reader, and other pictures with Magick.NET and Trovolve's colours, as Windows' decoder does with WIC.</summary>
     private sealed class WindowsWay(HeifReader reader) : IPictureDecoder
     {

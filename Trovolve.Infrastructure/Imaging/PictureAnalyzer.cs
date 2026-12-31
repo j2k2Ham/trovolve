@@ -90,7 +90,9 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
     // The picture's full size, and the picture reduced. The whole one is let go of in here, before its room is given to another.
     private async Task<(int Width, int Height, DecodedPicture Reduced)> DecodeAsync(byte[] bytes, PictureFormat format, int maxEdge, CancellationToken ct)
     {
-        var size = room is null ? null : decoder.SizeOf(bytes, format);
+        var size = room is null || decoder.SizeOf(bytes, format) is not var (across, down) ? (long?)null : (long)across * down;
+        // A picture decoded in one piece takes twice the room of one in small tiles, and at most all there is.
+        if (size < room?.Pixels) size = Math.Clamp(2 * decoder.LargestPiece(bytes, format), size.Value, room.Pixels);
         if (secondTry is null) return await InRoom(() => DecodeOrSayWhy(decoder.DecodeAsync));
         if (await InRoom(DecodeOrNothing) is { } read) return read;
         // Its room is another picture's meanwhile.
@@ -98,7 +100,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         return await InRoom(() => DecodeOrSayWhy(decoder.DecodeAgainAsync));
 
         // One too large is refused here, and not tried again: it is no smaller a moment later.
-        Task<T> InRoom<T>(Func<Task<T>> work) => size is var (across, down) ? room!.WithAsync((long)across * down, work, ct) : work();
+        Task<T> InRoom<T>(Func<Task<T>> work) => size is { } pixels ? room!.WithAsync(pixels, work, ct) : work();
 
         async Task<(int, int, DecodedPicture)> Decode(Func<byte[], PictureFormat, CancellationToken, Task<DecodedPicture>> by)
         {

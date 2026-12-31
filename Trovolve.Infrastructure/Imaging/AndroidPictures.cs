@@ -29,6 +29,13 @@ public sealed class AndroidPictures(IHevcDecoder hevc, IPictureDecoder others) :
         => (format == PictureFormat.Heic ? HeifFile.SizeOf(picture) : null) ?? others.SizeOf(picture, format);
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A codec keeps several whole pieces at once, about 75 MB each for 24 megapixels in ten bits, and two photos in one such
+    /// piece had Android end the app on a Galaxy S24. In a phone's own small tiles they are nothing.
+    /// </remarks>
+    public long LargestPiece(byte[] picture, PictureFormat format) => format == PictureFormat.Heic ? HeifFile.LargestPiece(picture) : 0;
+
+    /// <inheritdoc />
     public async Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
         => format == PictureFormat.Heic ? await Task.Run(() => _heic.Read(picture, ct), ct) ?? await ByAndroidAsync(picture, ct) : await others.DecodeAsync(picture, format, ct);
 

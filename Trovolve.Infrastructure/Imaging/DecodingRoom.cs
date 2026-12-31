@@ -5,8 +5,8 @@ namespace Trovolve.Infrastructure.Imaging;
 /// <summary>
 /// How much may be decoded at once on a phone, which ends an app that takes too much memory. A picture decoded whole takes
 /// memory by its size, 8 to 13 bytes a pixel through ImageIO, about 7 through Android's decoder and less through Trovolve's own
-/// HEIC reader there, so ordinary photos are decoded two at a time, a large one by itself, and one no phone could hold not at
-/// all.
+/// HEIC reader there but for a photo coded in one large piece (<see cref="IPictureDecoder.LargestPiece"/>), so ordinary photos
+/// are decoded two at a time, a large one by itself, and one no phone could hold not at all.
 /// </summary>
 /// <param name="pixels">The pixels that may be decoded at once. One picture may have twice as many, by itself.</param>
 public sealed class DecodingRoom(long pixels)
@@ -16,6 +16,9 @@ public sealed class DecodingRoom(long pixels)
     /// takes, a panorama of 63 megapixels, is decoded by itself.
     /// </summary>
     public const long OnAPhone = 50_000_000;
+
+    /// <summary>The pixels that may be decoded at once.</summary>
+    public long Pixels => pixels;
 
     // Room is counted a million pixels at a time.
     private const int Part = 1_000_000;
