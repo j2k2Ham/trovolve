@@ -10,6 +10,12 @@ on:
     paths: [ "Trovolve.Accounts/**", "product.json", ".github/workflows/accounts.yml" ]
   workflow_dispatch:
 
+# A newer push to a pull request stops the runs of the older one. Any other run, one on main among them, is a group of
+# its own and never stopped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
