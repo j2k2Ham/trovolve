@@ -82,6 +82,18 @@ public class AndroidPicturesTests
     }
 
     [Test]
+    public async Task A_Heic_Says_How_Large_The_Pieces_It_Is_Decoded_In_Are()
+    {
+        IPictureDecoder pictures = new AndroidPictures(Codec(), new StandInAndroid());
+        // As an iPhone and other phones save 24 megapixels, in tiles, and as some programs do, in one piece.
+        byte[] tiles = new TestHeif { Size = (5712, 4284), Tile = (512, 512), Grid = (12, 9) }.Write(), whole = new TestHeif { Kind = "hvc1", Size = (5712, 4284) }.Write();
+        await Assert.That((pictures.LargestPiece(tiles, PictureFormat.Heic), pictures.LargestPiece(whole, PictureFormat.Heic))).IsEqualTo((512L * 512, 5712L * 4284));
+        // A damaged one and another format say nothing, nor does a decoder that keeps no more than the picture.
+        await Assert.That((pictures.LargestPiece(whole[..60], PictureFormat.Heic), pictures.LargestPiece(whole, PictureFormat.Jpeg))).IsEqualTo((0L, 0L));
+        await Assert.That(((IPictureDecoder)new StandInAndroid()).LargestPiece(whole, PictureFormat.Heic)).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task What_The_Makers_Codec_Decodes_Is_Read_Under_The_Readers_Own_Name(CancellationToken ct)
     {
         var (pictures, codecs, android) = Phone(tenBits: true);

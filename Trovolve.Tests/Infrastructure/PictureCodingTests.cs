@@ -219,7 +219,7 @@ public class PictureCodingTests
     }
 
     /// <summary>A decoder that says how large a picture is before decoding it, and notes how many it has decoding at once.</summary>
-    private sealed class Large((int Width, int Height)? says, TaskCompletionSource? hold = null) : IPictureDecoder
+    private sealed class Large((int Width, int Height)? says, TaskCompletionSource? hold = null, bool inOnePiece = false) : IPictureDecoder
     {
         private readonly Lock _counting = new();
         private int _decoding;
@@ -235,6 +235,9 @@ public class PictureCodingTests
 
         /// <inheritdoc />
         public (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format) => says;
+
+        /// <inheritdoc />
+        public long LargestPiece(byte[] picture, PictureFormat format) => inOnePiece && says is var (across, down) ? (long)across * down : 0;
 
         /// <inheritdoc />
         public async Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
@@ -313,6 +316,22 @@ public class PictureCodingTests
             ? analyzer.AnalyzeAsync(new MemoryStream(AJpeg), ct)
             : (Task)analyzer.RenderJpegAsync(new MemoryStream(AJpeg), 100, ct)));
         await Assert.That((decoder.Begun, decoder.Most)).IsEqualTo((12, atOnce));
+    }
+
+    [Test]
+    [Arguments(63, 1)]
+    [Arguments(24, 1)]      // two would fit in 50, were they in small tiles
+    [Arguments(12, 2)]
+    [Arguments(8, 3)]       // never more than 25 megapixels of such pieces at once
+    public async Task A_Picture_Decoded_In_One_Piece_Takes_Twice_The_Room(int megapixels, int atOnce, CancellationToken ct)
+    {
+        var decoder = new Large((megapixels * 1000, 1000), inOnePiece: true);
+        var analyzer = new PictureAnalyzer(decoder, room: new DecodingRoom(DecodingRoom.OnAPhone));
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => analyzer.AnalyzeAsync(new MemoryStream(AJpeg), ct)));
+        await Assert.That((decoder.Begun, decoder.Most)).IsEqualTo((6, atOnce));
+        // One is no less refused for being too large.
+        await Assert.That(async () => await new PictureAnalyzer(new Large((16_320, 12_240), inOnePiece: true), room: new DecodingRoom(DecodingRoom.OnAPhone)).AnalyzeAsync(new MemoryStream(AJpeg), ct))
+            .ThrowsExactly<UnreadableImageException>();
     }
 
     [Test]
