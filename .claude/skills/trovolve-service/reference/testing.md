@@ -41,7 +41,7 @@
 - When the measures, the shared reducing (`Pixels`), Magick.NET or the set changes, make the yardstick again and commit `yardstick.jsonl.br`; it comes out the same, byte for byte, when nothing changed: `--treenode-filter "/*/*/LastingCheckTests/Make_The_Yardstick_Again"`.
 - On Windows it also says how many HEIC files Windows was asked for a second time, having failed on them (`WindowsPictureDecoder.SecondTryAfter`). One is usual now and then, the first given to an extension; many would be a fault to look into.
 - When a verdict differs, `score.md` gives both decoders' measures. Never loosen a bar to pass: the bars are ADR 0003's, and Jamie's to change.
-- On a real Apple-silicon Mac one pair of made copies breaks the bar (STEPS.md, question 8); GitHub's Mac did not show it in issue 82.
+- A real Apple-silicon Mac breaks no bar (issue 189); what it reads otherwise than Magick.NET, and may, is in ADR 0003.
 
 ## The private ground truth
 

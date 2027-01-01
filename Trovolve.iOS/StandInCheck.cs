@@ -54,12 +54,11 @@ public static class StandInCheck
         int files;
         await using (new Timer(_ => least = Math.Min(least, MemoryLeft()), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(20)))
             files = await StandInReadings.WriteAsync(Pictures, folder, read, stop);
-        // A simulator gives an app no limit, and so says nought.
-        Say.Line($"stand-in: {files} pictures read in {started.Elapsed.TotalSeconds:0.0} s, {StandInReadings.AtOnce} at once, with {least / 1_000_000} MB or more left to the app");
+        Say.Line($"stand-in: {files} pictures read in {started.Elapsed.TotalSeconds:0.0} s, {StandInReadings.AtOnce} at once{(least > 0 ? $", with {least / 1_000_000} MB or more left to the app" : "")}");
         File.Move(read, whole, overwrite: true);
     }
 
-    // How much more memory iOS lets the app take before it ends it, in bytes.
+    // How much more memory iOS lets the app take before it ends it, in bytes; nought in a simulator, which has no limit.
     private static long MemoryLeft() => (long)os_proc_available_memory();
 
     [DllImport("libSystem")] private static extern nuint os_proc_available_memory();

@@ -43,8 +43,13 @@ Needs the device beside the Mac, paired, in Developer Mode and **unlocked**. The
 
 4. Hold it to Magick.NET's, on the Mac: `TROVOLVE_STAND_IN_IPHONE_READINGS=<results>/pictures.jsonl`, and the test `A_Real_IPhone_Finds_What_Magick_Finds_In_The_Stand_In_Set`. The score is `score-real-iphone.md` beside the set.
 5. A photo of 48 megapixels has no reading to be held to: put one in a folder of its own and give the script that. `research/android-real-phones/app/large` has one.
-6. Where reading a picture changed since the last score, time a whole first scan too, in turns with the app from before the change: `scan_iphone.sh` and `time_scan.py` in `research/android-real-phones/app`, on the branch of that name. At most 1.5 times (issue 62); on 2026-12-31 it was 2.5 for HEIC and 5.1 for JPEG, which is Jamie's to decide (issue 189).
-7. Remove the app, and the one from before: `xcrun devicectl device uninstall app --device <UDID> com.lostcreekforge.trovolve.scoring`.
+6. Where reading a picture changed since the last score, time a whole first scan too, in turns with the app from before the change, by `research/android-real-phones/app` on `research/android-real-phones`:
+   - Make two checkouts, of the commit to be released and of the one before the change (`c2b2a72` is the last before the systems' own decoders), and put the timing into each: `python3 -I time_scan.py <checkout> TimeScan.cs`.
+   - Build both as in step 2. The older one gets the id `com.lostcreekforge.trovolve.before` by itself.
+   - Put the set's HEIC originals in a folder `Heic`, and its JPEGs (`originals`, `iphone-jpeg`, `made`) in one `Jpeg` beside it, then run `scan_iphone.sh <UDID> <before .app> <today's .app> <folder holding both> <results>`.
+
+   The limit is 1.5 times (issue 62); what was measured, and what Jamie accepted past it, is in ADR 0003.
+7. Remove the app: `xcrun devicectl device uninstall app --device <UDID> com.lostcreekforge.trovolve.scoring`, and the same with `.before` after step 6.
 
 ## Android phones, in Firebase Test Lab
 
