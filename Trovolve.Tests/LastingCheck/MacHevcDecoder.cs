@@ -62,8 +62,9 @@ internal sealed class MacHevcDecoder : IHevcDecoder
                     session = Session(format, samples, ref handed);
                 }
                 // GitHub's virtual Mac refuses a picture now and then, another each time, among the thousands of the
-                // stand-in set. Each is asked for once more, of a decoder made afresh; one refused twice is unreadable.
-                for (var again = false; ; again = true)
+                // stand-in set, and twice running where it is asked again at once. So each is asked for twice more, a second
+                // and then three later, of a decoder made afresh; one refused every time is unreadable.
+                for (var tried = 1; ; tried++)
                 {
                     (decoded, failure, error) = (null, 0, null);
                     try
@@ -73,8 +74,10 @@ internal sealed class MacHevcDecoder : IHevcDecoder
                         Check(failure);
                         break;
                     }
-                    catch (UnreadableImageException) when (!again)
+                    catch (UnreadableImageException) when (tried < 3)
                     {
+                        ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(tried * 2 - 1));
+                        ct.ThrowIfCancellationRequested();
                         Release(ref session, ref format);
                         format = Format(image.ParameterSets);
                         session = Session(format, samples, ref handed);
