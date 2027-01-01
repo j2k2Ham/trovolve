@@ -64,6 +64,14 @@ Your account can be signed in on {{devicesPerAccount}} phones and tablets at onc
 
 Pro stops on that device until you sign in again, even if you bought it there. Your photos and backups stay where they are.
 
+### What happens if I cancel my subscription?
+
+You keep your plan until the end of the time you paid for, and a free trial until its last day. {{name}} tells you that it is cancelled and the date it lasts until, and Subscription, in Settings on your phone or tablet, goes on showing that date. After it, {{name}} goes back to the free version.
+
+### Can I get a refund?
+
+{{name}} gives no refunds: a plan you cancel lasts until the date you paid up to. The App Store or Google Play took the payment, and may refund it under its own rules or the law, so ask the store you bought it from.
+
 ### How do I delete my account?
 
 In Settings, under Account, choose **Delete account**. If you no longer have {{name}}, write to {{supportEmail}} from the email address of the account. Your photos and backups are not touched. Deleting the account does not cancel a subscription: cancel that in the App Store or Google Play.

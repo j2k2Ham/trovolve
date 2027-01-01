@@ -484,6 +484,7 @@ export const GUIDE: GuideTopic[] = [
         tips: [
           'Pro has no daily limit. It is bought in Trovolve on an iPhone, iPad or Android phone, not on a computer.',
           'One purchase covers Trovolve on your phone, tablet and computer. This computer has it once you sign in here, in **Settings**, to the Trovolve account the plan was bought for, or, without signing in, once a phone or tablet on Pro next backs up here. The plan beside the menu then says **Trovolve Pro**.',
+          'A plan is cancelled in the store it was bought in. If this computer is signed in to your account, a message here says once that it is cancelled and until when you keep it. Trovolve gives no refunds; the store may, by its own rules.',
           'Moving Organize’s suggested folders, by place or by date, is part of Pro. On the free plan you can still see every suggestion and preview it; **Move** says it is part of Pro. Folders of your own, from files you choose, move on any plan.',
         ],
       },
@@ -789,7 +790,7 @@ export const GUIDE: GuideTopic[] = [
           'Backups carry hidden items to your computer still encrypted: the computer keeps them in a **Hidden** folder beside your phone’s photos and cannot open them. If you delete Trovolve, hidden items that are not backed up are deleted too, and Hidden says how many that would be.',
           'On a new phone, pair your computer first, then open Hidden and choose **Restore with a recovery key**. Type the key, and **Restore** brings your hidden items back from the computer after a backup.',
           '**Turn off Hidden**, under the recovery key while Hidden is open, asks first, then puts every hidden item back in your library and forgets the recovery key on this phone. Backups of Hidden on your computer stay there, encrypted: turn Hidden on again and **Restore with a recovery key** to bring them back with the key you wrote down.',
-          'When Pro ends, Hidden turns off by itself the next time Trovolve opens, and every hidden item goes back to your library, where anyone using your phone can see it. Once you cancel, Trovolve sends a notification at once saying when Hidden will turn off, and another before Pro ends; Hidden shows the date, with **Keep Pro**. To choose what happens to each item, unhide or delete it before then.',
+          'When Pro ends, Hidden turns off by itself the next time Trovolve opens, and every hidden item goes back to your library, where anyone using your phone can see it. Once you cancel, Trovolve tells you that Hidden will turn off then, in a message as you open it or in a notification while it is closed, and sends a notification before Pro ends; Hidden shows the date, with **Keep Pro**. To choose what happens to each item, unhide or delete it before then.',
         ],
       },
       {
@@ -1405,7 +1406,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'The free plan and Pro',
     summary: 'How many photos the free plan removes and backs up each day, what Pro adds, and buying, restoring or cancelling it.',
-    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'backups a day', 'trial', 'cancel', 'restore', 'family', 'monthly', 'yearly', 'premium', 'reminder', 'ends', 'expire'],
+    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'backups a day', 'trial', 'cancel', 'refund', 'money back', 'restore', 'family', 'monthly', 'yearly', 'premium', 'reminder', 'ends', 'expire'],
     sections: [
       {
         text: [
@@ -1424,6 +1425,7 @@ export const GUIDE: GuideTopic[] = [
           '**Settings** shows your plan at the top; tap it for **Subscription**, with what each plan includes, the free removals left today, and the plans. Every **Get Pro** opens Subscription too, saying why when it was for something only Pro does, and carrying on with it once Pro is on.',
           'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, 5 days before each renewal of a plan paid monthly, and 10 days before each renewal of one paid yearly. **Remind me 2 days before it ends** on a trial, or **Remind me … days before it renews** on a paid plan, in Subscription, turns it off or on again, as **Trial ending** and **Plan renewal** do under **Notifications** in Settings.',
           'Compressing large videos is part of Pro.',
+          'When you cancel a trial or subscription, you keep it until its end date. A message says once that it is cancelled and until when you have it, on each phone, tablet and computer signed in to your account that had the plan. Trovolve gives no refunds; the store you bought it from may, by its own rules.',
           'Once a trial or subscription is cancelled, Subscription says when it **Ends** rather than renews, and its reminder comes as many days before the end. In those last days, each day Trovolve first opens it says when Pro ends and what the free plan then allows, and how many items Hidden then puts back in your library, with **Keep Pro**, which opens Subscription.',
         ],
       },

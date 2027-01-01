@@ -1023,6 +1023,14 @@ describe('the plan', () => {
     expect(lastRequest()).toEqual({ url: `${API}/plan/manage`, init: { method: 'POST', headers: { 'x-trovolve-client': 'web' } } });
   });
 
+  it('is told that the person knows it was cancelled, and the plan after is kept at once', async () => {
+    const api = await load();
+    answering(plan);
+    await api.planCancellationTold();
+    expect(lastRequest()).toMatchObject({ url: `${API}/plan/cancelled/told`, init: { method: 'POST' } });
+    expect(swr.mutate).toHaveBeenCalledWith(`${API}/plan`, plan, { revalidate: false });
+  });
+
   it('is chosen for testing in a development build, and the plan after is kept at once', async () => {
     const api = await load();
     const testing = { ...plan, testPlan: 'monthly' };

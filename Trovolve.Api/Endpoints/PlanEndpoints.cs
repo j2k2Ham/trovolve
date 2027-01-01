@@ -24,6 +24,7 @@ internal sealed class PlanEndpoints
     private readonly TermsAcceptance _terms;
     private readonly IProductSettingsSource _settings;
     private readonly PhoneBackup? _phone;
+    private readonly PhoneNotices? _notices;
 
     /// <summary>The plan <paramref name="subscription"/> holds, with the removals <paramref name="removals"/> counts.</summary>
     /// <param name="subscription">The plan.</param>
@@ -32,7 +33,8 @@ internal sealed class PlanEndpoints
     /// <param name="terms">Whether the person accepted the note asking for a backup.</param>
     /// <param name="settings">The product's settings, for how many days before a trial ends its reminder comes.</param>
     /// <param name="phone">On a phone, tells the computer it was paired with when the person accepts; null on a computer.</param>
-    public PlanEndpoints(Subscription subscription, DailyRemovals removals, DailyBackups backups, TermsAcceptance terms, IProductSettingsSource settings, PhoneBackup? phone)
+    /// <param name="notices">A phone's notifications, told what the page has said already; null on a computer.</param>
+    public PlanEndpoints(Subscription subscription, DailyRemovals removals, DailyBackups backups, TermsAcceptance terms, IProductSettingsSource settings, PhoneBackup? phone, PhoneNotices? notices)
     {
         _backups = backups;
         _subscription = subscription;
@@ -40,6 +42,7 @@ internal sealed class PlanEndpoints
         _terms = terms;
         _settings = settings;
         _phone = phone;
+        _notices = notices;
     }
 
     /// <summary>GET /api/terms: the day the person accepted the note asking for a backup, here or on a device paired with this one.</summary>
@@ -117,6 +120,15 @@ internal sealed class PlanEndpoints
         return req.CreateResponse(HttpStatusCode.NoContent);
     }
 
+    /// <summary>POST /api/plan/cancelled/told: the person has been told that the plan was cancelled; answers with the plan then.</summary>
+    public async Task<ApiResponse> CancellationToldAsync(ApiRequest req, CancellationToken ct)
+    {
+        if (!RequestGuard.Allows(req.Headers)) return req.CreateResponse(HttpStatusCode.Unauthorized);
+        await _subscription.CancellationToldAsync(ct);
+        if (_notices is not null) await _notices.HiddenToldAsync(ct);
+        return await PlanAsync(req, ct);
+    }
+
     private async Task<ApiResponse> PlanAsync(ApiRequest req, CancellationToken ct)
     {
         var resp = req.CreateResponse();
@@ -139,6 +151,7 @@ internal sealed class PlanEndpoints
             Started = plan.Started?.ToString("O", CultureInfo.InvariantCulture),
             Until = plan.Until?.ToString("O", CultureInfo.InvariantCulture),
             Renews = plan.Renews,
+            TellCancelled = await _subscription.CancelledAsync(plan, ct),
             SharedBy = plan.SharedBy,
             Store = _subscription.StoreName,
             BoughtIn = boughtIn,

@@ -195,6 +195,8 @@ internal sealed class PlanApi(TestApi api)
     public Task<ApiResponse> ManageAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "plan/manage");
     /// <summary>POST /plan/test.</summary>
     public Task<ApiResponse> TestAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "plan/test");
+    /// <summary>POST /plan/cancelled/told.</summary>
+    public Task<ApiResponse> CancellationToldAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "plan/cancelled/told");
     /// <summary>GET /terms.</summary>
     public Task<ApiResponse> TermsAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "terms");
     /// <summary>POST /terms/accept.</summary>

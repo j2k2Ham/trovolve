@@ -56,7 +56,7 @@ public class AppDelegate : UIApplicationDelegate
     private static void Refresh(BGTask task)
     {
         AskForRefresh();
-        var checking = Task.WhenAll(PhoneApp.CheckStorageAsync(), PhoneApp.RefreshWidgetsAsync());
+        var checking = Task.WhenAll(PhoneApp.CheckStorageAsync(open: false), PhoneApp.RefreshWidgetsAsync());
         task.ExpirationHandler = () => task.SetTaskCompleted(false);
         checking.ContinueWith(done => task.SetTaskCompleted(done.IsCompletedSuccessfully), TaskScheduler.Default);
     }
@@ -142,7 +142,7 @@ public class SceneDelegate : UIResponder, IUIWindowSceneDelegate
 
     /// <summary>Back on screen: a low-storage alert goes if one is due.</summary>
     [Export("sceneDidBecomeActive:")]
-    public void DidBecomeActive(UIScene scene) => _ = PhoneApp.CheckStorageAsync();
+    public void DidBecomeActive(UIScene scene) => _ = PhoneApp.CheckStorageAsync(open: true);
 
     /// <summary>Gone to the background: the hidden vault locks, the home screen widgets are told how things stand, and iOS is asked to wake the app later, to check the storage and to back up if automatic backup is on.</summary>
     [Export("sceneDidEnterBackground:")]

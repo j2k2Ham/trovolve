@@ -482,6 +482,8 @@ export interface PlanDto {
   until: string | null;
   /** It renews at `until`; false once the trial or subscription was cancelled, so that Pro ends then. */
   renews: boolean;
+  /** It was cancelled since this device saw it renew, and the person is still to be told. */
+  tellCancelled: boolean;
   /** The phone that told this computer of the plan. */
   sharedBy: string | null;
   /** "App Store" or "Google Play"; null on a computer. */

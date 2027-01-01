@@ -74,7 +74,7 @@ public static class PhoneApp
             // Putting back runs once, at start, until it is done: nothing stops it part way.
             foreach (var sentence in await Services.GetRequiredService<FileChanges>().RecoverAsync(CancellationToken.None)) log.Log("audit", "Warning", sentence);
             // The plan's reminders follow the plan, and the swipe reminders are set for the week ahead.
-            await Services.GetRequiredService<PhoneNotices>().RemindAsync(CancellationToken.None);
+            await Services.GetRequiredService<PhoneNotices>().RemindOpenAsync(CancellationToken.None);
         });
         // Whether Android still reads pictures as it did before its last update, and ten bits as other phones do: found out
         // once the app is ready, as nothing but a scan waits for it.

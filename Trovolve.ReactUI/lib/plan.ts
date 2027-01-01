@@ -186,6 +186,9 @@ export function planEnding(plan: PlanDto | undefined, now: Date): PlanEnding | n
   return { until: plan.until, days, soon: days <= within, what };
 }
 
+/** What is said once a trial or subscription is cancelled: that it is, and until when it lasts all the same (Jamie, 2026-12-26). */
+export const cancelledLine = (plan: Pick<PlanDto, 'tier'>, until: string) => `Your ${plan.tier === 'trial' ? 'free trial' : 'subscription'} is cancelled. You will continue to have access until ${new Date(until).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`;
+
 /** What Hidden does when Pro ends, holding `count` items: "Hidden then turns off, and its 12 items go back to your library." */
 export const hiddenEndsLine = (count: number) => (count === 0
   ? 'Hidden then turns off.'

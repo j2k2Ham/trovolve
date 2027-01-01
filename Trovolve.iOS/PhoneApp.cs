@@ -69,7 +69,7 @@ public static class PhoneApp
             // Putting back runs once, at start, until it is done: nothing stops it part way.
             foreach (var sentence in await Services.GetRequiredService<FileChanges>().RecoverAsync(CancellationToken.None)) log.Log("audit", "Warning", sentence);
             // The plan's reminders follow the plan, and the swipe reminders are set for the week ahead.
-            await Services.GetRequiredService<PhoneNotices>().RemindAsync(CancellationToken.None);
+            await Services.GetRequiredService<PhoneNotices>().RemindOpenAsync(CancellationToken.None);
         });
         // Not part of being ready, which every request of the page waits for: working out what the widgets show reads the
         // whole library, minutes on a real phone's, and the page stayed blank meanwhile.
@@ -86,14 +86,15 @@ public static class PhoneApp
     }
 
     /// <summary>Sends a low-storage alert if one is due, and sets the swipe reminders for the week ahead, once the app is ready.</summary>
-    public static async Task CheckStorageAsync()
+    /// <param name="open">The app is on screen, so that what its page is about to say is not a notification too.</param>
+    public static async Task CheckStorageAsync(bool open)
     {
         await Ready;
         // Nothing stops a check part way: it reads the storage and sends one notification at most, and sets the reminders,
         // the plan's following a cancellation made in the App Store meanwhile.
         var notices = Services.GetRequiredService<PhoneNotices>();
         await notices.CheckStorageAsync(CancellationToken.None);
-        await notices.RemindAsync(CancellationToken.None);
+        await (open ? notices.RemindOpenAsync(CancellationToken.None) : notices.RemindAsync(CancellationToken.None));
     }
 
     /// <summary>Hands the home screen widgets how things stand, once the app is ready.</summary>

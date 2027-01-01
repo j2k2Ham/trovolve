@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
   useCategories: vi.fn(() => ({ data: { categories: [{ category: 'duplicates', count: 1, bytes: 0 }], unmeasured: 0, storageTotal: null, storageFree: null } })),
   useCategoryPhotos: vi.fn(() => ({ data: [] })),
   // Accepted already, as nearly every test is of what comes after the note; the note's own tests say otherwise.
-  useTerms: vi.fn((): { data?: { accepted: string | null } } => ({ data: { accepted: '2026-11-22' } })), acceptTerms: vi.fn(), termsNow: vi.fn(async () => ({ accepted: '2026-11-22' })),
+  useTerms: vi.fn((): { data?: { accepted: string | null } } => ({ data: { accepted: '2026-11-22' } })), acceptTerms: vi.fn(), termsNow: vi.fn(async () => ({ accepted: '2026-11-22' })), planCancellationTold: vi.fn(),
 }));
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
 // The Organize area is tested on its own; here it is a stand-in that says what it was given and can raise a message.
@@ -120,6 +120,21 @@ const removedNone = (changes: Partial<{ removed: number; bytes: number; skipped:
 const toast = (name: string | RegExp) => screen.findByText(name);
 const setupHeading = () => screen.queryByRole('heading', { name: 'Find duplicate photos and videos' });
 const area = (name: string) => within(screen.getByRole('group', { name: 'Area' })).getByRole('button', { name });
+
+describe('once the plan is cancelled', () => {
+  beforeEach(() => { document.documentElement.setAttribute('data-launched', ''); });
+  afterEach(() => { document.documentElement.removeAttribute('data-launched'); });
+
+  it('says so once on a computer, and until when it lasts', async () => {
+    api.useAbout.mockReturnValue({ data: { program: 'server' } } as never);
+    api.planCancellationTold.mockResolvedValue(undefined);
+    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'monthly', renews: false, tellCancelled: true, until: new Date(2099, 0, 4, 12).toISOString() }) });
+    const { refresh } = open();
+    expect(await screen.findByText('Your subscription is cancelled. You will continue to have access until January 4, 2099.')).toBeVisible();
+    refresh();
+    expect(api.planCancellationTold).toHaveBeenCalledOnce();
+  });
+});
 
 describe('after an update that reads pictures anew', () => {
   const SAID = 'The next scan reads every picture again, so it takes longer. Your results stay until then.';

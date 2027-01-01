@@ -388,6 +388,11 @@ export async function manageSubscription() {
   await send(`${planUrl}/manage`, 'POST');
 }
 
+/** Says that the person has been told that the plan was cancelled, so that it is not said again. */
+export async function planCancellationTold() {
+  await planIs(await json<PlanDto>(`${planUrl}/cancelled/told`, { method: 'POST' }));
+}
+
 // ---- The person's Trovolve account
 
 const accountUrl = `${API_BASE}/account`;

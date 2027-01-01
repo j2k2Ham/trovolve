@@ -4,7 +4,7 @@ using Trovolve.Domain.Repositories;
 
 namespace Trovolve.Infrastructure.Persistence;
 
-/// <summary>Each day's count of removals, what was backed up today, the plan a paired phone shared, the account's plan, the day the terms of use were accepted, and a development build's plan for testing, kept in the database with everything else.</summary>
+/// <summary>Each day's count of removals, what was backed up today, the plan a paired phone shared, the account's plan, the day the terms of use were accepted, whether the plan was seen to renew, and a development build's plan for testing, kept in the database with everything else.</summary>
 /// <remarks>Each method answers at once; its token is checked first, as nothing it does takes long enough to stop part way.</remarks>
 internal sealed class LiteDbPlanStore : IPlanStore
 {
@@ -15,6 +15,7 @@ internal sealed class LiteDbPlanStore : IPlanStore
     private readonly ILiteCollection<AcceptedDocument> _accepted;
     private readonly ILiteCollection<TestPlanDocument> _test;
     private readonly ILiteCollection<BackedUpDocument> _backedUp;
+    private readonly ILiteCollection<RenewingDocument> _renewing;
 
     /// <summary>Uses a database that other stores share; the caller disposes it.</summary>
     /// <param name="db">The shared database.</param>
@@ -34,6 +35,8 @@ internal sealed class LiteDbPlanStore : IPlanStore
         _test = db.GetCollection<TestPlanDocument>("test_plan");
         LiteDbMapping.Prepare<BackedUpDocument>();
         _backedUp = db.GetCollection<BackedUpDocument>("backups_by_day");
+        LiteDbMapping.Prepare<RenewingDocument>();
+        _renewing = db.GetCollection<RenewingDocument>("plan_renewing");
     }
 
     /// <inheritdoc />
@@ -55,6 +58,22 @@ internal sealed class LiteDbPlanStore : IPlanStore
             _backedUp.DeleteMany(d => d.Id != key);
             _backedUp.Upsert(new BackedUpDocument { Id = key, Items = [.. was.Union(items, StringComparer.Ordinal)] });
         }
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<bool> SeenRenewingAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(_renewing.FindById("seen") is not null);
+    }
+
+    /// <inheritdoc />
+    public Task KeepSeenRenewingAsync(bool seen, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (seen) _renewing.Upsert(new RenewingDocument { Id = "seen" });
+        else _renewing.Delete("seen");
         return Task.CompletedTask;
     }
 
@@ -221,6 +240,12 @@ internal sealed class LiteDbPlanStore : IPlanStore
         [BsonId] public string Id { get; set; } = string.Empty;
         /// <summary>The photos and videos backed up that day, by their keys.</summary>
         public List<string> Items { get; set; } = [];
+    }
+
+    private sealed class RenewingDocument
+    {
+        /// <summary>The one record, there while a plan seen to renew has not been said to be cancelled: "seen".</summary>
+        [BsonId] public string Id { get; set; } = string.Empty;
     }
 
     private sealed class TestPlanDocument
