@@ -2,6 +2,8 @@
 
 How the four plans are made in both stores, and how each store is joined to the accounts server ([#204](https://github.com/j2k2Ham/trovolve/issues/204)). Only the owner of the two store accounts can do it. Read against the stores' own pages on 2027-01-01; a label may have changed since.
 
+**What was tried:** building and signing the bundle, and reading Google's key from a settings file. **The Google Cloud commands have not been run**, nor anything in either store, as each makes something real. The commands are for PowerShell 7 (`pwsh`), from the repository's folder unless it says otherwise.
+
 Nothing here goes on sale by itself: the plans can be bought by test accounts only, until the apps are released.
 
 ## The four plans
@@ -15,7 +17,7 @@ The ids are in the apps and the server already, letter for letter. **Neither sto
 | `trovolve.family.yearly` | Family yearly | 1 year | $39.99 | None |
 | `trovolve.family.monthly` | Family monthly | 1 month | $3.99 | None |
 
-- The prices are `product.json`'s, which the apps show only until the store says its own. Change them in both places.
+- The prices are `product.json`'s, which the apps show only until the store says its own. A change goes in both stores, there and in this table.
 - **No other plan may have a trial or an offer.** The Android app buys whatever offer a plan has, without saying so, and the screens promise a trial on Pro yearly alone.
 
 ## The App Store
@@ -53,7 +55,7 @@ $java = "C:\Program Files\Android\openjdk\jdk-21.0.8"
 $key = "$HOME\trovolve-keys\upload.jks"; New-Item -ItemType Directory -Force (Split-Path $key)
 $env:UPLOAD_PASS = Read-Host -MaskInput "Password for the upload key"
 
-& "$java\bin\keytool" -genkeypair -keystore $key -storetype PKCS12 -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Lost Creek Forge, LLC" -storepass:env UPLOAD_PASS   # once only
+& "$java\bin\keytool" -genkeypair -keystore $key -storetype PKCS12 -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Lost Creek Forge\, LLC" -storepass:env UPLOAD_PASS   # once only
 
 dotnet publish Trovolve.Android -c Release -nodeReuse:false "-p:TrovolvePage=<the page's out folder>" `
   "-p:AndroidSdkDirectory=$env:LOCALAPPDATA\Android\sdk" "-p:JavaSdkDirectory=$java" -p:AndroidPackageFormat=aab `
@@ -106,16 +108,19 @@ $number = & $gcloud projects describe $project --format "value(projectNumber)"
 Then in the Play Console:
 
 1. **Users and permissions › Invite new users:** the address in `$reader`, for Trovolve, with **View financial data, orders, and cancellation survey responses** and **Manage orders and subscriptions**.
-2. **Monetize with Play › Monetization setup › Real-time developer notifications:** enable them, topic `projects/trovolve-play/topics/play-notices`, **Subscriptions and voided purchases only**, and save. Leave **Send test notification** for after the server has its settings.
+2. **Monetize with Play › Monetization setup › Real-time developer notifications:** enable them, topic `projects/<project>/topics/play-notices`, with the name `$project` has, **Subscriptions and voided purchases only**, and save. Leave **Send test notification** for after the server has its settings.
 
 ## Giving the settings to the server
 
-They go in `Trovolve.Accounts/.env.local`, which git ignores and which must already hold `RESEND_API_KEY`. In `Trovolve.Accounts`, in the same window:
+They go in `Trovolve.Accounts/.env.local`, which git ignores. **It must already hold `RESEND_API_KEY`, and the folder be linked to `development`:** a deploy fails without either (`neon link --branch development` links it). On 2027-01-01 Jamie's Windows PC had no such file.
 
 ```powershell
+cd Trovolve.Accounts
+$sender = "play-notices@trovolve-play.iam.gserviceaccount.com"   # the project's own name, if it is another
+if (-not (Select-String -Quiet '^RESEND_API_KEY=' .env.local)) { throw "Put RESEND_API_KEY in .env.local first." }
 $json = Get-Content -Raw "$HOME\trovolve-keys\play-purchases.json" | ConvertFrom-Json | ConvertTo-Json -Compress
 Add-Content .env.local "`nAPPLE_APP_NUMBER=<the app's number>`nGOOGLE_PLAY_KEY='$json'`nGOOGLE_NOTICES_AUDIENCE=trovolve-development`nGOOGLE_NOTICES_SENDER=$sender"
-neon deploy --env .env.local
+neon deploy --branch development --env .env.local
 ```
 
 The single quotes around the key are needed. Google's three are used only when all three are there. Once it works, delete `play-purchases.json`.
@@ -123,5 +128,5 @@ The single quotes around the key are needed. Google's three are used only when a
 ## Seeing that it works
 
 - **Google:** **Send test notification**. The server's log says `google notice other: nobody's`, as a test is about no purchase. No such line within a minute means that it was refused, which is not logged: look at the audience and the sender first.
-- **Apple:** the first purchase in TestFlight. The log says `apple notice SUBSCRIBED: kept`.
+- **Apple:** the first purchase in TestFlight, by somebody signed in to a Trovolve account. The log says `apple notice SUBSCRIBED: kept`. It needs an iPhone build that names the accounts servers, as Android's does above: **`iphone.yml`'s TestFlight builds name none**, so their purchases belong to no account and say `nobody's`. That is for #205.
 - **The prices:** on a phone, Subscription shows the store's own in place of `product.json`'s.

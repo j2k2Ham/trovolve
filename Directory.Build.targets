@@ -27,7 +27,7 @@
       <InformationalVersion>$(_TrovolveVersionOutput.Split(';')[2])</InformationalVersion>
       <AssemblyVersion>$(Version).0</AssemblyVersion>
       <FileVersion>$(Version).$(TrovolveBuild)</FileVersion>
-      <!-- On an iPhone: the version people see (three numbers) and the build, which must rise with every upload. -->
+      <!-- On a phone: the version people see (three numbers) and the build, which must rise with every upload. -->
       <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
       <ApplicationVersion>$(TrovolveBuild)</ApplicationVersion>
     </PropertyGroup>
