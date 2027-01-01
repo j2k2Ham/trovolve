@@ -1,0 +1,8 @@
+com.lostcreekforge.trovolve.before Heic: time-scan: {"folder":"Heic","seconds":3.3,"files":68,"gone through":68,"records":68,"matched by pixels":68,"labelled":68}
+com.lostcreekforge.trovolve.scoring Heic: time-scan: {"folder":"Heic","seconds":7.6,"files":68,"gone through":68,"records":68,"matched by pixels":68,"labelled":68}
+com.lostcreekforge.trovolve.scoring Heic: time-scan: {"folder":"Heic","seconds":7.9,"files":68,"gone through":68,"records":68,"matched by pixels":68,"labelled":68}
+com.lostcreekforge.trovolve.before Heic: time-scan: {"folder":"Heic","seconds":3,"files":68,"gone through":68,"records":68,"matched by pixels":68,"labelled":68}
+com.lostcreekforge.trovolve.before Jpeg: time-scan: {"folder":"Jpeg","seconds":1.5,"files":110,"gone through":110,"records":110,"matched by pixels":110,"labelled":110}
+com.lostcreekforge.trovolve.scoring Jpeg: time-scan: {"folder":"Jpeg","seconds":7.6,"files":110,"gone through":110,"records":110,"matched by pixels":110,"labelled":110}
+com.lostcreekforge.trovolve.scoring Jpeg: time-scan: {"folder":"Jpeg","seconds":7.8,"files":110,"gone through":110,"records":110,"matched by pixels":110,"labelled":110}
+com.lostcreekforge.trovolve.before Jpeg: time-scan: {"folder":"Jpeg","seconds":1.5,"files":110,"gone through":110,"records":110,"matched by pixels":110,"labelled":110}
