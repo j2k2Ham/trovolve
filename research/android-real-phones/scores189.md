@@ -38,3 +38,31 @@ Each scan was run twice, the two apps in turns. The phones were warm by the end 
 
 - The S24's readings, its first scans and a second run of it.
 - A real photo library; a photo straight from a camera; a newer MediaTek.
+
+## The memory fixed, and quicker ways for JPEG tried (2027-01-01, later)
+
+Run 53168467237, with `6971448` on `research/android-jpeg-trials`: the fix (`MediaCodecs` reads a picture where the codec has it,
+not through .NET's shared pool of arrays) and ways of reading JPEGs switched by `app/trials.txt`.
+
+- **The Galaxy S24, the same model and build as was ended, read all 423 pictures**, holding at most 1.7 GB. No bar broken, 0
+  verdicts different. The A16 held 1.8 GB; no bar broken, 1 different, within 2% of a limit.
+- First scans of 110 JPEG, in seconds, each way twice, the second time in the opposite order:
+
+| | S24 | | A16 | |
+|---|---|---|---|---|
+| The app before the decoders changed | 4.8, 5.4 | | 20.8, 16.7 | |
+| As it is | 14.6, 21.1 | 3.5 times | 80.0, 55.1 | 3.6 times |
+| One pass, never a second whole picture | 15.5, 19.2 | 3.4 | 70.6, 56.7 | 3.4 |
+| One pass, room for 75 megapixels | 15.5, 14.4 | 2.9 | 53.4, 55.1 | 2.9 |
+| One pass, room for 100 | 16.0, 15.6 | 3.1 | 53.2, 54.8 | 2.9 |
+| One pass, room for 150 | 12.8, 13.3 | 2.6 | 53.0, 54.4 | 2.9 |
+| Room for 100 alone | 15.2, 16.2 | 3.1 | 54.0, 54.1 | 2.9 |
+| **Decoded by Android at half size** | 9.5, 9.7 | **1.9** | 23.6, 23.9 | **1.3** |
+
+- "As it is" varied most from one turn to the next, so the gains of the ways between are uncertain.
+- HEIC on the S24 takes 21 s for 68. The old app reads 2 of them there, so there is nothing to hold that to. More room made HEIC no quicker.
+- **Half size scored** on virtual phones of Android 11 and 14 (runs 53174260521, 53174257611; the trial wrote down half the
+  size, put right before scoring): the same measures on both, 0 of 52,003 verdicts different, but 23 pictures smaller than
+  3,000 pixels up to 31% less sharp, over the bar of 10%. With only photos of 3,000 pixels or more halved (125 of them, the
+  rest taken from the A16's whole readings) no bar is broken.
+- Not checked: half size scored on a real phone, or on other Androids.
