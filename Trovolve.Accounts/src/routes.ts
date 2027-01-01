@@ -29,20 +29,32 @@ const done = () => new Response(null, { status: 204 });
 const refused = (status: number, error: string) => json({ error }, status);
 const signedOut = () => refused(401, "signed_out");
 
-/** The device a request describes, or null when it is not described properly. */
-async function describedDevice(request: Request): Promise<NewDevice | null> {
+const DAY_MS = 86_400_000;
+
+/** A day written "2026-11-23" that has come somewhere in the world; undefined for anything else. */
+function pastDay(said: unknown): string | undefined {
+  if (typeof said !== "string" || !/^\d{4}-\d\d-\d\d$/.test(said)) return undefined;
+  const day = new Date(`${said}T00:00:00Z`);
+  // February 30 is read as March 2, so a day there is not comes back written otherwise.
+  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(said) && day.getTime() <= Date.now() + DAY_MS ? said : undefined;
+}
+
+/** The device a request describes, with the day its person accepted the terms if it says one; null when it is not described properly. */
+async function describedDevice(request: Request): Promise<{ device: NewDevice; accepted?: string } | null> {
   const text = await request.text();
   if (text.length > LARGEST_BODY) return null;
-  let said: Partial<Record<keyof NewDevice, unknown>> | null;
+  let said: Partial<Record<keyof NewDevice | "accepted", unknown>> | null;
   try {
     said = JSON.parse(text);
   } catch {
     return null;
   }
-  const { id, kind, name } = said ?? {};
+  const { id, kind, name, accepted } = said ?? {};
   if (typeof id !== "string" || !UUID.test(id) || typeof kind !== "string" || !KINDS.includes(kind) || typeof name !== "string") return null;
   const shown = name.replace(/\p{C}/gu, "").trim();
-  return shown === "" ? null : { id: id.toLowerCase(), kind: kind as NewDevice["kind"], name: [...shown].slice(0, LONGEST_NAME).join("") };
+  if (shown === "") return null;
+  // A day that makes no sense, as a wrong clock gives, is no reason to keep the person out.
+  return { device: { id: id.toLowerCase(), kind: kind as NewDevice["kind"], name: [...shown].slice(0, LONGEST_NAME).join("") }, accepted: pastDay(accepted) };
 }
 
 /** The purchase a device's proof stands for, asked of its store; null when it proves none. */
@@ -137,9 +149,9 @@ export async function answerDevice(request: Request, path: string, { accounts, r
     return json({ appleLeft: outcome.otherApple || !told });
   }
 
-  const device = await describedDevice(request);
-  if (!device) return refused(400, "bad_device");
-  const outcome = await accounts.signIn(pass, device);
+  const described = await describedDevice(request);
+  if (!described) return refused(400, "bad_device");
+  const outcome = await accounts.signIn(pass, described.device, described.accepted);
   if (!outcome) return signedOut();
   return "key" in outcome ? json(outcome, 201) : json({ error: "too_many_devices", devices: outcome.full }, 409);
 }

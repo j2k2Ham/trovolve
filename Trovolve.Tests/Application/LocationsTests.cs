@@ -257,7 +257,7 @@ public sealed class LocationsTests : IDisposable
     public async Task Signed_Out_Of_The_Account_The_Others_Rest_And_Are_On_Again_Once_Signed_In(CancellationToken ct)
     {
         var server = new FakeAccountServer { Plan = new(new(PlanTier.Pro, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddYears(1)), "App Store") };
-        var account = new AccountSignIn(server, new MemoryAccountSecrets(), new MemoryPairs("0123456789abcdef0123456789abcdef"), new AccountDeviceKind("phone", "iPhone"), NullLogger<AccountSignIn>.Instance);
+        var account = new AccountSignIn(server, new MemoryAccountSecrets(), new MemoryPairs("0123456789abcdef0123456789abcdef"), new AccountDeviceKind("phone", "iPhone"), TestPlans.Terms(), NullLogger<AccountSignIn>.Instance);
         var plans = new MemoryPlanStore();
         var plan = TestPlans.Subscription(new PlanParts { App = _app, Store = plans, Account = new AccountPlan(account, plans, new TestClock(), NullLogger<AccountPlan>.Instance, _app) });
         var locations = new BackupLocations(Store, _secrets, _folders, _accounts, _signIn, _phone.GetRequiredService<PhoneBackup>(), _phone.GetRequiredService<IBackupLedger>(),

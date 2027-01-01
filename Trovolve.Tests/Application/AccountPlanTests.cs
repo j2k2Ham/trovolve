@@ -26,7 +26,7 @@ public class AccountPlanTests
 
     public AccountPlanTests()
     {
-        _account = new AccountSignIn(_server, _secrets, new MemoryPairs("0123456789abcdef0123456789abcdef"), new AccountDeviceKind("phone", "iPhone"), NullLogger<AccountSignIn>.Instance);
+        _account = new AccountSignIn(_server, _secrets, new MemoryPairs("0123456789abcdef0123456789abcdef"), new AccountDeviceKind("phone", "iPhone"), TestPlans.Terms(), NullLogger<AccountSignIn>.Instance);
         (_plan, _phone) = Started();
     }
 

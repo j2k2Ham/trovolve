@@ -6,6 +6,7 @@ using Trovolve.Api;
 using Trovolve.Api.About;
 using Trovolve.Api.Hosting;
 using Trovolve.Application.Accounts;
+using Trovolve.Application.Plans;
 using Trovolve.Desktop.Imaging;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Services;
@@ -28,12 +29,13 @@ public sealed class AccountOnAPhoneTests : IDisposable
     private readonly MemoryAccountSecrets _secrets = new();
     private readonly FakeWebSignIn _sheet = new();
     private readonly ListLogger<AccountSignIn> _log = new();
+    private readonly TermsAcceptance _terms = TestPlans.Terms();
 
     /// <inheritdoc />
     public void Dispose() => TestFiles.Remove(_data);
 
     /// <summary>The account as the phone's app just started has it.</summary>
-    private AccountSignIn Started(IWebSignIn? sheet = null, string self = Self) => new(_server, _secrets, new MemoryPairs(self), new AccountDeviceKind("phone", "iPhone"), _log, sheet ?? _sheet);
+    private AccountSignIn Started(IWebSignIn? sheet = null, string self = Self) => new(_server, _secrets, new MemoryPairs(self), new AccountDeviceKind("phone", "iPhone"), _terms, _log, sheet ?? _sheet);
 
     /// <summary>Our server's page handing the phone back to the app, with an answer that opens the account.</summary>
     private void Answers() => _sheet.Back = _ => new Uri($"com.lostcreekforge.trovolve.auth:/account?ticket={_server.Ticket}&neon_auth_session_verifier=answer");
@@ -65,6 +67,16 @@ public sealed class AccountOnAPhoneTests : IDisposable
     {
         /// <inheritdoc />
         public Task<Uri> SignInAsync(Uri start, string callbackScheme, CancellationToken ct) => throw new IOException("No browser.");
+    }
+
+    [Test]
+    public async Task Signing_In_Tells_The_Account_The_Day_The_Terms_Were_Accepted(CancellationToken ct)
+    {
+        await Started().SignInAsync("jo@example.com", "123456", ct);
+        await Assert.That(_server.TermsAccepted).IsNull();
+        await _terms.HeardAsync(new DateOnly(2026, 11, 23), ct);
+        await Started().SignInAsync("jo@example.com", "123456", ct);
+        await Assert.That(_server.TermsAccepted).IsEqualTo(new DateOnly(2026, 11, 23));
     }
 
     [Test]

@@ -116,9 +116,9 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     }
 
     /// <inheritdoc />
-    public async Task<DeviceAdded> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct)
+    public async Task<DeviceAdded> AddDeviceAsync(string pass, string id, string kind, string name, DateOnly? accepted, CancellationToken ct)
     {
-        using var answer = await ServerAsync(HttpMethod.Post, "devices", pass, Body(new NewDevice(id, kind, name), HttpAccountJson.Default.NewDevice), ct);
+        using var answer = await ServerAsync(HttpMethod.Post, "devices", pass, Body(new NewDevice(id, kind, name, accepted), HttpAccountJson.Default.NewDevice), ct);
         // The one refusal that comes with a list: the phones and tablets signed in already.
         if (answer.StatusCode == HttpStatusCode.Conflict) return new(null, (await ReadAsync(answer, HttpAccountJson.Default.DeviceList, ct)).Devices);
         if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
@@ -302,7 +302,7 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     internal sealed record TokenGiven(string AccessToken);
     internal sealed record AppleGiven(string Apple);
     internal sealed record AccountDeleted(bool AppleLeft);
-    internal sealed record NewDevice(string Id, string Kind, string Name);
+    internal sealed record NewDevice(string Id, string Kind, string Name, DateOnly? Accepted);
     internal sealed record KeyGiven(string Key);
     internal sealed record DeviceList(IReadOnlyList<AccountDevice> Devices);
     internal sealed record AccountAnswered(bool HasPassword, IReadOnlyList<AccountWay> SignIns, string StoreId, PlanAnswered? Plan);
