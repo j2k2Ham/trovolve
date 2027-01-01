@@ -14,6 +14,8 @@ internal sealed class FakeAccountServer : IAccountServer
     public List<string> Asked { get; } = [];
     /// <summary>The devices signed in, each by its key.</summary>
     public Dictionary<string, AccountDevice> Devices { get; } = [];
+    /// <summary>The day the last device to sign in said the terms of use were accepted.</summary>
+    public DateOnly? TermsAccepted { get; private set; }
     /// <summary>The sessions still good.</summary>
     public HashSet<string> Sessions { get; } = [];
     /// <summary>The account's password; null while it has none.</summary>
@@ -138,9 +140,10 @@ internal sealed class FakeAccountServer : IAccountServer
     }
 
     /// <inheritdoc />
-    public Task<DeviceAdded> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct)
+    public Task<DeviceAdded> AddDeviceAsync(string pass, string id, string kind, string name, DateOnly? accepted, CancellationToken ct)
     {
         Ask("add device", ct);
+        TermsAccepted = accepted;
         var others = Devices.Values.Where(d => d.Kind != "computer" && d.Id != id).ToList();
         if (kind != "computer" && others.Count >= Most) return Task.FromResult(new DeviceAdded(null, others));
         foreach (var old in Devices.Where(d => d.Value.Id == id).Select(d => d.Key).ToList()) Devices.Remove(old);

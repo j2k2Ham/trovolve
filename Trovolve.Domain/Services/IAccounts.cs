@@ -112,8 +112,11 @@ public interface IAccountServer
     /// <summary>Ends a session.</summary>
     Task EndSessionAsync(string session, CancellationToken ct);
 
-    /// <summary>Signs a device in, and gives its key, unless the account is signed in on as many phones and tablets as it may be.</summary>
-    Task<DeviceAdded> AddDeviceAsync(string pass, string id, string kind, string name, CancellationToken ct);
+    /// <summary>
+    /// Signs a device in, and gives its key, unless the account is signed in on as many phones and tablets as it may be.
+    /// The account keeps the first day its person accepted the terms of use, which <paramref name="accepted"/> tells it.
+    /// </summary>
+    Task<DeviceAdded> AddDeviceAsync(string pass, string id, string kind, string name, DateOnly? accepted, CancellationToken ct);
 
     /// <summary>The devices signed in, latest first; null when the pass opens nothing any more.</summary>
     Task<IReadOnlyList<AccountDevice>?> DevicesAsync(string pass, CancellationToken ct);

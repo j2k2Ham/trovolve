@@ -139,7 +139,7 @@ public sealed class HttpAccountServerTests
             .On(HttpMethod.Delete, $"{Server}/account", _ => FakeNetwork.Json("""{"appleLeft":false}"""))
             .On(HttpMethod.Get, $"{Server}/account", _ => FakeNetwork.Json("""{"storeId":"s","plan":null,"email":"jo@example.com","hasPassword":true,"signIns":[{"email":"jo@example.com","password":true,"google":false,"apple":true}]}"""));
         var accounts = Accounts();
-        var added = await accounts.AddDeviceAsync("pass", "id", "computer", "PC", ct);
+        var added = await accounts.AddDeviceAsync("pass", "id", "computer", "PC", new DateOnly(2026, 11, 23), ct);
         await Assert.That((added.Key, added.Full.Count)).IsEqualTo(("k", 0));
         await Assert.That((await accounts.DevicesAsync("pass", ct))!.Single()).IsEqualTo(new AccountDevice("i", "phone", "Jo's iPhone", new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero)));
         await Assert.That(await accounts.RemoveDeviceAsync("pass", "a/b", ct)).IsTrue();
@@ -149,7 +149,7 @@ public sealed class HttpAccountServerTests
         await accounts.SignOutAsync("key", ct);
         await Assert.That(_network.Asked.Select(a => $"{a.Method} {a.Url[Server.Length..]} {a.Headers["Authorization"]}")).IsEquivalentTo(
             ["POST /devices Bearer pass", "GET /devices Bearer pass", "DELETE /devices/a%2Fb Bearer pass", "DELETE /account Bearer pass", "GET /account Bearer key", "DELETE /device Bearer key"], CollectionOrdering.Matching);
-        await Assert.That(_network.Asked[0].Body).IsEqualTo("""{"id":"id","kind":"computer","name":"PC"}""");
+        await Assert.That(_network.Asked[0].Body).IsEqualTo("""{"id":"id","kind":"computer","name":"PC","accepted":"2026-11-23"}""");
     }
 
     [Test]
@@ -174,7 +174,7 @@ public sealed class HttpAccountServerTests
     public async Task An_Account_With_No_Room_Says_Which_Phones_And_Tablets_It_Is_Signed_In_On(CancellationToken ct)
     {
         _network.On($"{Server}/devices", """{"error":"too_many_devices","devices":[{"id":"i","kind":"tablet","name":"Jo's iPad","seenAt":"2026-12-24T10:00:00.000Z"}]}""", HttpStatusCode.Conflict);
-        var added = await Accounts().AddDeviceAsync("pass", "id", "phone", "iPhone", ct);
+        var added = await Accounts().AddDeviceAsync("pass", "id", "phone", "iPhone", null, ct);
         await Assert.That((added.Key, added.Full.Single())).IsEqualTo((null, new AccountDevice("i", "tablet", "Jo's iPad", new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero))));
     }
 
@@ -276,7 +276,7 @@ public sealed class HttpAccountServerTests
         {
             () => accounts.SendCodeAsync("jo@example.com", ct), () => accounts.SignInAsync("jo@example.com", "123456", ct),
             () => accounts.SignInWithPasswordAsync("jo@example.com", "p", ct), () => accounts.SendPasswordCodeAsync("jo@example.com", ct), () => accounts.SetPasswordAsync("jo@example.com", "123456", "p", ct),
-            () => accounts.EndSessionAsync("s", ct), () => accounts.AddDeviceAsync("p", "i", "computer", "PC", ct), () => accounts.SignOutAsync("k", ct),
+            () => accounts.EndSessionAsync("s", ct), () => accounts.AddDeviceAsync("p", "i", "computer", "PC", null, ct), () => accounts.SignOutAsync("k", ct),
         })
             await Assert.That((await Assert.ThrowsAsync<AccountException>(asking))!.Message).StartsWith(words);
     }

@@ -55,6 +55,30 @@ test("a first sign-in makes the account, and its key reads it", async () => {
   assert.equal((await query("select 1 from accounts")).length, 1);
 });
 
+/** The day the one account there is has for the terms of use. */
+const termsDay = async () => (await query<{ day: string | null }>("select terms_accepted_on::text as day from accounts"))[0]!.day;
+
+test("the account keeps the first day its person accepted the terms", async () => {
+  const { pass } = await person();
+  await keyFor(pass);
+  assert.equal(await termsDay(), null);
+  for (const [said, kept] of [["2026-12-03", "2026-12-03"], ["2026-11-30", "2026-11-30"], ["2026-12-25", "2026-11-30"], [undefined, "2026-11-30"]] as const) {
+    await made.signIn(pass, device("computer"), said);
+    assert.equal(await termsDay(), kept);
+  }
+});
+
+test("two accounts that become one keep the earlier day", async () => {
+  for (const [mine, theirs] of [["2026-12-03", "2026-11-30"], ["2026-11-30", "2026-12-03"], ["2026-11-30", undefined], [undefined, "2026-11-30"]] as const) {
+    await query("delete from accounts");
+    const [one, other] = [await person(), await person()];
+    await made.signIn(one.pass, device(), mine);
+    await made.signIn(other.pass, device(), theirs);
+    assert.equal(await made.connect(one.pass, other.pass), "connected");
+    assert.equal(await termsDay(), "2026-11-30");
+  }
+});
+
 test("a device reads its account in one trip, and when it was last seen is written once an hour", async () => {
   const phone = device();
   const key = await keyFor((await person()).pass, phone);
