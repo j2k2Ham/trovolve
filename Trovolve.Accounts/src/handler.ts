@@ -36,6 +36,13 @@ interface CodeNotice {
   event_data: { otp_code: string; otp_type: string };
 }
 
+/** What kind of failure it was, for the log: the words of the database or the email service can hold an address. */
+function kindOf(error: unknown): string {
+  // A time limit's own code is a number (23), which says less than its name.
+  const { code, name } = error as Error & { code?: unknown };
+  return typeof code === "string" ? code : name;
+}
+
 /** Takes a store's notice; one not the store's own is refused, and one that could not be acted on is sent again by the store. */
 async function answerStore(request: Request, store: string, outside: Outside): Promise<Response> {
   try {
@@ -49,7 +56,7 @@ async function answerStore(request: Request, store: string, outside: Outside): P
     outside.log(`${store} notice ${notice.kind}: ${await outside.noticed(notice)}`);
     return new Response(null, { status: 204 });
   } catch (error) {
-    outside.log(`${store} notice: failed: ${(error as { code?: string }).code ?? (error as Error).name}`);
+    outside.log(`${store} notice: failed: ${kindOf(error)}`);
     return new Response(null, { status: 503 });
   }
 }
@@ -72,8 +79,7 @@ export function accountsServer(outside: Outside): (request: Request) => Promise<
         });
         return answer ?? new Response(null, { status: 404 });
       } catch (error) {
-        // The database's words can hold what was being written, so only its kind of error is logged.
-        outside.log(`${request.method} device: failed: ${(error as { code?: string }).code ?? (error as Error).name}`);
+        outside.log(`${request.method} device: failed: ${kindOf(error)}`);
         return new Response(null, { status: 503 });
       }
     }
@@ -96,7 +102,9 @@ export function accountsServer(outside: Outside): (request: Request) => Promise<
       outside.log(`${type}: ${withheld ? "withheld, as the account has a password" : "sent"}`);
       return new Response(null, { status: 204 });
     } catch (error) {
-      outside.log(`${type}: not sent: ${(error as Error).message}`);
+      // Neon asks again at once, three times in all within 15 seconds, and tells the person that the code was sent whatever
+      // comes of it, so that nobody learns who has an account. This line is the only sign of it.
+      outside.log(`${type}: not sent: ${kindOf(error)}`);
       return new Response(null, { status: 502 });
     }
   };

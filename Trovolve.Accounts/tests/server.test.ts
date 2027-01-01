@@ -78,6 +78,38 @@ test("no code goes when the account cannot be looked up", async () => {
   assert.equal(sent.length, 0);
 });
 
+test("an email that cannot be sent is in the log without the address, and Neon is asked to try again", async () => {
+  const failures: [Error, string][] = [
+    [Object.assign(new Error("a@b.c 123456"), { code: "Resend answered 500" }), "Resend answered 500"],
+    [new DOMException("a@b.c", "TimeoutError"), "TimeoutError"],
+    [new TypeError("a@b.c"), "TypeError"],
+  ];
+  for (const [error, said] of failures) {
+    const { answer, log } = server({}, { send: async () => { throw error; } });
+    assert.equal((await answer(notice("sign-in"))).status, 502);
+    assert.deepEqual(log, [`sign-in: not sent: ${said}`]);
+  }
+  const { answer, log } = server({ hasPassword: async () => { throw Object.assign(new Error("a@b.c"), { code: "57P01" }); } });
+  await answer(notice("sign-in"));
+  assert.deepEqual(log, ["sign-in: not sent: 57P01"]);
+});
+
+test("a notice sent again, as when the first answer was lost, sends one email", async () => {
+  // Resend's own promise, stood in for: one email for each id.
+  const emails = new Map<string, string>();
+  let lost = true;
+  const send = resend("key", "me", async (_, init) => {
+    emails.set((init!.headers as Record<string, string>)["Idempotency-Key"]!, init!.body as string);
+    if (lost) throw new DOMException("too slow", "TimeoutError");
+    return new Response("{}");
+  });
+  const { answer } = server({}, { send });
+  assert.equal((await answer(notice("sign-in"))).status, 502);
+  lost = false;
+  assert.equal((await answer(notice("sign-in"))).status, 204);
+  assert.equal(emails.size, 1);
+});
+
 test("any other notice is taken and nothing is sent", async () => {
   const { answer, sent } = server();
   assert.equal((await answer(notice("sign-in", {}, "user.created"))).status, 204);
@@ -136,7 +168,8 @@ test("Resend is asked once for each notice, and a refusal is an error without th
   await send(200)(email, "e1");
   assert.equal((asked[0]!.headers as Record<string, string>)["Idempotency-Key"], "e1");
   assert.deepEqual(JSON.parse(asked[0]!.body as string), { from: "me", to: ["a@b.c"], subject: "s", text: "t" });
-  await assert.rejects(send(403)(email, "e1"), { message: "Resend answered 403" });
+  assert.ok(asked[0]!.signal instanceof AbortSignal);
+  await assert.rejects(send(403)(email, "e1"), { message: "Resend refused the email", code: "Resend answered 403" });
 });
 
 test("the stores' notices are acted on once vouched for, and refused otherwise", async () => {

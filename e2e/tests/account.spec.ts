@@ -49,11 +49,11 @@ test.describe('the account, in Settings on a computer', () => {
     await accessible(page, 'Settings, signed out');
     await window.getByLabel('Email address').fill('jo@example.com');
     await window.getByLabel('Email address').press('Enter');
-    await expect(window.getByRole('status')).toHaveText('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes.');
+    await expect(window.getByRole('status')).toHaveText('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes. If none has come after a minute, look in your junk mail, or ask for another code.');
     await accessible(page, 'Settings, the code');
     await window.getByLabel('Code').fill('111111');
     await window.getByLabel('Code').press('Enter');
-    await expect(message(page, /That is not the code we sent last/)).toBeVisible();
+    await expect(message(page, /That code does not work/)).toBeVisible();
     await window.getByLabel('Code').fill(CODE);
     await window.getByLabel('Code').press('Enter');
     await expect(message(page, 'Signed in as jo@example.com.')).toBeVisible();

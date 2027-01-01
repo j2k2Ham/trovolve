@@ -50,7 +50,7 @@ Yes. Sign in, then in Settings, under Account, choose **Connect Google** or **Co
 
 ### Why did I not get a sign-in code?
 
-If your account has a password, it no longer uses codes, and the email we send says so: sign in with your email address and password instead, or with Apple or Google. Otherwise, look in your junk mail, and check that you typed the address correctly. A code works once, for 5 minutes, so ask for a new one if it is older.
+If your account has a password, it no longer uses codes, and the email we send says so: sign in with your email address and password instead, or with Apple or Google. Otherwise, look in your junk mail, and check that you typed the address correctly. If nothing has come after a minute, ask for another code: now and then an email cannot be sent, and Trovolve is not told. A code works once, for 5 minutes, and only the newest works.
 
 ### I forgot my password. What do I do?
 
