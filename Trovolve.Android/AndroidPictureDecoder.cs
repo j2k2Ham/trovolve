@@ -69,10 +69,10 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
             var asTheyAre = !image.HasAlpha && Bitmap.Config.Argb8888!.Equals(image.GetConfig()) && (isDisplayP3 || colours?.IsSrgb == true);
             if (Trial.Once && asTheyAre && format == PictureFormat.Jpeg && Math.Max(image.Width, image.Height) > 512)
             {
-                var (across, down) = DecodedPicture.Fit(image.Width, image.Height, 512);
-                var small = Once(image, isDisplayP3, own, across, down, ct);
+                var (toWidth, toHeight) = DecodedPicture.Fit(image.Width, image.Height, 512);
+                var small = Once(image, isDisplayP3, own, toWidth, toHeight, ct);
                 Trial.Add(3, at);
-                return new DecodedPicture(across, down, small) { Whole = (image.Width, image.Height) };
+                return new DecodedPicture(toWidth, toHeight, small) { Whole = (image.Width, image.Height) };
             }
             var rgb = asTheyAre ? AsTheyAre(image, ct) : InStandardColours(image, ct);
             if (asTheyAre && isDisplayP3) ColourConversion.DisplayP3.TryConvert(rgb, ct);
