@@ -17,6 +17,9 @@ public sealed record DecodedPicture(int Width, int Height, byte[] Rgb)
     /// </summary>
     public string? ReadBy { get; init; }
 
+    /// <summary>Research: its size before it was reduced.</summary>
+    public (int Width, int Height)? Whole { get; init; }
+
     /// <summary>
     /// Whether its pixels tell which other pictures are the same one. False where they were read in a way that sets a picture
     /// apart even from its own copies: such a picture is only ever matched as an identical file.

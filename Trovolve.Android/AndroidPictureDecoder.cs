@@ -52,7 +52,8 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
         // takes several times as long to, and Android 11 makes them a little darker.
         ColourConversion? own = null;
         if (format == PictureFormat.Jpeg) picture = JpegProfile.TakenOut(picture, out own) ?? picture;
-        using var asked = new AsItIs();
+        var at = System.Diagnostics.Stopwatch.GetTimestamp();
+        using var asked = new AsItIs { Half = Trial.Half && format == PictureFormat.Jpeg };
         Bitmap? image = null;
         try
         {
@@ -61,14 +62,23 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
             using (var source = ImageDecoder.CreateSource(file))
                 image = ImageDecoder.DecodeBitmap(source, asked);
             if (asked.TooLarge is var (across, down)) throw new UnreadableImageException($"The picture is {across:N0} × {down:N0} pixels, more than Trovolve reads here.");
+            at = Trial.Add(2, at);
             var colours = image.ColorSpace;
             var isDisplayP3 = colours?.Equals(DisplayP3) == true;
             // Pixels Trovolve can take as they are: four bytes each, none see-through, in colours it knows.
             var asTheyAre = !image.HasAlpha && Bitmap.Config.Argb8888!.Equals(image.GetConfig()) && (isDisplayP3 || colours?.IsSrgb == true);
+            if (Trial.Once && asTheyAre && format == PictureFormat.Jpeg && Math.Max(image.Width, image.Height) > 512)
+            {
+                var (across, down) = DecodedPicture.Fit(image.Width, image.Height, 512);
+                var small = Once(image, isDisplayP3, own, across, down, ct);
+                Trial.Add(3, at);
+                return new DecodedPicture(across, down, small) { Whole = (image.Width, image.Height) };
+            }
             var rgb = asTheyAre ? AsTheyAre(image, ct) : InStandardColours(image, ct);
             if (asTheyAre && isDisplayP3) ColourConversion.DisplayP3.TryConvert(rgb, ct);
             own?.TryConvert(rgb, ct);
             if (format == PictureFormat.Heic) ColourConversion.LeftBySystem(picture, asked.TakenForStandard)?.TryConvert(rgb, ct);
+            Trial.Add(3, at);
             return new DecodedPicture(image.Width, image.Height, rgb);
         }
         // Android's own word for a picture it cannot decode, for any reason; the rest of Trovolve knows it by one of its own.
@@ -80,6 +90,22 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
             image?.Recycle();
             image?.Dispose();
         }
+    }
+
+    private static unsafe byte[] Once(Bitmap image, bool isDisplayP3, ColourConversion? own, int across, int down, CancellationToken ct)
+    {
+        int width = image.Width, height = image.Height, stride = image.RowBytes;
+        var from = image.LockPixels();
+        var convert = (isDisplayP3 ? ColourConversion.DisplayP3 : own)?.Prepared();
+        try
+        {
+            return Pixels.Resize((first, rgb) =>
+            {
+                for (var y = 0; y * width * 3 < rgb.Length; y++) Pixels.WithoutAlpha(new ReadOnlySpan<byte>((byte*)from + (long)(first + y) * stride, width * 4), rgb.Slice(y * width * 3, width * 3));
+                convert?.Invoke(rgb, rgb);
+            }, width, height, across, down, ct);
+        }
+        finally { image.UnlockPixels(); }
     }
 
     // The picture's pixels in the colours it came in, shared out over the processor's cores.
@@ -155,6 +181,9 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
         /// <summary>Whether Android takes the picture's colours for standard ones.</summary>
         public bool TakenForStandard { get; private set; }
 
+        /// <summary>Research: Android's own halving.</summary>
+        public bool Half { get; init; }
+
         /// <summary>The picture's size when it is too large to be decoded whole; null when it is not.</summary>
         public (int Width, int Height)? TooLarge { get; private set; }
 
@@ -169,6 +198,7 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
                 decoder.SetTargetSize(1, 1);
             }
             TakenForStandard = info.ColorSpace?.IsSrgb == true;
+            if (Half && Math.Min(info.Size.Width, info.Size.Height) > 1024) decoder.SetTargetSampleSize(2);
             decoder.Allocator = ImageDecoderAllocator.Software;
             // With something to do after decoding, Android 16 leaves out an HDR photo's gain map, which it fails on.
             decoder.PostProcessor = new Nothing();

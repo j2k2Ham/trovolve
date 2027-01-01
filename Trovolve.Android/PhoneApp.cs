@@ -34,7 +34,16 @@ public static class PhoneApp
     /// Pictures decoded by the phone itself and measured in the code every device shares, so that the same copies are found
     /// here as on a computer; ML Kit names what is in them.
     /// </summary>
-    private static readonly PictureAnalyzer Pictures = new(AndroidPictureDecoder.WithTrovolvesHeic(Codecs), new MlKitLabeler(), new DecodingRoom(DecodingRoom.OnAPhone), TimeProvider.System, PicturesThatWait.OnAndroid);
+    // Research: what is tried, from a property only adb's shell can set.
+    internal static long Tried()
+    {
+        using var asked = Java.Lang.Runtime.GetRuntime()!.Exec(["getprop", "debug.trovolve.try"])!;
+        using var said = new StreamReader(asked.InputStream!);
+        Trial.What = said.ReadToEnd().Trim();
+        return Trial.Room;
+    }
+
+    private static readonly PictureAnalyzer Pictures = new(AndroidPictureDecoder.WithTrovolvesHeic(Codecs), new MlKitLabeler(), new DecodingRoom(Tried(), DecodingRoom.OnAPhone * 2), TimeProvider.System, PicturesThatWait.OnAndroid);
 
     private static ServiceProvider? _built;
     private static Task? _ready;

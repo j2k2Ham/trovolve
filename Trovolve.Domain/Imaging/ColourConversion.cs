@@ -134,12 +134,14 @@ public sealed class ColourConversion
         return true;
     }
 
-    private delegate void Conversion(ReadOnlySpan<byte> from, Span<byte> to);
+    /// <summary>Research.</summary>
+    public delegate void Conversion(ReadOnlySpan<byte> from, Span<byte> to);
 
     private void Convert(ReadOnlySpan<byte> from, Span<byte> to) => Prepared()(from, to);
 
     // The conversion with what each level gives already looked up, for as many parts of a picture as there are.
-    private Conversion Prepared()
+    /// <summary>Research.</summary>
+    public Conversion Prepared()
     {
         if (_table is not null)
         {

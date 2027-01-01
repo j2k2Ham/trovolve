@@ -105,7 +105,7 @@ public static class Pixels
     {
         if (width == toWidth && height == toHeight) return rgb.ToArray();
         var resized = new byte[toHeight * toWidth * 3];
-        ResizeRows(rgb, width, height, Spans(width, toWidth), Spans(height, toHeight), 0, resized, fast);
+        ResizeRows(rgb, null, width, height, Spans(width, toWidth), Spans(height, toHeight), 0, resized, fast);
         return resized;
     }
 
@@ -117,6 +117,27 @@ public static class Pixels
     /// <param name="toHeight">The height wanted.</param>
     /// <param name="ct">Stops it part way.</param>
     public static byte[] Resize(byte[] rgb, int width, int height, int toWidth, int toHeight, CancellationToken ct)
+        => Resize(rgb, null, width, height, toWidth, toHeight, ct);
+
+    /// <summary>Gives some of a picture's rows, three bytes a pixel. Called from several threads at once.</summary>
+    /// <param name="first">The first row wanted.</param>
+    /// <param name="rgb">Where they go: as many rows as there is room for.</param>
+    public delegate void ReadRows(int first, Span<byte> rgb);
+
+    /// <summary>
+    /// The same for a picture read a few rows at a time, as they are needed, so that it is never held whole a second time
+    /// where a system keeps it in a form of its own: the same bytes again.
+    /// </summary>
+    /// <param name="read">Gives the picture's rows. A row may be asked for more than once.</param>
+    /// <param name="width">Its width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="toWidth">The width wanted.</param>
+    /// <param name="toHeight">The height wanted.</param>
+    /// <param name="ct">Stops it part way.</param>
+    public static byte[] Resize(ReadRows read, int width, int height, int toWidth, int toHeight, CancellationToken ct)
+        => Resize([], read, width, height, toWidth, toHeight, ct);
+
+    private static byte[] Resize(byte[] rgb, ReadRows? read, int width, int height, int toWidth, int toHeight, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var across = Spans(width, toWidth);
@@ -125,7 +146,7 @@ public static class Pixels
         Parallel.For(0, (toHeight + RowsAShare - 1) / RowsAShare, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct }, share =>
         {
             int first = share * RowsAShare, rows = Math.Min(RowsAShare, toHeight - first);
-            ResizeRows(rgb, width, height, across, down, first, resized.AsSpan(first * toWidth * 3, rows * toWidth * 3), Vector128.IsHardwareAccelerated);
+            ResizeRows(rgb, read, width, height, across, down, first, resized.AsSpan(first * toWidth * 3, rows * toWidth * 3), Vector128.IsHardwareAccelerated);
         });
         return resized;
     }
@@ -134,7 +155,7 @@ public static class Pixels
     private const int RowsAShare = 32;
 
     // As many rows of the new size as there is room for, from the one named on.
-    private static void ResizeRows(ReadOnlySpan<byte> rgb, int width, int height, (int First, float[] Weights)[] across, (int First, float[] Weights)[] down,
+    private static void ResizeRows(ReadOnlySpan<byte> rgb, ReadRows? read, int width, int height, (int First, float[] Weights)[] across, (int First, float[] Weights)[] down,
         int firstRow, Span<byte> resized, bool fast)
     {
         // The rows are narrowed a few at a time as they are needed, and each added to the rows of the new size it falls in.
@@ -144,6 +165,7 @@ public static class Pixels
         var narrowed = new float[RowsAtOnce * (newLength + 1)];
         var floats = new float[fast ? RowsAtOnce * (rowLength + 1) : 0];
         var sums = new float[newLength];
+        var taken = new byte[read is null ? 0 : RowsAtOnce * rowLength];
         int held = 0, rows = 0;
         for (var y = 0; y < resized.Length / newLength; y++)
         {
@@ -155,7 +177,8 @@ public static class Pixels
                 {
                     held = first + k;
                     rows = Math.Min(RowsAtOnce, height - held);
-                    var next = rgb.Slice(held * rowLength, rows * rowLength);
+                    var next = read is null ? rgb.Slice(held * rowLength, rows * rowLength) : taken.AsSpan(0, rows * rowLength);
+                    read?.Invoke(held, taken.AsSpan(0, rows * rowLength));
                     if (fast) NarrowFast(next, rows, floats, across, narrowed);
                     else Narrow(next, rows, across, narrowed);
                 }

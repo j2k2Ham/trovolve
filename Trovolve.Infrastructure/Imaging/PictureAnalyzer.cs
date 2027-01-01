@@ -49,15 +49,20 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
 
     private async Task<ImageAnalysis> MeasureAsync(Stream imageStream, IPictureLabeler? named, CancellationToken ct)
     {
+        var at = System.Diagnostics.Stopwatch.GetTimestamp();
         var (bytes, format) = await ReadAsync(imageStream, ct);
+        Trial.Add(0, at);
         // Reduced once, at the size sharpness is measured at (ImageFingerprint.SharpnessEdge is WorkEdge); the preview and
         // the signature are made from it.
         var (width, height, work) = await DecodeAsync(bytes, format, ImageFingerprint.WorkEdge, ct);
+        at = System.Diagnostics.Stopwatch.GetTimestamp();
         var thumbnail = PreviewOf(work);
         var sharpness = ImageFingerprint.Sharpness(work.Rgb, work.Width, work.Height);
         // Stretched to a square on purpose: aspect ratio is checked separately, and a fixed grid lets two signatures be compared cell by cell.
         var signature = Pixels.Resize(work.Rgb, work.Width, work.Height, ImageFingerprint.SignatureEdge, ImageFingerprint.SignatureEdge);
+        at = Trial.Add(5, at);
         var labels = named is null ? null : await named.LabelsAsync(work, ct);
+        Trial.Add(4, at);
         return new ImageAnalysis(width, height, format.ToString().ToUpperInvariant(), format == PictureFormat.Jpeg ? JpegQuality.Estimate(bytes) : null,
             ImageFingerprint.PerceptualHash(signature), work.MatchesByPixels ? signature : null, thumbnail, work.ReadBy ?? decoder.Names[0], sharpness, labels,
             // Told from the file, as ImageIO reads an HDR photo without a word of it.
@@ -100,12 +105,20 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         return await InRoom(() => DecodeOrSayWhy(decoder.DecodeAgainAsync));
 
         // One too large is refused here, and not tried again: it is no smaller a moment later.
-        Task<T> InRoom<T>(Func<Task<T>> work) => size is { } pixels ? room!.WithAsync(pixels, work, ct) : work();
+        Task<T> InRoom<T>(Func<Task<T>> work)
+        {
+            var at = System.Diagnostics.Stopwatch.GetTimestamp();
+            return size is { } pixels ? room!.WithAsync(pixels, () => { Trial.Add(1, at); return work(); }, ct) : work();
+        }
 
         async Task<(int, int, DecodedPicture)> Decode(Func<byte[], PictureFormat, CancellationToken, Task<DecodedPicture>> by)
         {
             var picture = await by(bytes, format, ct);
-            return (picture.Width, picture.Height, Reduced(picture, maxEdge, ct));
+            if (picture.Whole is var (w, h)) return (w, h, picture);
+            var at = System.Diagnostics.Stopwatch.GetTimestamp();
+            var reduced = Reduced(picture, maxEdge, ct);
+            Trial.Add(3, at);
+            return (picture.Width, picture.Height, reduced);
         }
 
         // The last try. One too large to be given room never comes here: it is unreadable, whatever it is.
