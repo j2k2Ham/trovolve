@@ -6,6 +6,9 @@ import type { AddressInfo } from 'node:net';
 /** The code every email would hold. */
 export const CODE = '246810';
 
+/** What every sign-in the servers give out begins with, so that a test can look for one where none should be. */
+export const SESSION = 'session-of-jo-';
+
 interface Device { readonly id: string; readonly kind: string; readonly name: string; readonly seenAt: string }
 
 /** One account and its devices, as the servers keep them. */
@@ -142,7 +145,7 @@ export class AccountServers {
 
   private signedIn(email: string) {
     [this.fresh, this.lasting] = [true, true];
-    return { status: 200, answer: { user: { email } }, cookie: `s${++this.made}` };
+    return { status: 200, answer: { user: { email } }, cookie: `${SESSION}${++this.made}` };
   }
 
   private remove(id: string) {

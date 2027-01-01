@@ -1,13 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { AccountServers, CODE } from '../fixtures/accounts';
+import { AccountServers, CODE, SESSION } from '../fixtures/accounts';
 import { expect, message, test as base } from '../fixtures/app';
 import { Phone } from '../fixtures/phone';
+import { canSignIn, dropSignIn, filesHolding, keptSignIn, WHY_NOT } from '../fixtures/safe';
 import { accessible, menu, phoneSettings, question } from '../fixtures/screens';
 
 // The program beside servers of the test's own: they are up before it starts, as their address is in its settings.
-const test = base.extend<{ servers: AccountServers }>({
+const test = base.extend<{ servers: AccountServers; signInTakenAway: void }>({
   servers: async ({}, use) => {
     const servers = new AccountServers();
     await use(servers);
@@ -17,6 +18,11 @@ const test = base.extend<{ servers: AccountServers }>({
     await use({ Accounts__AuthUrl: url, Accounts__ServerUrl: url });
     await servers.stop();
   },
+  // However a test ends, nothing of it stays in the Keychain of whoever ran it, which outlives the data folder.
+  signInTakenAway: [async ({ program }, use) => {
+    await use();
+    if (canSignIn) dropSignIn(program.data);
+  }, { auto: true }],
 });
 
 /** Pro, bought in the App Store, with most of a year to go. */
@@ -40,10 +46,9 @@ async function signIn(page: Page) {
 }
 
 test.describe('the account, in Settings on a computer', () => {
-  // Linux, which only the checks run on, has nowhere safe to keep a sign-in; a Mac's is the Keychain of whoever runs this.
-  test.skip(process.platform !== 'win32', 'The sign-in is sealed by Windows here.');
+  test.skip(!canSignIn, WHY_NOT);
 
-  test('signs in with an emailed code, stays signed in after a reload, removes a phone and signs out', async ({ page, program, servers }) => {
+  test('signs in with an emailed code, stays signed in after a restart, removes a phone and signs out', async ({ page, program, servers }) => {
     await page.goto('/');
     const window = await settings(page);
     await accessible(page, 'Settings, signed out');
@@ -59,14 +64,15 @@ test.describe('the account, in Settings on a computer', () => {
     await expect(message(page, 'Signed in as jo@example.com.')).toBeVisible();
     expect(servers.codes).toEqual(['jo@example.com']);
 
-    // Kept sealed beside the database: neither the address nor the key can be read there, nor in the log.
-    const [key] = servers.devices.keys();
-    const sealed = readFileSync(join(program.data, 'account.sealed'), 'latin1');
-    for (const secret of ['jo@example.com', key]) expect(sealed).not.toContain(secret);
-    const logs = join(program.data, 'logs');
-    for (const log of readdirSync(logs)) expect(readFileSync(join(logs, log), 'utf8')).not.toContain('jo@example.com');
-
+    // Kept sealed, or in the Keychain: neither the address, the key nor the sign-in can be read there, in any file of the
+    // program's, its database and log among them, or in what it said.
+    const secrets = ['jo@example.com', [...servers.devices.keys()][0], SESSION];
+    const kept = keptSignIn(program.data);
+    expect(kept).not.toBeNull();
+    for (const secret of secrets) expect(kept).not.toContain(secret);
     servers.devices.set('phone', PHONE);
+    await program.restart(() => expect(filesHolding(program.data, secrets)).toEqual([]));
+    for (const secret of secrets) expect(program.said.join('')).not.toContain(secret);
     await page.reload();
     await settings(page);
     const devices = window.getByRole('list', { name: 'Signed in on' }).getByRole('listitem');
@@ -88,7 +94,7 @@ test.describe('the account, in Settings on a computer', () => {
     await expect(message(page, 'Signed out.')).toBeVisible();
     await expect(window.getByLabel('Email address')).toBeVisible();
     expect(servers.devices.size).toBe(0);
-    expect(readdirSync(program.data)).not.toContain('account.sealed');
+    expect(keptSignIn(program.data)).toBeNull();
   });
 
   test('has the plan of the account while signed in, and the free plan once signed out', async ({ page, servers }) => {
@@ -152,6 +158,11 @@ test.describe('the account, in Settings on a computer', () => {
     await window.getByLabel('Password', { exact: true }).fill('First password 1!');
     await window.getByRole('button', { name: 'Sign in' }).click();
     await expect(message(page, /^Signed in as jo@example\.com\./)).toBeVisible();
+    const secrets = ['jo@example.com', 'First password', [...servers.devices.keys()][0], SESSION];
+    await program.restart(() => expect(filesHolding(program.data, secrets)).toEqual([]));
+    await page.reload();
+    await settings(page);
+    await expect(window.getByText('Signed in as jo@example.com')).toBeVisible();
 
     servers.devices.set('phone', PHONE);
     await window.getByRole('button', { name: 'Change password…' }).click();
@@ -309,7 +320,7 @@ test.describe('the account, in Settings on a computer', () => {
 });
 
 test.describe('the account, on a phone or tablet', () => {
-  test.skip(process.platform !== 'win32', 'The sign-in is sealed by Windows here.');
+  test.skip(!canSignIn, WHY_NOT);
 
   test('buying a plan has the person sign in first, and turns on the one the account has already @phone', async ({ page, servers }) => {
     await new Phone().attach(page);
