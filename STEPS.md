@@ -1232,10 +1232,10 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
     - **Found and fixed:** every Android build was number 1, version 1.0.0, as Android's SDK read its number before Trovolve had worked it out (`Directory.Build.targets`). Google Play takes a number once, so the second upload would have been refused. `android.yml` now checks it.
     - Google lets no plan be made before a build is uploaded, and takes only a bundle (`.aab`) for a new app. The project makes one with no change.
     - Checked: a bundle built and signed here with a throwaway key, its signature good; the APK made beside it is build 518, version 0.1.0 (1 and 1.0.0 before), and asks for Google's billing; Google's key read whole from a settings file by Node and by Neon's own tool; `development` refuses an unsigned notice from either store (401).
-    - **For #205:** `iphone.yml`'s TestFlight builds name no accounts server, so what is bought in them belongs to no account. A build for trying purchases has to name `development`'s.
+    - **For #205:** `iphone.yml`'s TestFlight builds name no accounts server, so what is bought in them belongs to no account. A build for trying purchases has to name `development`'s; it is one of #205's criteria now.
     - `Trovolve.Accounts/.env.local`, which a deploy and `dev-start.ps1` read, was not on Jamie's Windows PC that day.
     - Not checked: anything in either store or in Google Cloud, where nothing was made; Google taking the bundle; the new check on GitHub.
-    - Not confirmed by Jamie: a Google Cloud project of its own, as GitHub may act in Test Lab's; Family Sharing left off at Apple, as it can never be turned off again.
+    - Confirmed by Jamie (2027-01-01): a Google Cloud project of its own, as GitHub may act in Test Lab's; Family Sharing left off at Apple for now, as it can never be turned off again.
 
 - [ ] **As fast as it can be made** (Jamie, 2026-12-25: a standard for all the work, by async, parallel work and whatever else makes it faster, without giving up quality; #191): CLAUDE.md's rule 12, and a line in `trovolve-finish`.
   - Confirmed by Jamie (2026-12-25): what gains nothing measurable is not kept; accuracy and the safety of photos come before speed.
