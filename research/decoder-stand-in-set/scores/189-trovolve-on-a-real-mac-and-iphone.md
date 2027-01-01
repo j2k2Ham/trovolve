@@ -25,7 +25,8 @@ All 635 pictures, 10-bit, 4:2:2, 4:4:4 and HDR among them, and 126,756 pairs. Wh
 
 ## A 48-megapixel photo on the iPhone
 
-An iPhone-shaped HEIC of 8064 × 6048 (made on a Mac from a stand-in photo): read in 0.7 s, with 2.9 GB or more left.
+An iPhone-shaped HEIC of 8064 × 6048 (made on a Mac from a stand-in photo): read in 0.6 and 0.7 s, with 2.9 GB or more
+left ([each line](189/iphone-48-megapixels.txt)).
 
 ## A first scan on the iPhone is slower than the limit of 1.5 times
 
