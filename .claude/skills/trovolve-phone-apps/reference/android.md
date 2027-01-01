@@ -33,6 +33,8 @@
     "-p:JavaSdkDirectory=C:\Program Files\Android\openjdk\jdk-21.0.8" -p:PublishReadyToRun=false
   ```
 
+  The bundle Google Play takes (`-p:AndroidPackageFormat=aab`, signed) is in `docs/store-products.md`.
+
   For a check of the build alone, `<page out>` can be a folder holding a stand-in `index.html`. The Mono-pack workaround below was for .NET 10.
 - **What is missing (on .NET 10):** the android workload, a JDK (`C:\Program Files\Android\openjdk\jdk-21.0.8`) and the SDK (`C:\Program Files (x86)\Android\android-sdk`) came with Visual Studio. The Mono pack the build needs did not, and installing it into Program Files needs admin.
 - **The workaround:** give it from a folder of its own.

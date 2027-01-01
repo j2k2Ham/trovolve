@@ -1228,6 +1228,13 @@ On 2026-10-28 Jamie asked for it to be **ready to sell**: on the App Store, and 
     - Checked: end to end 188 passed, 2 skipped on purpose; then, after the review's changes to the tests, the account's 14 again. The service and the page are unchanged, so their own tests were not run.
     - Not checked, as they need a person: Google's and Apple's real pages in an ordinary Safari window (the automation's own may treat pop-ups otherwise), which are on HTTPS and come back to plain HTTP on this computer; a real email; a password manager; whether the Mac asks about the Keychain after .NET or Trovolve is updated; a locked Keychain.
 
+  - [ ] **The products in both stores** (#204, 2027-01-01): each step is Jamie's to do, and they are written in `docs/store-products.md`, with the commands for Google Cloud and for giving the server its settings. On that day `development` had none of the four settings; what is in the stores already was not looked at.
+    - **Found and fixed:** every Android build was number 1, version 1.0.0, as Android's SDK read its number before Trovolve had worked it out (`Directory.Build.targets`). Google Play takes a number once, so the second upload would have been refused. `android.yml` now checks it.
+    - Google lets no plan be made before a build is uploaded, and takes only a bundle (`.aab`) for a new app. The project makes one with no change.
+    - Checked: a bundle built and signed here with a throwaway key, its signature good; the APK made beside it is build 518, version 0.1.0 (1 and 1.0.0 before), and asks for Google's billing; Google's key read whole from a settings file by Node and by Neon's own tool; `development` refuses an unsigned notice from either store (401).
+    - Not checked: anything in either store or in Google Cloud, where nothing was made; Google taking the bundle; the new check on GitHub.
+    - Not confirmed by Jamie: a Google Cloud project of its own, as GitHub may act in Test Lab's; Family Sharing left off at Apple, as it can never be turned off again.
+
 - [ ] **As fast as it can be made** (Jamie, 2026-12-25: a standard for all the work, by async, parallel work and whatever else makes it faster, without giving up quality; #191): CLAUDE.md's rule 12, and a line in `trovolve-finish`.
   - Confirmed by Jamie (2026-12-25): what gains nothing measurable is not kept; accuracy and the safety of photos come before speed.
   - Reading files in a scan is parallel already (up to 8 at a time, two cores left free).
