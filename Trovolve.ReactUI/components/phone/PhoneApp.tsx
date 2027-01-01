@@ -58,6 +58,8 @@ interface Props {
   onStarted(instanceId: string): void;
   /** Stops the scan under way. */
   onStopScan(): void;
+  /** The launch has gone, so that a message would be seen. */
+  readonly launched: boolean;
   notify(message: string, kind: ToastKind, action?: ToastAction): void;
   onTab(tab: TabId): void;
   removeToast(id: number): void;
@@ -223,7 +225,7 @@ export function PhoneApp(props: Props) {
     openSubscription();
   });
   // A cancelled plan's end said at launch, and Hidden turned off once Pro has ended.
-  const ending = usePlanEnding({ ready, plan: gate.plan, notify, onSubscription: openSubscription, onHidden: openHidden });
+  const ending = usePlanEnding({ ready, launched: props.launched, plan: gate.plan, notify, onSubscription: openSubscription, onHidden: openHidden });
   // The notifications' switches; what compressing saved, said wherever the person is when it ends.
   const notices = useNoticeSwitches(ready, notify);
   // The share card, over whichever result screen opened it; what compressing saved can be shared from its message.

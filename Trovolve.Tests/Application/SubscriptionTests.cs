@@ -86,6 +86,57 @@ public class SubscriptionTests
         await Assert.That((await subscription.CurrentAsync(ct)).SharedBy).IsEqualTo("Jamie's iPhone");
     }
 
+    // ---- cancelled (#200)
+
+    private static Entitlement Cancelled(Entitlement plan) => plan with { Renews = false };
+
+    [Test]
+    public async Task A_Plan_Seen_To_Renew_And_Then_Cancelled_Is_To_Be_Told_Until_It_Was_And_Again_Only_Once_It_Renewed(CancellationToken ct)
+    {
+        void Bought(bool renews) { _app.Purchases.Clear(); _app.Purchases.Add(new StorePurchase(PlanProducts.Monthly, TestClock.Day, TestClock.Day.AddMonths(1), Trial: false, renews)); }
+        var subscription = TestPlans.Subscription(_phone);
+        async Task<bool> TellAsync() => await subscription.CancelledAsync(await subscription.CurrentAsync(ct), ct);
+
+        Bought(renews: true);
+        await Assert.That(await TellAsync()).IsFalse();
+        await Assert.That(await TellAsync()).IsFalse();
+        Bought(renews: false);
+        await Assert.That(await TellAsync()).IsTrue();
+        await Assert.That(await TellAsync()).IsTrue();
+        // It lasts all the same.
+        await Assert.That((await subscription.CurrentAsync(ct)).Pro).IsTrue();
+
+        await subscription.CancellationToldAsync(ct);
+        await Assert.That(await TellAsync()).IsFalse();
+
+        Bought(renews: true);
+        await Assert.That(await TellAsync()).IsFalse();
+        // Said a moment too late, when it renews again: the next cancellation is still told.
+        await subscription.CancellationToldAsync(ct);
+        Bought(renews: false);
+        await Assert.That(await TellAsync()).IsTrue();
+    }
+
+    [Test]
+    public async Task No_Cancellation_Is_Told_Of_A_Plan_First_Seen_Cancelled_Shared_By_A_Phone_Given_Or_Free(CancellationToken ct)
+    {
+        var subscription = TestPlans.Subscription(_computer);
+        var yearly = Pro(TestClock.Day.AddYears(1));
+        await Assert.That(await subscription.CancelledAsync(Cancelled(yearly), ct)).IsFalse();
+
+        // Neither is a shared plan, nor one given with the account, taken for one that renews.
+        var shared = yearly with { SharedBy = "Jamie's iPhone" };
+        var given = yearly with { Kind = PlanKind.None };
+        foreach (var plan in new[] { shared, given, Entitlement.Free }) await Assert.That(await subscription.CancelledAsync(plan, ct)).IsFalse();
+        await Assert.That(await subscription.CancelledAsync(Cancelled(yearly), ct)).IsFalse();
+
+        // A sign-out between the two takes nothing away.
+        await subscription.CancelledAsync(yearly, ct);
+        await Assert.That(await subscription.CancelledAsync(Cancelled(shared), ct)).IsFalse();
+        await Assert.That(await subscription.CancelledAsync(Entitlement.Free, ct)).IsFalse();
+        await Assert.That(await subscription.CancelledAsync(Cancelled(yearly), ct)).IsTrue();
+    }
+
     // ---- the plan
 
     [Test]

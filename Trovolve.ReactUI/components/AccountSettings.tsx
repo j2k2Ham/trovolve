@@ -313,7 +313,7 @@ function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify 
   }
   return (
     <form noValidate className="flex flex-col gap-2.5" onSubmit={e => { e.preventDefault(); void signIn(); }}>
-      <p role="status" className={look.text}>Check {address} for an email from Trovolve. The code in it works once, for 5 minutes.</p>
+      <p role="status" className={look.text}>Check {address} for an email from Trovolve. The code in it works once, for 5 minutes. If none has come after a minute, look in your junk mail, or ask for another code.</p>
       <label className={`flex flex-col gap-1 ${look.text}`}>
         Code
         {/* The person is on the way back from their email with the code, so the field takes the keyboard at once. */}

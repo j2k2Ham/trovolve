@@ -464,12 +464,12 @@ export const GUIDE: GuideTopic[] = [
     only: COMPUTER,
     title: 'The free plan and Pro',
     summary: 'How many files the free plan removes each day on this computer, and how Pro reaches it.',
-    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'premium'],
+    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'premium', 'trial', 'monthly', 'yearly', 'renew', 'cancel', 'unsubscribe', 'refund', 'money back'],
     sections: [
       {
         text: [
           'Trovolve is free. The free plan removes **10 photos and videos a day** on this computer, in Clean up and Organize alike. Each one you delete counts, once it has gone to **_Trovolve_Removed**. **Undo** brings it back, and gives back the removal the same day; the count starts again at midnight. Each device has its own 10.',
-          'The plan beside the menu says how many are left today, as in **Trovolve Free · 38 left today**. A question before deleting says it too.',
+          'The plan beside the menu says how many are left today, as in **Trovolve Free · 7 left today**. A question before deleting says it too.',
         ],
       },
       {
@@ -484,6 +484,7 @@ export const GUIDE: GuideTopic[] = [
         tips: [
           'Pro has no daily limit. It is bought in Trovolve on an iPhone, iPad or Android phone, not on a computer.',
           'One purchase covers Trovolve on your phone, tablet and computer. This computer has it once you sign in here, in **Settings**, to the Trovolve account the plan was bought for, or, without signing in, once a phone or tablet on Pro next backs up here. The plan beside the menu then says **Trovolve Pro**.',
+          'A plan is cancelled in the store it was bought in. If this computer is signed in to your account, a message here says once that it is cancelled and until when you keep it. Trovolve gives no refunds; the store may, by its own rules.',
           'Moving Organize’s suggested folders, by place or by date, is part of Pro. On the free plan you can still see every suggestion and preview it; **Move** says it is part of Pro. Folders of your own, from files you choose, move on any plan.',
         ],
       },
@@ -517,15 +518,15 @@ export const GUIDE: GuideTopic[] = [
     title: 'Your Trovolve account',
     summary: 'Signing in with an emailed code, a password, Google or Apple, connecting those two, the devices signed in, signing out, and deleting the account.',
     go: { label: 'Open Settings', place: 'settings' },
-    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'delete account'],
+    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'delete account', 'register', 'sign up', 'email', 'no email', 'junk', 'spam', 'close account', 'remove device', 'lost phone'],
     sections: [
       {
         text: [
           'The free plan needs no account, and a computer paired with a phone or tablet that has Pro does not need to sign in either. Every other plan belongs to an account, and is on wherever you sign in to it. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Account**, your version of Trovolve has none yet.',
         ],
         tips: [
-          '**To sign in**, open **Settings**, type your email address under **Account** and press **Email me a code**. Type the code from the email and press **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If you have no account, this makes one. You must be at least 13.',
-          '**To sign in with a password**, press **Use a password**, type your email address and password, and press **Sign in**. **Create an account** and **Forgot password** both email you a code, with which you set a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?.',
+          '**To sign in**, open **Settings**, type your email address under **Account** and press **Email me a code**. Type the code from the email and press **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If no email has come after a minute, look in your junk mail, then ask for another. If you have no account, this makes one. You must be at least 13.',
+          '**To sign in with a password**, press **Use a password**, type your email address and password, and press **Sign in**. **Create an account** and **Forgot password** both email you a code, with which you set a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?. Type both, then choose **Set password**, which signs you in too.',
           '**To sign in with Google or Apple**, press **Continue with Google** or **Continue with Apple**. Their page opens in a new tab: sign in there, then come back to Trovolve. We never see your Google or Apple password. If no tab opens, or you closed it, press the link to their page that Trovolve shows. If you already have an account with the same email address, this opens that one.',
           '**Google and Apple**, once you are signed in, shows whether each opens your account. **Connect Google** and **Connect Apple** let yours open it even when its email address is another. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. If your Google or Apple Account already opens a Trovolve account of its own, that one becomes part of this one, and the devices signed in to it are signed out. What is connected stays connected until the account is deleted.',
           '**Add a password…** and **Change password…** do the same for the account you are signed in to. Setting a password signs every other device out. Once your account has a password it is sent no more sign-in codes, and the password can be changed but not taken off again. Google and Apple still work.',
@@ -533,7 +534,7 @@ export const GUIDE: GuideTopic[] = [
           'You stay signed in when Trovolve closes. A week after you signed in, Trovolve asks you to sign in again before it shows your devices.',
           'Under your email address is the account’s plan, when it renews or ends, and where it was bought.',
           '**Sign out…** signs this computer out. A plan of the account stops here until you sign in again. Your photos, backups and settings stay as they are.',
-          '**Delete account…** deletes the account for good and signs every device out. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. Your photos and backups are not touched. A subscription is not cancelled: cancel it on the phone or tablet you bought it on.',
+          '**Delete account…** deletes the account for good and signs every device out. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. Your photos and backups are not touched. A subscription is not cancelled: cancel it where you bought it, on your phone or tablet.',
           'If you signed in with Apple, deleting the account also tells Apple that you no longer do. When Trovolve says that Apple still lists it, as it does for an Apple sign-in you connected, remove it yourself: on your iPhone or other Apple device open Settings, tap your name, then **Sign in with Apple**, choose Trovolve and tap **Delete**.',
         ],
       },
@@ -789,7 +790,7 @@ export const GUIDE: GuideTopic[] = [
           'Backups carry hidden items to your computer still encrypted: the computer keeps them in a **Hidden** folder beside your phone’s photos and cannot open them. If you delete Trovolve, hidden items that are not backed up are deleted too, and Hidden says how many that would be.',
           'On a new phone, pair your computer first, then open Hidden and choose **Restore with a recovery key**. Type the key, and **Restore** brings your hidden items back from the computer after a backup.',
           '**Turn off Hidden**, under the recovery key while Hidden is open, asks first, then puts every hidden item back in your library and forgets the recovery key on this phone. Backups of Hidden on your computer stay there, encrypted: turn Hidden on again and **Restore with a recovery key** to bring them back with the key you wrote down.',
-          'When Pro ends, Hidden turns off by itself the next time Trovolve opens, and every hidden item goes back to your library, where anyone using your phone can see it. Once you cancel, Trovolve sends a notification at once saying when Hidden will turn off, and another before Pro ends; Hidden shows the date, with **Keep Pro**. To choose what happens to each item, unhide or delete it before then.',
+          'When Pro ends, Hidden turns off by itself the next time Trovolve opens, and every hidden item goes back to your library, where anyone using your phone can see it. Once you cancel, Trovolve tells you that Hidden will turn off then, in a message as you open it or in a notification while it is closed, and sends a notification before Pro ends; Hidden shows the date, with **Keep Pro**. To choose what happens to each item, unhide or delete it before then.',
         ],
       },
       {
@@ -1405,7 +1406,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'The free plan and Pro',
     summary: 'How many photos the free plan removes and backs up each day, what Pro adds, and buying, restoring or cancelling it.',
-    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'backups a day', 'trial', 'cancel', 'restore', 'family', 'monthly', 'yearly', 'premium', 'reminder', 'ends', 'expire'],
+    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'backups a day', 'trial', 'cancel', 'refund', 'money back', 'restore', 'family', 'monthly', 'yearly', 'premium', 'reminder', 'ends', 'expire', 'renew', 'unsubscribe', 'billing', 'charged'],
     sections: [
       {
         text: [
@@ -1416,14 +1417,14 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Trovolve Pro',
         tips: [
-          'Pro removes and backs up as many as you like each day, backs up to cloud storage and your own servers as well as your computer, backs up automatically, and organizes by place and date, with trip folders on your computer. One purchase covers every phone, tablet and computer signed in to your Trovolve account, and the computers you pair with them; a paired computer learns of it the next time this device backs up to it.',
+          'Pro removes and backs up as many as you like each day, backs up to cloud storage and your own servers as well as your computer, backs up automatically, and organizes by place and date, with trip folders on your computer. It also searches for what is in photos, fixes dates and places, compresses large videos, and has **Hidden**, which keeps photos locked away. One purchase covers every phone, tablet and computer signed in to your Trovolve account, and the computers you pair with them; a paired computer learns of it the next time this device backs up to it.',
           'A plan belongs to your Trovolve account. If you are not signed in when you choose one, Trovolve asks you to sign in first, then carries on. If your account has a plan already, it is on as soon as you sign in, and nothing is bought. **Sign in**, under the plans in Subscription, turns on a plan you have already. Where your version of Trovolve has no accounts, a plan belongs to your store account instead.',
           'A plan bought in the other store, on an iPhone for an Android phone or the other way round, is on here too. Subscription says where it was bought, and it is changed or cancelled there.',
           'If Subscription says you have bought a plan and it is not on, it says why: this device is not signed in (tap **Sign in**), the plan belongs to another Trovolve account (sign out in Settings, then sign in to that one), or Trovolve could not reach your account, which it tries again by itself.',
           'The plans: **Yearly**, with a 7-day free trial, and **Monthly**. **Family yearly** and **Family monthly** cover up to 6 people. A yearly plan says how much it saves over paying monthly. Prices are the store’s own, in your currency.',
           '**Settings** shows your plan at the top; tap it for **Subscription**, with what each plan includes, the free removals left today, and the plans. Every **Get Pro** opens Subscription too, saying why when it was for something only Pro does, and carrying on with it once Pro is on.',
-          'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, 5 days before each renewal of a plan paid monthly, and 10 days before each renewal of one paid yearly. **Remind me 2 days before it ends** on a trial, or **Remind me … days before it renews** on a paid plan, in Subscription, turns it off or on again, as **Trial ending** and **Plan renewal** do under **Notifications** in Settings.',
-          'Compressing large videos is part of Pro.',
+          'Starting the free trial, or buying a plan, turns on its reminder, and the phone asks first whether Trovolve may send one: a notification 2 days before the trial ends, 5 days before each renewal of a plan paid monthly, and 10 days before each renewal of one paid yearly. **Remind me 2 days before it ends** on a trial, or **Remind me … days before it renews** on a paid plan (**before it ends**, once it is cancelled), in Subscription, turns it off or on again, as **Trial ending** and **Plan renewal** do under **Notifications** in Settings.',
+          'When you cancel a trial or subscription, you keep it until its end date. A message says once that it is cancelled and until when you have it, on each phone, tablet and computer signed in to your account that had the plan. Trovolve gives no refunds; the store you bought it from may, by its own rules.',
           'Once a trial or subscription is cancelled, Subscription says when it **Ends** rather than renews, and its reminder comes as many days before the end. In those last days, each day Trovolve first opens it says when Pro ends and what the free plan then allows, and how many items Hidden then puts back in your library, with **Keep Pro**, which opens Subscription.',
         ],
       },
@@ -1482,15 +1483,15 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'Your Trovolve account',
     summary: 'Signing in with an emailed code, a password, Google or Apple, the devices signed in, signing out, and deleting the account.',
-    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'too many devices', 'three devices', 'delete account'],
+    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'too many devices', 'three devices', 'delete account', 'register', 'sign up', 'email', 'no email', 'junk', 'spam', 'close account', 'remove device', 'lost phone', 'new phone'],
     sections: [
       {
         text: [
           'The free plan needs no account. Every other plan, the free trial too, belongs to one, and is on wherever you sign in to it. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Trovolve account**, your version of Trovolve has none yet.',
         ],
         tips: [
-          '**To sign in**, open **Settings**, tap **Trovolve account**, type your email address and tap **Email me a code**. Type the code from the email and tap **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If you have no account, this makes one. You must be at least 13.',
-          '**To sign in with a password**, tap **Use a password**, type your email address and password, and tap **Sign in**. **Create an account** and **Forgot password** both email you a code, with which you set a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?.',
+          '**To sign in**, open **Settings**, tap **Trovolve account**, type your email address and tap **Email me a code**. Type the code from the email and tap **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If no email has come after a minute, look in your junk mail, then ask for another. If you have no account, this makes one. You must be at least 13.',
+          '**To sign in with a password**, tap **Use a password**, type your email address and password, and tap **Sign in**. **Create an account** and **Forgot password** both email you a code, with which you set a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?. Type both, then choose **Set password**, which signs you in too.',
         ],
       },
       {

@@ -7,7 +7,7 @@ import type { PlanDto, VaultDto } from '../../../types';
 import { plan } from '../../fixtures';
 import { frame, inFrame } from './frame';
 
-const api = vi.hoisted(() => ({ useVault: vi.fn(), endVault: vi.fn() }));
+const api = vi.hoisted(() => ({ useVault: vi.fn(), endVault: vi.fn(), planCancellationTold: vi.fn() }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
 const calls = { notify: vi.fn(), onSubscription: vi.fn(), onHidden: vi.fn() };
@@ -19,12 +19,13 @@ beforeEach(() => {
   localStorage.clear();
   Object.values(calls).forEach(f => f.mockReset());
   api.endVault.mockReset().mockResolvedValue(null);
+  api.planCancellationTold.mockReset().mockResolvedValue(undefined);
   vault = undefined;
   api.useVault.mockReset().mockImplementation(() => ({ data: vault }));
 });
 
-function Ending({ given, ready = true }: { readonly given: PlanDto | undefined; readonly ready?: boolean }) {
-  return <>{usePlanEnding({ ready, plan: given, ...calls })}</>;
+function Ending({ given, ready = true, launched = true }: { readonly given: PlanDto | undefined; readonly ready?: boolean; readonly launched?: boolean }) {
+  return <>{usePlanEnding({ ready, launched, plan: given, ...calls })}</>;
 }
 
 const ending = (more: Partial<PlanDto> = {}) => plan({ tier: 'pro', kind: 'monthly', until: new Date(Date.now() + 3 * DAY + 60_000).toISOString(), renews: false, ...more });
@@ -108,5 +109,55 @@ describe('while a cancelled plan ends', () => {
     again(<Ending given={ending()} ready={false} />);
     again(<Ending given={undefined} />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('once a plan is cancelled', () => {
+  const END = new Date(2099, 0, 4, 12).toISOString();
+  const CANCELLED = 'Your subscription is cancelled. You will continue to have access until January 4, 2099.';
+  const cancelled = (more: Partial<PlanDto> = {}) => ending({ until: END, tellCancelled: true, ...more });
+
+  it('says so once, with what becomes of Hidden, once the launch has gone and what Hidden holds is known', () => {
+    const { rerender } = render(<Ending given={cancelled()} />);
+    vault = held('locked', 12);
+    rerender(<Ending given={cancelled()} launched={false} />);
+    expect(calls.notify).not.toHaveBeenCalled();
+    rerender(<Ending given={cancelled()} />);
+    rerender(<Ending given={cancelled()} ready={false} />);
+    rerender(<Ending given={cancelled()} />);
+    expect(calls.notify.mock.calls).toEqual([[`${CANCELLED} Hidden then turns off, and its 12 items go back to your library.`, 'info']]);
+    expect(api.planCancellationTold).toHaveBeenCalledOnce();
+  });
+
+  it('says it again only after the plan renewed and was cancelled once more', () => {
+    vault = held('off', 0);
+    const { rerender } = render(<React.StrictMode><Ending given={cancelled()} /></React.StrictMode>);
+    rerender(<React.StrictMode><Ending given={cancelled({ tellCancelled: false })} /></React.StrictMode>);
+    expect(calls.notify.mock.calls).toEqual([[CANCELLED, 'info']]);
+    rerender(<React.StrictMode><Ending given={cancelled()} /></React.StrictMode>);
+    expect(calls.notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('calls a trial a trial, does not wait for a Hidden that cannot be asked, and says when the service did not hear', async () => {
+    api.useVault.mockReturnValue({ data: undefined, error: new Error('no') });
+    api.planCancellationTold.mockRejectedValueOnce(new Error('The service did not answer.'));
+    const { unmount } = render(<Ending given={cancelled({ tier: 'trial', kind: 'yearly' })} />);
+    expect(calls.notify).toHaveBeenCalledWith('Your free trial is cancelled. You will continue to have access until January 4, 2099.', 'info');
+    await waitFor(() => expect(calls.notify).toHaveBeenCalledWith('The service did not answer.', 'error'));
+    unmount();
+    api.planCancellationTold.mockRejectedValueOnce('gone');
+    render(<Ending given={cancelled()} />);
+    await waitFor(() => expect(calls.notify).toHaveBeenCalledWith('gone', 'error'));
+  });
+
+  it('is said by the message at launch where that is due, and not in a message beside it', async () => {
+    vault = held('locked', 2);
+    inFrame(<Ending given={ending({ tellCancelled: true })} />, frame('ios'));
+    const sheet = screen.getByRole('dialog', { name: 'Trovolve Pro ends in 3 days' });
+    expect(sheet).toHaveTextContent(/Your subscription is cancelled\. You will continue to have access until \w+ \d+, \d{4}\./);
+    expect(api.planCancellationTold).not.toHaveBeenCalled();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Not now' }));
+    expect(api.planCancellationTold).toHaveBeenCalledOnce();
+    expect(calls.notify).not.toHaveBeenCalled();
   });
 });

@@ -75,7 +75,7 @@ describe('Account in Settings', () => {
     await userEvent.type(screen.getByLabelText('Email address'), 'jo@example.com');
     await press('Email me a code');
     expect(api.sendAccountCode).toHaveBeenCalledWith('jo@example.com');
-    expect(screen.getByRole('status')).toHaveTextContent('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes.');
+    expect(screen.getByRole('status')).toHaveTextContent('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes. If none has come after a minute, look in your junk mail, or ask for another code.');
     expect(screen.getByLabelText('Code')).toHaveFocus();
     await userEvent.type(screen.getByLabelText('Code'), '123456{Enter}');
     expect(api.signInToAccount).toHaveBeenCalledWith('jo@example.com', '123456');

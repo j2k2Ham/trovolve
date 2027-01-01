@@ -100,7 +100,7 @@ public sealed class PhoneNotices
             SwipeReminderAt = change.SwipeReminderAt ?? settings.SwipeReminderAt,
         };
         await _store.SaveAsync(settings, ct);
-        await RemindAsync(settings, ct);
+        await RemindAsync(settings, open: true, ct);
         await RemindToSwipeAsync(settings, ct);
         return StateOf(settings, allowed);
     }
@@ -134,13 +134,28 @@ public sealed class PhoneNotices
 
     /// <summary>
     /// Sets the plan's reminder by the plan now, or takes it back, and the swipe reminders for the days ahead; the phone
-    /// does this as the app starts and when it is woken in the background.
+    /// does this when it is woken in the background.
     /// </summary>
-    public async Task RemindAsync(CancellationToken ct)
+    public Task RemindAsync(CancellationToken ct) => RemindAsync(open: false, ct);
+
+    /// <summary>
+    /// As <see cref="RemindAsync(CancellationToken)"/>, as the app starts or is come back to: a cancellation the page is
+    /// about to tell of, with what becomes of Hidden, is then not a notification at the same moment.
+    /// </summary>
+    public Task RemindOpenAsync(CancellationToken ct) => RemindAsync(open: true, ct);
+
+    private async Task RemindAsync(bool open, CancellationToken ct)
     {
         var settings = await _store.GetAsync(ct);
-        await RemindAsync(settings, ct);
+        await RemindAsync(settings, open, ct);
         await RemindToSwipeAsync(settings, ct);
+    }
+
+    /// <summary>The page has told the person that the plan was cancelled, and what becomes of Hidden: no notification says it again for the same end.</summary>
+    public async Task HiddenToldAsync(CancellationToken ct)
+    {
+        var plan = await _subscription.CurrentAsync(ct);
+        if (plan.Ending && _vault.Held > 0) await _store.SaveAsync(await _store.GetAsync(ct) with { HiddenWarnedFor = plan.Until }, ct);
     }
 
     /// <summary>
@@ -172,15 +187,17 @@ public sealed class PhoneNotices
     // A trial is reminded of before it ends, a paid plan before each renewal, each as many days before as product.json says
     // (Jamie, 2026-12-22: 2 for a trial, 5 for the monthly plan, 10 for a yearly one); a reminder whose time has passed is not sent.
     // A plan cancelled is reminded of as ending, not renewing; while Hidden holds items, the warning about Hidden takes its place.
-    private async Task RemindAsync(NoticeSettings settings, CancellationToken ct)
+    private async Task RemindAsync(NoticeSettings settings, bool open, CancellationToken ct)
     {
         var plan = await _subscription.CurrentAsync(ct);
+        // Asked whatever follows, as this also notes that the plan renews.
+        var pageTells = await _subscription.CancelledAsync(plan, ct) && open;
         var product = await _settings.GetAsync(ct);
         var trial = plan.Tier == PlanTier.Trial;
         var days = trial ? product.TrialReminderDays : product.RenewalReminderDays(plan.Kind);
         var at = plan.Until - TimeSpan.FromDays(days);
         var hidden = plan.Ending ? _vault.Held : 0;
-        if (hidden > 0) await WarnOfHiddenAsync(settings, plan, plan.Until!.Value, hidden, days, ct);
+        if (hidden > 0) await WarnOfHiddenAsync(settings, plan, plan.Until!.Value, hidden, days, pageTells, ct);
         else _notifier.Cancel(Notices.HiddenEnding);
         var due = (trial ? settings.TrialReminder : settings.RenewalReminder) && plan.Pro && hidden == 0 && at > _time.GetUtcNow();
         if (!due || !trial) _notifier.Cancel(Notices.TrialReminder);
@@ -202,7 +219,7 @@ public sealed class PhoneNotices
 
     // While Hidden holds items and Pro will not renew (Jamie, 2026-12-22): told once as soon as Trovolve learns it, and again
     // as many days before the end as the plan's reminder, whatever the switches say, as the items leave Hidden then.
-    private async Task WarnOfHiddenAsync(NoticeSettings settings, Entitlement plan, DateTimeOffset end, int hidden, int days, CancellationToken ct)
+    private async Task WarnOfHiddenAsync(NoticeSettings settings, Entitlement plan, DateTimeOffset end, int hidden, int days, bool pageTells, CancellationToken ct)
     {
         var at = end - TimeSpan.FromDays(days);
         var items = hidden == 1 ? "its 1 item goes" : $"its {hidden:N0} items go";
@@ -211,7 +228,7 @@ public sealed class PhoneNotices
         if (at > _time.GetUtcNow())
             _notifier.Schedule(new Notice(Notices.HiddenEnding, $"{ends} ends in {InDays(days)}", $"Hidden then turns off, and {items} back to your library. Keep Pro in Settings to keep {them} hidden.", Notices.Hidden), at);
         else _notifier.Cancel(Notices.HiddenEnding);
-        if (settings.HiddenWarnedFor.Equals(end) || !await _notifier.AllowedAsync(ct)) return;
+        if (pageTells || settings.HiddenWarnedFor.Equals(end) || !await _notifier.AllowedAsync(ct)) return;
         var day = TimeZoneInfo.ConvertTime(end, _time.LocalTimeZone).ToString("MMMM d", System.Globalization.CultureInfo.InvariantCulture);
         _notifier.Show(new Notice(Notices.HiddenCancelled, $"{ends} will not renew", $"When it ends on {day}, Hidden turns off, and {items} back to your library.", Notices.Hidden));
         // Sent: noted whatever happens now, so that it is not sent again for the same end.

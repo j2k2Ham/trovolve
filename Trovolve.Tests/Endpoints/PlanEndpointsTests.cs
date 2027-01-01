@@ -225,6 +225,26 @@ public class PlanEndpointsTests
         await Assert.That(await backup.Telling).IsFalse();
     }
 
+    // ---- cancelled
+
+    [Test]
+    public async Task A_Cancelled_Plan_Is_To_Be_Told_Until_The_Page_Says_It_Was(CancellationToken ct)
+    {
+        // A computer, which has no notifications, in a development build, where a plan can be cancelled.
+        var api = new PlanApi(new TestApi(s => s.AddSingleton(new DevMode(true))));
+        async Task<bool> TellAsync() => (await api.GetAsync(Http.Get("plan"), ct)).Json().GetProperty("tellCancelled").GetBoolean();
+        await api.TestAsync(Http.Post("plan/test", "{\"plan\":\"monthly\"}").FromClient(), ct);
+        await Assert.That(await TellAsync()).IsFalse();
+        await api.TestAsync(Http.Post("plan/test", "{\"plan\":\"monthlyCancelled\"}").FromClient(), ct);
+        await Assert.That(await TellAsync()).IsTrue();
+
+        await Assert.That((await api.CancellationToldAsync(Http.Post("plan/cancelled/told"), ct)).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await Assert.That(await TellAsync()).IsTrue();
+        var told = (await api.CancellationToldAsync(Http.Post("plan/cancelled/told").FromClient(), ct)).Json();
+        await Assert.That((told.GetProperty("tellCancelled").GetBoolean(), told.GetProperty("tier").GetString(), told.GetProperty("renews").GetBoolean())).IsEqualTo((false, "pro", false));
+        await Assert.That(await TellAsync()).IsFalse();
+    }
+
     // ---- plans for testing, in a development build
 
     [Test]

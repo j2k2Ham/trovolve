@@ -142,6 +142,30 @@ public sealed class Subscription
     /// </summary>
     public async Task<bool> EndedAsync(CancellationToken ct) => (await NowAsync(ct)).Over;
 
+    /// <summary>
+    /// Whether the person is to be told that <paramref name="plan"/> was cancelled (#200): this device saw it renew, it no
+    /// longer does, and <see cref="CancellationToldAsync"/> has not been called since. A plan a paired phone shared is
+    /// that phone's to tell of, and one cancelled before this device first saw it is no news.
+    /// </summary>
+    /// <param name="plan">The plan, as <see cref="NowAsync"/> has just said.</param>
+    /// <param name="ct">Stops asking.</param>
+    public async Task<bool> CancelledAsync(Entitlement plan, CancellationToken ct)
+    {
+        // One given with the account has no kind: nobody pays for it, so nobody cancels it.
+        if (plan.SharedBy is not null || plan.Kind == PlanKind.None) return false;
+        var seen = await _store.SeenRenewingAsync(ct);
+        if (!plan.Renews) return seen;
+        if (!seen) await _store.KeepSeenRenewingAsync(true, ct);
+        return false;
+    }
+
+    /// <summary>The person has been told that the plan was cancelled: not again, unless it renews and is cancelled once more.</summary>
+    public async Task CancellationToldAsync(CancellationToken ct)
+    {
+        // Renewed again since it was said: the next cancellation is still to be told.
+        if (!(await CurrentAsync(ct)).Renews) await _store.KeepSeenRenewingAsync(false, ct);
+    }
+
     /// <summary>Why what was bought in this phone's store is not the plan here, on the free plan.</summary>
     /// <param name="now">The plan, as <see cref="NowAsync"/> has just said.</param>
     /// <param name="ct">Stops asking.</param>

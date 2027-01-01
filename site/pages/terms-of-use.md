@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last updated: December 24, 2026
+Last updated: December 31, 2026
 
 These terms are an agreement between you and {{publisher}} ("we", "us"), who makes {{name}}. By installing or using {{name}}, you agree to them. If you do not agree, do not use {{name}}.
 
@@ -53,8 +53,9 @@ You can use the free version of {{name}} without an account. You need one to sta
 
 ## Purchases and subscriptions
 
-- Paid plans are sold through the App Store and Google Play, under that store's terms. The store takes the payment and handles refunds.
+- Paid plans are sold through the App Store and Google Play, under that store's terms. The store takes the payment.
 - A paid plan is a subscription. It renews by itself, for the same length of time and at the price then shown by the store, until you cancel it. Cancel at least 24 hours before it renews, in your account's settings in the store you bought it from. You keep the plan until the end of the time you paid for.
+- We give no refunds for the time left on a plan you cancel. The store that took your payment may refund you under its own rules, and nothing here takes away a refund the law gives you. A plan the store refunds ends when the store says so.
 - If a plan starts with a free trial, you are charged when the trial ends, unless you cancel at least 24 hours before that.
 - A plan belongs to the {{name}} account it was linked to when you bought it or first signed in, and to no other. It works on the devices signed in to that account, and on computers paired with a phone or tablet that has it. On a device where you sign out, the plan stops until you sign in again.
 - When a plan ends, {{name}} goes back to the free version. Your photos stay where they are, and nothing already backed up is deleted. What {{name}} keeps hidden goes back to your photo library.

@@ -85,7 +85,7 @@ function App({ platform = 'ios', scanning = false, status, progress, onStarted =
   // A scan started runs, as the page has it, until the test says otherwise.
   const [started, setStarted] = React.useState(false);
   return (
-    <PhoneApp platform={platform} tab={tab} status={status}
+    <PhoneApp launched platform={platform} tab={tab} status={status}
       toasts={[]} theme="dark" errorCount={0} settings={{ eraseAskTwice: true, distanceUnit: 'miles', phonesSeen: false, removeLocationWhenSharing: true }} onSettings={vi.fn()} scanning={scanning || started} progress={progress}
       onStarted={id => { setStarted(true); onStarted(id); }} onStopScan={onStop} notify={notify}
       onTab={next => { onTab(next); setTab(next); }} removeToast={vi.fn()} onTheme={vi.fn()} onErrors={vi.fn()} onSupport={vi.fn()} onHelp={vi.fn()} onAbout={onAbout} reading={reading} />

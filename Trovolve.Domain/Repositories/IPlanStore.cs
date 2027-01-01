@@ -56,6 +56,12 @@ public interface IPlanStore
     /// <summary>Keeps the day the note was accepted, in place of any before it.</summary>
     Task KeepAcceptedAsync(DateOnly day, CancellationToken ct);
 
+    /// <summary>Whether this device has seen the plan renew since the person was last told of a cancellation, so that the next one is to be told.</summary>
+    Task<bool> SeenRenewingAsync(CancellationToken ct);
+
+    /// <summary>Keeps whether the plan was seen to renew; false once the person has been told that it was cancelled.</summary>
+    Task KeepSeenRenewingAsync(bool seen, CancellationToken ct);
+
     /// <summary>The plan chosen for testing in a development build; <see cref="TestPlan.AsBought"/> when none was.</summary>
     Task<TestPlan> TestPlanAsync(CancellationToken ct);
 

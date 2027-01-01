@@ -264,7 +264,8 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
         var code = Code(said);
         var words = (code, answer.StatusCode) switch
         {
-            ("INVALID_OTP", _) => "That is not the code we sent last, or it was used already. Check the newest email, or ask for another code.",
+            // Neon says the same of a code mistyped, used or replaced by a newer one, and of one too old or locked when tried again.
+            ("INVALID_OTP", _) => "That code does not work. Check it against the newest email from Trovolve. A code works once, for 5 minutes: if this one is older or used, ask for another.",
             ("OTP_EXPIRED", _) => "That code is too old: a code works for 5 minutes. Ask for another.",
             ("TOO_MANY_ATTEMPTS", _) => "That code was typed wrong too many times, and no longer works. Ask for another.",
             ("INVALID_EMAIL_OR_PASSWORD", _) => "That password does not go with that email address. Check both. If your account has no password yet, or you forgot it, press Forgot password.",

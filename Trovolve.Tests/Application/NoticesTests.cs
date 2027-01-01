@@ -384,6 +384,51 @@ public sealed class NoticesTests : IDisposable
     }
 
     [Test]
+    public async Task What_The_Page_Says_Of_A_Cancellation_Is_No_Notification_Beside_It_Nor_After(CancellationToken ct)
+    {
+        var end = TestClock.Day.AddMonths(1);
+        void Bought(bool renews) { _app.Purchases.Clear(); _app.Purchases.Add(new StorePurchase(PlanProducts.Monthly, TestClock.Day, end, Trial: false, renews)); }
+        _notifier.Allowed = true;
+
+        // Cancelled with nothing hidden, and said: a notification about Hidden is still to come, should something be hidden.
+        Bought(renews: true);
+        await Notices.RemindOpenAsync(ct);
+        Bought(renews: false);
+        await PhoneAsync("POST", "plan/cancelled/told", ct);
+        await Assert.That((await _phone.GetRequiredService<INoticeStore>().GetAsync(ct)).HiddenWarnedFor).IsNull();
+
+        // Cancelled again with something hidden: as Trovolve opens the page says it, so no notification does.
+        await HiddenAsync(ct, "IMG_0001.JPG");
+        Bought(renews: true);
+        await Notices.RemindOpenAsync(ct);
+        await PhoneAsync("POST", "plan/cancelled/told", ct);
+        Bought(renews: false);
+        await Notices.RemindOpenAsync(ct);
+        await Assert.That(_notifier.Shown).IsEmpty();
+        // The one before the end is set all the same.
+        await Assert.That(_notifier.Scheduled.ContainsKey(Trovolve.Domain.Services.Notices.HiddenEnding)).IsTrue();
+
+        await PhoneAsync("POST", "plan/cancelled/told", ct);
+        await Notices.RemindAsync(ct);
+        await Assert.That(_notifier.Shown).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_Cancellation_Learned_Of_While_Trovolve_Is_Closed_Is_A_Notification_And_Still_Said_By_The_Page(CancellationToken ct)
+    {
+        await HiddenAsync(ct, "IMG_0001.JPG");
+        _notifier.Allowed = true;
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Monthly, TestClock.Day, TestClock.Day.AddMonths(1), Trial: false));
+        await Notices.RemindAsync(ct);
+        _app.Purchases.Clear();
+        _app.Purchases.Add(new StorePurchase(PlanProducts.Monthly, TestClock.Day, TestClock.Day.AddMonths(1), Trial: false, Renews: false));
+        await Notices.RemindAsync(ct);
+
+        await Assert.That(_notifier.Shown.Single().Title).IsEqualTo("Trovolve Pro will not renew");
+        await Assert.That((await PhoneAsync("GET", "plan", ct)).GetProperty("tellCancelled").GetBoolean()).IsTrue();
+    }
+
+    [Test]
     public async Task A_Notification_Tapped_Opens_What_It_Is_About_Once(CancellationToken ct)
     {
         _notifier.Opened = Trovolve.Domain.Services.Notices.FreeUpSpace;

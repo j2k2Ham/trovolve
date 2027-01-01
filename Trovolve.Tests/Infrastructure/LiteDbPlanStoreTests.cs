@@ -85,6 +85,18 @@ public class LiteDbPlanStoreTests
     }
 
     [Test]
+    public async Task Whether_The_Plan_Was_Seen_To_Renew_Is_Kept_Until_Its_Cancellation_Is_Told(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        await Assert.That(await db.Plan().SeenRenewingAsync(ct)).IsFalse();
+        await db.Plan().KeepSeenRenewingAsync(true, ct);
+        await db.Plan().KeepSeenRenewingAsync(true, ct);
+        await Assert.That(await db.Plan().SeenRenewingAsync(ct)).IsTrue();
+        await db.Plan().KeepSeenRenewingAsync(false, ct);
+        await Assert.That(await db.Plan().SeenRenewingAsync(ct)).IsFalse();
+    }
+
+    [Test]
     public async Task The_Plan_Chosen_For_Testing_Is_Kept_Until_Another_Is(CancellationToken ct)
     {
         using var db = new LiteDatabase(new MemoryStream());

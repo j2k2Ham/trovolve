@@ -37,6 +37,7 @@ import { originalsStay, someGroups } from '../lib/cleanup';
 import { fromScanned } from '../lib/organize';
 import { binName, formatBytes, leaf, linkedFiles } from '../lib/format';
 import { limitLine, overLimit } from '../lib/plan';
+import { usePlanCancelled } from '../lib/planCancelled';
 import { readAgainLine, useReadAgainSaid } from '../lib/readAgain';
 import { HEVC_IN_STORE, notYetSaid, readSaid, stoppedEarly, waitingLine } from '../lib/waiting';
 import type { GuidePlace } from '../lib/guide';
@@ -328,6 +329,8 @@ export default function HomePage() {
   const tickedBytes = tickedGroups.reduce((n, g) => n + g.reclaimableBytes, 0);
   // Every removal asks the plan first: more than the free plan has left today opens its own question, with the groups that fit.
   const plan = usePlan().data;
+  // A phone says it with what becomes of Hidden, or in the message at launch (PlanEnding).
+  usePlanCancelled(launched && about !== undefined && !onPhone, plan, push);
   const copiesOf = (g: DuplicateGroupDto) => g.members.filter(m => !m.photo.kept).length;
   function ask(next: Pending & { scope: 'all' | 'group' | 'copy' | 'ticked' }) {
     const count = next.scope === 'all' ? next.count : next.scope === 'copy' ? 1 : next.scope === 'group' ? copiesOf(next.group) : tickedFiles;
@@ -558,7 +561,7 @@ export default function HomePage() {
     // The height the browser shows, which on a phone leaves out its own bars.
     <div className="flex h-dvh flex-col bg-bg text-t1">
       {platform ? (
-        <PhoneApp platform={platform} tab={tab} status={status.data}
+        <PhoneApp platform={platform} launched={launched} tab={tab} status={status.data}
           notice={offlineNotice} toasts={toasts} removeToast={remove}
           theme={themeChoice} version={about?.version} timings={about?.timings} errorCount={errors.length} onTheme={setTheme} settings={settings} onSettings={changeSettings} onTab={turnToTab}
           scanning={scanning} progress={progress.data} onStarted={started} onStopScan={() => void stop()} notify={push}

@@ -17,7 +17,7 @@ Not collected, in either store's sense: photos and videos, their places, searche
 | Purchases › Purchase History | App Functionality | Yes | No |
 
 - Name only comes from Apple or Google, when the person signs in with one of them.
-- Device ID is the key our server gives each signed-in device, not Apple's advertising identifier.
+- Device ID is the identifier Trovolve makes for each device that signs in, kept with its name and kind, and the key our server gives it; not Apple's advertising identifier.
 - Payment details are not declared: the App Store takes the payment, and we never see them.
 - Everything else: not collected.
 

@@ -167,6 +167,22 @@ internal sealed class MemoryPlanStore : IPlanStore
     private readonly Dictionary<DateOnly, int> _removed = [];
     private DateOnly? _accepted;
     private TestPlan _test;
+    private bool _renewing;
+
+    /// <inheritdoc />
+    public Task<bool> SeenRenewingAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(_renewing);
+    }
+
+    /// <inheritdoc />
+    public Task KeepSeenRenewingAsync(bool seen, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _renewing = seen;
+        return Task.CompletedTask;
+    }
 
     /// <inheritdoc />
     public Task<TestPlan> TestPlanAsync(CancellationToken ct)

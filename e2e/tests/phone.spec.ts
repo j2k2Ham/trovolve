@@ -519,15 +519,20 @@ test.describe('on a phone', () => {
 
     // Pro cancelled, three days from its end: said at launch, and in Hidden with Keep Pro.
     await page.unroute(url => url.pathname.endsWith('/api/plan'));
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'monthly', started: null, until: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), renews: false, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
-    }));
+    let told = false;
+    const cancelled = () => ({ tier: 'pro', kind: 'monthly', started: null, until: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), renews: false, tellCancelled: !told, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES });
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: cancelled() }));
+    await page.route(url => url.pathname.endsWith('/api/plan/cancelled/told'), route => { told = true; return route.fulfill({ json: cancelled() }); });
     await page.reload();
     const ending = page.getByRole('dialog', { name: 'Trovolve Pro ends in 3 days' });
+    await expect(ending).toContainText('Your subscription is cancelled. You will continue to have access until ');
     await expect(ending).toContainText('Then you are on the free plan: 10 removals and 10 backups a day.');
     await expect(ending).toContainText('Hidden then turns off, and its 1 item goes back to your library.');
     await ending.getByRole('button', { name: 'Open Hidden' }).click();
     await expect(ending).toBeHidden();
+    // The message at launch said that it was cancelled, so nothing says it beside it.
+    await expect.poll(() => told).toBe(true);
+    await expect(message(page, /is cancelled/)).toBeHidden();
     const again = isMobile ? page.getByRole('dialog', { name: 'Hidden' }) : page.getByRole('region', { name: 'Hidden', exact: true });
     await expect(again.getByRole('note').first()).toContainText(/^Trovolve Pro ends on .+\. Hidden then turns off, and its 1 item goes back to your library\./);
     await expect(again.getByRole('button', { name: 'Keep Pro' })).toBeVisible();

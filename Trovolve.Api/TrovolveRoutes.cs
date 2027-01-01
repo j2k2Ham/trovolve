@@ -15,7 +15,7 @@ public sealed class TrovolveRoutes
     /// </summary>
     public static readonly IReadOnlySet<string> NotUses = new HashSet<string>(StringComparer.Ordinal)
     {
-        "GET health", "GET about/icon", "GET library/access", "GET plan", "GET terms", "GET account", "GET account/browser", "POST account/check", "POST account/ended/told", "GET removed", "GET notices/opened",
+        "GET health", "GET about/icon", "GET library/access", "GET plan", "POST plan/cancelled/told", "GET terms", "GET account", "GET account/browser", "POST account/check", "POST account/ended/told", "GET removed", "GET notices/opened",
         "GET scan/status", "GET scan/progress/{instanceId}", "GET scan/logs", "GET organize/progress",
         "GET backup", "GET compress", "GET pairing/state", "GET send/state", "GET receive/state",
         "GET photos/{id:guid}/thumbnail", "GET photos/{id:guid}/image", "GET photos/{id:guid}/video",
@@ -154,6 +154,7 @@ public sealed class TrovolveRoutes
             .Post("plan/restore", (r, _, ct) => plan.RestoreAsync(r, ct))
             .Post("plan/manage", (r, _, ct) => plan.ManageAsync(r, ct))
             .Post("plan/test", (r, _, ct) => plan.TestAsync(r, ct))
+            .Post("plan/cancelled/told", (r, _, ct) => plan.CancellationToldAsync(r, ct))
             .Get("terms", (r, _, ct) => plan.TermsAsync(r, ct))
             .Post("terms/accept", (r, _, ct) => plan.AcceptAsync(r, ct))
             .Get("account", (r, _, ct) => account.GetAsync(r, ct))

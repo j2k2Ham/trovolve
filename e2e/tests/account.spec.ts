@@ -49,11 +49,11 @@ test.describe('the account, in Settings on a computer', () => {
     await accessible(page, 'Settings, signed out');
     await window.getByLabel('Email address').fill('jo@example.com');
     await window.getByLabel('Email address').press('Enter');
-    await expect(window.getByRole('status')).toHaveText('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes.');
+    await expect(window.getByRole('status')).toHaveText('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes. If none has come after a minute, look in your junk mail, or ask for another code.');
     await accessible(page, 'Settings, the code');
     await window.getByLabel('Code').fill('111111');
     await window.getByLabel('Code').press('Enter');
-    await expect(message(page, /That is not the code we sent last/)).toBeVisible();
+    await expect(message(page, /That code does not work/)).toBeVisible();
     await window.getByLabel('Code').fill(CODE);
     await window.getByLabel('Code').press('Enter');
     await expect(message(page, 'Signed in as jo@example.com.')).toBeVisible();
@@ -103,6 +103,25 @@ test.describe('the account, in Settings on a computer', () => {
     await expect(question(page)).toContainText('Trovolve Pro stops on this computer until you sign in again.');
     await question(page).getByRole('button', { name: 'Sign out' }).click();
     await expect(page.getByText('Trovolve Free')).toBeVisible();
+  });
+
+  test('says once that the plan was cancelled and until when it lasts, as the person comes back to Trovolve', async ({ page, servers }) => {
+    const said = 'Your subscription is cancelled. You will continue to have access until December 1, 2099.';
+    servers.plan = YEARLY;
+    await page.goto('/');
+    await signIn(page);
+    await expect(page.getByTitle('Yearly plan · renews Dec 1, 2099')).toHaveText('Trovolve Pro');
+    // The service has just asked, so it asks again only after its ten seconds.
+    await page.waitForTimeout(10_500);
+    servers.plan = { ...YEARLY, renews: false };
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(message(page, said)).toBeVisible();
+    await expect(page.getByTitle('Yearly plan · ends Dec 1, 2099')).toHaveText('Trovolve Pro');
+    // Kept by the program, so neither a reload nor another browser says it again.
+    await page.reload();
+    await expect(page.getByTitle('Yearly plan · ends Dec 1, 2099')).toHaveText('Trovolve Pro');
+    await page.waitForTimeout(1_000);
+    await expect(message(page, said)).toBeHidden();
   });
 
   test('makes an account with a password, signs in with it, and changes it, which signs every other device out', async ({ page, program, servers }) => {

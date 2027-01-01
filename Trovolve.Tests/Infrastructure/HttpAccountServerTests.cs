@@ -259,7 +259,7 @@ public sealed class HttpAccountServerTests
     }
 
     [Test]
-    [Arguments("""{"code":"INVALID_OTP"}""", 400, "That is not the code we sent last")]
+    [Arguments("""{"code":"INVALID_OTP"}""", 400, "That code does not work.")]
     [Arguments("""{"code":"OTP_EXPIRED"}""", 400, "That code is too old")]
     [Arguments("""{"code":"TOO_MANY_ATTEMPTS"}""", 403, "That code was typed wrong too many times")]
     [Arguments("""{"code":"INVALID_EMAIL_OR_PASSWORD"}""", 401, "That password does not go with that email address.")]

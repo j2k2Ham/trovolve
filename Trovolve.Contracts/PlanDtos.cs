@@ -15,6 +15,8 @@ public sealed class PlanDto
     [JsonPropertyName("until")] public string? Until { get; init; }
     /// <summary>It renews at <see cref="Until"/>; false once the trial or subscription was cancelled, so that Pro ends then.</summary>
     [JsonPropertyName("renews")] public bool Renews { get; init; } = true;
+    /// <summary>The plan was cancelled since this device saw it renew, and the person has not been told: the page tells them, then says so (POST plan/cancelled/told).</summary>
+    [JsonPropertyName("tellCancelled")] public bool TellCancelled { get; init; }
     /// <summary>The phone that told this computer of the plan; null on the device that bought it, and on the free plan.</summary>
     [JsonPropertyName("sharedBy")] public string? SharedBy { get; init; }
     /// <summary>The store plans are bought in: "App Store" or "Google Play"; null on a computer, which has none.</summary>

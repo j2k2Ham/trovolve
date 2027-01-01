@@ -42,7 +42,7 @@ Not for the free version. A free trial and every paid plan need one, so that you
 
 ### How do I sign in?
 
-With a code we email you, with your email address and a password, or with Apple or Google. You choose, in Settings, under Account.
+With a code we email you, with your email address and a password, or with Apple or Google. You choose, in Settings, under Account (**Trovolve account** on a phone or tablet).
 
 ### My Google or Apple Account has another email address. Can it open the same account?
 
@@ -50,7 +50,7 @@ Yes. Sign in, then in Settings, under Account, choose **Connect Google** or **Co
 
 ### Why did I not get a sign-in code?
 
-If your account has a password, it no longer uses codes, and the email we send says so: sign in with your email address and password instead, or with Apple or Google. Otherwise, look in your junk mail, and check that you typed the address correctly. A code works once, for 5 minutes, so ask for a new one if it is older.
+If your account has a password, it no longer uses codes, and the email we send says so: sign in with your email address and password instead, or with Apple or Google. Otherwise, look in your junk mail, and check that you typed the address correctly. If nothing has come after a minute, ask for another code: now and then an email cannot be sent, and Trovolve is not told. A code works once, for 5 minutes, and only the newest works.
 
 ### I forgot my password. What do I do?
 
@@ -63,6 +63,14 @@ Your account can be signed in on {{devicesPerAccount}} phones and tablets at onc
 ### What happens if I sign out?
 
 Pro stops on that device until you sign in again, even if you bought it there. Your photos and backups stay where they are.
+
+### What happens if I cancel my subscription?
+
+You keep your plan until the end of the time you paid for, and a free trial until its last day. {{name}} tells you that it is cancelled and the date it lasts until, and Subscription, in Settings on your phone or tablet, goes on showing that date. After it, {{name}} goes back to the free version.
+
+### Can I get a refund?
+
+{{name}} gives no refunds: a plan you cancel lasts until the date you paid up to. The App Store or Google Play took the payment, and may refund it under its own rules or the law, so ask the store you bought it from.
 
 ### How do I delete my account?
 
