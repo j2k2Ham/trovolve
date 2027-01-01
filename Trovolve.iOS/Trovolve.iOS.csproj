@@ -127,6 +127,10 @@
       <CodesignEntitlements>$(WidgetsSignedWith)</CodesignEntitlements>
     </AdditionalAppExtensions>
   </ItemGroup>
+  <!-- The widgets of an ordinary build before it would stay in the app, and iOS then refuses to install it. -->
+  <Target Name="ScoringStartsAfresh" BeforeTargets="BeforeBuild" Condition="'$(TrovolveScoring)' == 'true'">
+    <RemoveDir Directories="$(OutputPath)$(AssemblyName).app" />
+  </Target>
   <Target Name="BuildWidgets" BeforeTargets="BeforeBuild" DependsOnTargets="BuildStoreBridge;TrovolveVersion" Condition="$([MSBuild]::IsOSPlatform('OSX')) And '$(TrovolveScoring)' != 'true'">
     <Error Condition="'$(StoreBridgeSdk)' == 'iphoneos' And '$(EnableCodeSigning)' != 'false' And '$(WidgetsProvision)' == ''"
       Text="A build for a phone needs the widgets' own provisioning profile, the one for $(ApplicationId).widgets: -p:WidgetsProvision=&lt;file&gt;." />

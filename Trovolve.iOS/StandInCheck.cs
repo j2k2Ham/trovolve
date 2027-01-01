@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Trovolve.Infrastructure.Imaging;
 
 namespace Trovolve.iOS;
@@ -15,7 +14,7 @@ public static class StandInCheck
     // Decoded and measured as PhoneApp.Pictures does it, but with nothing named in them: the readings hold no names, and in
     // a simulator Apple's Vision draws through the Mac's graphics service, whose loss part way ends the whole app.
     // The page beside it asks for nothing that names either: a preview is made without (IImageAnalyzer.PreviewAsync).
-    private static readonly PictureAnalyzer Pictures = new(new ImageIOPictureDecoder(), room: new DecodingRoom(DecodingRoom.OnAPhone), waits: PicturesThatWait.OnAnIPhone);
+    private static readonly PictureAnalyzer Pictures = new(new ImageIOPictureDecoder(), room: DecodingRoom.OnAnIPhone(AppMemory.Left), waits: PicturesThatWait.OnAnIPhone);
 
     /// <summary>Reads the pictures, when the app was started to.</summary>
     public static void Start()
@@ -50,16 +49,11 @@ public static class StandInCheck
         // The app may be ended as soon as the readings are there to be found, so they take their name once this is said.
         var whole = Path.Combine(PhoneApp.DataFolder, StandInReadings.FileName);
         var read = whole + ".read";
-        var least = MemoryLeft();
+        var least = AppMemory.Left;
         int files;
-        await using (new Timer(_ => least = Math.Min(least, MemoryLeft()), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(20)))
+        await using (new Timer(_ => least = Math.Min(least, AppMemory.Left), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(20)))
             files = await StandInReadings.WriteAsync(Pictures, folder, read, stop);
         Say.Line($"stand-in: {files} pictures read in {started.Elapsed.TotalSeconds:0.0} s, {StandInReadings.AtOnce} at once{(least > 0 ? $", with {least / 1_000_000} MB or more left to the app" : "")}");
         File.Move(read, whole, overwrite: true);
     }
-
-    // How much more memory iOS lets the app take before it ends it, in bytes; nought in a simulator, which has no limit.
-    private static long MemoryLeft() => (long)os_proc_available_memory();
-
-    [DllImport("libSystem")] private static extern nuint os_proc_available_memory();
 }
