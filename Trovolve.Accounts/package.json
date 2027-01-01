@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test --experimental-test-coverage --test-coverage-include=src/*.ts --test-coverage-lines=100 --test-coverage-branches=100 tests/*.test.ts",
     "check": "tsc",
-    "migrate": "node --env-file=.env.local migrate.ts"
+    "migrate": "node --env-file=.env.local migrate.ts",
+    "held": "node --env-file=.env.local held.ts"
   },
   "dependencies": {
     "@apple/app-store-server-library": "^4.0.0",
