@@ -71,8 +71,11 @@ export interface Accounts {
    * the other has a plan of its own, which would be lost sight of.
    */
   connect(pass: Pass, other: Pass): Promise<"connected" | "stale" | "plan" | null>;
-  /** Signs a device in, making the account at its first. */
-  signIn(pass: Pass, device: NewDevice): Promise<SignedIn>;
+  /**
+   * Signs a device in, making the account at its first. `accepted` is the day its person accepted the terms of use
+   * ("2026-11-23"), when the device knows it: the account keeps the first.
+   */
+  signIn(pass: Pass, device: NewDevice, accepted?: string): Promise<SignedIn>;
   /** The devices signed in, latest first; null when the pass opens nothing. */
   devices(pass: Pass): Promise<Device[] | null>;
   /** Signs a device out from another; false when the pass opens nothing. */
@@ -155,6 +158,10 @@ const oneAtATime = (query: Query, pass: Pass) => query("select pg_advisory_xact_
 const listed = (query: Query, accountId: string | null) =>
   query<Device>(`select d.id, d.kind, d.name, d.seen_at as "seenAt" from ${LIVE} and d.account_id = $1 order by d.seen_at desc, d.id`, [accountId]);
 
+/** Keeps the day the terms of use were accepted, unless the account has an earlier one. */
+const acceptedOn = (query: Query, accountId: string, day: string) =>
+  query("update accounts set terms_accepted_on = least(terms_accepted_on, $2::date) where id = $1", [accountId, day]);
+
 /** Accounts over a database. */
 export function accounts({ query: ask, transaction }: Database, limit = DEVICES_PER_ACCOUNT): Accounts {
   return {
@@ -183,9 +190,11 @@ export function accounts({ query: ask, transaction }: Database, limit = DEVICES_
         if (theirs.accountId === mine.accountId) return "connected";
 
         const both = [mine.accountId, theirs.accountId].filter((id) => id !== null);
-        const held = await query("select 1 from accounts where id = any($1::uuid[]) order by id for update", [both]);
+        const held = await query<{ id: string; accepted: string | null }>(
+          "select id, terms_accepted_on::text as accepted from accounts where id = any($1::uuid[]) order by id for update", [both]);
         if (held.length < both.length) return null;
         if (theirs.accountId && planIn((await query<PlanRow>(`select ${PLAN.columns} from accounts a ${PLAN.join} where a.id = $1`, [theirs.accountId]))[0]!)) return "plan";
+        for (const { accepted } of held) if (accepted) await acceptedOn(query, mine.accountId, accepted);
         // One that has ended may yet be renewed, so it comes along.
         await query("update subscriptions set account_id = $1 where account_id = $2", [mine.accountId, theirs.accountId]);
         await query("update sign_ins set account_id = $1, joined_at = now() where account_id = $2", [mine.accountId, theirs.accountId]);
@@ -194,7 +203,7 @@ export function accounts({ query: ask, transaction }: Database, limit = DEVICES_
         return "connected";
       }),
 
-    signIn: (pass, device) =>
+    signIn: (pass, device, accepted) =>
       transaction(async (query) => {
         await oneAtATime(query, pass);
         const who = await holder(query, pass);
@@ -208,6 +217,7 @@ export function accounts({ query: ask, transaction }: Database, limit = DEVICES_
         // Held until the end, so that two devices signing in at once cannot both take the last place.
         const held = await query("select 1 from accounts where id = $1 for update", [accountId]);
         if (held.length === 0) return null;
+        if (accepted) await acceptedOn(query, accountId, accepted);
 
         await query(`delete from devices where account_id = $1 and id not in (select d.id from ${LIVE} and d.account_id = $1)`, [accountId]);
         const others = (await listed(query, accountId)).filter(({ id }) => id !== device.id);

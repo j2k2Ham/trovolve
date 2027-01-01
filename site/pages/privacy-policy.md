@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 26, 2026
+Last updated: January 1, 2027
 
 This policy explains what {{name}} does with information about you and your photos. {{name}} is made by {{publisher}} ("we", "us"). If you have a question about it, write to {{supportEmail}}.
 
@@ -79,7 +79,7 @@ We give account information to nobody else, unless the law requires it.
 
 ## How long account information is kept, and deleting it
 
-We keep account information for as long as you have the account. You can delete your account at any time in {{name}}, in Settings, under Account, or by writing to {{supportEmail}}. We then delete the information listed above. Copies in our providers' backups and logs are deleted within 30 days. We keep longer only what the law requires us to keep.
+We keep account information for as long as you have the account. You can delete your account at any time in {{name}}, in Settings, under Account, or by writing to {{supportEmail}}. We then delete the information listed above. Copies in our providers' backups and logs, and the emails we sent you, are deleted within 37 days. We keep longer only what the law requires us to keep.
 
 Deleting your account does not delete any photos, does not touch your backups, and does not cancel a subscription. Cancel it in the store you bought it from.
 

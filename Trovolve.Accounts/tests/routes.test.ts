@@ -38,7 +38,19 @@ test("a device signs in and is given its key", async () => {
   assert.equal(status, 201);
   assert.deepEqual(said, { key: "k" });
   assert.equal(answer!.headers.get("cache-control"), "no-store");
-  assert.deepEqual(asked, [["signIn", PASS, { id: ID, kind: "phone", name: "Jo's phone" }]]);
+  assert.deepEqual(asked, [["signIn", PASS, { id: ID, kind: "phone", name: "Jo's phone" }, undefined]]);
+});
+
+test("the day the terms were accepted goes with the device, and one that cannot be right is left out", async () => {
+  const heard = async (accepted: unknown) => {
+    const { asked, status } = await ask("POST", "/devices", { signIn: async () => ({ key: "k" }) }, { id: ID, kind: "phone", name: "x", accepted });
+    assert.equal(status, 201);
+    return asked[0]![3];
+  };
+  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  // It is tomorrow already in the east.
+  for (const day of ["2026-11-23", "2024-02-29", inDays(1)]) assert.equal(await heard(day), day);
+  for (const day of [null, 20261123, "23 November 2026", "2026-02-30", "2026-13-01", inDays(3)]) assert.equal(await heard(day), undefined);
 });
 
 test("a long name is cut", async () => {
