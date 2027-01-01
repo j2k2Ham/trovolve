@@ -35,6 +35,9 @@ am force-stop $package
 
 mkdir -p /data/local/tmp/stand-in
 unzip -q -o /data/local/tmp/stand-in.zip -d /data/local/tmp/stand-in && rm -f /data/local/tmp/stand-in.zip
+# The 48-megapixel photo is no part of the set, and is read apart, later.
+mkdir -p /data/local/tmp/large/originals
+mv /data/local/tmp/stand-in/large /data/local/tmp/large/large
 chmod -R a+rX /data/local/tmp/stand-in
 say "pictures: $(find /data/local/tmp/stand-in -type f | wc -l), $(du -sh /data/local/tmp/stand-in | cut -f1)"
 rm -f $own/stand-in-readings.jsonl*
@@ -54,8 +57,6 @@ say "$(ls -l $out | tr '\n' ';')"
 am force-stop $package
 
 # A 48-megapixel HEIC, as an iPhone saves one, by itself; beside the one the app waits for before it reads any.
-mkdir -p /data/local/tmp/large/originals
-mv /data/local/tmp/stand-in/large /data/local/tmp/large/large
 cp /data/local/tmp/stand-in/originals/IMG_3043.HEIC /data/local/tmp/large/originals/
 chmod -R a+rX /data/local/tmp/large
 rm -f $own/stand-in-readings.jsonl*
