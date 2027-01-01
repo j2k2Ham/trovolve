@@ -145,6 +145,16 @@ jobs:
             -p:AndroidSdkDirectory="$ANDROID_HOME" -p:TrovolveSamples="$PWD/samples" \
             -p:TrovolveAccountsAuthUrl="http://127.0.0.1:$ACCOUNTS_PORT" -p:TrovolveAccountsServerUrl="http://127.0.0.1:$ACCOUNTS_PORT" 2>&1 | tee build.log
 
+      # Google Play takes each number once, and Android's SDK makes every build 1 when it is not given one in time.
+      - name: Check the app has its own number
+        run: |
+          number=$(node tools/version.mjs --part android --format msbuild | cut -d';' -f2)
+          manifest=$(find Trovolve.Android/obj/Release -path '*/android/AndroidManifest.xml' | head -1)
+          if ! grep -q "android:versionCode=\"$number\"" "$manifest"; then
+            echo "::error title=Version::The app is not build $number: $(grep -o 'android:versionCode="[^"]*"' "$manifest")"
+            exit 1
+          fi
+
       - name: Say what the build warned of
         if: always()
         run: |
