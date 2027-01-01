@@ -72,6 +72,13 @@ In [scores187.md](scores187.md), with the Trovolve app itself (`app/`, `research
 instrumentation test Test Lab needs, which starts the app through `run-app.sh` as adb does on an emulator. A Galaxy S24, a
 Pixel 8a and a Galaxy A16 read the stand-in pictures to ADR 0003's bar, after a crash found on the S24 was fixed.
 
+## What issue #189 found (2027-01-01)
+
+In [scores189.md](scores189.md): the same three models read the stand-in pictures, a 48-megapixel HEIC, and timed a first scan
+beside the app from before the decoders changed. It does not pass: Android ended the app on the Galaxy S24 for want of memory,
+in a run of large HDR photos, and JPEG scans on the Pixel 8a and the Galaxy A16 took 3.3 and 3.4 times as long as before. Those
+two broke no bar, and their HEIC scans were quicker than before.
+
 ## What it costs
 
 The project is on Firebase's free plan (Spark) with no billing account: a few runs a day on real phones and more on
