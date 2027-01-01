@@ -7,6 +7,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canSignIn, dropSignIn } from './safe';
 import { movie, picture, png, sidecar, type MovieOptions, type PictureOptions } from './media';
 
 export { expect };
@@ -185,7 +186,7 @@ export const test = base.extend<{ program: Program; photos: Photos; service: Ser
       await ended;
       clearTimeout(stuck);
     };
-    let child = start();
+    let child = start(), over = false;
     try {
       await started(url, child, said);
       await use({
@@ -193,12 +194,17 @@ export const test = base.extend<{ program: Program; photos: Photos; service: Ser
         restart: async between => {
           await stop(child);
           between?.();
+          // A test out of time is over while this still waits: nothing is started then that nobody would stop.
+          if (over) return;
           child = start();
           await started(url, child, said);
         },
       });
     } finally {
+      over = true;
       await stop(child);
+      // Once it has stopped, so that it cannot be kept again: a Mac's Keychain outlives the data folder.
+      if (canSignIn) dropSignIn(data);
       if (testInfo.status !== testInfo.expectedStatus) await testInfo.attach('Trovolve said', { body: said.join(''), contentType: 'text/plain' });
       removeAll(data);
     }

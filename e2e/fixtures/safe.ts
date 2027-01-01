@@ -10,7 +10,7 @@ const MAC = process.platform === 'darwin';
  * Whether a test may sign in here. A Mac's Keychain is its person's own, so there it is asked for with
  * TROVOLVE_E2E_KEYCHAIN=1; Linux, which only the checks run on, has nowhere safe to keep a sign-in.
  */
-export const canSignIn = process.platform === 'win32' || (MAC && !!process.env.TROVOLVE_E2E_KEYCHAIN);
+export const canSignIn = process.platform === 'win32' || (MAC && process.env.TROVOLVE_E2E_KEYCHAIN === '1');
 
 /** Why a test that signs in is skipped. */
 export const WHY_NOT = 'A sign-in is sealed by Windows, or kept in a Mac\'s Keychain when TROVOLVE_E2E_KEYCHAIN=1.';
