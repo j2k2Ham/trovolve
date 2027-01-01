@@ -42,7 +42,7 @@ Not for the free version. A free trial and every paid plan need one, so that you
 
 ### How do I sign in?
 
-With a code we email you, with your email address and a password, or with Apple or Google. You choose, in Settings, under Account.
+With a code we email you, with your email address and a password, or with Apple or Google. You choose, in Settings, under Account (**Trovolve account** on a phone or tablet).
 
 ### My Google or Apple Account has another email address. Can it open the same account?
 

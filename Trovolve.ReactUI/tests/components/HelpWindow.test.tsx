@@ -171,6 +171,18 @@ describe('the guide itself', () => {
   });
 });
 
+describe('the account and the plan', () => {
+  it.each(['computer', 'ios', 'android'] as const)('are found on %s by the everyday words for each thing they cover', platform => {
+    const [account, plan] = platform === 'computer' ? ['account', 'plan'] : ['phone-account', 'phone-plan'];
+    for (const words of ['log in', 'sign up', 'register', 'no email', 'junk', 'spam', 'forgot password', 'merge accounts', 'lost phone', 'remove device', 'log out', 'close account', 'delete account']) {
+      expect(ids(words, platform), words).toContain(account);
+    }
+    for (const words of ['price', 'upgrade', 'trial', 'renew', 'cancel', 'unsubscribe', 'refund', 'money back', 'daily limit']) {
+      expect(ids(words, platform), words).toContain(plan);
+    }
+  });
+});
+
 describe('the help window', () => {
   it('lists the topics, opens on the first, and shows what is named on screen in bold', () => {
     open();
