@@ -26,7 +26,7 @@ async function whole(one: string, other: string): Promise<void> {
     `insert into neon_auth.account ("userId", "providerId", "accountId", password, "accessToken", "updatedAt") values ($1, 'credential', 'c', 'SECRET-password', null, now()), ($2, 'google', 'g-1', null, 'SECRET-token', now())`,
     [first, second],
   );
-  await accounts({ query, transaction }, 3).signIn({ userId: first, issuedAt: new Date(Date.now() + 1000) }, { id: crypto.randomUUID(), kind: "phone", name: `Phone of ${one}` });
+  await accounts({ query, transaction }, 3).signIn({ userId: first, issuedAt: new Date(Date.now() + 1000) }, { id: crypto.randomUUID(), kind: "phone", name: `Phone of ${one}` }, "2026-11-23");
   const [account] = await query<{ id: string }>("select account_id as id from sign_ins where user_id = $1", [first]);
   await query("insert into sign_ins (user_id, account_id, joined_at) values ($1, $2, now() + interval '1 minute')", [second, account!.id]);
   await query("insert into subscriptions values ('apple', $2, $1, 'trovolve.pro.yearly', now(), now(), false, true, false, now())", [account!.id, `purchase of ${one}`]);
@@ -43,6 +43,7 @@ test("everything kept about a person is found by any address of the account, and
     assert.deepEqual(held.signIns.map(({ sessions }) => sessions.map(({ ipAddress, userAgent }) => [ipAddress, userAgent])), [[["203.0.113.7", "Trovolve"]], [["203.0.113.7", "Trovolve"]]]);
     assert.deepEqual(held.signIns.map(({ codes }) => codes.length), [0, 1]);
     assert.ok(held.account?.created_at);
+    assert.equal(held.account.terms_accepted_on, "2026-11-23");
     assert.deepEqual(held.devices.map(({ name }) => name), ["Phone of jo@b.c"]);
     assert.deepEqual(held.purchases.map(({ id }) => id), ["purchase of jo@b.c"]);
     assert.doesNotMatch(JSON.stringify(held), /al@b|al\.other/);

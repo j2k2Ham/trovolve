@@ -16,7 +16,7 @@ public sealed class AccountSignInTests
     private readonly ListLogger<AccountSignIn> _log = new();
 
     /// <summary>The account as a program just started has it.</summary>
-    private AccountSignIn Started() => new(_server, _secrets, _self, new AccountDeviceKind("computer", "DESKTOP-1"), _log);
+    private AccountSignIn Started() => new(_server, _secrets, _self, new AccountDeviceKind("computer", "DESKTOP-1"), TestPlans.Terms(), _log);
 
     /// <summary>What the browser's address brings back.</summary>
     private static string Back(string? ticket, string? answer, string? refusal)

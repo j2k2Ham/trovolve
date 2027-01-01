@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Web;
 using Microsoft.Extensions.Logging;
+using Trovolve.Application.Plans;
 using Trovolve.Domain.Repositories;
 using Trovolve.Domain.Services;
 
@@ -79,6 +80,7 @@ public sealed class AccountSignIn
     private readonly IAccountSecrets _secrets;
     private readonly IPairingStore _self;
     private readonly AccountDeviceKind _device;
+    private readonly TermsAcceptance _terms;
     private readonly ILogger<AccountSignIn> _log;
     private readonly IWebSignIn? _sheet;
     // One thing at a time, so that a device just signed in anew is not taken for signed out by a question asked with its last key.
@@ -98,14 +100,16 @@ public sealed class AccountSignIn
     /// <param name="secrets">Where this device's sign-in is kept.</param>
     /// <param name="self">This device's own id, and the name its person gave it.</param>
     /// <param name="device">What this device is.</param>
+    /// <param name="terms">The day the person accepted the terms of use, which the account keeps too.</param>
     /// <param name="log">The program's log, which is never given an email address.</param>
     /// <param name="sheet">The phone's own page for signing in on a website; null on a computer, where the person's browser is sent and comes back by itself.</param>
-    public AccountSignIn(IAccountServer server, IAccountSecrets secrets, IPairingStore self, AccountDeviceKind device, ILogger<AccountSignIn> log, IWebSignIn? sheet = null)
+    public AccountSignIn(IAccountServer server, IAccountSecrets secrets, IPairingStore self, AccountDeviceKind device, TermsAcceptance terms, ILogger<AccountSignIn> log, IWebSignIn? sheet = null)
     {
         _server = server;
         _secrets = secrets;
         _self = self;
         _device = device;
+        _terms = terms;
         _log = log;
         _sheet = sheet;
     }
@@ -522,7 +526,7 @@ public sealed class AccountSignIn
         {
             var pass = await _server.PassAsync(person.Session, ct) ?? throw new AccountException("The new session gave no pass.");
             var id = await SelfAsync(ct);
-            var added = await _server.AddDeviceAsync(pass, id, _device.Kind, await _self.SelfNameAsync(ct) ?? _device.Name, ct);
+            var added = await _server.AddDeviceAsync(pass, id, _device.Kind, await _self.SelfNameAsync(ct) ?? _device.Name, await _terms.AcceptedAsync(ct), ct);
             if (added.Key is not { } key)
             {
                 // Not among the account's devices, so whatever sign-in this one had is over too.
