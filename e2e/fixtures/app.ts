@@ -7,6 +7,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canSignIn, dropSignIn } from './safe';
 import { movie, picture, png, sidecar, type MovieOptions, type PictureOptions } from './media';
 
 export { expect };
@@ -23,6 +24,8 @@ export interface Program {
   readonly data: string;
   /** What it has said so far. */
   readonly said: string[];
+  /** Stops it and starts it again on the same data and address, as the person would; `between` runs while it is stopped. */
+  restart(between?: () => void): Promise<void>;
 }
 
 async function freePort(): Promise<number> {
@@ -164,24 +167,44 @@ export const test = base.extend<{ program: Program; photos: Photos; service: Ser
     const data = mkdtempSync(join(temporary, 'trovolve-e2e-data-'));
     const url = `http://localhost:${port}`;
     const said: string[] = [];
-    const child = spawn('dotnet', [program, '--urls', url], {
-      cwd: dirname(program),
-      env: { ...process.env, PhotoStorage__DatabasePath: join(data, 'trovolve.db'), PhotoStorage__ThumbnailPath: join(data, 'thumbnails'), PhotoStorage__BackupPath: join(data, 'backups'),
-        // Never into the person's own Recycle Bin: every folder is one with no bin, whose files are erased for good.
-        PhotoStorage__UseRecycleBin: 'false', DOTNET_NOLOGO: '1', ...settings },
-    });
-    child.stdout?.on('data', chunk => said.push(String(chunk)));
-    child.stderr?.on('data', chunk => said.push(String(chunk)));
-    try {
-      await started(url, child, said);
-      await use({ url, data, said });
-    } finally {
-      child.kill();
+    const start = () => {
+      const begun = spawn('dotnet', [program, '--urls', url], {
+        cwd: dirname(program),
+        env: { ...process.env, PhotoStorage__DatabasePath: join(data, 'trovolve.db'), PhotoStorage__ThumbnailPath: join(data, 'thumbnails'), PhotoStorage__BackupPath: join(data, 'backups'),
+          // Never into the person's own Recycle Bin: every folder is one with no bin, whose files are erased for good.
+          PhotoStorage__UseRecycleBin: 'false', DOTNET_NOLOGO: '1', ...settings },
+      });
+      begun.stdout?.on('data', chunk => said.push(String(chunk)));
+      begun.stderr?.on('data', chunk => said.push(String(chunk)));
+      return begun;
+    };
+    const stop = async (running: ChildProcess) => {
+      running.kill();
       // A program stuck past being asked to stop is ended outright, so that what it said is still kept below.
-      const ended = new Promise(r => (child.exitCode !== null ? r(null) : child.once('exit', r)));
-      const stuck = setTimeout(() => child.kill('SIGKILL'), 10_000);
+      const ended = new Promise(r => (running.exitCode !== null || running.signalCode !== null ? r(null) : running.once('exit', r)));
+      const stuck = setTimeout(() => running.kill('SIGKILL'), 10_000);
       await ended;
       clearTimeout(stuck);
+    };
+    let child = start(), over = false;
+    try {
+      await started(url, child, said);
+      await use({
+        url, data, said,
+        restart: async between => {
+          await stop(child);
+          between?.();
+          // A test out of time is over while this still waits: nothing is started then that nobody would stop.
+          if (over) return;
+          child = start();
+          await started(url, child, said);
+        },
+      });
+    } finally {
+      over = true;
+      await stop(child);
+      // Once it has stopped, so that it cannot be kept again: a Mac's Keychain outlives the data folder.
+      if (canSignIn) dropSignIn(data);
       if (testInfo.status !== testInfo.expectedStatus) await testInfo.attach('Trovolve said', { body: said.join(''), contentType: 'text/plain' });
       removeAll(data);
     }

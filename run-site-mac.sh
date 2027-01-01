@@ -97,9 +97,21 @@ cleanup() {
 }
 trap cleanup INT TERM EXIT
 
+# Signing in to a Trovolve account goes to Neon's development branch, whose addresses are in the accounts server's own
+# settings, which git ignores. Without them, or with another branch's, Trovolve shows no account (as dev-start.ps1 does).
+account_settings="Trovolve.Accounts/.env.local"
+named() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" "$account_settings" | tr -d '\r' | tail -1; }
+account_arguments=()
+if [ -f "$account_settings" ] && [ "$(named NEON_BRANCH)" = development ]; then
+  account_arguments=("--Accounts:AuthUrl=$(named NEON_AUTH_BASE_URL)"
+    "--Accounts:ServerUrl=https://$(named NEON_BRANCH_ID)-accounts$(named NEON_FUNCTION_HOST_SUFFIX)")
+fi
+
 section "Starting the service on http://localhost:$SERVICE_PORT"
+# An empty list is written the long way, as a Mac's own bash (3.2) takes it for one never set.
 dotnet "$service_dll" --urls "http://localhost:$SERVICE_PORT" \
-  "--Cors:Origins:0=http://localhost:$PAGE_PORT" "--Cors:Origins:1=http://127.0.0.1:$PAGE_PORT" 2>&1 \
+  "--Cors:Origins:0=http://localhost:$PAGE_PORT" "--Cors:Origins:1=http://127.0.0.1:$PAGE_PORT" \
+  ${account_arguments[@]+"${account_arguments[@]}"} 2>&1 \
   | sed -l $'s/^/\033[33m[service]\033[0m /' &
 pids+=("$(jobs -p | tail -1)")
 
