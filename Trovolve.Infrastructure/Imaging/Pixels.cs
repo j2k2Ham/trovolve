@@ -22,6 +22,63 @@ public static class Pixels
             (rgb[to], rgb[to + 1], rgb[to + 2]) = (rgba[from], rgba[from + 1], rgba[from + 2]);
     }
 
+    // How many rows of a picture a core turns at a time: what they hold stays close at hand for the processor.
+    private const int RowsTurnedAtOnce = 16;
+
+    /// <summary>A whole picture turned the right way up, three bytes a pixel, row by row from the top: shared out over the processor's cores.</summary>
+    /// <param name="width">How many pixels across it is stored.</param>
+    /// <param name="height">How many down.</param>
+    /// <param name="orientation">How it is to be turned, as EXIF numbers it: 1 as it is stored, and so any number but 2 to 8.</param>
+    /// <param name="read">Copies stored rows, four bytes a pixel, to the start of an array: the first row, the array, and how many bytes. Called from several threads at once.</param>
+    /// <param name="anything">Whether any pixel was drawn at all, by how see-through each is.</param>
+    public static byte[] Upright(int width, int height, int orientation, Action<int, byte[], int> read, out bool anything)
+    {
+        var across = orientation is >= 5 and <= 8 ? height : width;
+        // Where the first pixel stored goes, and how far on each next one of its row and of its column does.
+        var (first, along, below) = orientation switch
+        {
+            2 => (width - 1, -1, across),
+            3 => (width * height - 1, -1, -across),
+            4 => ((height - 1) * across, 1, -across),
+            5 => (0, across, 1),
+            6 => (across - 1, across, -1),
+            7 => (width * height - 1, -across, -1),
+            8 => ((width - 1) * across, -across, 1),
+            _ => (0, 1, across),
+        };
+        var rgb = new byte[width * height * 3];
+        var drawn = false;
+        Parallel.For(0, (height + RowsTurnedAtOnce - 1) / RowsTurnedAtOnce, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount },
+            () => new byte[RowsTurnedAtOnce * width * 4],
+            (share, _, rows) =>
+            {
+                int top = share * RowsTurnedAtOnce, count = Math.Min(RowsTurnedAtOnce, height - top);
+                var rgba = rows.AsSpan(0, count * width * 4);
+                read(top, rows, rgba.Length);
+                if (!Volatile.Read(ref drawn) && IsDrawn(rgba)) Volatile.Write(ref drawn, true);
+                if (along == 1 && below == across) WithoutAlpha(rgba, rgb.AsSpan(top * width * 3, count * width * 3));
+                else Turn(rgba, width, count, rgb, first + top * below, along, below);
+                return rows;
+            }, _ => { });
+        anything = drawn;
+        return rgb;
+    }
+
+    // Down each column before the next, as a picture on its side then fills each of its own rows in turn.
+    private static void Turn(ReadOnlySpan<byte> rgba, int width, int rows, Span<byte> rgb, int first, int along, int below)
+    {
+        for (var x = 0; x < width; x++)
+            for (int y = 0, from = x * 4, to = (first + x * along) * 3; y < rows; y++, from += width * 4, to += below * 3)
+                (rgb[to], rgb[to + 1], rgb[to + 2]) = (rgba[from], rgba[from + 1], rgba[from + 2]);
+    }
+
+    private static bool IsDrawn(ReadOnlySpan<byte> rgba)
+    {
+        for (var alpha = 3; alpha < rgba.Length; alpha += 4)
+            if (rgba[alpha] != 0) return true;
+        return false;
+    }
+
     /// <summary>
     /// The picture at another size, each pixel the average of the area of the picture it covers: a picture reduced loses
     /// detail evenly, with no pixel skipped. Larger, each pixel takes the colour of the one it falls in.

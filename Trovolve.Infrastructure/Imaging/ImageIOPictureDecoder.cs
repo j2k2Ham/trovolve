@@ -54,7 +54,8 @@ public sealed class ImageIOPictureDecoder : IPictureDecoder
         try
         {
             var opaque = Draw(opened, drawn, Constants.Value);
-            var rgb = Upright(drawn, opened, out var anything);
+            var row = opened.Width * 4;
+            var rgb = Pixels.Upright(opened.Width, opened.Height, opened.Orientation, (from, to, bytes) => Marshal.Copy(drawn + (nint)from * row, to, 0, bytes), out var anything);
             // ImageIO says nothing of a picture it could not decode: it draws none of it. Taken as black, two damaged photos
             // would be copies of each other.
             if (opaque && !anything) throw new UnreadableImageException("The picture could not be decoded.");
@@ -89,38 +90,6 @@ public sealed class ImageIOPictureDecoder : IPictureDecoder
             CGColorSpaceRelease(colours);
             CGImageRelease(image);
         }
-    }
-
-    // The drawn picture turned the right way up, three bytes a pixel, row by row from the top; and whether anything was drawn.
-    private static byte[] Upright(IntPtr drawn, Opened opened, out bool anything)
-    {
-        int width = opened.Width, height = opened.Height, across = opened.Upright.Across;
-        // Where the first pixel stored goes, and how far on each next one of its row and of its column does (EXIF's numbers).
-        var (first, along, below) = opened.Orientation switch
-        {
-            2 => (width - 1, -1, across),
-            3 => (width * height - 1, -1, -across),
-            4 => ((height - 1) * across, 1, -across),
-            5 => (0, across, 1),
-            6 => (across - 1, across, -1),
-            7 => (width * height - 1, -across, -1),
-            8 => ((width - 1) * across, -across, 1),
-            _ => (0, 1, across),
-        };
-        var rgb = new byte[width * height * 3];
-        var row = new byte[width * 4];
-        var seen = 0;
-        for (var y = 0; y < height; y++)
-        {
-            Marshal.Copy(drawn + (nint)y * row.Length, row, 0, row.Length);
-            for (int from = 0, to = (first + y * below) * 3; from < row.Length; from += 4, to += along * 3)
-            {
-                (rgb[to], rgb[to + 1], rgb[to + 2]) = (row[from], row[from + 1], row[from + 2]);
-                seen |= row[from + 3];
-            }
-        }
-        anything = seen != 0;
-        return rgb;
     }
 
     /// <summary>A picture's bytes as ImageIO takes them in: what they say of the picture, and the picture once asked for. Lets go of every object made, whatever happens.</summary>
