@@ -42,6 +42,10 @@ on:
         type: boolean
         required: false
         default: false
+      reading:
+        description: 'What the app is told to try as it reads the stand-in pictures; the scans are then one of JPEGs the same way'
+        required: false
+        default: ''
 permissions:
   contents: read
 env:
@@ -121,6 +125,8 @@ jobs:
           cp "$HERE"/starter/build/outputs/apk/androidTest/debug/*.apk apks/starter-test.apk
           cp "$HERE/run-app.sh" apks/
           [ "${{ inputs.trials }}" = true ] && cp "$HERE/trials.txt" apks/ || : > apks/trials.txt
+          printf '%s' '${{ inputs.reading }}' > apks/reading.txt
+          [ -s apks/reading.txt ] && echo 'trovolve Jpeg ${{ inputs.reading }}' > apks/trials.txt || true
           ls -l apks
       - uses: actions/upload-artifact@v7
         with: { name: apks, path: apks }
@@ -186,7 +192,7 @@ jobs:
           gcloud firebase test android run --type instrumentation \
             --app apks/starter.apk --test apks/starter-test.apk --additional-apks apks/trovolve.apk "${args[@]}" \
             --timeout 45m --num-flaky-test-attempts 0 --no-record-video \
-            --other-files "/data/local/tmp/stand-in.zip=pack/stand-in.zip,/data/local/tmp/run-app.sh=apks/run-app.sh,/data/local/tmp/trovolve.apk=apks/trovolve.apk,/data/local/tmp/before.apk=apks/before.apk,/data/local/tmp/trials.txt=apks/trials.txt" \
+            --other-files "/data/local/tmp/stand-in.zip=pack/stand-in.zip,/data/local/tmp/run-app.sh=apks/run-app.sh,/data/local/tmp/trovolve.apk=apks/trovolve.apk,/data/local/tmp/before.apk=apks/before.apk,/data/local/tmp/trials.txt=apks/trials.txt,/data/local/tmp/reading.txt=apks/reading.txt" \
             --results-dir "$dir" --results-history-name 'Trovolve app' \
             --directories-to-pull /sdcard/Download/trovolve-app \
             2>&1 | tee run.log || status=$?

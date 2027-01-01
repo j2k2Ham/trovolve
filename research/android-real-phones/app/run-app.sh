@@ -42,6 +42,8 @@ chmod -R a+rX /data/local/tmp/stand-in
 say "pictures: $(find /data/local/tmp/stand-in -type f | wc -l), $(du -sh /data/local/tmp/stand-in | cut -f1)"
 rm -f $own/stand-in-readings.jsonl*
 logcat -c
+# What is tried as the pictures are read, if anything (the workflow's "reading").
+setprop debug.trovolve.try "$(cat /data/local/tmp/reading.txt 2>/dev/null)"
 say "reading: $(am start -W -n $package/$package.MainActivity --es standin /data/local/tmp/stand-in | tr '\n' ' ')"
 i=0
 while [ "$(since)" -lt 1500 ]; do
@@ -68,6 +70,7 @@ cp $own/stand-in-readings.jsonl $out/large-readings.jsonl
 logcat -d -v threadtime > $out/large.log
 am force-stop $package
 
+setprop debug.trovolve.try ""
 # Whole first scans of photos in the camera's folder, by the app of today and the one before the decoders changed (issue
 # #189): each time a fresh install, in turns that begin and end with neither favoured, the same photos already there.
 mkdir -p /sdcard/DCIM/Heic /sdcard/DCIM/Jpeg
