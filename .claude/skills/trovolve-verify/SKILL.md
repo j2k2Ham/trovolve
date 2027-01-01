@@ -46,6 +46,10 @@ Use one to try anything that moves or deletes files, or that would disturb Jamie
 - The last `main` with Magick.NET is `c2b2a72`, what a first scan's budget is measured against (issue 62: at most 1.5 times).
 - On a Mac, build a scratch copy under `/private/tmp`, not `/tmp`: through that link the program is published without its packages, and with no error.
 
+## Scoring real devices
+
+Before a release, and after each new major macOS, iOS or Android, a real Mac, a real iPhone and three Android phones are scored by hand: `reference/real-devices.md`.
+
 ## Saying what was checked
 
 Name what was tried, on what data and how, and what was not tried. Try a command or key press before telling Jamie to use it. An override of the data path once hid a total failure, so check with the same settings and start-up Jamie uses.
