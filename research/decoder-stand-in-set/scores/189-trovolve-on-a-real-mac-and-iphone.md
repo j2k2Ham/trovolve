@@ -46,6 +46,23 @@ before, today, today, before ([each line](189/iphone-scans.txt); `scan_iphone.sh
 - It comes to about 0.06 to 0.07 s more a picture. **A library in Photos is not this:** there each picture is first
   fetched out of Photos, which takes both apps as long and was not timed, so the ratio there should be smaller.
 
+### Made quicker the same day
+
+On `feature/iphone-first-scan`, one app given each limit in turn, there and back (limits in megapixels at once; each line:
+[before](189/iphone-scans-more-at-once.txt), [after](189/iphone-scans-more-at-once-turned-on-every-core.txt) turning each
+picture upright was shared out over the cores):
+
+| At once | HEIC, one core | HEIC, every core | JPEG, one core | JPEG, every core |
+|---|---|---|---|---|
+| 50 (two photos) | 7.2, 7.1 s | 5.5, 5.2 | 7.0, 7.0 | 5.1, 5.2 |
+| 75 (three) | 5.7, 5.8 | **4.4, 4.4** | 5.7, 5.8 | **4.4, 4.4** |
+| 100 (four) | 5.4, 5.4 | 4.7, 4.4 | 5.2, 5.4 | 4.3, 4.2 |
+
+- Three and every core are kept: 1.4 times for HEIC, 2.9 for JPEG, against the app from before.
+- The finished code read all 635 pictures in 82 s with 1.25 GB or more left, and broke no bar: the same 5 verdicts.
+- Nine of 114 HDR copies read one grey level at most from the first reading above, which took 4 minutes. The old code, run
+  twice more, gave the new code's very readings. So it was the phone in that first run; why is not known.
+
 ## Not checked
 
 - A first scan of a real photo library, and photos kept in iCloud.
