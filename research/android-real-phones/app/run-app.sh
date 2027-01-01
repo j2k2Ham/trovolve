@@ -94,10 +94,20 @@ scan() {
   logcat -d -v threadtime > "$out/scan-$1-$2-$(since).log"
   am force-stop $package
 }
+if [ -s /data/local/tmp/trials.txt ]; then
+  # Ways tried against each other (trials.txt): app, kind, and what the app is told to try, one scan a line.
+  while read -r app kind try <&3; do
+    setprop debug.trovolve.try "$try"
+    say "trying: ${try:-as it is}"
+    scan $app $kind
+  done 3< /data/local/tmp/trials.txt
+  setprop debug.trovolve.try ""
+else
 for turn in 1 2; do
   for what in Heic Jpeg; do
     if [ $turn = 1 ]; then scan before $what; scan trovolve $what; else scan trovolve $what; scan before $what; fi
   done
 done
+fi
 rm -rf /sdcard/DCIM/Heic /sdcard/DCIM/Jpeg
 echo done

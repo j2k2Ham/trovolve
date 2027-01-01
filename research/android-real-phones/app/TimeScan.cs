@@ -41,6 +41,7 @@ public static class TimeScan
         {
             ["folder"] = Path.GetFileName(folder), ["seconds"] = Math.Round(seconds, 1),
             ["files"] = whole.PrimaryTotal, ["gone through"] = whole.PrimaryProcessed, ["records"] = photos.Count,
+            ["steps"] = Type.GetType("Trovolve.Infrastructure.Imaging.Trial, Trovolve.Infrastructure")?.GetProperty("Said")?.GetValue(null) as string,
             ["matched by pixels"] = photos.Count(p => p.Signature is { Length: > 0 }), ["labelled"] = photos.Count(p => p.Labels is not null),
         }.ToJsonString();
     }

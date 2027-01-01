@@ -1,0 +1,22 @@
+before Jpeg
+trovolve Jpeg
+trovolve Jpeg room50-once
+trovolve Jpeg room75-once
+trovolve Jpeg room100-once
+trovolve Jpeg room150-once
+trovolve Jpeg room100
+trovolve Jpeg room50-half
+before Heic
+trovolve Heic
+trovolve Heic room100
+trovolve Heic room100
+trovolve Heic
+before Heic
+trovolve Jpeg room50-half
+trovolve Jpeg room100
+trovolve Jpeg room150-once
+trovolve Jpeg room100-once
+trovolve Jpeg room75-once
+trovolve Jpeg room50-once
+trovolve Jpeg
+before Jpeg

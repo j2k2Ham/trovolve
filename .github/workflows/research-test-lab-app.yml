@@ -33,13 +33,22 @@ on:
         description: "Score this earlier run's Test Lab results instead of running Test Lab again (a run id)"
         required: false
         default: ''
+      code:
+        description: 'The commit to run in place of TROVOLVE_CODE'
+        required: false
+        default: ''
+      trials:
+        description: 'Scan as app/trials.txt says, in place of the two apps in turns'
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 env:
   GRADLE_VERSION: '8.11.1'
   DOTNET_SDK: '11.0.100'
   # What is scored: before a release, the commit to be released.
-  TROVOLVE_CODE: '184d265'
+  TROVOLVE_CODE: ${{ inputs.code || '184d265' }}
   # The last main before the systems' own decoders, what a first scan's time is held to (at most 1.5 times, issue #62).
   BEFORE_CODE: 'c2b2a72'
   # Where this branch is checked out, inside Trovolve's own code.
@@ -111,6 +120,7 @@ jobs:
           cp "$HERE"/starter/build/outputs/apk/debug/*.apk apks/starter.apk
           cp "$HERE"/starter/build/outputs/apk/androidTest/debug/*.apk apks/starter-test.apk
           cp "$HERE/run-app.sh" apks/
+          [ "${{ inputs.trials }}" = true ] && cp "$HERE/trials.txt" apks/ || : > apks/trials.txt
           ls -l apks
       - uses: actions/upload-artifact@v7
         with: { name: apks, path: apks }
@@ -176,7 +186,7 @@ jobs:
           gcloud firebase test android run --type instrumentation \
             --app apks/starter.apk --test apks/starter-test.apk --additional-apks apks/trovolve.apk "${args[@]}" \
             --timeout 45m --num-flaky-test-attempts 0 --no-record-video \
-            --other-files "/data/local/tmp/stand-in.zip=pack/stand-in.zip,/data/local/tmp/run-app.sh=apks/run-app.sh,/data/local/tmp/trovolve.apk=apks/trovolve.apk,/data/local/tmp/before.apk=apks/before.apk" \
+            --other-files "/data/local/tmp/stand-in.zip=pack/stand-in.zip,/data/local/tmp/run-app.sh=apks/run-app.sh,/data/local/tmp/trovolve.apk=apks/trovolve.apk,/data/local/tmp/before.apk=apks/before.apk,/data/local/tmp/trials.txt=apks/trials.txt" \
             --results-dir "$dir" --results-history-name 'Trovolve app' \
             --directories-to-pull /sdcard/Download/trovolve-app \
             2>&1 | tee run.log || status=$?
