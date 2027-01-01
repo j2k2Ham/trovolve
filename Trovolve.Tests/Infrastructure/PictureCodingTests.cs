@@ -335,6 +335,21 @@ public class PictureCodingTests
     }
 
     [Test]
+    [Arguments(3_500_000_000, 3)]   // an iPhone 18 Pro Max
+    [Arguments(2_000_000_000, 2)]
+    [Arguments(0, 2)]               // a simulator, which does not say
+    public async Task An_IPhone_With_Memory_To_Spare_Decodes_Three_Photos_At_Once_And_Takes_None_Larger(long memory, int atOnce, CancellationToken ct)
+    {
+        var decoder = new Large((24_400, 1000));
+        var analyzer = new PictureAnalyzer(decoder, room: DecodingRoom.OnAnIPhone(memory));
+        await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => analyzer.AnalyzeAsync(new MemoryStream(AJpeg), ct)));
+        await Assert.That((decoder.Begun, decoder.Most)).IsEqualTo((12, atOnce));
+        await new PictureAnalyzer(new Large((10_000, 10_000)), room: DecodingRoom.OnAnIPhone(memory)).AnalyzeAsync(new MemoryStream(AJpeg), ct);
+        await Assert.That(async () => await new PictureAnalyzer(new Large((10_001, 10_000)), room: DecodingRoom.OnAnIPhone(memory)).AnalyzeAsync(new MemoryStream(AJpeg), ct))
+            .ThrowsExactly<UnreadableImageException>();
+    }
+
+    [Test]
     public async Task A_Picture_Too_Large_For_A_Phone_To_Hold_Is_Refused_Before_It_Is_Decoded(CancellationToken ct)
     {
         // 63 megapixels, the largest an iPhone takes, is decoded; 200, as some other phones take, would end the app.
@@ -480,6 +495,55 @@ public class PictureCodingTests
         await Assert.ThrowsExactlyAsync<UnreadableImageException>(
             () => new PictureAnalyzer(large, room: new DecodingRoom(DecodingRoom.OnAPhone), secondTry: new HeldClock()).AnalyzeAsync(new MemoryStream(AJpeg), ct));
         await Assert.That(large.Begun).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(1)]
+    [Arguments(2)]
+    [Arguments(3)]
+    [Arguments(4)]
+    [Arguments(5)]
+    [Arguments(6)]
+    [Arguments(7)]
+    [Arguments(8)]
+    [Arguments(9)]      // no way EXIF knows: as it is stored
+    public async Task A_Drawn_Picture_Is_Turned_As_Turning_It_Pixel_By_Pixel_Does(int orientation)
+    {
+        // Less than one core's share of rows, one and a few over, and one row or column alone.
+        foreach (var (width, height) in new[] { (5, 3), (37, 50), (64, 32), (1, 40), (40, 1) })
+        {
+            var drawn = new byte[width * height * 4];
+            new Random(orientation).NextBytes(drawn);
+            var (across, down) = orientation is >= 5 and <= 8 ? (height, width) : (width, height);
+            var expected = new byte[across * down * 3];
+            for (var y = 0; y < height; y++)
+                for (var x = 0; x < width; x++)
+                {
+                    var (right, below) = orientation switch
+                    {
+                        2 => (width - 1 - x, y), 3 => (width - 1 - x, height - 1 - y), 4 => (x, height - 1 - y),
+                        5 => (y, x), 6 => (height - 1 - y, x), 7 => (height - 1 - y, width - 1 - x), 8 => (y, width - 1 - x), _ => (x, y),
+                    };
+                    drawn.AsSpan((y * width + x) * 4, 3).CopyTo(expected.AsSpan((below * across + right) * 3));
+                }
+            await Assert.That(Turned(drawn, width, height, orientation).Rgb.AsSpan().SequenceEqual(expected)).IsTrue();
+        }
+    }
+
+    [Test]
+    public async Task A_Picture_Nothing_Was_Drawn_Of_Is_Told_From_One_With_A_Single_Pixel()
+    {
+        var drawn = new byte[40 * 50 * 4];
+        await Assert.That(Turned(drawn, 40, 50, 1).Anything).IsFalse();
+        // The last one: how see-through it is, and not its colour, says it was drawn.
+        drawn[^1] = 1;
+        await Assert.That(Turned(drawn, 40, 50, 6).Anything).IsTrue();
+    }
+
+    private static (byte[] Rgb, bool Anything) Turned(byte[] drawn, int width, int height, int orientation)
+    {
+        var rgb = Pixels.Upright(width, height, orientation, (from, to, bytes) => Buffer.BlockCopy(drawn, from * width * 4, to, 0, bytes), out var anything);
+        return (rgb, anything);
     }
 
     [Test]

@@ -125,10 +125,21 @@ public class LastingCheckTests
     }
 
     [Test]
-    public async Task The_IPhone_App_Finds_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
+    public Task The_IPhone_App_Finds_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
+        // ImageIO in a simulator reads JPEG and HEIC alike in software, unlike on a real iPhone, so nothing is let through for hardware.
+        => HoldTheIPhoneAppAsync(PhoneReadingsVariable, "The iPhone app in a simulator", jpegInHardware: false, "score-iphone.md", ct);
+
+    /// <summary>The environment variable naming what the app read of the set on a real iPhone or iPad, which reads JPEG and HEIC in hardware as no simulator does.</summary>
+    public const string RealIPhoneReadingsVariable = "TROVOLVE_STAND_IN_IPHONE_READINGS";
+
+    [Test]
+    public Task A_Real_IPhone_Finds_What_Magick_Finds_In_The_Stand_In_Set(CancellationToken ct)
+        => HoldTheIPhoneAppAsync(RealIPhoneReadingsVariable, "The iPhone app on a real iPhone", jpegInHardware: true, "score-real-iphone.md", ct);
+
+    private static async Task HoldTheIPhoneAppAsync(string variable, string what, bool jpegInHardware, string report, CancellationToken ct)
     {
-        var from = Environment.GetEnvironmentVariable(PhoneReadingsVariable);
-        Skip.When(string.IsNullOrEmpty(from), $"What the iPhone app read is held to the yardstick where {PhoneReadingsVariable} names it (iphone.yml).");
+        var from = Environment.GetEnvironmentVariable(variable);
+        Skip.When(string.IsNullOrEmpty(from), $"What the iPhone app read is held to the yardstick where {variable} names it.");
         var (set, folder) = await SetAsync(ct);
         var pictures = Held(set);
         var (readings, unread) = PhoneReadings.Of(await File.ReadAllLinesAsync(from!, ct));
@@ -136,9 +147,8 @@ public class LastingCheckTests
         await Assert.That(readings.Keys.Concat(unread.Keys)).IsEquivalentTo(pictures.Select(p => p.File));
         await Assert.That(readings.Values.Select(r => r.ReadBy).Distinct().Single()!).StartsWith("ImageIO, chip family ");
 
-        // ImageIO in a simulator reads JPEG and HEIC alike in software, unlike on a real iPhone, so nothing is let through for hardware.
-        var score = DecoderScore.Of("The iPhone app in a simulator", pictures, readings, unread, systemConvertsTables: true, hdrItsOwnWay: true, onlyRead: AnotherPictureInImageIO);
-        await File.WriteAllTextAsync(Path.Combine(folder, "score-iphone.md"), score.Report, ct);
+        var score = DecoderScore.Of(what, pictures, readings, unread, jpegInHardware: jpegInHardware, systemConvertsTables: true, hdrItsOwnWay: true, onlyRead: AnotherPictureInImageIO);
+        await File.WriteAllTextAsync(Path.Combine(folder, report), score.Report, ct);
         Console.WriteLine(score.Report);
         await Assert.That(score.Broken).IsEmpty().Because(string.Join('\n', score.Broken));
     }

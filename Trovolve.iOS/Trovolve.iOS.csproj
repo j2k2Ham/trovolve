@@ -12,6 +12,10 @@
     <RootNamespace>Trovolve.iOS</RootNamespace>
     <ApplicationTitle>Trovolve</ApplicationTitle>
     <ApplicationId>com.lostcreekforge.trovolve</ApplicationId>
+    <!-- -p:TrovolveScoring=true makes an app of its own for scoring a real iPhone's decoder, beside the person's Trovolve and
+         never touching its data: another id, and neither the widgets nor the App Group, which only Trovolve's own id has. -->
+    <ApplicationId Condition="'$(TrovolveScoring)' == 'true'">com.lostcreekforge.trovolve.scoring</ApplicationId>
+    <EnableDefaultCodesignEntitlements Condition="'$(TrovolveScoring)' == 'true'">false</EnableDefaultCodesignEntitlements>
     <!-- Its version, and the build number Apple asks to rise with every upload, come from version.json
          (Directory.Build.targets). -->
     <TrovolvePart>iphone</TrovolvePart>
@@ -115,7 +119,7 @@
     <WidgetsSignedWith>$(WidgetsEntitlements)</WidgetsSignedWith>
     <WidgetsSignedWith Condition="'$(WidgetsProvision)' != ''">$(WidgetsOutput)/TrovolveWidgets.entitlements</WidgetsSignedWith>
   </PropertyGroup>
-  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX')) And '$(TrovolveScoring)' != 'true'">
     <AdditionalAppExtensions Include="$(WidgetsOutput)">
       <Name>TrovolveWidgets</Name>
       <BuildOutput></BuildOutput>
@@ -123,7 +127,11 @@
       <CodesignEntitlements>$(WidgetsSignedWith)</CodesignEntitlements>
     </AdditionalAppExtensions>
   </ItemGroup>
-  <Target Name="BuildWidgets" BeforeTargets="BeforeBuild" DependsOnTargets="BuildStoreBridge;TrovolveVersion" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+  <!-- The widgets of an ordinary build before it would stay in the app, and iOS then refuses to install it. -->
+  <Target Name="ScoringStartsAfresh" BeforeTargets="BeforeBuild" Condition="'$(TrovolveScoring)' == 'true'">
+    <RemoveDir Directories="$(OutputPath)$(AssemblyName).app" />
+  </Target>
+  <Target Name="BuildWidgets" BeforeTargets="BeforeBuild" DependsOnTargets="BuildStoreBridge;TrovolveVersion" Condition="$([MSBuild]::IsOSPlatform('OSX')) And '$(TrovolveScoring)' != 'true'">
     <Error Condition="'$(StoreBridgeSdk)' == 'iphoneos' And '$(EnableCodeSigning)' != 'false' And '$(WidgetsProvision)' == ''"
       Text="A build for a phone needs the widgets' own provisioning profile, the one for $(ApplicationId).widgets: -p:WidgetsProvision=&lt;file&gt;." />
     <MakeDir Directories="$(WidgetsBundle)" />
