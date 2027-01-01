@@ -3,14 +3,14 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectServerScreen, LocationsCard, LocationScreen, LocationsGroup, LocationTile, SendToSheet, SentSheet } from '../../../components/phone/Locations';
-import type { LocationDetailsDto, LocationsDto } from '../../../types';
+import type { AccountDto, LocationDetailsDto, LocationsDto } from '../../../types';
 import { deferred } from '../../deferred';
 import { location, locations, plan } from '../../fixtures';
 import { frame, gate, inFrame } from './frame';
 
 const api = vi.hoisted(() => ({
   useLocations: vi.fn(), useLocationDetails: vi.fn(), turnOnLocation: vi.fn(), turnOffLocation: vi.fn(), disconnectLocation: vi.fn(), removeLocation: vi.fn(),
-  renameLocation: vi.fn(), setCountAt: vi.fn(), backUpToLocations: vi.fn(), checkLocations: vi.fn(), pauseLocations: vi.fn(), connectServer: vi.fn(), deleteSent: vi.fn(), forgetComputer: vi.fn(),
+  renameLocation: vi.fn(), setCountAt: vi.fn(), backUpToLocations: vi.fn(), checkLocations: vi.fn(), pauseLocations: vi.fn(), connectServer: vi.fn(), deleteSent: vi.fn(), forgetComputer: vi.fn(), useAccount: vi.fn((): { data?: AccountDto } => ({})),
 }));
 vi.mock('../../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../../lib/apiClient')>()), ...api }));
 
@@ -243,6 +243,7 @@ describe('a location in full', () => {
     const asked = screen.getByRole('dialog', { name: 'Forget Studio iMac?' });
     expect(asked).toHaveTextContent('This iPhone stops backing up to Studio iMac, until you pair them again. The backups on Studio iMac stay there; nothing is deleted.');
     expect(asked).toHaveTextContent('Photos backed up only there stop counting as safe to delete.');
+    expect(asked).not.toHaveTextContent('signed out');
     await userEvent.click(within(asked).getByRole('button', { name: 'Cancel' }));
     expect(api.forgetComputer).not.toHaveBeenCalled();
 
@@ -261,6 +262,16 @@ describe('a location in full', () => {
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Forget Studio iMac?' })).getByRole('button', { name: 'Forget Studio iMac' }));
     expect(notify).toHaveBeenLastCalledWith('This phone is not paired with a computer.', 'error');
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('signed in, says that the computer may be signed out with it', async () => {
+    api.useAccount.mockReturnValue({ data: { available: true, email: 'jo@example.com' } as AccountDto });
+    const { layer, notify } = show(location({ id: 'computer', kind: 'computer', name: 'Studio iMac', on: true, connected: true, settings: {} }));
+    await userEvent.click(within(layer()).getByRole('button', { name: 'Forget this computer' }));
+    expect(screen.getByRole('dialog', { name: 'Forget Studio iMac?' })).toHaveTextContent('If this iPhone signed Studio iMac in to your Trovolve account, Studio iMac is signed out, and your plan stops there.');
+    api.forgetComputer.mockResolvedValueOnce({ computer: 'Studio iMac', told: false });
+    await userEvent.click(screen.getByRole('button', { name: 'Forget Studio iMac' }));
+    expect(notify).toHaveBeenLastCalledWith('Forgot Studio iMac. It was not found on this Wi-Fi, so it still lists this iPhone: forget it in Phones there too. If this iPhone signed it in to your Trovolve account, it stays signed in until then.', 'ok');
   });
 
   it('on Android says its keys are in the Keystore', () => {

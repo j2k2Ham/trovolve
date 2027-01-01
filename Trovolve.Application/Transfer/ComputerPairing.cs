@@ -16,6 +16,8 @@ public enum ComputerPairingStage
     Waiting,
     /// <summary>A phone typed the code: the person compares the number on both.</summary>
     Comparing,
+    /// <summary>The phone is on another account than this computer: the person says which this computer is to use.</summary>
+    Choosing,
     /// <summary>A phone was paired.</summary>
     Paired,
     /// <summary>Pairing stopped; the problem says why.</summary>
@@ -34,6 +36,12 @@ public sealed record ComputerPairingState(ComputerPairingStage Stage, string? Li
 {
     /// <summary>What this computer is called, as phones show it.</summary>
     public string Name { get; init; } = string.Empty;
+
+    /// <summary>The two accounts, while the person chooses.</summary>
+    public AccountQuestion? Question { get; init; }
+
+    /// <summary>Once paired: the email the phone signed this computer in with; null when it did not.</summary>
+    public string? SignedInAs { get; init; }
 }
 
 /// <summary>How a computer waits for phones and tells the network so: its own port, and multicast DNS.</summary>
@@ -71,6 +79,10 @@ public sealed class ComputerPairing
     private int _port;
     private bool _listening;
     private TaskCompletionSource<bool>? _answer;
+    private TaskCompletionSource<PairingAccount>? _choice;
+    // Counts each opening and closing of Pair a phone, and each question of accounts, so that a pairing ended by one says nothing in the next.
+    private int _opening;
+    private readonly AccountHandover _accounts;
     // What the person named this computer, once known; until then its own name on the network.
     private string? _named;
     private readonly ILogger<ComputerPairing> _log;
@@ -84,9 +96,11 @@ public sealed class ComputerPairing
     /// <param name="backup">Keeps the backups of the phones paired with this computer.</param>
     /// <param name="clock">When the codes change, and how long a phone may stay silent.</param>
     /// <param name="log">The program's log, told when a pairing or a phone's backup stops part way.</param>
+    /// <param name="accounts">Has the phone sign this computer in to its account as they pair.</param>
     public ComputerPairing(ITransferListener listener, ITransferAdvertiser advertiser, IPairingStore pairs, string name, Func<IReadOnlyList<string>> hosts, ComputerBackup backup, TimeProvider clock,
-        ILogger<ComputerPairing> log)
+        ILogger<ComputerPairing> log, AccountHandover accounts)
     {
+        _accounts = accounts;
         _log = log;
         _listener = listener;
         _advertiser = advertiser;
@@ -146,6 +160,7 @@ public sealed class ComputerPairing
         await ListenAsync(ct);
         lock (_lock)
         {
+            LetGo();
             Invite();
             return _state with { Name = Name };
         }
@@ -174,12 +189,12 @@ public sealed class ComputerPairing
     // What this computer is called now. Read holding the lock, or where a moment's old name does no harm.
     private string Name => _named ?? _name;
 
-    /// <summary>Closes Pair a phone: phones it does not know are turned away again; a comparison still asked is answered no.</summary>
+    /// <summary>Closes Pair a phone: phones it does not know are turned away again; whatever is still asked is answered no.</summary>
     public void Close()
     {
         lock (_lock)
         {
-            _answer?.TrySetResult(false);
+            LetGo();
             _invitation = null;
             _state = new ComputerPairingState(ComputerPairingStage.Idle, null, null, null, null, null, null);
         }
@@ -189,6 +204,20 @@ public sealed class ComputerPairing
     public void Confirm(bool same)
     {
         lock (_lock) _answer?.TrySetResult(same);
+    }
+
+    /// <summary>The person's answer to which account this computer is to use.</summary>
+    public void Choose(PairingAccount account)
+    {
+        lock (_lock) _choice?.TrySetResult(account);
+    }
+
+    // Called holding the lock: a pairing going on is answered no, and what becomes of it is no longer shown.
+    private void LetGo()
+    {
+        _opening++;
+        _answer?.TrySetResult(false);
+        _choice?.TrySetResult(PairingAccount.No);
     }
 
     // A new code and QR code, standing for five minutes.
@@ -203,7 +232,8 @@ public sealed class ComputerPairing
     private async Task ServeAsync(Stream connection, CancellationToken ct)
     {
         PairingInvitation? invitation;
-        lock (_lock) invitation = _invitation;
+        int opening;
+        lock (_lock) (invitation, opening) = (_invitation, _opening);
         var stream = new TimedConnection(connection, _clock);
         var compared = false;
         Linked linked;
@@ -219,20 +249,30 @@ public sealed class ComputerPairing
         {
             // A phone turned away, or one that failed before anyone compared numbers, leaves Pair a phone waiting for the next.
             if (!compared) return;
-            var problem = ex is TransferException ? ex.Message : "Pairing stopped. Try again.";
-            TrovolveLog.DeviceTalkStopped(_log, ex, "Pairing with a phone", problem);
-            lock (_lock) _state = _state with { Stage = ComputerPairingStage.Failed, Check = null, Problem = problem };
+            Stopped(ex, opening);
             return;
         }
         using var channel = linked.Channel;
+        AccountsSettled? settled = null;
+        if (linked.New is { } fresh)
+        {
+            try { settled = await _accounts.SettleAsync(channel, linked.Other, (question, stop) => Choosing(question, linked.Other, ref opening).WaitAsync(stop), ct); }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException)
+            {
+                Stopped(ex, opening);
+                return;
+            }
+            // Kept only now that the accounts are settled, and whoever stops waiting, as this computer may have been signed in.
+            await _pairs.SaveAsync(fresh with { Account = settled.Account, MaySignIn = settled.MaySignIn }, CancellationToken.None);
+        }
         try
         {
-            if (linked.Paired)
+            if (settled is not null)
             {
                 var folder = await _backup.PairedAsync(linked.Other, ct);
-                lock (_lock) _state = new ComputerPairingState(ComputerPairingStage.Paired, null, null, null, null, linked.Other.Name, null);
-                // The phone shows where its backups go, and does not ask for the note accepted here; the pairing is done whether it hears or not.
-                await channel.SendAsync(new JsonObject { ["t"] = "paired", ["folder"] = folder, ["accepted"] = TermsAcceptance.Write(await _backup.AcceptedAsync(ct)) }, ct);
+                lock (_lock) if (opening == _opening) _state = new ComputerPairingState(ComputerPairingStage.Paired, null, null, null, null, linked.Other.Name, null) { SignedInAs = settled.SignedInAs };
+                // The phone shows where its backups go and whether it signed this computer in, and does not ask for the note accepted here; the pairing is done whether it hears or not.
+                await channel.SendAsync(new JsonObject { ["t"] = "paired", ["folder"] = folder, ["signedIn"] = settled.SignedInAs is not null, ["accepted"] = TermsAcceptance.Write(await _backup.AcceptedAsync(ct)) }, ct);
             }
             await _backup.ServeAsync(channel, linked.Other, ct);
         }
@@ -241,6 +281,29 @@ public sealed class ComputerPairing
         {
             TrovolveLog.DeviceTalkStopped(_log, ex, $"The backup from {linked.Other.Name}", ex.Message);
             await _backup.StoppedAsync(linked.Other, ex);
+        }
+    }
+
+    // Says why a pairing ended, unless Pair a phone has been closed or opened again since.
+    private void Stopped(Exception ex, int opening)
+    {
+        var problem = ex is TransferException ? ex.Message : "Pairing stopped. Try again.";
+        TrovolveLog.DeviceTalkStopped(_log, ex, "Pairing with a phone", problem);
+        lock (_lock) if (opening == _opening) _state = _state with { Stage = ComputerPairingStage.Failed, Check = null, Question = null, Problem = problem };
+    }
+
+    // Shows both accounts, for the person to say which this computer is to use; no when Pair a phone is closed. There is one
+    // question at a time: a phone still waiting for an earlier one is told no.
+    private Task<PairingAccount> Choosing(AccountQuestion question, Device phone, ref int opening)
+    {
+        lock (_lock)
+        {
+            if (opening != _opening) return Task.FromResult(PairingAccount.No);
+            LetGo();
+            opening = _opening;
+            _choice = new TaskCompletionSource<PairingAccount>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _state = new ComputerPairingState(ComputerPairingStage.Choosing, null, null, null, null, phone.Name, null) { Question = question };
+            return _choice.Task;
         }
     }
 

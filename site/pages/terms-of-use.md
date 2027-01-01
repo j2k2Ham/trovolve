@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last updated: December 31, 2026
+Last updated: January 1, 2027
 
 These terms are an agreement between you and {{publisher}} ("we", "us"), who makes {{name}}. By installing or using {{name}}, you agree to them. If you do not agree, do not use {{name}}.
 
@@ -48,6 +48,7 @@ You can use the free version of {{name}} without an account. You need one to sta
 - You must be at least 13 to make an account, or older where the law of your country asks for it. If you are not yet an adult there, a parent or guardian must agree to these terms for you.
 - Use an email address of your own, and keep your password and the codes we send you to yourself. Tell us at {{supportEmail}} if you think someone else is using your account.
 - An account is for one person, and may be signed in on up to {{devicesPerAccount}} phones and tablets at once. Computers do not count toward that number.
+- Pair your phone or tablet only with a computer you trust, as pairing signs the computer in to your account. You can remove a computer at any time in Settings, under Account.
 - You can delete your account at any time in {{name}}, in Settings, under Account. Deleting it does not cancel a subscription, and does not delete any photos or backups.
 - We may close an account that is used to break these terms or the law, or to harm {{name}} or other people. Where we can, we will tell you first, and why.
 
@@ -57,7 +58,7 @@ You can use the free version of {{name}} without an account. You need one to sta
 - A paid plan is a subscription. It renews by itself, for the same length of time and at the price then shown by the store, until you cancel it. Cancel at least 24 hours before it renews, in your account's settings in the store you bought it from. You keep the plan until the end of the time you paid for.
 - We give no refunds for the time left on a plan you cancel. The store that took your payment may refund you under its own rules, and nothing here takes away a refund the law gives you. A plan the store refunds ends when the store says so.
 - If a plan starts with a free trial, you are charged when the trial ends, unless you cancel at least 24 hours before that.
-- A plan belongs to the {{name}} account it was linked to when you bought it or first signed in, and to no other. It works on the devices signed in to that account, and on computers paired with a phone or tablet that has it. On a device where you sign out, the plan stops until you sign in again.
+- A plan belongs to the {{name}} account it was linked to when you bought it or first signed in, and to no other. It works on the devices signed in to that account. Pairing a phone or tablet that is signed in with a computer signs that computer in too. If that phone or tablet is then forgotten, the computer it signed in is signed out. On a device where you sign out, the plan stops until you sign in again.
 - When a plan ends, {{name}} goes back to the free version. Your photos stay where they are, and nothing already backed up is deleted. What {{name}} keeps hidden goes back to your photo library.
 
 ## Updates and ending

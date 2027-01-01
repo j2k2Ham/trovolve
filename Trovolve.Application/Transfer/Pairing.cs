@@ -11,11 +11,11 @@ namespace Trovolve.Application.Transfer;
 /// <param name="Name">What the device is called, to show the person.</param>
 public sealed record Device(string Id, string Name);
 
-/// <summary>Two devices that have agreed on keys, the other of the two, and whether they paired just now.</summary>
+/// <summary>Two devices that have agreed on keys, the other of the two, and the new pairing, when they paired just now.</summary>
 /// <param name="Channel">What the two say to each other from now on, sealed with the keys agreed.</param>
 /// <param name="Other">The other device.</param>
-/// <param name="Paired">The two were paired just now, the person having compared the numbers.</param>
-public sealed record Linked(SecureChannel Channel, Device Other, bool Paired);
+/// <param name="New">What to keep to know the other again, when the two paired just now; null when they knew each other. It is not kept yet: that is for the caller, once nothing more can stop the pairing.</param>
+public sealed record Linked(SecureChannel Channel, Device Other, PairedDevice? New);
 
 /// <summary>A computer's invitation to pair, while Pair a phone shows it: the code to type, and the secret its QR code carries.</summary>
 /// <param name="Code">The six digits to type on the phone, which only find this computer: the person then compares numbers.</param>
@@ -40,7 +40,7 @@ public static class Pairing
     /// <summary>The computer's half. It connects; the phone speaks first.</summary>
     /// <param name="stream">The connection to the phone.</param>
     /// <param name="self">This computer.</param>
-    /// <param name="pairs">The devices this one has been paired with; a new pairing is kept there.</param>
+    /// <param name="pairs">The devices this one has been paired with.</param>
     /// <param name="compare">Shows the number and says whether the person found it the same on the phone.</param>
     /// <param name="invitation">The invitation Pair a phone shows now; null while it does not. A phone pairing afresh by QR code or typed code is turned away without one.</param>
     /// <param name="strangers">A phone this computer does not know may pair by comparing numbers, as when the computer connected to it; false turns it away.</param>
@@ -84,6 +84,7 @@ public static class Pairing
         var said = Transcript(self.Id, phone.Id, myKey, theirKey, myNonce, theirNonce);
         var pair = via is null ? await pairs.GetAsync(phone.Id, ct) : null;
         byte[] secret;
+        PairedDevice? fresh = null;
         if (via == "qr")
         {
             // Each proves it has the QR code's secret; no one in between can, and no numbers need comparing.
@@ -91,7 +92,7 @@ public static class Pairing
             if (!CryptographicOperations.FixedTimeEquals(Wire.Bytes(await Wire.ReceiveAsync(stream, "prove", ct), "mac"), Proof(invitation.Secret, said, "phone")))
                 throw new TransferException("The phone did not scan this computer's code, so Trovolve stopped. Scan the code on this computer.");
             secret = HKDF.DeriveKey(HashAlgorithmName.SHA256, shared, 32, said, "trovolve pairing"u8.ToArray());
-            await pairs.SaveAsync(new PairedDevice(phone.Id, phone.Name, secret), ct);
+            fresh = new PairedDevice(phone.Id, phone.Name, secret);
         }
         else if (pair is not null && known)
         {
@@ -109,9 +110,9 @@ public static class Pairing
             // The person at the phone is comparing the numbers, and may take their time.
             if (!Same(await Wire.ReceiveAsync(TimedConnection.Unlimited(stream), "confirm", ct))) throw NoMatchThere("phone");
             secret = HKDF.DeriveKey(HashAlgorithmName.SHA256, shared, 32, said, "trovolve pairing"u8.ToArray());
-            await pairs.SaveAsync(new PairedDevice(phone.Id, phone.Name, secret), ct);
+            fresh = new PairedDevice(phone.Id, phone.Name, secret);
         }
-        return new Linked(Channel(stream, shared, secret, said, "computer to phone", "phone to computer"), phone, pair is null || !known);
+        return new Linked(Channel(stream, shared, secret, said, "computer to phone", "phone to computer"), phone, fresh);
     }
 
     // Whether the code the phone sent is the one this computer shows; spaces and the like are not counted.
@@ -121,7 +122,7 @@ public static class Pairing
     /// <summary>The phone's half. It waits for a computer, and speaks first.</summary>
     /// <param name="stream">The connection to the computer.</param>
     /// <param name="self">This phone.</param>
-    /// <param name="pairs">The devices this one has been paired with; a new pairing is kept there.</param>
+    /// <param name="pairs">The devices this one has been paired with.</param>
     /// <param name="compare">Shows the number and says whether the person found it the same on the computer.</param>
     /// <param name="ticket">How to pair afresh: the QR code's secret, or the code typed; null to pair as before, or with a computer already paired.</param>
     /// <param name="ct">Stops the pairing.</param>
@@ -158,8 +159,7 @@ public static class Pairing
                 throw new TransferException($"{computer.Name} is not the computer whose code was scanned. Scan the code again.");
             await Wire.SendAsync(stream, new JsonObject { ["t"] = "prove", ["mac"] = Convert.ToBase64String(Proof(scanned, said, "phone")) }, ct);
             secret = HKDF.DeriveKey(HashAlgorithmName.SHA256, shared, 32, said, "trovolve pairing"u8.ToArray());
-            await pairs.SaveAsync(new PairedDevice(computer.Id, computer.Name, secret), ct);
-            return new Linked(Channel(stream, shared, secret, said, "phone to computer", "computer to phone"), computer, true);
+            return new Linked(Channel(stream, shared, secret, said, "phone to computer", "computer to phone"), computer, new PairedDevice(computer.Id, computer.Name, secret));
         }
         // With no pairing to prove, the number is shown at once, as the computer shows it; the question goes again
         // should the computer say no first. A computer that has lost its pairing asks to pair afresh, and only then.
@@ -174,7 +174,7 @@ public static class Pairing
                 if (!CryptographicOperations.FixedTimeEquals(Wire.Bytes(next, "mac"), Proof(pair!.Key, said, "computer")))
                     throw new TransferException($"{computer.Name} is not the computer this phone was paired with. Pair them again.");
                 await Wire.SendAsync(stream, new JsonObject { ["t"] = "prove", ["mac"] = Convert.ToBase64String(Proof(pair.Key, said, "phone")) }, ct);
-                return new Linked(Channel(stream, shared, pair.Key, said, "phone to computer", "computer to phone"), computer, false);
+                return new Linked(Channel(stream, shared, pair.Key, said, "phone to computer", "computer to phone"), computer, null);
             }
             // The computer, having said no, hangs up without waiting for an answer: none is sent, and none could arrive.
             if (!Same(next)) throw NoMatchThere("computer");
@@ -182,14 +182,13 @@ public static class Pairing
             await Wire.SendAsync(stream, new JsonObject { ["t"] = "confirm", ["same"] = same }, ct);
             if (!same) throw NoMatch;
             secret = HKDF.DeriveKey(HashAlgorithmName.SHA256, shared, 32, said, "trovolve pairing"u8.ToArray());
-            await pairs.SaveAsync(new PairedDevice(computer.Id, computer.Name, secret), ct);
         }
         finally
         {
             // A question still up is put away: the answer is no longer wanted.
             await asking.CancelAsync();
         }
-        return new Linked(Channel(stream, shared, secret, said, "phone to computer", "computer to phone"), computer, true);
+        return new Linked(Channel(stream, shared, secret, said, "phone to computer", "computer to phone"), computer, new PairedDevice(computer.Id, computer.Name, secret));
     }
 
     /// <summary>The number each shows, "482 917", worked out from everything said.</summary>

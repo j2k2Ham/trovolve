@@ -182,6 +182,7 @@ public sealed class TrovolveRoutes
             .Post("pairing/code", (r, _, ct) => pairing.CodeAsync(r, ct))
             .Get("pairing/state", (r, _, ct) => pairing.StateAsync(r, ct))
             .Post("pairing/confirm", (r, _, ct) => pairing.ConfirmAsync(r, ct))
+            .Post("pairing/account", (r, _, ct) => pairing.AccountAsync(r, ct))
             .Post("pairing/stop", (r, _, ct) => pairing.StopAsync(r, ct))
             .Post("send/start", (r, _, ct) => transfer.StartSendingAsync(r, ct))
             .Get("send/state", (r, _, ct) => transfer.SendingAsync(r, ct))

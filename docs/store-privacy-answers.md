@@ -21,7 +21,7 @@ Not collected, in either store's sense: photos and videos, their places, searche
 - Payment details are not declared: the App Store takes the payment, and we never see them.
 - Everything else: not collected.
 
-**App Review notes:** say why buying needs an account (the plan follows the person to their other devices, computers among them), that the free plan works without one, and where **Delete account** is. Give a test account. Guideline 5.1.1(v) says that an app may not require personal information except where it bears directly on what the app does, so expect the question.
+**App Review notes:** say why buying needs an account (the plan follows the person to their other devices, computers among them), that the free plan works without one, and where **Delete account** is. Say too that pairing a signed-in phone with the person's own computer signs that computer in to the same account, and that it can be removed under the account's devices. Give a test account. Guideline 5.1.1(v) says that an app may not require personal information except where it bears directly on what the app does, so expect the question.
 
 ## Google Play
 

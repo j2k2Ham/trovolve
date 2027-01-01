@@ -6,7 +6,7 @@ namespace Trovolve.Domain.Entities;
 /// </summary>
 public enum TestPlan
 {
-    /// <summary>No test plan: the plan is what was bought, or what a paired phone shared.</summary>
+    /// <summary>No test plan: the plan is what was bought, or the account's.</summary>
     AsBought,
     /// <summary>The free plan, with its limit on removals each day.</summary>
     Free,

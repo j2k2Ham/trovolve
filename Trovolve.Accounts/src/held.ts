@@ -20,6 +20,8 @@ export interface Held {
   /** Null for somebody who began to sign in and never had an account. */
   account: Row | null;
   devices: Row[];
+  /** Passes its phones asked for, for a computer to sign in with, and not used yet. */
+  computerPasses: Row[];
   purchases: Row[];
 }
 
@@ -50,7 +52,7 @@ export const heldAbout = (transaction: Transaction, email: string): Promise<Held
     const codes = (address: unknown) => rows(`select to_jsonb(v) as row from neon_auth.verification v where right(lower(v.identifier), length($1) + 1) = '-' || lower($1) order by v."createdAt"`, [address]);
     if (people.length === 0) {
       const waiting = await codes(email);
-      return waiting.length > 0 ? { signIns: [{ person: { email }, ways: [], sessions: [], codes: waiting }], account: null, devices: [], purchases: [] } : null;
+      return waiting.length > 0 ? { signIns: [{ person: { email }, ways: [], sessions: [], codes: waiting }], account: null, devices: [], computerPasses: [], purchases: [] } : null;
     }
 
     const signIns: HeldSignIn[] = [];
@@ -63,11 +65,12 @@ export const heldAbout = (transaction: Transaction, email: string): Promise<Held
       });
     }
     const [account] = await rows("select to_jsonb(a) as row from accounts a join sign_ins s on s.account_id = a.id where s.user_id = $1", [people[0]!.id]);
-    if (!account) return { signIns, account: null, devices: [], purchases: [] };
+    if (!account) return { signIns, account: null, devices: [], computerPasses: [], purchases: [] };
     return {
       signIns,
       account,
       devices: await rows("select to_jsonb(d) as row from devices d where d.account_id = $1 order by d.seen_at desc", [account.id]),
+      computerPasses: await rows("select to_jsonb(c) as row from computer_passes c where c.account_id = $1 order by c.made_at", [account.id]),
       purchases: await rows("select to_jsonb(p) as row from subscriptions p where p.account_id = $1 order by p.started_at", [account.id]),
     };
   });

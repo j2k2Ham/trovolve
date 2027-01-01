@@ -503,9 +503,7 @@ export function AccountSettings({ notify, onAsking }: Props) {
   const [settingPassword, setSettingPassword] = useState(false);
   if (!account?.available) return null;
   const { email } = account;
-  // One a paired phone gave this computer is not the account's.
-  const own = plan && !plan.sharedBy ? plan : undefined;
-  const pro = own !== undefined && own.tier !== 'free';
+  const pro = plan !== undefined && plan.tier !== 'free';
 
   function ask(next?: Question) {
     setQuestion(next);
@@ -549,10 +547,10 @@ export function AccountSettings({ notify, onAsking }: Props) {
           <p className={`min-w-0 flex-1 text-t2 ${look.phone ? 'text-[15px]' : 'text-[14px]'}`}>Signed in as <strong className="font-semibold text-t1 [overflow-wrap:anywhere]">{email}</strong></p>
           <button type="button" onClick={() => ask({ about: 'signOut' })} className={look.inLine}>Sign out…</button>
         </div>
-        {own && (
+        {plan && (
           <div className="flex flex-col gap-0.5">
-            <p className={look.name}>{planTitle(own)}</p>
-            <p className={look.small}>{pro ? `${planLine(own, new Date())}${own.boughtIn ? ` · bought in ${theStore(own.boughtIn)}` : ''}` : 'This account has no plan. Plans are bought in Trovolve on a phone or tablet.'}</p>
+            <p className={look.name}>{planTitle(plan)}</p>
+            <p className={look.small}>{pro ? `${planLine(plan, new Date())}${plan.boughtIn ? ` · bought in ${theStore(plan.boughtIn)}` : ''}` : 'This account has no plan. Plans are bought in Trovolve on a phone or tablet.'}</p>
           </div>
         )}
         <Devices known={known} onRemove={device => ask({ about: 'remove', device })} onSignedOut={() => void refreshAccount()} notify={notify} />
@@ -583,7 +581,7 @@ export function AccountSettings({ notify, onAsking }: Props) {
       {question?.about === 'signOut' && (
         <Ask title={`Sign out on this ${look.device}?`} confirmLabel="Sign out" busy={busy} onCancel={() => ask()} onConfirm={() => void carryOut(signOut)}
           lines={[
-            ...(pro ? [`${planTitle(own)} stops on this ${look.device} until you sign in again.`] : []),
+            ...(pro ? [`${planTitle(plan)} stops on this ${look.device} until you sign in again.`] : []),
             `Your photos, backups and settings stay as they are${pro && look.phone ? ', and so does what is in Hidden' : ''}. Sign in again whenever you like, as you did before.`,
           ]} />
       )}

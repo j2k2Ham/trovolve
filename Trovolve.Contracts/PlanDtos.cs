@@ -17,11 +17,9 @@ public sealed class PlanDto
     [JsonPropertyName("renews")] public bool Renews { get; init; } = true;
     /// <summary>The plan was cancelled since this device saw it renew, and the person has not been told: the page tells them, then says so (POST plan/cancelled/told).</summary>
     [JsonPropertyName("tellCancelled")] public bool TellCancelled { get; init; }
-    /// <summary>The phone that told this computer of the plan; null on the device that bought it, and on the free plan.</summary>
-    [JsonPropertyName("sharedBy")] public string? SharedBy { get; init; }
     /// <summary>The store plans are bought in: "App Store" or "Google Play"; null on a computer, which has none.</summary>
     [JsonPropertyName("store")] public string? Store { get; init; }
-    /// <summary>The store this plan was bought in: "App Store" or "Google Play"; null on the free plan, and when it was given or shared by a phone.</summary>
+    /// <summary>The store this plan was bought in: "App Store" or "Google Play"; null on the free plan, and when it was given.</summary>
     [JsonPropertyName("boughtIn")] public string? BoughtIn { get; init; }
     /// <summary>Why a plan bought in this phone's store is not on: "signIn" (not signed in) "otherAccount" (it belongs to another Trovolve account) or "account" (the account could not be asked yet); null otherwise.</summary>
     [JsonPropertyName("waits")] public string? Waits { get; init; }

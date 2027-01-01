@@ -87,10 +87,10 @@ export function SubscriptionScreen({ plan, remind, onRemind, notify, reason, onB
       <button type="button" onClick={onPrivacy} className="py-1">Privacy policy</button>
     </div>
   );
-  // Tied to the Trovolve account (#190), or in a build with none to the store's (Jamie, 2026-11-20); a computer paired with a phone on Pro has it too.
+  // Tied to the Trovolve account (#190), or in a build with none to the store's (Jamie, 2026-11-20); pairing signs a computer in to the account (#236).
   const covers = (
     <p className="px-4 text-center text-[13px] leading-[1.45] text-t2">
-      One purchase covers Trovolve on every {account?.available ? 'phone, tablet and computer signed in to your Trovolve account' : `${ios ? 'iPhone and iPad' : 'phone and tablet'} signed in to the same ${words.account}`}, and on the computers you pair with them. {downloadLine(download)}
+      One purchase covers Trovolve on every {account?.available ? 'phone, tablet and computer signed in to your Trovolve account. Pairing a computer signs it in.' : `${ios ? 'iPhone and iPad' : 'phone and tablet'} signed in to the same ${words.account}.`} {downloadLine(download)}
     </p>
   );
   // Undefined for a plan no store sold, which there is nowhere to change.

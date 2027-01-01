@@ -628,7 +628,7 @@ describe('backing up from a phone to a computer', () => {
     const api = await load();
     await expect(api.forgetPhone('p 1')).resolves.toEqual([]);
     expect(lastRequest()).toEqual({ url: `${API}/backup/phones/p%201/forget`, init: { method: 'POST', headers: json } });
-    expect(swr.mutate.mock.calls).toEqual([[`${API}/backup/phones`, [], { revalidate: false }], [`${API}/plan`]]);
+    expect(swr.mutate.mock.calls).toEqual([[`${API}/backup/phones`, [], { revalidate: false }], [`${API}/account`], [`${API}/plan`]]);
   });
 
   it('on a phone, forgets the computer, asking again how backing up and the locations stand', async () => {
@@ -987,7 +987,7 @@ describe('fixing dates and places, and naming copies by date', () => {
 
 describe('the plan', () => {
   const json = { 'Content-Type': 'application/json', 'x-trovolve-client': 'web' };
-  const plan = { tier: 'pro', kind: 'monthly', started: null, until: null, sharedBy: null, store: 'App Store', removalsPerDay: 50, removedToday: 0, leftToday: null, offers: [] };
+  const plan = { tier: 'pro', kind: 'monthly', started: null, until: null, store: 'App Store', removalsPerDay: 50, removedToday: 0, leftToday: null, offers: [] };
 
   it('is asked for at its own address', async () => {
     const api = await load();
@@ -1094,6 +1094,8 @@ describe('pairing and what a scan found', () => {
     expect(lastRequest()).toEqual({ url: `${API}/pairing/code`, init: { method: 'POST', body: JSON.stringify({ code: '482 913' }), headers: json } });
     await api.confirmPairing(true);
     expect(lastRequest().init?.body).toBe(JSON.stringify({ same: true }));
+    await api.choosePairingAccount('switch');
+    expect(lastRequest()).toEqual({ url: `${API}/pairing/account`, init: { method: 'POST', body: JSON.stringify({ choice: 'switch' }), headers: json } });
 
     answering(undefined, 204);
     await api.closePairing();

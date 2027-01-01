@@ -161,6 +161,8 @@ public sealed class BackupPhoneDto
     [JsonPropertyName("path")] public string Path { get; init; } = string.Empty;
     /// <summary>Its backups are paused on this computer.</summary>
     [JsonPropertyName("paused")] public bool Paused { get; init; }
+    /// <summary>It signed this computer in to its Trovolve account, so that forgetting it signs the computer out.</summary>
+    [JsonPropertyName("signedIn")] public bool SignedIn { get; init; }
     /// <summary>When it was paired (ISO 8601).</summary>
     [JsonPropertyName("paired")] public string Paired { get; init; } = string.Empty;
     /// <summary>When it last finished a backup (ISO 8601).</summary>

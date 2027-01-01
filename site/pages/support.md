@@ -38,11 +38,13 @@ To your own computer. Cloud storage (Google Drive, OneDrive and Dropbox) and you
 
 ### Do I need an account?
 
-Not for the free version. A free trial and every paid plan need one, so that your plan can follow you to your other devices. A computer paired with a phone or tablet that has Pro does not need to sign in itself.
+Not for the free version. A free trial and every paid plan need one, so that your plan can follow you to your other devices. A computer needs to be signed in too, but pairing it with a phone or tablet that is signed in does that for you.
 
 ### How do I sign in?
 
 With a code we email you, with your email address and a password, or with Apple or Google. You choose, in Settings, under Account (**Trovolve account** on a phone or tablet).
+
+A computer is signed in by pairing it with a phone or tablet that is signed in, and you type nothing. Without a phone, sign in on the computer itself, in Settings, under Account.
 
 ### My Google or Apple Account has another email address. Can it open the same account?
 
@@ -63,6 +65,21 @@ Your account can be signed in on {{devicesPerAccount}} phones and tablets at onc
 ### What happens if I sign out?
 
 Pro stops on that device until you sign in again, even if you bought it there. Your photos and backups stay where they are.
+
+A computer you signed out is not signed in again by a backup. Sign in on it, or pair your phone with it again.
+
+### Can two people use {{name}} on one computer?
+
+Yes. Each pairs their own phone, and each phone backs up to a folder of its own. The computer itself is on one account at a time: when the second phone is on another account, {{name}} asks on the computer whether to switch to that account or keep the one it has. Either way both phones can back up.
+
+Anyone using that computer can see both people's backups. To keep your photos private from each other, each use a Windows or Mac user account of your own.
+
+### Why did Pro stop on my computer?
+
+- **The phone that signed the computer in was forgotten**, or the computer was signed out or removed from your account: pair your phone with it again, or sign in on the computer in Settings, under Account.
+- **The password was changed**, which signs every device out: sign in again.
+- **The computer was switched to an account without Pro** when another phone was paired: pair your own phone again and choose its account, or sign out on the computer and sign in to yours.
+- **The plan ended**: Subscription, in Settings on your phone or tablet, says when, and has the plans.
 
 ### What happens if I cancel my subscription?
 

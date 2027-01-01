@@ -57,7 +57,7 @@ public sealed class ComputerBackup
     private readonly IMediaDetailsReader _reader;
     private readonly IPlaceNameResolver _places;
     private readonly TermsAcceptance _terms;
-    private readonly IPairingStore _pairs;
+    private readonly AccountHandover _accounts;
     private readonly object _lock = new();
     private readonly Dictionary<string, Arrival> _arriving = [];
     private readonly SemaphoreSlim _changing = new(1, 1);
@@ -66,18 +66,18 @@ public sealed class ComputerBackup
     /// <param name="store">The phones, the files held for each, and what happened.</param>
     /// <param name="files">Where the backups are kept.</param>
     /// <param name="changes">Gives each arriving file a name nothing has yet.</param>
-    /// <param name="plan">Keeps the plan a phone says it has, which covers this computer too.</param>
+    /// <param name="plan">Renaming copies by date here is part of Pro.</param>
     /// <param name="root">The folder each phone's folder is made in: Pictures/Trovolve.</param>
     /// <param name="home">The person's own folder, from which folders are named to them ("Pictures/Trovolve").</param>
     /// <param name="clock">When things happen, and how long a phone may stay silent.</param>
     /// <param name="reader">When and where each copy was taken, as its file says, for naming it by date.</param>
     /// <param name="places">The towns and landmarks places are at, for naming a copy by where it was taken.</param>
     /// <param name="terms">Whether the person accepted the note asking for a backup: a phone and this computer tell each other.</param>
-    /// <param name="pairs">The phones this computer is paired with, whose pairing forgetting a phone forgets.</param>
+    /// <param name="accounts">Forgets a phone's pairing, and has a phone sign this computer in to its account.</param>
     public ComputerBackup(IBackupStore store, IPhotoFileSystem files, FileChanges changes, Subscription plan, string root, string home, TimeProvider clock,
-        IMediaDetailsReader reader, IPlaceNameResolver places, TermsAcceptance terms, IPairingStore pairs)
+        IMediaDetailsReader reader, IPlaceNameResolver places, TermsAcceptance terms, AccountHandover accounts)
     {
-        _pairs = pairs;
+        _accounts = accounts;
         _terms = terms;
         _reader = reader;
         _places = places;
@@ -108,19 +108,23 @@ public sealed class ComputerBackup
 
     /// <summary>
     /// Forgets a phone, as the person asked here or on the phone: its pairing goes, so it must be paired again to back up,
-    /// and a plan it shared is taken back. Its folder and the copies in it stay, and count again once it is paired again.
+    /// and this computer is signed out if that phone signed it in. Its folder and the copies in it stay, and count again once it is paired again.
     /// </summary>
     /// <returns>The phone forgotten.</returns>
     /// <exception cref="ArgumentException">No such phone.</exception>
+    /// <exception cref="IOException">This computer would not forget its sign-in: nothing was forgotten.</exception>
     public async Task<BackupPhone> ForgetAsync(string phoneId, CancellationToken ct)
     {
         var phone = (await PhonesAsync(ct)).FirstOrDefault(p => p.Id == phoneId) ?? throw new ArgumentException("That phone is not paired with this computer.");
-        await _pairs.ForgetAsync(phoneId, ct);
-        await _plan.ForgetPhoneAsync(phone.Name, ct);
-        var forgotten = await ChangePhoneAsync(phoneId, p => p with { Forgotten = true }, ct);
-        await NoteAsync(phoneId, "Forgotten. Its backups stay here", ct);
+        await _accounts.ForgetAsync(phoneId, ct);
+        // The pairing is gone by now: the phone is no longer listed either, whoever stops waiting.
+        var forgotten = await ChangePhoneAsync(phoneId, p => p with { Forgotten = true }, CancellationToken.None);
+        await NoteAsync(phoneId, "Forgotten. Its backups stay here", CancellationToken.None);
         return forgotten;
     }
+
+    /// <summary>This phone signed this computer in to its account, so forgetting the phone signs it out.</summary>
+    public bool SignedInBy(string phoneId) => _accounts.SignedInBy(phoneId);
 
     /// <summary>What happened to a phone's backups, the latest first.</summary>
     public Task<IReadOnlyList<BackupEvent>> EventsAsync(string phoneId, CancellationToken ct) => _store.EventsAsync(phoneId, 20, ct);
@@ -137,11 +141,21 @@ public sealed class ComputerBackup
     {
         var known = await PhoneAsync(phone.Id, ct);
         var kept = known is null
-            ? new BackupPhone(phone.Id, phone.Name, null, Path.Combine(_root, PhoneReceiving.Plain(phone.Name)), false, _clock.GetUtcNow(), null, null)
+            ? new BackupPhone(phone.Id, phone.Name, null, await FolderAsync(phone, ct), false, _clock.GetUtcNow(), null, null)
             : known with { Name = phone.Name, Forgotten = false };
         await _store.SavePhoneAsync(kept, ct);
         await NoteAsync(phone.Id, "Paired with this computer", ct);
         return Named(kept.Folder);
+    }
+
+    // A folder no other phone has, forgotten ones too: iOS says only "iPhone" of every iPhone, so two would share one.
+    private async Task<string> FolderAsync(Device phone, CancellationToken ct)
+    {
+        var others = (await _store.PhonesAsync(ct)).Select(p => p.Folder).ToHashSet(PhotoPath.Comparer);
+        var name = PhoneReceiving.Plain(phone.Name);
+        var folder = Path.Combine(_root, name);
+        for (var number = 2; others.Contains(folder); number++) folder = Path.Combine(_root, $"{name} {number}");
+        return folder;
     }
 
     /// <summary>Sends a phone's backups to another folder from now on; what is there already stays where it is.</summary>
@@ -193,7 +207,13 @@ public sealed class ComputerBackup
     {
         var phone = await PhoneAsync(phoneId, ct) ?? throw new ArgumentException("That phone is not paired with this computer.");
         if (naming != FileNaming.AsOnPhone && !(await _plan.CurrentAsync(ct)).Pro)
-            throw new InvalidOperationException("Renaming copies by date is part of Pro. Pro bought on the phone covers this computer too.");
+            throw new InvalidOperationException("Renaming copies by date is part of Pro.");
+        return await NameAsync(phone, naming, ct);
+    }
+
+    // Asked by a phone, it is the phone that has looked at its own plan: this computer may be on another account.
+    private async Task<int> NameAsync(BackupPhone phone, FileNaming naming, CancellationToken ct)
+    {
         var plan = naming == FileNaming.AsOnPhone ? [] : await RenamePlanAsync(phone, naming, ct);
         if (plan.Count > 0)
         {
@@ -204,8 +224,8 @@ public sealed class ComputerBackup
             // The files have moved: where they are now is kept whatever happens.
             await _store.HoldAllAsync([.. plan.Select(p => p.File with { Path = p.To })], CancellationToken.None);
         }
-        await ChangePhoneAsync(phoneId, p => p with { Names = naming }, CancellationToken.None);
-        await NoteAsync(phoneId, naming == FileNaming.AsOnPhone ? "New backups keep the phone's names" : $"Renamed {Items(plan.Count)} by date", CancellationToken.None);
+        await ChangePhoneAsync(phone.Id, p => p with { Names = naming }, CancellationToken.None);
+        await NoteAsync(phone.Id, naming == FileNaming.AsOnPhone ? "New backups keep the phone's names" : $"Renamed {Items(plan.Count)} by date", CancellationToken.None);
         return plan.Count;
     }
 
@@ -266,13 +286,20 @@ public sealed class ComputerBackup
     /// </summary>
     public async Task ServeAsync(SecureChannel channel, Device phone, CancellationToken ct)
     {
-        var asked = await channel.ReceiveAsync(ct, "backup", "bye", "forget");
+        var asked = await channel.ReceiveAsync(ct, "backup", "bye", "forget", "account");
         if (Wire.Text(asked, "t") == "forget")
         {
             // The phone forgot this computer: it is forgotten here too, as one it no longer knows.
             if ((await PhonesAsync(ct)).Any(p => p.Id == phone.Id)) await ForgetAsync(phone.Id, ct);
-            else await _pairs.ForgetAsync(phone.Id, ct);
+            else await _accounts.ForgetAsync(phone.Id, ct);
             await channel.SendAsync(new JsonObject { ["t"] = "forgotten" }, ct);
+            return;
+        }
+        if (Wire.Text(asked, "t") == "account")
+        {
+            // Signed in on the phone just now: this computer signs in too, if it may.
+            await _accounts.MeetAsync(channel, phone, asked, ct);
+            await channel.SendAsync(new JsonObject { ["t"] = "met" }, ct);
             return;
         }
         // Until Family, every phone paired with this computer is its owner's: accepted there, it is accepted here.
@@ -280,15 +307,15 @@ public sealed class ComputerBackup
         if (Wire.Text(asked, "t") == "bye") return;
         var known = await PhoneAsync(phone.Id, ct);
         // A phone paired before backups came keeps the folder it would have had.
-        var record = (known ?? new BackupPhone(phone.Id, phone.Name, null, Path.Combine(_root, PhoneReceiving.Plain(phone.Name)), false, _clock.GetUtcNow(), null, null))
+        var record = (known ?? new BackupPhone(phone.Id, phone.Name, null, await FolderAsync(phone, ct), false, _clock.GetUtcNow(), null, null))
             with { Name = phone.Name, Kind = asked["kind"] is JsonValue k && k.TryGetValue(out string? kind) ? kind : known?.Kind };
         await _store.SavePhoneAsync(record, ct);
+        await _accounts.MeetAsync(channel, phone, asked["account"] as JsonObject, ct);
         if (record.Paused)
         {
             await channel.SendAsync(new JsonObject { ["t"] = "paused", ["why"] = $"Backups from {phone.Name} are paused on this computer. Resume them there, in Phones." }, ct);
             return;
         }
-        if (PlanMessage.Read(asked["plan"]) is { } plan) await _plan.ShareFromAsync(phone.Name, plan, ct);
 
         var held = await CheckAsync(channel, record, ct);
         if (!_files.FolderExists(record.Folder)) _files.MakeFolder(record.Folder);
@@ -362,10 +389,10 @@ public sealed class ComputerBackup
                     var naming = Enum.TryParse<FileNaming>(Wire.Text(bye, "style"), out var style) ? style : throw new TransferException("The phone sent something Trovolve does not understand.");
                     try
                     {
-                        var renamed = await RenameAsync(phone.Id, naming, ct);
+                        var renamed = await NameAsync(record, naming, ct);
                         await channel.SendAsync(new JsonObject { ["t"] = "named", ["renamed"] = renamed }, ct);
                     }
-                    catch (Exception ex) when (ex is InvalidOperationException or IOException)
+                    catch (IOException ex)
                     {
                         await channel.SendAsync(new JsonObject { ["t"] = "named", ["problem"] = ex.Message }, ct);
                     }

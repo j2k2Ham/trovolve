@@ -210,6 +210,24 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
     }
 
     /// <inheritdoc />
+    public async Task<string?> ComputerPassAsync(string key, CancellationToken ct)
+    {
+        using var answer = await ServerAsync(HttpMethod.Post, "computers/pass", key, null, ct);
+        if (answer.StatusCode == HttpStatusCode.Unauthorized) return null;
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+        return (await ReadAsync(answer, HttpAccountJson.Default.OtherSignIn, ct)).Pass;
+    }
+
+    /// <inheritdoc />
+    public async Task<ComputerAdded?> AddComputerAsync(string pass, string id, string name, DateOnly? accepted, CancellationToken ct)
+    {
+        using var answer = await ServerAsync(HttpMethod.Post, "computers", pass, Body(new NewDevice(id, "computer", name, accepted), HttpAccountJson.Default.NewDevice), ct);
+        if (answer.StatusCode == HttpStatusCode.Unauthorized) return null;
+        if (!answer.IsSuccessStatusCode) throw await RefusedAsync(answer, ct);
+        return await ReadAsync(answer, HttpAccountJson.Default.ComputerAdded, ct);
+    }
+
+    /// <inheritdoc />
     public async Task SignOutAsync(string key, CancellationToken ct)
     {
         using var answer = await ServerAsync(HttpMethod.Delete, "device", key, null, ct);
@@ -336,6 +354,7 @@ public sealed class HttpAccountServer(HttpClient http, AccountOptions options) :
 [JsonSerializable(typeof(HttpAccountServer.AccountDeleted))]
 [JsonSerializable(typeof(HttpAccountServer.NewDevice))]
 [JsonSerializable(typeof(HttpAccountServer.KeyGiven))]
+[JsonSerializable(typeof(ComputerAdded))]
 [JsonSerializable(typeof(HttpAccountServer.DeviceList))]
 [JsonSerializable(typeof(HttpAccountServer.Refusal))]
 internal sealed partial class HttpAccountJson : JsonSerializerContext;

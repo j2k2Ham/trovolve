@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { closePairing, confirmPairing, nameComputer, openPairing, usePairing } from '../lib/apiClient';
+import { choosePairingAccount, closePairing, confirmPairing, nameComputer, openPairing, refreshAccount, usePairing } from '../lib/apiClient';
 import { qrModules, qrPath } from '../lib/qr';
 import { Scrim } from './Scrim';
+import type { AccountQuestionDto, PairingAccount } from '../types';
 import type { ToastKind } from './Toaster';
 
 interface Props {
@@ -63,9 +64,30 @@ function ComputerName({ name, notify }: { readonly name: string | null | undefin
   );
 }
 
+/** Which account this computer is to use, when the phone's is another (#236); nothing has been paired yet. */
+function WhichAccount({ phone, question, onChoose }: { readonly phone: string | null; readonly question: AccountQuestionDto; onChoose(choice: PairingAccount): void }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <h3 className="text-[16px] font-semibold text-t1">Which account should this computer use?</h3>
+      <dl className="flex flex-col gap-2 rounded-xl bg-s2 px-4 py-3 text-[14.5px]">
+        <div><dt className="text-t2">This computer is signed in as</dt><dd className="break-words font-semibold text-t1">{question.computer}</dd></div>
+        <div><dt className="text-t2">{phone} is signed in as</dt><dd className="break-words font-semibold text-t1">{question.phone}</dd></div>
+      </dl>
+      <p className="text-[14.5px] text-t2">Switching signs this computer out of its account and in to the phone&apos;s. Keeping its account pairs the phone for backups only.</p>
+      {question.losesPro && <p className="rounded-xl bg-amber-bg px-4 py-3 text-[14.5px] text-t1">{question.phone} has no Pro plan, so Pro stops on this computer if you switch.</p>}
+      <div className="flex flex-col gap-2.5">
+        <button type="button" onClick={() => onChoose('switch')} className="pill-brand h-11 px-5 text-[15px]">{"Switch to the phone's account"}</button>
+        <button type="button" onClick={() => onChoose('keep')} className="pill-outline h-11 px-5 text-[15px]">{"Pair, and keep this computer's account"}</button>
+        <button type="button" onClick={() => onChoose('no')} className="pill-quiet h-11 px-5 text-[15px]">No, do not pair</button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Pair a phone, on the computer: the QR code for the phone to scan, and the code to type instead, both changing every
- * five minutes while the computer waits; then the number to compare once a phone typed the code, and what came of it.
+ * five minutes while the computer waits; then the number to compare once a phone typed the code, which account
+ * to use when the phone is on another than this computer, and what came of it.
  * Closing it stops the waiting.
  */
 export function PairWindow({ notify, onClose }: Props) {
@@ -80,6 +102,10 @@ export function PairWindow({ notify, onClose }: Props) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [notify]);
+
+  // Signed in by the phone just now: the account and the plan here are others than a moment ago.
+  const signedInAs = state?.signedInAs;
+  useEffect(() => { if (signedInAs) void refreshAccount(); }, [signedInAs]);
 
   const answer = (same: boolean) => confirmPairing(same).catch(e => notify(said(e), 'error'));
   const code = state?.code ? `${state.code.slice(0, 3)} ${state.code.slice(3)}` : '';
@@ -96,11 +122,14 @@ export function PairWindow({ notify, onClose }: Props) {
         </div>
       </div>
     );
+  } else if (state?.stage === 'choosing' && state.question) {
+    body = <WhichAccount phone={state.other} question={state.question} onChoose={choice => void choosePairingAccount(choice).catch(e => notify(said(e), 'error'))} />;
   } else if (state?.stage === 'paired' || state?.stage === 'failed') {
     const paired = state.stage === 'paired';
     body = (
       <div className="flex flex-col gap-4">
-        <p role={paired ? 'status' : 'alert'} className="text-[15px] text-t1">{paired ? `${state.other} is paired with this computer.` : state.problem}</p>
+        <p role={paired ? 'status' : 'alert'} className="text-[15px] text-t1">{!paired ? state.problem
+          : `${state.other} is paired with this computer.${signedInAs ? ` It signed this computer in to your Trovolve account, ${signedInAs}.` : ''}`}</p>
         <div className="flex justify-end gap-2.5">
           {!paired && <button type="button" onClick={() => void openPairing().catch(e => notify(said(e), 'error'))} className="pill-outline h-11 px-5 text-[15px]">Try again</button>}
           <button type="button" onClick={() => close.current()} className="pill-brand h-11 px-5 text-[15px]">Done</button>

@@ -44,6 +44,21 @@ internal sealed class MemoryPairs(string self) : IPairingStore
         _paired.Remove(id);
         return Task.CompletedTask;
     }
+
+    /// <inheritdoc />
+    public Task KeepAccountAsync(string id, string? account, bool maySignIn, CancellationToken ct) => Change(p => p.Id == id, p => p with { Account = account, MaySignIn = maySignIn });
+
+    /// <inheritdoc />
+    public Task SignedInAsync(string? account, CancellationToken ct) => Change(_ => true, p => p with { Account = p.Account == account ? account : null, MaySignIn = false });
+
+    /// <inheritdoc />
+    public Task LetSharersSignInAsync(CancellationToken ct) => Change(p => p.Account is not null, p => p with { MaySignIn = true });
+
+    private Task Change(Func<PairedDevice, bool> which, Func<PairedDevice, PairedDevice> change)
+    {
+        foreach (var pair in _paired.Values.Where(which).ToList()) _paired[pair.Id] = change(pair);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Two ends of one connection over this computer's own network.</summary>

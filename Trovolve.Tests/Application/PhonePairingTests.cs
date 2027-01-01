@@ -26,7 +26,7 @@ public sealed class PhonePairingTests : IDisposable
 
     public PhonePairingTests()
     {
-        _phone = new PhonePairing(_scanner, _finder, new TcpComputerConnector(), _phonePairs, _ledger, "Jamie's iPhone", TimeProvider.System, _phoneTerms);
+        _phone = new PhonePairing(_scanner, _finder, new TcpComputerConnector(), _phonePairs, _ledger, "Jamie's iPhone", TimeProvider.System, _phoneTerms, TestBackups.Accounts(_phonePairs));
     }
 
     public void Dispose() => _computers.ForEach(c => c.StopListening());
@@ -37,7 +37,7 @@ public sealed class PhonePairingTests : IDisposable
     private ComputerPairing Computer(string name = "Studio iMac", MemoryPairs? pairs = null, TermsAcceptance? terms = null)
     {
         var computer = new ComputerPairing(new TcpTransferListener(0), _advertiser, pairs ?? _computerPairs, name, () => ["not-an-address", "::1", "127.0.0.1"],
-            TestBackups.Computer(Path.Combine(_home, "Pictures", "Trovolve"), home: _home, terms: terms), _clock, NullLogger<ComputerPairing>.Instance);
+            TestBackups.Computer(Path.Combine(_home, "Pictures", "Trovolve"), home: _home, terms: terms), _clock, NullLogger<ComputerPairing>.Instance, TestBackups.Accounts(pairs ?? _computerPairs));
         _computers.Add(computer);
         return computer;
     }
@@ -173,7 +173,10 @@ public sealed class PhonePairingTests : IDisposable
     [Test]
     public async Task A_Computer_That_Cannot_Be_Reached_Is_Said_So(CancellationToken ct)
     {
-        _scanner.Sees = new PairingLink("computer-1", "Studio iMac", ["127.0.0.1"], FreePort(), new byte[32]).Write();
+        // Held and not listened on, so that no other test is given the port meanwhile.
+        using var held = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        held.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        _scanner.Sees = new PairingLink("computer-1", "Studio iMac", ["127.0.0.1"], ((IPEndPoint)held.LocalEndPoint!).Port, new byte[32]).Write();
 
         await _phone.ScanAsync(ct);
         await _phone.Running;

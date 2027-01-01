@@ -52,6 +52,32 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('region', { name: 'Find' }).getByRole('button', { name: /^Duplicates/ })).toContainText('1 item');
   });
 
+  test('paired with a computer on another account, it waits for the answer there, then says the computer was signed in @phone', async ({ page }) => {
+    const phone = new Phone('everything');
+    phone.firstRun = true;
+    await phone.attach(page);
+    // The computer, and the camera that reads its code, which only a phone has.
+    let pairing = { stage: 'idle', link: null, code: null, expires: null, check: null, other: null as string | null, folder: null as string | null, problem: null, signedInAs: null as string | null };
+    await page.route(url => url.pathname.endsWith('/api/pairing/state'), route => route.fulfill({ json: pairing }));
+    await page.route(url => url.pathname.endsWith('/api/pairing/scan'), route => {
+      pairing = { ...pairing, stage: 'choosing', other: 'Studio iMac' };
+      return route.fulfill({ json: pairing });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Get started' }).click();
+    await page.getByRole('region', { name: 'Photo access' }).getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('region', { name: 'Connect your computer' }).getByRole('button', { name: 'Scan the code' }).click();
+    const waiting = page.getByRole('region', { name: 'Answer on the computer' });
+    await expect(waiting).toContainText('Studio iMac is signed in to another Trovolve account.');
+    await expect(waiting.getByRole('button', { name: 'Stop pairing' })).toBeVisible();
+    await accessible(page, 'Waiting for the answer on the computer');
+
+    pairing = { ...pairing, stage: 'paired', folder: 'Pictures/Trovolve/iPhone', signedInAs: 'jo@example.com' };
+    const paired = page.getByRole('region', { name: 'Paired' });
+    await expect(paired).toContainText('Studio iMac is now signed in to your Trovolve account, jo@example.com.');
+    await accessible(page, 'Paired, the computer signed in');
+  });
+
   test('refused its photos, it says so and where access is turned on, and goes on to pairing once it is on and the app opens again @phone', async ({ page, photos }) => {
     photos.picture('IMG_0001.JPG', { seed: 1 });
     const phone = new Phone('nothing');
@@ -184,7 +210,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Compressing is part of Pro: this phone has it.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.goto('/');
     await phoneTab(page, 'Clean up');
@@ -354,7 +380,7 @@ test.describe('on a phone', () => {
     phone.towns = [{ ...home, days: 120 }, { ...home, town: 'Butte', days: 12 }];
     await phone.attach(page);
     // Trip folders are part of Pro: this phone has it.
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
     await page.goto('/');
     await phoneTab(page, 'Library');
     const library = page.getByRole('region', { name: 'Library' });
@@ -431,7 +457,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Pro, as fixing is.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     await page.goto('/');
     await phoneTab(page, 'Library');
@@ -470,7 +496,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Pro, as turning the vault on is.
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({
-      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
+      json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES },
     }));
     // Library's ids, which the stand-in vault names what it hides by.
     page.on('response', async answer => {
@@ -520,7 +546,7 @@ test.describe('on a phone', () => {
     // Pro cancelled, three days from its end: said at launch, and in Hidden with Keep Pro.
     await page.unroute(url => url.pathname.endsWith('/api/plan'));
     let told = false;
-    const cancelled = () => ({ tier: 'pro', kind: 'monthly', started: null, until: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), renews: false, tellCancelled: !told, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES });
+    const cancelled = () => ({ tier: 'pro', kind: 'monthly', started: null, until: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), renews: false, tellCancelled: !told, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, trialReminderDays: 2, monthlyReminderDays: 5, yearlyReminderDays: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES });
     await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: cancelled() }));
     await page.route(url => url.pathname.endsWith('/api/plan/cancelled/told'), route => { told = true; return route.fulfill({ json: cancelled() }); });
     await page.reload();
@@ -1073,7 +1099,7 @@ test.describe('on a phone', () => {
     await phone.attach(page);
     // Organizing by place and date is part of Pro: this phone has it. The program standing in for the phone is a
     // computer's, on the free plan, so the suggestion goes to it as a move of the person's own.
-    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, sharedBy: null, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
+    await page.route(url => url.pathname.endsWith('/api/plan'), route => route.fulfill({ json: { tier: 'pro', kind: 'yearly', started: null, until: '2099-01-01T00:00:00Z', renews: true, store: 'App Store', boughtIn: 'App Store', waits: null, removalsPerDay: 10, backupsPerDay: 10, removedToday: 0, leftToday: null, offers: [], listPrices: LIST_PRICES } }));
     await page.route(url => url.pathname.endsWith('/api/organize/apply'), route => route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), suggested: false }) }));
     await page.goto('/');
     await phoneTab(page, 'Organize');

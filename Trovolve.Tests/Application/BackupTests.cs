@@ -60,8 +60,8 @@ public sealed class BackupTests : IDisposable
             .AddSingleton<TimeProvider>(new TestClock())
             .BuildServiceProvider();
         _router = _phone.GetRequiredService<TrovolveRoutes>().Router;
-        _backups = TestBackups.Computer(Path.Combine(In("Home"), "Pictures", "Trovolve"), _kept, home: In("Home"), terms: _computerTerms, pairs: _computerPairs);
-        _door = new ComputerPairing(new TcpTransferListener(0), _telling, _computerPairs, "Studio iMac", () => ["127.0.0.1"], _backups, TimeProvider.System, NullLogger<ComputerPairing>.Instance);
+        _backups = TestBackups.Computer(Path.Combine(In("Home"), "Pictures", "Trovolve"), _kept, home: In("Home"), terms: _computerTerms, accounts: TestBackups.Accounts(_computerPairs));
+        _door = new ComputerPairing(new TcpTransferListener(0), _telling, _computerPairs, "Studio iMac", () => ["127.0.0.1"], _backups, TimeProvider.System, NullLogger<ComputerPairing>.Instance, TestBackups.Accounts(_computerPairs));
         _computer = new BackupApi(new TestApi(s => s.AddSingleton(_backups)));
     }
 
@@ -343,7 +343,7 @@ public sealed class BackupTests : IDisposable
 
         var stranger = new MemoryPairs("computer-1");
         var told = new FakeAdvertiser();
-        var door = new ComputerPairing(new TcpTransferListener(0), told, stranger, "Studio iMac", () => ["127.0.0.1"], _backups, TimeProvider.System, NullLogger<ComputerPairing>.Instance);
+        var door = new ComputerPairing(new TcpTransferListener(0), told, stranger, "Studio iMac", () => ["127.0.0.1"], _backups, TimeProvider.System, NullLogger<ComputerPairing>.Instance, TestBackups.Accounts(stranger));
         await door.ListenAsync(ct);
         _computers.Computers.Clear();
         var port = told.Telling!.Value.Port;
@@ -717,7 +717,7 @@ public sealed class BackupTests : IDisposable
     {
         var services = new TestApi().Services;
         var computer = new PhoneBackup(new MemoryBackupLedger(), new FakeComputerFinder(), new MemoryPairs("pc"), services.GetRequiredService<Trovolve.Application.Organizing.OrganizeLibrary>(),
-            TestFiles.Disk, TestPlans.Subscription(), TestPlans.Removals(), TestPlans.Backups(), new FakeDevice(), new FakeFavorites(), "PC", In("Pictures"), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(), TestPlans.Terms(), NullLogger<PhoneBackup>.Instance);
+            TestFiles.Disk, TestPlans.Subscription(), TestPlans.Removals(), TestPlans.Backups(), new FakeDevice(), new FakeFavorites(), "PC", In("Pictures"), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(), TestPlans.Terms(), NullLogger<PhoneBackup>.Instance, TestBackups.Accounts());
         var refused = await new BackupApi(new TestApi(s => s.AddSingleton(computer))).RemoveAsync(Http.Post("backup/remove").FromClient(), ct);
         await Assert.That((refused.StatusCode, refused.Text())).IsEqualTo((HttpStatusCode.Conflict, "Only a phone deletes what is on its computer."));
         var neither = await new BackupApi(new TestApi()).RemoveAsync(Http.Post("backup/remove").FromClient(), ct);
@@ -877,7 +877,7 @@ public sealed class BackupTests : IDisposable
         await Assert.That((await _computer.RenamingAsync(Http.Get("backup/phones/x/names?style=sideways").FromClient(), phoneId, ct)).StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
         await Assert.That((await _computer.RenamingAsync(Http.Get("backup/phones/x/names?style=date").FromClient(), "nobody", ct)).StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         var free = await _computer.RenameAsync(Http.Post("backup/phones/x/names", JsonSerializer.Serialize(new { kind = "date" })).FromClient(), phoneId, ct);
-        await Assert.That((free.StatusCode, free.Text().StartsWith("Renaming copies by date is part of Pro.", StringComparison.Ordinal))).IsEqualTo((HttpStatusCode.Conflict, true));
+        await Assert.That((free.StatusCode, free.Text().StartsWith("Renaming copies by date is part of Pro.", StringComparison.Ordinal))).IsEqualTo((HttpStatusCode.PaymentRequired, true));
         foreach (var body in new[] { "{\"kind\":\"sideways\"}", "not json" })
             await Assert.That((await _computer.RenameAsync(Http.Post("backup/phones/x/names", body).FromClient(), phoneId, ct)).StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
         await Assert.That((await _computer.RenameAsync(Http.Post("backup/phones/x/names", "{\"kind\":\"date\"}").FromClient(), "nobody", ct)).StatusCode).IsEqualTo(HttpStatusCode.NotFound);

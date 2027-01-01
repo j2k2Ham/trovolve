@@ -364,3 +364,88 @@ test("a password reset ends the sessions of every other sign-in from before it",
   assert.ok(await made.devices(late));
   assert.equal((await query('select 1 from neon_auth.session where "userId" = $1', [google.id])).length, 1);
 });
+
+/** The pass a phone's key is given for a computer. */
+async function computerPass(key: string): Promise<string> {
+  const outcome = await made.passForComputer(key);
+  assert.ok(outcome && outcome !== "computer");
+  return outcome.pass;
+}
+
+test("a phone's pass signs a computer in to its account, once, with a key of its own", async () => {
+  const someone = await person();
+  const phone = await keyFor(someone.pass);
+  const pass = await computerPass(phone);
+  assert.match(pass, /^[\w-]{43}$/);
+
+  const signedIn = (await made.signInComputer(pass, device("computer", "Studio iMac"), "2026-11-23"))!;
+  assert.equal(signedIn.email, someone.email);
+  assert.notEqual(signedIn.key, phone);
+  assert.equal((await made.account(signedIn.key))!.storeId, (await made.account(phone))!.storeId);
+  assert.equal(await termsDay(), "2026-11-23");
+  assert.deepEqual((await made.devices(someone.pass))!.map(({ name }) => name).sort(), ["Studio iMac", "phone"]);
+
+  assert.equal(await made.signInComputer(pass, device("computer")), null, "used");
+  assert.equal(await made.signInComputer("made up", device("computer")), null);
+});
+
+test("a computer signs in on a full account, and again in its own place", async () => {
+  const { pass } = await person();
+  const phone = await keyFor(pass);
+  for (let i = 0; i < 2; i++) await keyFor(pass);
+  const mac = device("computer");
+  const first = (await made.signInComputer(await computerPass(phone), mac))!.key;
+  const second = (await made.signInComputer(await computerPass(phone), mac))!.key;
+  assert.equal(await made.account(first), null);
+  assert.ok(await made.account(second));
+  assert.equal((await made.devices(pass))!.length, 4);
+});
+
+test("a computer's key gets no pass, and neither does one that has ended", async () => {
+  const { pass } = await person();
+  assert.equal(await made.passForComputer(await keyFor(pass, device("computer"))), "computer");
+  assert.equal(await made.passForComputer("made up"), null);
+});
+
+test("a pass is not kept itself, and only a phone's newest works", async () => {
+  const { pass } = await person();
+  const phone = await keyFor(pass);
+  const [older, newer] = [await computerPass(phone), await computerPass(phone)];
+  assert.ok(!JSON.stringify(await query("select * from computer_passes")).includes(newer));
+  assert.equal(await made.signInComputer(older, device("computer")), null);
+  assert.ok(await made.signInComputer(newer, device("computer")));
+  assert.equal((await query("select 1 from computer_passes")).length, 0);
+});
+
+test("a pass ends after five minutes, and is deleted as the account is next read", async () => {
+  const { pass } = await person();
+  const phone = await keyFor(pass);
+  const given = await computerPass(phone);
+  await made.account(phone);
+  assert.equal((await query("select 1 from computer_passes")).length, 1, "still good");
+  await query("update computer_passes set made_at = now() - interval '6 minutes'");
+  assert.equal(await made.signInComputer(given, device("computer")), null);
+  await computerPass(phone);
+  await query("update computer_passes set made_at = now() - interval '6 minutes'");
+  await made.account(phone);
+  assert.equal((await query("select 1 from computer_passes")).length, 0);
+});
+
+test("a pass ends with the phone that asked for it, and with a password reset", async () => {
+  const someone = await person();
+  const phone = device();
+  const given = await computerPass(await keyFor(someone.pass, phone));
+  await made.remove(someone.pass, phone.id);
+  assert.equal(await made.signInComputer(given, device("computer")), null);
+
+  const other = await computerPass(await keyFor(someone.pass));
+  await setPassword(someone.id, -1);
+  assert.equal(await made.signInComputer(other, device("computer")), null);
+});
+
+test("a password reset signs out a computer its phone signed in", async () => {
+  const someone = await person();
+  const { key } = (await made.signInComputer(await computerPass(await keyFor(someone.pass)), device("computer")))!;
+  await setPassword(someone.id, -1);
+  assert.equal(await made.account(key), null);
+});

@@ -123,11 +123,14 @@ internal sealed class ChangesFixture : IDisposable
     public List<AuditEntry> Audited { get; } = [];
     /// <summary>The changes under test.</summary>
     public FileChanges Changes { get; }
-    /// <summary>The free plan the changes are made under: its counts, its clock, and no store.</summary>
-    public PlanParts Plan { get; } = new();
+    /// <summary>The free plan the changes are made under: its counts, its clock, and the store Pro is bought in.</summary>
+    public PlanParts Plan { get; }
+    /// <summary>What was bought: nothing to start with.</summary>
+    public FakeAppStore Store { get; } = new();
 
     public ChangesFixture()
     {
+        Plan = new PlanParts { App = Store };
         var audit = new Mock<IAuditRepository>();
         audit.Setup(a => a.AddAsync(It.IsAny<AuditEntry>(), It.IsAny<CancellationToken>())).Callback<AuditEntry, CancellationToken>((e, _) => Audited.Add(e)).Returns(Task.CompletedTask);
         Changes = new FileChanges(Batches, Repo, audit.Object, Disk, TestPlans.Removals(Plan), NullLogger<FileChanges>.Instance);

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PairWindow } from '../../components/PairWindow';
 import type { PairingStateDto } from '../../types';
 
-const api = vi.hoisted(() => ({ usePairing: vi.fn(), openPairing: vi.fn(), closePairing: vi.fn(), confirmPairing: vi.fn(), nameComputer: vi.fn() }));
+const api = vi.hoisted(() => ({ usePairing: vi.fn(), openPairing: vi.fn(), closePairing: vi.fn(), confirmPairing: vi.fn(), nameComputer: vi.fn(), choosePairingAccount: vi.fn(), refreshAccount: vi.fn() }));
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
 
 let state: PairingStateDto | undefined;
@@ -19,6 +19,8 @@ beforeEach(() => {
   api.closePairing.mockResolvedValue(undefined);
   api.confirmPairing.mockResolvedValue(state);
   api.nameComputer.mockResolvedValue(state);
+  api.choosePairingAccount.mockResolvedValue(state);
+  api.refreshAccount.mockResolvedValue(undefined);
 });
 
 const window = () => screen.getByRole('dialog', { name: 'Pair a phone' });
@@ -65,11 +67,42 @@ describe('Pair a phone, on the computer', () => {
     const onClose = vi.fn();
     state = at({ stage: 'paired', other: "Jamie's iPhone" });
     render(<PairWindow notify={vi.fn()} onClose={onClose} />);
-    expect(screen.getByRole('status')).toHaveTextContent("Jamie's iPhone is paired with this computer.");
+    expect(screen.getByRole('status')).toHaveTextContent(/^Jamie's iPhone is paired with this computer\.$/);
+    expect(api.refreshAccount).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(api.closePairing).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('says that the phone signed the computer in, and asks for the account and the plan again', () => {
+    state = at({ stage: 'paired', other: "Jamie's iPhone", signedInAs: 'jo@example.com' });
+    render(<PairWindow notify={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('status')).toHaveTextContent("Jamie's iPhone is paired with this computer. It signed this computer in to your Trovolve account, jo@example.com.");
+    expect(api.refreshAccount).toHaveBeenCalledOnce();
+  });
+
+  it('asks which account to use when the phone is on another, naming both, and passes the answer on', async () => {
+    const notify = vi.fn();
+    state = at({ stage: 'choosing', other: "Sam's iPhone", question: { computer: 'jo@example.com', phone: 'sam@example.com', losesPro: false } });
+    render(<PairWindow notify={notify} onClose={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Which account should this computer use?' })).toBeInTheDocument();
+    expect(window()).toHaveTextContent("This computer is signed in asjo@example.com");
+    expect(window()).toHaveTextContent("Sam's iPhone is signed in assam@example.com");
+    expect(window()).not.toHaveTextContent('Pro stops');
+    await userEvent.click(screen.getByRole('button', { name: "Switch to the phone's account" }));
+    await userEvent.click(screen.getByRole('button', { name: "Pair, and keep this computer's account" }));
+    await userEvent.click(screen.getByRole('button', { name: 'No, do not pair' }));
+    expect(api.choosePairingAccount.mock.calls).toEqual([['switch'], ['keep'], ['no']]);
+    api.choosePairingAccount.mockRejectedValueOnce(new Error('Gone.'));
+    await userEvent.click(screen.getByRole('button', { name: 'No, do not pair' }));
+    expect(notify).toHaveBeenCalledWith('Gone.', 'error');
+  });
+
+  it('says when switching account would end Pro here', () => {
+    state = at({ stage: 'choosing', other: "Sam's iPhone", question: { computer: 'jo@example.com', phone: 'sam@example.com', losesPro: true } });
+    render(<PairWindow notify={vi.fn()} onClose={vi.fn()} />);
+    expect(window()).toHaveTextContent('sam@example.com has no Pro plan, so Pro stops on this computer if you switch.');
   });
 
   it('says why pairing stopped, and Try again starts afresh', async () => {

@@ -181,6 +181,13 @@ describe('the account and the plan', () => {
       expect(ids(words, platform), words).toContain(plan);
     }
   });
+
+  it.each(['computer', 'ios', 'android'] as const)('and a computer shared or without Pro on %s, by pairing, the account and what looks wrong', platform => {
+    const [pairing, account, trouble] = platform === 'computer' ? ['phones', 'account', 'trouble'] : ['backup', 'phone-account', 'phone-trouble'];
+    for (const words of ['shared computer', 'switch account', 'family computer']) expect(ids(words, platform), words).toEqual(expect.arrayContaining([pairing, account]));
+    expect(ids('two accounts', platform)).toContain(account);
+    expect(ids('pro on computer', platform)).toEqual(expect.arrayContaining([account, trouble]));
+  });
 });
 
 describe('the help window', () => {

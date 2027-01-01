@@ -6,8 +6,8 @@ namespace Trovolve.Contracts.Transfer;
 public sealed class PairingStateDto
 {
     /// <summary>
-    /// On a computer: "idle", "waiting", "comparing", "paired" or "failed". On a phone: "idle", "scanning", "finding",
-    /// "connecting", "comparing", "paired" or "failed".
+    /// On a computer: "idle", "waiting", "comparing", "choosing", "paired" or "failed". On a phone: "idle", "scanning", "finding",
+    /// "connecting", "comparing", "choosing", "paired" or "failed".
     /// </summary>
     [JsonPropertyName("stage")] public string Stage { get; init; } = "idle";
     /// <summary>On a computer while waiting: the QR code's text.</summary>
@@ -26,6 +26,28 @@ public sealed class PairingStateDto
     [JsonPropertyName("problem")] public string? Problem { get; init; }
     /// <summary>On a computer: what it is called, as phones show it.</summary>
     [JsonPropertyName("name")] public string? Name { get; init; }
+    /// <summary>On a computer while choosing: the phone is on another account, and the person says which this computer is to use.</summary>
+    [JsonPropertyName("question")] public AccountQuestionDto? Question { get; init; }
+    /// <summary>Once paired: the email the phone signed the computer in with just now; null when it did not.</summary>
+    [JsonPropertyName("signedInAs")] public string? SignedInAs { get; init; }
+}
+
+/// <summary>The two accounts to choose between.</summary>
+public sealed class AccountQuestionDto
+{
+    /// <summary>The email the computer is signed in with.</summary>
+    [JsonPropertyName("computer")] public string Computer { get; init; } = string.Empty;
+    /// <summary>The email the phone is signed in with.</summary>
+    [JsonPropertyName("phone")] public string Phone { get; init; } = string.Empty;
+    /// <summary>Switching to the phone's account would end Pro on the computer.</summary>
+    [JsonPropertyName("losesPro")] public bool LosesPro { get; init; }
+}
+
+/// <summary>Which account the computer is to use.</summary>
+public sealed class PairingAccountRequest
+{
+    /// <summary>"switch" to the phone's account, "keep" the computer's and pair, or "no": pair nothing.</summary>
+    [JsonPropertyName("choice")] public string Choice { get; init; } = string.Empty;
 }
 
 /// <summary>A name for this computer, as phones show it.</summary>

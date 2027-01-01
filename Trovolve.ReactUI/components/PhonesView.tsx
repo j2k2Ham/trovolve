@@ -130,7 +130,7 @@ export function PhonesView({ notify, onPair }: Props) {
           onCancel={() => setPicking(undefined)}
           onConfirm={() => { setPicking(undefined); void act(() => forgetPhone(chosen.id), `Forgot ${chosen.name}. Its backups stay in ${chosen.folder}.`); }}>
           <p>{chosen.name} can no longer back up to this computer until you pair them again. On the {phoneWord(chosen)}, photos backed up only here stop counting as safe to delete.</p>
-          <p>If Pro on this computer came from {chosen.name}, this computer goes back to the free plan.</p>
+          {chosen.signedIn && <p>{chosen.name} signed this computer in to your Trovolve account. Forgetting it signs this computer out, and your plan stops here at once.</p>}
         </ConfirmDialog>
       )}
       {picking === 'names' && chosen && <RenameWindow phone={chosen} notify={notify} onClose={() => setPicking(undefined)} />}

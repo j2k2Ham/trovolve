@@ -135,7 +135,7 @@ internal static class TestPlans
 /// <summary>What a test's plan is made of: its store of counts, its clock, and the phone's store, if any.</summary>
 internal sealed class PlanParts
 {
-    /// <summary>Each day's count and the shared plan.</summary>
+    /// <summary>Each day's count.</summary>
     public MemoryPlanStore Store { get; init; } = new();
     /// <summary>The clock.</summary>
     public TimeProvider Clock { get; init; } = new TestClock();

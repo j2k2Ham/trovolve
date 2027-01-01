@@ -161,7 +161,7 @@ internal sealed class MemoryAudit(TimeProvider time) : IAuditRepository
     }
 }
 
-/// <summary>Each day's count of removals, a shared plan and the day the terms of use were accepted, in memory.</summary>
+/// <summary>Each day's count of removals and the day the terms of use were accepted, in memory.</summary>
 internal sealed class MemoryPlanStore : IPlanStore
 {
     private readonly Dictionary<DateOnly, int> _removed = [];
@@ -213,7 +213,6 @@ internal sealed class MemoryPlanStore : IPlanStore
         _accepted = day;
         return Task.CompletedTask;
     }
-    private Entitlement? _shared;
 
     /// <summary>The account's plan as it was last kept.</summary>
     public KeptAccountPlan? Account { get; private set; }
@@ -245,21 +244,6 @@ internal sealed class MemoryPlanStore : IPlanStore
     {
         ct.ThrowIfCancellationRequested();
         lock (_removed) _removed[day] = Math.Max(0, _removed.GetValueOrDefault(day) + count);
-        return Task.CompletedTask;
-    }
-
-    /// <inheritdoc />
-    public Task<Entitlement?> SharedAsync(CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        return Task.FromResult(_shared);
-    }
-
-    /// <inheritdoc />
-    public Task KeepSharedAsync(Entitlement? plan, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        _shared = plan;
         return Task.CompletedTask;
     }
 

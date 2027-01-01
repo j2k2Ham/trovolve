@@ -20,6 +20,12 @@ export interface Device extends NewDevice {
 /** What came of a device signing in: its key, the devices that fill the account, or neither when the pass opens nothing. */
 export type SignedIn = { key: string } | { full: Device[] } | null;
 
+/** A computer signed in by a phone's pass: its key, and the email the phone is signed in with. */
+export interface ComputerSignedIn {
+  key: string;
+  email: string;
+}
+
 /** What is left to do once an account is deleted: which of its sign-ins were with Apple, which asks to be told. */
 export interface Deleted {
   /** The one the person was signed in with. */
@@ -33,6 +39,9 @@ export const FRESH_MINUTES = 10;
 
 /** How old the time a device was last seen may grow before it is written again: devices are listed by the day. */
 const SEEN_MINUTES = 60;
+
+/** How long a computer has to use a phone's pass: they are talking to each other as it is asked for. */
+const PASS_MINUTES = 5;
 
 /** One of the sign-ins that open an account: a Neon Auth user, and the ways in it has besides an emailed code. */
 export interface SignIn {
@@ -76,6 +85,13 @@ export interface Accounts {
    * ("2026-11-23"), when the device knows it: the account keeps the first.
    */
   signIn(pass: Pass, device: NewDevice, accepted?: string): Promise<SignedIn>;
+  /**
+   * A pass with which a computer signs in to the account of this phone or tablet, once and within minutes; asking again
+   * ends the one before. "computer" when the key is a computer's, which signs nothing in, and null once it has ended.
+   */
+  passForComputer(key: string): Promise<{ pass: string } | "computer" | null>;
+  /** Signs a computer in with that pass, as the person the phone is signed in as; null when it opens nothing. */
+  signInComputer(pass: string, computer: NewDevice, accepted?: string): Promise<ComputerSignedIn | null>;
   /** The devices signed in, latest first; null when the pass opens nothing. */
   devices(pass: Pass): Promise<Device[] | null>;
   /** Signs a device out from another; false when the pass opens nothing. */
@@ -92,6 +108,7 @@ export interface Accounts {
   delete(pass: Pass): Promise<Deleted | "stale" | null>;
 }
 
+const newKey = () => crypto.randomBytes(32).toString("base64url");
 const hash = (key: string) => crypto.createHash("sha256").update(key).digest("hex");
 
 /** Neon Auth's user is not one we have closed. */
@@ -162,6 +179,18 @@ const listed = (query: Query, accountId: string | null) =>
 const acceptedOn = (query: Query, accountId: string, day: string) =>
   query("update accounts set terms_accepted_on = least(terms_accepted_on, $2::date) where id = $1", [accountId, day]);
 
+/** Keeps a device in the account, in place of itself when it was there, and gives its new key. */
+async function keepDevice(query: Query, accountId: string, device: NewDevice, userId: string, provedAt: Date): Promise<string> {
+  const key = newKey();
+  await query(
+    `insert into devices (account_id, id, user_id, kind, name, key_hash, proved_at) values ($1, $2, $3, $4, $5, $6, $7)
+     on conflict (account_id, id) do update set user_id = excluded.user_id, kind = excluded.kind, name = excluded.name,
+       key_hash = excluded.key_hash, proved_at = excluded.proved_at, seen_at = now()`,
+    [accountId, device.id, userId, device.kind, device.name, hash(key), provedAt],
+  );
+  return key;
+}
+
 /** Accounts over a database. */
 export function accounts({ query: ask, transaction }: Database, limit = DEVICES_PER_ACCOUNT): Accounts {
   return {
@@ -223,14 +252,40 @@ export function accounts({ query: ask, transaction }: Database, limit = DEVICES_
         const others = (await listed(query, accountId)).filter(({ id }) => id !== device.id);
         if (!hasRoomFor(device.kind, others.map(({ kind }) => kind), limit)) return { full: others.filter(({ kind }) => kind !== "computer") };
 
-        const key = crypto.randomBytes(32).toString("base64url");
+        return { key: await keepDevice(query, accountId, device, pass.userId, pass.issuedAt) };
+      }),
+
+    passForComputer: (key) =>
+      transaction(async (query) => {
+        const [found] = await query<{ accountId: string; id: string; kind: DeviceKind }>(`select d.account_id as "accountId", d.id, d.kind from ${LIVE} and d.key_hash = $1`, [hash(key)]);
+        if (!found) return null;
+        if (found.kind === "computer") return "computer";
+        const pass = newKey();
         await query(
-          `insert into devices (account_id, id, user_id, kind, name, key_hash, proved_at) values ($1, $2, $3, $4, $5, $6, $7)
-           on conflict (account_id, id) do update set user_id = excluded.user_id, kind = excluded.kind, name = excluded.name,
-             key_hash = excluded.key_hash, proved_at = excluded.proved_at, seen_at = now()`,
-          [accountId, device.id, pass.userId, device.kind, device.name, hash(key), pass.issuedAt],
+          `insert into computer_passes (account_id, device_id, pass_hash) values ($1, $2, $3)
+           on conflict (account_id, device_id) do update set pass_hash = excluded.pass_hash, made_at = now()`,
+          [found.accountId, found.id, hash(pass)],
         );
-        return { key };
+        return { pass };
+      }),
+
+    signInComputer: (pass, computer, accepted) =>
+      transaction(async (query) => {
+        // Gone as it is read, so that two computers cannot both use it.
+        const [used] = await query<{ accountId: string; deviceId: string; good: boolean }>(
+          `delete from computer_passes where pass_hash = $1
+           returning account_id as "accountId", device_id as "deviceId", made_at > now() - make_interval(mins => $2) as good`,
+          [hash(pass), PASS_MINUTES],
+        );
+        if (!used?.good) return null;
+        // The computer stands or falls with what the phone's person proved: a password changed since ends both.
+        const [phone] = await query<{ userId: string; provedAt: Date; email: string }>(
+          `select d.user_id as "userId", d.proved_at as "provedAt", u.email from ${LIVE} and d.account_id = $1 and d.id = $2`,
+          [used.accountId, used.deviceId],
+        );
+        if (!phone) return null;
+        if (accepted) await acceptedOn(query, used.accountId, accepted);
+        return { key: await keepDevice(query, used.accountId, computer, phone.userId, phone.provedAt), email: phone.email };
       }),
 
     devices: (pass) =>
@@ -251,7 +306,8 @@ export function accounts({ query: ask, transaction }: Database, limit = DEVICES_
     async account(key) {
       const [found] = await ask<Omit<AccountRead, "plan" | "hasPassword"> & PlanRow>(
         `with found as materialized (select u.email, d.account_id, d.id from ${LIVE} and d.key_hash = $1),
-           seen as (update devices d set seen_at = now() from found where d.account_id = found.account_id and d.id = found.id and d.seen_at < now() - interval '${SEEN_MINUTES} minutes')
+           seen as (update devices d set seen_at = now() from found where d.account_id = found.account_id and d.id = found.id and d.seen_at < now() - interval '${SEEN_MINUTES} minutes'),
+           swept as (delete from computer_passes p using found where p.account_id = found.account_id and p.made_at < now() - interval '${PASS_MINUTES} minutes')
          select found.email, a.id as "storeId", ${PLAN.columns}, (
            select json_agg(json_build_object('email', u.email, 'password', ${withPassword("u.id")}, 'google', ${withProvider("google")}, 'apple', ${withProvider("apple")}) order by s.joined_at, u.email)
            from sign_ins s join neon_auth."user" u on u.id = s.user_id where s.account_id = a.id) as "signIns"

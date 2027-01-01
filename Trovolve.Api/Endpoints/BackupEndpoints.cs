@@ -195,7 +195,7 @@ internal sealed class BackupEndpoints
         int renamed;
         try { renamed = await _computer!.RenameAsync(id, naming, ct); }
         catch (ArgumentException ex) { return await RefuseAsync(req, HttpStatusCode.NotFound, ex.Message, ct); }
-        catch (InvalidOperationException ex) { return await RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
+        catch (InvalidOperationException ex) { return await RefuseAsync(req, HttpStatusCode.PaymentRequired, ex.Message, ct); }
         catch (IOException ex) { return await RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
         return await AnswerAsync(req, new FixResultDto { Changed = renamed }, ct);
     }
@@ -210,14 +210,15 @@ internal sealed class BackupEndpoints
     }
 
     /// <summary>
-    /// POST /api/backup/phones/{id}/forget: on a computer, forgets a phone: it must be paired again to back up, and a plan
-    /// it shared is taken back. Its folder and copies stay. Answers with the phones still listed.
+    /// POST /api/backup/phones/{id}/forget: on a computer, forgets a phone: it must be paired again to back up, and this
+    /// computer is signed out if that phone signed it in. Its folder and copies stay. Answers with the phones still listed.
     /// </summary>
     public async Task<ApiResponse> ForgetPhoneAsync(ApiRequest req, string id, CancellationToken ct)
     {
         if (Refused(req, _computer, OnlyAComputer, ct) is { } refused) return await refused;
         try { await _computer!.ForgetAsync(id, ct); }
         catch (ArgumentException ex) { return await RefuseAsync(req, HttpStatusCode.NotFound, ex.Message, ct); }
+        catch (IOException ex) { return await RefuseAsync(req, HttpStatusCode.Conflict, ex.Message, ct); }
         return await PhonesAsync(req, ct);
     }
 
@@ -235,7 +236,7 @@ internal sealed class BackupEndpoints
         }
         return new BackupPhoneDto
         {
-            Id = phone.Id, Name = phone.Name, Kind = phone.Kind, Folder = _computer.Named(phone.Folder), Path = phone.Folder, Paused = phone.Paused, Paired = Time(phone.Paired)!,
+            Id = phone.Id, Name = phone.Name, Kind = phone.Kind, Folder = _computer.Named(phone.Folder), Path = phone.Folder, Paused = phone.Paused, SignedIn = _computer.SignedInBy(phone.Id), Paired = Time(phone.Paired)!,
             LastBackup = Time(phone.LastBackup), LastChecked = Time(phone.LastChecked), Held = held, HeldBytes = heldBytes, Safe = phone.Safe, SafeBytes = phone.SafeBytes,
             TripFolders = phone.TripFolders?.Count ?? 0, TripsFolder = _computer.Named(_computer.TripsIn(phone)), TripsPath = _computer.TripsIn(phone), Names = FixEndpoints.Style(phone.Names), Arriving = arriving, Events = [.. (await _computer.EventsAsync(phone.Id, ct)).Select(e => new BackupEventDto { At = Time(e.At)!, Text = e.Text })],
         };

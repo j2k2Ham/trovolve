@@ -864,10 +864,10 @@ describe('the free plan on a computer', () => {
     expect(question()).toHaveTextContent('Move to Recycle Bin, in the menu, empties it. Free plan: 38 removals left today.');
   });
 
-  it('shows a plan a phone shared, with no limit', () => {
-    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'monthly', leftToday: null, sharedBy: "Jamie's iPhone", store: null, offers: [] }) });
+  it("shows the account's plan, with no limit", () => {
+    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', kind: 'monthly', leftToday: null, store: null, offers: [] }) });
     open();
-    expect(screen.getByText('Trovolve Pro')).toHaveAttribute('title', "Monthly plan · from Jamie's iPhone");
+    expect(screen.getByText('Trovolve Pro')).toHaveAttribute('title', 'Monthly plan');
     expect(screen.getByText('Trovolve Pro')).not.toHaveTextContent('left today');
   });
 
@@ -881,7 +881,7 @@ describe('the free plan on a computer', () => {
     await userEvent.click(within(screen.getByRole('region', { name: 'Selected groups' })).getByRole('button', { name: 'Delete their duplicates' }));
     expect(limited()).toHaveAccessibleName('1 free removal left today');
     expect(limited()).toHaveTextContent('You chose 3 duplicates. The free plan deletes 50 items a day, and you have 1 left today.');
-    expect(limited()).toHaveTextContent('Trovolve Pro has no daily limit. Get it in Trovolve on your iPhone or Android phone: one purchase covers this computer too, from the next time the phone sends photos here.');
+    expect(limited()).toHaveTextContent('Trovolve Pro has no daily limit.');
     await userEvent.click(within(limited()).getByRole('button', { name: 'Delete 1 now' }));
     expect(api.removeGroups).toHaveBeenCalledExactlyOnceWith(['gB'], 'duplicates');
     // While it works the question stays: neither Escape nor a click outside puts it away.
