@@ -37,7 +37,7 @@ Run what the change touched, and write down the figures it gives.
   - tick what is done and verified, and add what was found;
   - add new questions for Jamie, and decisions Jamie has not confirmed;
   - move a question Jamie answered into its step;
-  - update "Where it stands" and the date.
+  - update "Where it stands", and the date at the top: the date alone, as a list of changes there puts every open pull request in conflict.
 
 ## 3. Report to Jamie
 
