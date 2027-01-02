@@ -74,8 +74,7 @@ public class DuplicateAnalysisServiceTests
         var heic = Make("IMG_4198.HEIC", taken: Shot, size: 3_000);
         var jpeg = Make("IMG_4198.JPG", contentHash: "J", taken: Shot, format: "JPEG", quality: 94, size: 6_000, signature: Signature(0.1));
         var jpegAgain = Make("IMG_4198 (1).JPG", contentHash: "J", taken: Shot, format: "JPEG", quality: 94, size: 6_000, signature: Signature(0.1));
-        // No preference given: the JPEG is the one kept.
-        var group = DuplicateAnalysisService.Analyze([jpegAgain, heic, jpeg], ct: ct).Duplicates.Single();
+        var group = DuplicateAnalysisService.Analyze([jpegAgain, heic, jpeg], KeepJpeg, ct: ct).Duplicates.Single();
         await Assert.That(group.Keeper).IsSameReferenceAs(jpeg);
         await Assert.That(group.Members.Select(m => (m.Photo, m.Match))).IsEquivalentTo(new[] { (jpegAgain, MatchKind.Identical), (heic, MatchKind.SamePicture) }, EqualityComparer<(Photo, MatchKind)>.Default, CollectionOrdering.Matching);
         await Assert.That(group.ReclaimableBytes).IsEqualTo(9_000);

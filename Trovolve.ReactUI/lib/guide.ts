@@ -138,7 +138,7 @@ export const GUIDE: GuideTopic[] = [
       {
         text: [
           'After a scan, the **Duplicates** tab has a group for every picture or video that has copies. The picture on a tile is the **original**: the best copy, the one that stays. The number on the tile, such as +2, is how many copies it has.',
-          'The best copy is the one with the most detail. Between a HEIC and a JPEG of the same picture, the JPEG is kept, because it opens everywhere, except while the HEIC cannot be read on this computer: then the HEIC stays (see **If something looks wrong**). Of an HDR photo (**PQ** or **HLG**) and an ordinary copy as large, the HDR photo is kept. A video counts as a copy only when it is the very same file.',
+          'The best copy is the one with the most detail. Between a HEIC and a JPEG of the same picture, the HEIC is kept, as it is the photo the camera saved and the JPEG was made from it, unless the JPEG is larger in pixels. A PNG, TIFF or BMP as large is kept before either. Of an HDR photo (**PQ** or **HLG**) and an ordinary copy as large, the HDR photo is kept. A video counts as a copy only when it is the very same file.',
         ],
       },
       {
@@ -1062,7 +1062,7 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Duplicates and similar shots',
         text: [
           '**Duplicates** are copies of the same photo or video; **Similar shots** are shots that look alike, such as the frames of a burst. Each row is a group, with two of its pictures, the file that stays and how much there is to delete.',
-          'In each group one stays: the **Original** for copies, the best copy, with the most detail; the **Best shot** for similar shots.',
+          'In each group one stays: the **Original** for copies, the best copy, with the most detail; the **Best shot** for similar shots. Between a HEIC and a JPEG of the same picture, the HEIC stays, as it is the photo the camera saved, unless the JPEG is larger in pixels.',
         ],
       },
       {
