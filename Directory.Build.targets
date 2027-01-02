@@ -6,7 +6,8 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
-  <Target Name="TrovolveVersion" BeforeTargets="PrepareForBuild;GetAssemblyVersion">
+  <!-- Android reads the two numbers as it looks for the app's id, before either of the others: too late, every build is 1. -->
+  <Target Name="TrovolveVersion" BeforeTargets="PrepareForBuild;GetAssemblyVersion;_GetAndroidPackageName">
     <PropertyGroup>
       <_TrovolveVersionArguments>--format msbuild --part "$(TrovolvePart)"</_TrovolveVersionArguments>
       <_TrovolveVersionArguments Condition="'$(TrovolveRelease)' == 'true'">$(_TrovolveVersionArguments) --release</_TrovolveVersionArguments>
@@ -26,7 +27,7 @@
       <InformationalVersion>$(_TrovolveVersionOutput.Split(';')[2])</InformationalVersion>
       <AssemblyVersion>$(Version).0</AssemblyVersion>
       <FileVersion>$(Version).$(TrovolveBuild)</FileVersion>
-      <!-- On an iPhone: the version people see (three numbers) and the build, which must rise with every upload. -->
+      <!-- On a phone: the version people see (three numbers) and the build, which must rise with every upload. -->
       <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
       <ApplicationVersion>$(TrovolveBuild)</ApplicationVersion>
     </PropertyGroup>
