@@ -18,11 +18,27 @@ public sealed class AndroidPictures(IHevcDecoder hevc, IPictureDecoder others) :
     private readonly HeifReader _heic = new(hevc);
 
     // Not a name used while Android read their HEIC, or converted their colours: those are read again. Nor the second while
-    // photos in ten bits and very wide ones were left to Android that a maker's codec can read ("Android, its own HEIF").
-    private const string Main = "Android, Trovolve's HEIC and colours", AndroidHeif = "Android's own HEIF";
+    // photos in ten bits and very wide ones were left to Android that a maker's codec can read ("Android, its own HEIF"). The
+    // first was "Android, Trovolve's HEIC and colours" while large JPEGs were measured whole.
+    private const string Main = "Android, Trovolve's HEIC and colours, large JPEGs halved", AndroidHeif = "Android's own HEIF";
+
+    /// <summary>
+    /// How long a JPEG's long side is, at the least, for Android to give it at half its size to be measured. Of the public
+    /// stand-in set, halving these changed no verdict, where smaller ones came out up to 31% less sharp (issue #189).
+    /// </summary>
+    public const int HalvedFrom = 3_000;
+
+    /// <summary>Whether Android's own decoder is to give a picture at half its size, where it is only to be measured.</summary>
+    /// <param name="format">What its first bytes say it is.</param>
+    /// <param name="width">Its width.</param>
+    /// <param name="height">Its height.</param>
+    public static bool IsHalved(PictureFormat format, int width, int height) => format == PictureFormat.Jpeg && Math.Max(width, height) >= HalvedFrom;
 
     /// <inheritdoc />
     public IReadOnlyList<string> Names { get; } = [Main, AndroidHeif];
+
+    /// <inheritdoc />
+    public IPictureDecoder ForMeasuring => new AndroidPictures(hevc, others.ForMeasuring);
 
     /// <inheritdoc />
     public (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format)

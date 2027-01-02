@@ -56,7 +56,7 @@ public class AndroidPicturesTests
         await Assert.That((jpeg.Rgb[0], jpeg.ReadBy)).IsEqualTo(((byte)7, (string?)null));
         await Assert.That((await decoder.DecodeAgainAsync([1], PictureFormat.Jpeg, ct)).ReadBy).IsNull();
         // Not a name a library may already hold, from when Android read HEIC itself.
-        await Assert.That(decoder.Names).IsEquivalentTo(["Android, Trovolve's HEIC and colours", Own], CollectionOrdering.Matching);
+        await Assert.That(decoder.Names).IsEquivalentTo(["Android, Trovolve's HEIC and colours, large JPEGs halved", Own], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -125,7 +125,7 @@ public class AndroidPicturesTests
     {
         var android = new StandInAndroid();
         var once = await new PictureAnalyzer(new AndroidPictures(Codec(fails: 1), android), secondTry: new HurriedClock(1000)).AnalyzeAsync(new MemoryStream(Heic), ct);
-        await Assert.That((once.Width, once.ReadBy, once.Signature is null, android.Asked.Count)).IsEqualTo((6, "Android, Trovolve's HEIC and colours", false, 0));
+        await Assert.That((once.Width, once.ReadBy, once.Signature is null, android.Asked.Count)).IsEqualTo((6, "Android, Trovolve's HEIC and colours, large JPEGs halved", false, 0));
         var twice = await new PictureAnalyzer(new AndroidPictures(Codec(fails: 2), android), secondTry: new HurriedClock(1000)).AnalyzeAsync(new MemoryStream(Heic), ct);
         await Assert.That((twice.Width, twice.ReadBy, twice.Signature is null, android.Asked.Count)).IsEqualTo((1, Own, true, 1));
         // Nor can Android read it: its own words are the last.
@@ -144,6 +144,65 @@ public class AndroidPicturesTests
         await Assert.ThrowsExactlyAsync<FailedDecoderException>(() => new AndroidPictures(Codec(fails: 9), android).DecodeAgainAsync(hdr, PictureFormat.Heic, ct));
         await Assert.That(android.Asked).IsEmpty();
     }
+
+    /// <summary>Stands in for Android's own decoder where it gives a picture to be measured at half its size: two pixels of one colour, or whole in another.</summary>
+    /// <param name="halves">Whether it does.</param>
+    /// <param name="fails">How many times it fails first.</param>
+    private sealed class HalvingAndroid(bool halves = false, int fails = 0) : IPictureDecoder
+    {
+        private int _asked;
+
+        /// <inheritdoc />
+        public IReadOnlyList<string> Names => ["Android"];
+
+        /// <inheritdoc />
+        public IPictureDecoder ForMeasuring { get => field ?? this; init; }
+
+        /// <summary>One that halves only what is to be measured, as Android's does.</summary>
+        /// <param name="fails">How many times it fails first when measuring.</param>
+        public static HalvingAndroid Real(int fails = 0) => new() { ForMeasuring = new HalvingAndroid(halves: true, fails) };
+
+        /// <inheritdoc />
+        public Task<DecodedPicture> DecodeAsync(byte[] picture, PictureFormat format, CancellationToken ct)
+            => _asked++ < fails ? throw new UnreadableImageException("Not now.")
+                : Task.FromResult(halves ? new DecodedPicture(2, 1, [200, 200, 200, 200, 200, 200]) { Whole = (4, 3) } : new DecodedPicture(4, 3, new byte[36]));
+    }
+
+    private static readonly byte[] AJpeg = [0xFF, 0xD8, 0xFF, 0xE0, .. new byte[32]];
+
+    [Test]
+    public async Task A_Jpeg_Measured_At_Half_Its_Size_Is_Recorded_At_Its_Own_And_Shown_Whole(CancellationToken ct)
+    {
+        var analyzer = new PictureAnalyzer(new AndroidPictures(Codec(), HalvingAndroid.Real()));
+        var read = await analyzer.AnalyzeAsync(new MemoryStream(AJpeg), ct);
+        await Assert.That((read.Width, read.Height, read.ReadBy, read.Signature![0])).IsEqualTo((4, 3, analyzer.DecoderNames.First(), (byte)200));
+        // A preview made again later is the scan's own, byte for byte.
+        await Assert.That(await analyzer.PreviewAsync(new MemoryStream(AJpeg), ct)).IsEquivalentTo(read.ThumbnailJpeg, CollectionOrdering.Matching);
+        await Assert.That(await analyzer.RenderJpegAsync(new MemoryStream(AJpeg), 2048, ct)).IsEquivalentTo(JpegWriter.Write(new byte[36], 4, 3, PictureAnalyzer.ViewQuality), CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task A_Jpeg_That_Failed_Once_Is_Measured_At_Half_Its_Size_The_Second_Time_Too(CancellationToken ct)
+    {
+        var read = await new PictureAnalyzer(new AndroidPictures(Codec(), HalvingAndroid.Real(fails: 1)), secondTry: new HurriedClock(1000)).AnalyzeAsync(new MemoryStream(AJpeg), ct);
+        await Assert.That((read.Width, read.Signature![0])).IsEqualTo((4, (byte)200));
+    }
+
+    [Test]
+    public async Task A_Heic_Is_Measured_Whole_By_Trovolve(CancellationToken ct)
+    {
+        var read = await new PictureAnalyzer(new AndroidPictures(Codec(), HalvingAndroid.Real())).AnalyzeAsync(new MemoryStream(Heic), ct);
+        await Assert.That((read.Width, read.Height, read.Signature![0])).IsEqualTo((6, 4, (byte)9));
+    }
+
+    [Test]
+    [Arguments(PictureFormat.Jpeg, 3_000, 2_000, true)]
+    [Arguments(PictureFormat.Jpeg, 2_000, 3_000, true)]
+    [Arguments(PictureFormat.Jpeg, 2_999, 2_999, false)]
+    [Arguments(PictureFormat.Png, 6_000, 4_000, false)]
+    [Arguments(PictureFormat.Heic, 6_000, 4_000, false)]
+    public async Task Only_A_Large_Jpeg_Is_Halved(PictureFormat format, int width, int height, bool halved)
+        => await Assert.That(AndroidPictures.IsHalved(format, width, height)).IsEqualTo(halved);
 
     [Test]
     public async Task A_Heics_Size_Is_Told_By_Its_File_And_Anything_Elses_By_Android()

@@ -52,7 +52,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         var (bytes, format) = await ReadAsync(imageStream, ct);
         // Reduced once, at the size sharpness is measured at (ImageFingerprint.SharpnessEdge is WorkEdge); the preview and
         // the signature are made from it.
-        var (width, height, work) = await DecodeAsync(bytes, format, ImageFingerprint.WorkEdge, ct);
+        var (width, height, work) = await DecodeAsync(decoder.ForMeasuring, bytes, format, ImageFingerprint.WorkEdge, ct);
         var thumbnail = PreviewOf(work);
         var sharpness = ImageFingerprint.Sharpness(work.Rgb, work.Width, work.Height);
         // Stretched to a square on purpose: aspect ratio is checked separately, and a fixed grid lets two signatures be compared cell by cell.
@@ -69,7 +69,7 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
     {
         var (bytes, format) = await ReadAsync(imageStream, ct);
         // Through the size a scan measures at, as reduced in one step its bytes would not be the scan's.
-        var (_, _, work) = await DecodeAsync(bytes, format, ImageFingerprint.WorkEdge, ct);
+        var (_, _, work) = await DecodeAsync(decoder.ForMeasuring, bytes, format, ImageFingerprint.WorkEdge, ct);
         return PreviewOf(work);
     }
 
@@ -83,12 +83,12 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
     public async Task<byte[]> RenderJpegAsync(Stream imageStream, int maxEdge, CancellationToken ct)
     {
         var (bytes, format) = await ReadAsync(imageStream, ct);
-        var (_, _, picture) = await DecodeAsync(bytes, format, maxEdge, ct);
+        var (_, _, picture) = await DecodeAsync(decoder, bytes, format, maxEdge, ct);
         return JpegWriter.Write(picture.Rgb, picture.Width, picture.Height, ViewQuality);
     }
 
     // The picture's full size, and the picture reduced. The whole one is let go of in here, before its room is given to another.
-    private async Task<(int Width, int Height, DecodedPicture Reduced)> DecodeAsync(byte[] bytes, PictureFormat format, int maxEdge, CancellationToken ct)
+    private async Task<(int Width, int Height, DecodedPicture Reduced)> DecodeAsync(IPictureDecoder decoder, byte[] bytes, PictureFormat format, int maxEdge, CancellationToken ct)
     {
         var size = room is null || decoder.SizeOf(bytes, format) is not var (across, down) ? (long?)null : (long)across * down;
         // A picture decoded in one piece takes twice the room of one in small tiles, and at most all there is.
@@ -105,7 +105,8 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
         async Task<(int, int, DecodedPicture)> Decode(Func<byte[], PictureFormat, CancellationToken, Task<DecodedPicture>> by)
         {
             var picture = await by(bytes, format, ct);
-            return (picture.Width, picture.Height, Reduced(picture, maxEdge, ct));
+            var (width, height) = picture.Whole ?? (picture.Width, picture.Height);
+            return (width, height, Reduced(picture, maxEdge, ct));
         }
 
         // The last try. One too large to be given room never comes here: it is unreadable, whatever it is.
@@ -128,7 +129,8 @@ public sealed class PictureAnalyzer(IPictureDecoder decoder, IPictureLabeler? la
 
     // The picture no larger than maxEdge on its long side, reduced here rather than by the decoder: one way for every
     // system, as a decoder's own reduction (WIC's scaler, a JPEG decoded at a fraction of its size) gives a picture its own
-    // pixels, and the same picture decoded elsewhere would no longer measure alike.
+    // pixels, and the same picture decoded elsewhere would no longer measure alike. A large JPEG on Android comes here at half
+    // its size all the same, which was measured to change no verdict (docs/adr/0003).
     private static DecodedPicture Reduced(DecodedPicture picture, int maxEdge, CancellationToken ct)
     {
         if (Math.Max(picture.Width, picture.Height) <= maxEdge) return picture;
