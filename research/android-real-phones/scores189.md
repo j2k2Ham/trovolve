@@ -66,3 +66,34 @@ not through .NET's shared pool of arrays) and ways of reading JPEGs switched by 
   3,000 pixels up to 31% less sharp, over the bar of 10%. With only photos of 3,000 pixels or more halved (125 of them, the
   rest taken from the A16's whole readings) no bar is broken.
 - Not checked: half size scored on a real phone, or on other Androids.
+
+## Large JPEGs measured at half size, the finished code (2027-01-02)
+
+Run 53271432753, with the app of `f8656b3` on `research/android-half-size`, which has the memory fix too. Each scan was run
+twice, in turns with the app before the decoders changed.
+
+**Every bar is met and every scan is within what is accepted, but the app crashed once on the A16**, in code this work does not touch.
+
+| | Galaxy S24 (`e1q`) | Pixel 8a (`akita`) | Galaxy A16 (`a16`) |
+|---|---|---|---|
+| Self-check | passed | passed | passed |
+| Stand-in pictures gone through | 423 | 423 | 423 |
+| Held to Magick.NET | 378 | 378 | 323 |
+| Bars broken, verdicts different | none, 0 of 71,253 | none, 0 of 71,253 | none, 1 of 52,003, within 2% of a limit |
+| Most memory held | 1.7 GB | 2.1 GB (3.2 without the memory fix) | 1.4 GB |
+| A 48-megapixel HEIC | read | read | read |
+| 110 JPEG, before | 6.1 and 6.9 s | 10.1 and 8.8 s | 16.9 and 16.5 s |
+| 110 JPEG, now | 10.7 and 11.8 s: **1.7 times** | 19.7 and 13.7 s: **1.8 times** | 23.9 and 23.4 s: **1.4 times** |
+| 68 HEIC, before | reads 2 of them, so not comparable | 66.8 and 73.8 s | 76.4 and 59.8 s |
+| 68 HEIC, now | 22.7 and 24.3 s | 31.8 and 40.9 s: **0.5 times** | 46.9 s: **0.7 times**; the other turn crashed |
+
+### The crash on the A16
+
+- Six seconds after the app started for its first HEIC scan, it ended with a null reference (SIGSEGV). Its other three scans finished, that one's second turn among them.
+- The stack is `PageClient.Ask` → `JavaDictionary.GetEnumerator` → `JavaSet.Iterator`: copying the headers of a request of the page.
+- It fits a fault of .NET for Android, dotnet/android#13759: a garbage collection takes away a Java object's reference while it is being used, as nothing holds the object. Not proven to be the same, as it cannot be brought about at will.
+- `PageClient` has read headers this way since long before issue #189, and `main` does too. None of the earlier logs still at hand has this crash.
+
+### Not checked
+
+- A real photo library; Android 11 to 14 on a real phone with this code.
