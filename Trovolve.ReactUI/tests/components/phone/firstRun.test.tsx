@@ -311,6 +311,20 @@ describe('first launch: pairing a computer', () => {
     expect(cover('Paired')).toBeInTheDocument();
   });
 
+  it('waits for the answer on a computer that is on another account, and can stop', async () => {
+    pairing = pairingAt({ stage: 'choosing', other: 'Studio iMac' });
+    render(<App />);
+    expect(cover('Answer on the computer')).toHaveTextContent('Studio iMac is signed in to another Trovolve account. It asks which account to use, and this iPhone is waiting for the answer there.');
+    await userEvent.click(screen.getByRole('button', { name: 'Stop pairing' }));
+    expect(api.stopPairing).toHaveBeenCalledOnce();
+  });
+
+  it('says that the computer was signed in, and where to remove it', () => {
+    pairing = pairingAt({ stage: 'paired', other: 'Studio iMac', folder: 'Pictures/Trovolve', signedInAs: 'jo@example.com' });
+    render(<App />);
+    expect(cover('Paired')).toHaveTextContent('Studio iMac is now signed in to your Trovolve account, jo@example.com. If it is not your own computer, you can remove it in Settings, under Trovolve account.');
+  });
+
   it('Skip for now stops pairing and starts the first scan; a failure to pair is said', async () => {
     const notify = vi.fn();
     api.stopPairing.mockRejectedValueOnce(new Error('gone'));

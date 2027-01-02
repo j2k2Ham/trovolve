@@ -7,6 +7,7 @@ namespace Trovolve.Infrastructure.Persistence;
 /// <remarks>Each method answers at once; its token is checked first, as nothing it does takes long enough to stop part way.</remarks>
 internal sealed class LiteDbPairingStore : IPairingStore
 {
+    private readonly LiteDatabase _db;
     private readonly ILiteCollection<PairingDocument> _paired;
     private readonly ILiteCollection<SelfDocument> _self;
     private readonly TimeProvider _time;
@@ -18,6 +19,7 @@ internal sealed class LiteDbPairingStore : IPairingStore
     {
         LiteDbMapping.Prepare<PairingDocument>();
         LiteDbMapping.Prepare<SelfDocument>();
+        _db = db;
         _paired = db.GetCollection<PairingDocument>("paired_devices");
         _self = db.GetCollection<SelfDocument>("transfer_self");
         _time = time;
@@ -60,14 +62,14 @@ internal sealed class LiteDbPairingStore : IPairingStore
     public Task<PairedDevice?> GetAsync(string id, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(_paired.FindById(id) is { } found ? new PairedDevice(found.Id, found.Name, found.Key) : null);
+        return Task.FromResult(_paired.FindById(id) is { } found ? new PairedDevice(found.Id, found.Name, found.Key, found.Account, found.MaySignIn) : null);
     }
 
     /// <inheritdoc />
     public Task SaveAsync(PairedDevice device, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        _paired.Upsert(new PairingDocument { Id = device.Id, Name = device.Name, Key = device.Key, PairedUtc = _time.GetUtcNow().UtcDateTime });
+        lock (_paired) _paired.Upsert(new PairingDocument { Id = device.Id, Name = device.Name, Key = device.Key, Account = device.Account, MaySignIn = device.MaySignIn, PairedUtc = _time.GetUtcNow().UtcDateTime });
         return Task.CompletedTask;
     }
 
@@ -75,7 +77,30 @@ internal sealed class LiteDbPairingStore : IPairingStore
     public Task ForgetAsync(string id, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        _paired.Delete(id);
+        lock (_paired) _paired.Delete(id);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task KeepAccountAsync(string id, string? account, bool maySignIn, CancellationToken ct)
+        => ChangeAsync(p => p.Id == id, p => (p.Account, p.MaySignIn) = (account, maySignIn), ct);
+
+    /// <inheritdoc />
+    public Task SignedInAsync(string? account, CancellationToken ct) => ChangeAsync(_ => true, p => (p.Account, p.MaySignIn) = (p.Account == account ? account : null, false), ct);
+
+    /// <inheritdoc />
+    public Task LetSharersSignInAsync(CancellationToken ct) => ChangeAsync(p => p.Account is not null, p => p.MaySignIn = true, ct);
+
+    // A handful of devices, read and written as one: a phone may be forgotten, or paired, at the same moment.
+    private Task ChangeAsync(Func<PairingDocument, bool> which, Action<PairingDocument> change, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_paired)
+        {
+            var found = _paired.FindAll().Where(which).ToList();
+            found.ForEach(change);
+            _db.Together(() => _paired.Update(found));
+        }
         return Task.CompletedTask;
     }
 
@@ -87,6 +112,10 @@ internal sealed class LiteDbPairingStore : IPairingStore
         public string Name { get; set; } = string.Empty;
         /// <summary>The secret the two share.</summary>
         public byte[] Key { get; set; } = [];
+        /// <summary>The account both were signed in to; null when they were not.</summary>
+        public string? Account { get; set; }
+        /// <summary>The phone may still sign this computer in.</summary>
+        public bool MaySignIn { get; set; }
         /// <summary>When the two were paired; kept for whoever looks into the database, though nothing reads it yet.</summary>
         public DateTime PairedUtc { get; set; }
     }

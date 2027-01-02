@@ -40,12 +40,11 @@ public sealed class TransferTests : IDisposable
     private readonly PhoneReceiving _computer;
     private readonly string _folder;
     private readonly List<IDisposable> _open = [];
-    // The phone's store, and the computer's plan, which the phone tells it of.
+    // The phone's store.
     private readonly FakeAppStore _app = new();
     // The phone's camera, and the computers it finds on the Wi-Fi.
     private readonly FakeCodeScanner _scanner = new();
     private readonly FakeComputerFinder _computers = new();
-    private readonly PlanParts _computerPlan = new();
 
     public TransferTests()
     {
@@ -65,13 +64,13 @@ public sealed class TransferTests : IDisposable
     {
         disk ??= new DiskFileSystem();
         return new PhoneReceiving(finder, _computerPairs, disk, new FileChanges(new MemoryBatchStore(), new InMemoryPhotoRepository(), new Mock<IAuditRepository>().Object, disk, TestPlans.Unlimited(), NullLogger<FileChanges>.Instance),
-            TestPlans.Subscription(_computerPlan), "DESKTOP-1", clock ?? TimeProvider.System);
+            "DESKTOP-1", clock ?? TimeProvider.System);
     }
 
     /// <summary>The phone's sending on a clock of the test's own, offering through the same network and library as the phone.</summary>
     private PhoneSending Sending(TimeProvider clock)
         => new(new TcpTransferListener(0), _advertiser, _phone.GetRequiredService<IPairingStore>(), _phone.GetRequiredService<IPhotoFileSystem>(),
-            _phone.GetRequiredService<ICompanionFileFinder>(), _phone.GetRequiredService<Trovolve.Application.Organizing.OrganizeLibrary>(), _phone.GetRequiredService<Subscription>(), "Jamie's iPhone", clock);
+            _phone.GetRequiredService<ICompanionFileFinder>(), _phone.GetRequiredService<Trovolve.Application.Organizing.OrganizeLibrary>(), "Jamie's iPhone", clock);
 
     /// <summary>The phone and the computer paired already, as after a first time.</summary>
     private async Task PairedAsync(CancellationToken ct)
@@ -189,27 +188,6 @@ public sealed class TransferTests : IDisposable
     }
 
     [Test]
-    public async Task The_Phone_Tells_The_Computer_Its_Plan_Which_Then_Covers_The_Computer_And_Is_Taken_Back_When_It_Ends(CancellationToken ct)
-    {
-        // The phone reads the real clock, so the trial ends years from the test's day.
-        _app.Purchases.Add(new StorePurchase(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(5), Trial: true));
-        var computerPlan = TestPlans.Subscription(_computerPlan);
-
-        var files = await OfferedAsync(ct);
-        await PhoneAsync("POST", "send/start", ct, new { files });
-        await PairedAsync(ct);
-        await ReceiveAsync(ct);
-        await Until(() => Task.FromResult(_computer.State.Stage is ReceiveStage.Done or ReceiveStage.Failed), "done");
-        await Assert.That(await computerPlan.CurrentAsync(ct)).IsEqualTo(new Entitlement(PlanTier.Trial, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddYears(5), "Jamie's iPhone"));
-
-        _app.Purchases.Clear();
-        await PhoneAsync("POST", "send/start", ct, new { files });
-        await ReceiveAsync(ct);
-        await Until(() => Task.FromResult(_computer.State.Stage is ReceiveStage.Done or ReceiveStage.Failed), "done again");
-        await Assert.That(await computerPlan.CurrentAsync(ct)).IsEqualTo(Entitlement.Free);
-    }
-
-    [Test]
     [Arguments(false, true, "The numbers did not match, so nothing was sent. Try again, and look that both show the same number.", "On the computer the numbers were said not to match, so nothing was sent. Try again.")]
     [Arguments(true, false, "On the phone the numbers were said not to match, so nothing was sent. Try again.", "The numbers did not match, so nothing was sent. Try again, and look that both show the same number.")]
     public async Task Numbers_Said_Not_To_Match_On_Either_Stop_Both_And_Nothing_Is_Sent(bool computerSays, bool phoneSays, string onComputer, string onPhone, CancellationToken ct)
@@ -269,7 +247,7 @@ public sealed class TransferTests : IDisposable
     public async Task Only_A_Phone_Deletes_What_It_Sent(CancellationToken ct)
     {
         var onAComputer = new PhoneSending(new TcpTransferListener(0), new FakeAdvertiser(), new MemoryPairs("computer"), new DiskFileSystem(),
-            _phone.GetRequiredService<ICompanionFileFinder>(), _phone.GetRequiredService<Trovolve.Application.Organizing.OrganizeLibrary>(), TestPlans.Subscription(), "DESKTOP-1", TimeProvider.System);
+            _phone.GetRequiredService<ICompanionFileFinder>(), _phone.GetRequiredService<Trovolve.Application.Organizing.OrganizeLibrary>(), "DESKTOP-1", TimeProvider.System);
         await Assert.That(Assert.Throws<InvalidOperationException>(() => onAComputer.DeleteSent())!.Message).IsEqualTo("Only a phone deletes what it has sent.");
     }
 

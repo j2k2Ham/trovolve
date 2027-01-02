@@ -1,4 +1,7 @@
+using Trovolve.Application.Plans;
 using Trovolve.Domain.Entities;
+using Trovolve.Domain.Services;
+using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.Tests.Application;
 
@@ -8,6 +11,8 @@ public sealed class DailyLimitTests : IDisposable
     private readonly ChangesFixture _f = new();
 
     public void Dispose() => _f.Dispose();
+
+    private static readonly StorePurchase Yearly = new(PlanProducts.Yearly, TestClock.Day, TestClock.Day.AddYears(1), Trial: false);
 
     private DateOnly Today => DateOnly.FromDateTime(_f.Plan.Clock.GetLocalNow().DateTime);
 
@@ -96,10 +101,10 @@ public sealed class DailyLimitTests : IDisposable
     [Test]
     public async Task A_Removal_On_Pro_Counted_Nothing_And_Its_Undo_Gives_Nothing_Back(CancellationToken ct)
     {
-        await _f.Plan.Store.KeepSharedAsync(new Entitlement(PlanTier.Pro, PlanKind.Yearly, SharedBy: "Jamie's iPhone"), ct);
+        _f.Store.Purchases.Add(Yearly);
         var batch = Removal("IMG_1.JPG");
         await _f.Changes.CarryOutAsync(batch, null, ct);
-        await _f.Plan.Store.KeepSharedAsync(null, ct);
+        _f.Store.Purchases.Clear();
         await _f.Plan.Store.AddRemovedAsync(Today, 3, ct);
 
         await _f.Changes.UndoAsync(batch.Id, ct);
@@ -111,7 +116,7 @@ public sealed class DailyLimitTests : IDisposable
     public async Task Pro_Removes_Any_Number(CancellationToken ct)
     {
         await _f.Plan.Store.AddRemovedAsync(Today, 50, ct);
-        await _f.Plan.Store.KeepSharedAsync(new Entitlement(PlanTier.Pro, PlanKind.Yearly, SharedBy: "Jamie's iPhone"), ct);
+        _f.Store.Purchases.Add(Yearly);
 
         await Assert.That((await _f.Changes.CarryOutAsync(Removal("IMG_1.JPG", "IMG_2.JPG"), null, ct)).Done).IsTrue();
         await Assert.That(await _f.Plan.Store.RemovedOnAsync(Today, ct)).IsEqualTo(50);

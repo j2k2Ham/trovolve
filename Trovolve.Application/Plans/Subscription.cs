@@ -39,7 +39,7 @@ public enum PlanWaits
 
 /// <summary>The plan now.</summary>
 /// <param name="Plan">The plan.</param>
-/// <param name="BoughtIn">The store it was bought in; null on the free plan, and when it was given or shared by a phone.</param>
+/// <param name="BoughtIn">The store it was bought in; null on the free plan, and when it was given.</param>
 /// <param name="Over">It is the free plan for certain, and not only as the account is signed out or out of reach.</param>
 public sealed record PlanNow(Entitlement Plan, string? BoughtIn, bool Over);
 
@@ -50,8 +50,7 @@ public sealed record PlanOffer(PlanKind Kind, StoreProduct Product);
 
 /// <summary>
 /// The plan the person has, and buying one. Where there are accounts the plan is the account's (#190), whichever store and
-/// device it was bought on; in a build without them, what this phone's store says was bought. A computer also has the plan
-/// a paired phone last told it of, until that plan's end.
+/// device it was bought on; in a build without them, what this phone's store says was bought.
 /// </summary>
 public sealed class Subscription
 {
@@ -92,6 +91,14 @@ public sealed class Subscription
         return _account is null ? Task.CompletedTask : _account.CheckAsync(ct);
     }
 
+    /// <summary>The account this device is signed in to; null when it is signed in to none, or the program has no accounts.</summary>
+    /// <exception cref="AccountException">Nothing is known of it yet, and its server could not be reached.</exception>
+    public Task<AccountHere?> AccountAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return _account?.WhoAsync(ct) ?? Task.FromResult<AccountHere?>(null);
+    }
+
     /// <summary>
     /// The plan chosen for testing, in a development build; null in any other, where there is none to choose.
     /// </summary>
@@ -114,8 +121,7 @@ public sealed class Subscription
 
     /// <summary>
     /// The plan now: in a development build, the plan chosen for testing, when one is; otherwise the account's, or in a build
-    /// without accounts what was bought through this device's store, when that is Pro; otherwise the plan a paired phone
-    /// shared, while it stands; otherwise the free plan. When the store or the account cannot be reached, what it last said
+    /// without accounts what was bought through this device's store, when that is Pro; otherwise the free plan. When the store or the account cannot be reached, what it last said
     /// stands.
     /// </summary>
     public async Task<Entitlement> CurrentAsync(CancellationToken ct) => (await NowAsync(ct)).Plan;
@@ -133,7 +139,7 @@ public sealed class Subscription
             over = known;
         }
         else if (await BoughtAsync(now, ct) is { Pro: true } bought) return new(bought, StoreName, Over: false);
-        return await _store.SharedAsync(ct) is { } shared && shared.StandsAt(now) ? new(shared, null, Over: false) : new(Entitlement.Free, null, over);
+        return new(Entitlement.Free, null, over);
     }
 
     /// <summary>
@@ -144,15 +150,15 @@ public sealed class Subscription
 
     /// <summary>
     /// Whether the person is to be told that <paramref name="plan"/> was cancelled (#200): this device saw it renew, it no
-    /// longer does, and <see cref="CancellationToldAsync"/> has not been called since. A plan a paired phone shared is
-    /// that phone's to tell of, and one cancelled before this device first saw it is no news.
+    /// longer does, and <see cref="CancellationToldAsync"/> has not been called since. A plan
+    /// cancelled before this device first saw it is no news.
     /// </summary>
     /// <param name="plan">The plan, as <see cref="NowAsync"/> has just said.</param>
     /// <param name="ct">Stops asking.</param>
     public async Task<bool> CancelledAsync(Entitlement plan, CancellationToken ct)
     {
         // One given with the account has no kind: nobody pays for it, so nobody cancels it.
-        if (plan.SharedBy is not null || plan.Kind == PlanKind.None) return false;
+        if (plan.Kind == PlanKind.None) return false;
         var seen = await _store.SeenRenewingAsync(ct);
         if (!plan.Renews) return seen;
         if (!seen) await _store.KeepSeenRenewingAsync(true, ct);
@@ -259,30 +265,6 @@ public sealed class Subscription
     /// <exception cref="InvalidOperationException">There is no store here.</exception>
     public Task ManageAsync(CancellationToken ct)
         => (_app ?? throw new InvalidOperationException("Subscriptions are managed in Trovolve on a phone or tablet.")).ManageAsync(ct);
-
-    /// <summary>
-    /// Keeps the plan a paired phone says it has. A Pro plan is kept, named by the phone, until its end; a phone that says
-    /// it is on the free plan takes back only a plan it shared itself, so that another phone's plan still stands.
-    /// </summary>
-    /// <param name="phone">What the phone is called.</param>
-    /// <param name="plan">The plan it says it has.</param>
-    /// <param name="ct">Stops it before anything is kept.</param>
-    public async Task ShareFromAsync(string phone, Entitlement plan, CancellationToken ct)
-    {
-        if (plan.Pro) await _store.KeepSharedAsync(plan with { SharedBy = phone }, ct);
-        else if (await _store.SharedAsync(ct) is { } shared && shared.SharedBy == phone) await _store.KeepSharedAsync(null, ct);
-    }
-
-    /// <summary>
-    /// Takes back the plan a phone shared once this computer has forgotten it: the computer goes back to the free plan
-    /// until another paired phone on Pro next tells it of its plan.
-    /// </summary>
-    /// <param name="phone">What the phone is called, as it named itself when sharing.</param>
-    /// <param name="ct">Stops it before anything changes.</param>
-    public async Task ForgetPhoneAsync(string phone, CancellationToken ct)
-    {
-        if (await _store.SharedAsync(ct) is { } shared && shared.SharedBy == phone) await _store.KeepSharedAsync(null, ct);
-    }
 
     /// <summary>What the store last offered.</summary>
     /// <param name="Offers">The plans, with its prices.</param>

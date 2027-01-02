@@ -57,6 +57,11 @@ public sealed record AccountSession(string Email, string Session);
 /// <param name="Full">The phones and tablets signed in, one of which must go first; empty when there was room.</param>
 public sealed record DeviceAdded(string? Key, IReadOnlyList<AccountDevice> Full);
 
+/// <summary>A computer signed in by a phone.</summary>
+/// <param name="Email">The email the phone is signed in with.</param>
+/// <param name="Key">The computer's own key.</param>
+public sealed record ComputerAdded(string Email, string Key);
+
 /// <summary>What came of asking for an account to be deleted.</summary>
 public enum AccountDeletion
 {
@@ -71,7 +76,7 @@ public enum AccountDeletion
 /// <summary>
 /// The servers that keep accounts, asked by the device's own service and never by the page. A session proves who the
 /// person is; from it comes a pass, good for some minutes, that signs devices in and out; a device's key lasts until it
-/// is signed out, and does no more than read the account and give it a purchase.
+/// is signed out, and does no more than read the account, give it a purchase and, on a phone or tablet, have a computer signed in.
 /// </summary>
 /// <remarks>Each method throws <see cref="AccountException"/> when the server cannot be reached or refuses.</remarks>
 public interface IAccountServer
@@ -144,6 +149,12 @@ public interface IAccountServer
 
     /// <summary>Gives the account a purchase, which the server checks with its store; false when it is another account's.</summary>
     Task<bool> LinkAsync(string key, PurchaseProof purchase, CancellationToken ct);
+
+    /// <summary>A pass with which one computer signs in to the account of this phone's or tablet's key, once and within minutes; null when the key opens nothing any more.</summary>
+    Task<string?> ComputerPassAsync(string key, CancellationToken ct);
+
+    /// <summary>Signs a computer in with that pass; null when it was used already, is too old, or the phone is no longer signed in.</summary>
+    Task<ComputerAdded?> AddComputerAsync(string pass, string id, string name, DateOnly? accepted, CancellationToken ct);
 
     /// <summary>Signs out the device whose key this is.</summary>
     Task SignOutAsync(string key, CancellationToken ct);

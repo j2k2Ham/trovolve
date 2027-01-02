@@ -4,12 +4,11 @@ using Trovolve.Domain.Repositories;
 
 namespace Trovolve.Infrastructure.Persistence;
 
-/// <summary>Each day's count of removals, what was backed up today, the plan a paired phone shared, the account's plan, the day the terms of use were accepted, whether the plan was seen to renew, and a development build's plan for testing, kept in the database with everything else.</summary>
+/// <summary>Each day's count of removals, what was backed up today, the account's plan, the day the terms of use were accepted, whether the plan was seen to renew, and a development build's plan for testing, kept in the database with everything else.</summary>
 /// <remarks>Each method answers at once; its token is checked first, as nothing it does takes long enough to stop part way.</remarks>
 internal sealed class LiteDbPlanStore : IPlanStore
 {
     private readonly ILiteCollection<RemovedDocument> _removed;
-    private readonly ILiteCollection<SharedDocument> _shared;
     private readonly ILiteCollection<AccountPlanDocument> _account;
     private readonly ILiteCollection<CleanedDocument> _cleaned;
     private readonly ILiteCollection<AcceptedDocument> _accepted;
@@ -22,9 +21,7 @@ internal sealed class LiteDbPlanStore : IPlanStore
     public LiteDbPlanStore(LiteDatabase db)
     {
         LiteDbMapping.Prepare<RemovedDocument>();
-        LiteDbMapping.Prepare<SharedDocument>();
         _removed = db.GetCollection<RemovedDocument>("removals_by_day");
-        _shared = db.GetCollection<SharedDocument>("shared_plan");
         LiteDbMapping.Prepare<AccountPlanDocument>();
         _account = db.GetCollection<AccountPlanDocument>("account_plan");
         LiteDbMapping.Prepare<CleanedDocument>();
@@ -159,29 +156,6 @@ internal sealed class LiteDbPlanStore : IPlanStore
     }
 
     /// <inheritdoc />
-    public Task<Entitlement?> SharedAsync(CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        // A plan of a kind no longer sold (Pro paid once, until 2026-12-22) counts as none shared.
-        return Task.FromResult(_shared.FindById("shared") is { } d && Enum.TryParse(d.Kind, out PlanKind kind)
-            ? new Entitlement(d.Tier, kind, Time(d.StartedUtcTicks), Time(d.UntilUtcTicks), d.SharedBy)
-            : null);
-    }
-
-    /// <inheritdoc />
-    public Task KeepSharedAsync(Entitlement? plan, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        if (plan is null) _shared.Delete("shared");
-        else _shared.Upsert(new SharedDocument
-        {
-            Id = "shared", Tier = plan.Tier, Kind = plan.Kind.ToString(), SharedBy = plan.SharedBy,
-            StartedUtcTicks = plan.Started?.UtcTicks, UntilUtcTicks = plan.Until?.UtcTicks,
-        });
-        return Task.CompletedTask;
-    }
-
-    /// <inheritdoc />
     public Task<KeptAccountPlan?> AccountPlanAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -283,21 +257,5 @@ internal sealed class LiteDbPlanStore : IPlanStore
         public long? UntilUtcTicks { get; set; }
         /// <summary>It renews then, rather than ending.</summary>
         public bool Renews { get; set; }
-    }
-
-    private sealed class SharedDocument
-    {
-        /// <summary>The one record of a shared plan: "shared".</summary>
-        [BsonId] public string Id { get; set; } = string.Empty;
-        /// <summary>Which plan.</summary>
-        public PlanTier Tier { get; set; }
-        /// <summary>How it is paid for, as <see cref="PlanKind"/> writes it.</summary>
-        public string Kind { get; set; } = string.Empty;
-        /// <summary>The phone that shared it.</summary>
-        public string? SharedBy { get; set; }
-        /// <summary>When it began, in UTC ticks.</summary>
-        public long? StartedUtcTicks { get; set; }
-        /// <summary>When it renews or ends, in UTC ticks; null when it never does.</summary>
-        public long? UntilUtcTicks { get; set; }
     }
 }

@@ -46,7 +46,7 @@ describe('on the free plan', () => {
     expect(within(p).getByRole('button', { name: 'Start 7-day free trial' })).toBeInTheDocument();
     expect(p).toHaveTextContent('Free for 7 days, then $29.99 a year. We remind you 2 days before the trial ends. Cancel any time in Settings.');
     // Tied to the store's account; the computer is Pro through a phone paired with it, and comes from the web site (Jamie, 2026-11-20).
-    expect(p).toHaveTextContent('One purchase covers Trovolve on every iPhone and iPad signed in to the same Apple Account, and on the computers you pair with them. Trovolve for Mac and PC is coming soon.');
+    expect(p).toHaveTextContent('One purchase covers Trovolve on every iPhone and iPad signed in to the same Apple Account. Trovolve for Mac and PC is coming soon.');
   });
 
   it('chooses the first plan the store prices when it does not price the yearly one', () => {
@@ -228,7 +228,7 @@ describe('every state', () => {
     api.restorePurchases.mockResolvedValueOnce(plan());
     await userEvent.click(screen.getByRole('button', { name: 'Restore purchases' }));
     expect(calls.notify).toHaveBeenLastCalledWith('Checked Google Play. No earlier purchases found for this Google account.', 'info');
-    expect(page()).toHaveTextContent('on every phone and tablet signed in to the same Google account, and on the computers you pair with them.');
+    expect(page()).toHaveTextContent('on every phone and tablet signed in to the same Google account.');
   });
 
   it('says why the store\'s own page could not be opened', async () => {
@@ -245,7 +245,7 @@ describe('every state', () => {
     vi.useRealTimers();
     api.useAccount.mockReturnValue({ data: { available: true, email: null } });
     const { again } = show(plan());
-    expect(page()).toHaveTextContent('One purchase covers Trovolve on every phone, tablet and computer signed in to your Trovolve account, and on the computers you pair with them.');
+    expect(page()).toHaveTextContent('One purchase covers Trovolve on every phone, tablet and computer signed in to your Trovolve account. Pairing a computer signs it in.');
     await userEvent.click(within(page()).getByRole('button', { name: 'Sign in' }));
     expect(screen.getByRole('dialog', { name: 'Account' })).toHaveTextContent('Sign in to your Trovolve account to have its plan on this iPhone.');
     // Escape is the sign-in screen's alone.

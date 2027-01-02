@@ -249,7 +249,7 @@ export const GUIDE: GuideTopic[] = [
           'Each card is a folder that would be made. Click a card to see its files alone.',
         ],
         tips: [
-          'Moving a suggested folder is part of Pro, which comes to this computer from a phone that bought it. On the free plan the suggestions and their previews show all the same.',
+          'Moving a suggested folder is part of Pro, which this computer has once it is signed in to an account with Pro. On the free plan the suggestions and their previews show all the same.',
         ],
       },
       {
@@ -377,7 +377,7 @@ export const GUIDE: GuideTopic[] = [
     only: COMPUTER,
     title: 'Backing up a phone to a computer',
     summary: 'Pairing a phone or tablet with this computer, where its backups go, and what Phones shows of each.',
-    keywords: ['iphone', 'ipad', 'android', 'tablet', 'pair', 'connect', 'qr code', 'transfer', 'import', 'sync', 'wifi', 'wi-fi', 'back up', 'receive', 'trip folders', 'trips', 'rename', 'file names', 'name by date', 'computer name', 'forget', 'unpair', 'remove phone'],
+    keywords: ['iphone', 'ipad', 'android', 'tablet', 'pair', 'connect', 'qr code', 'transfer', 'import', 'sync', 'wifi', 'wi-fi', 'back up', 'receive', 'trip folders', 'trips', 'rename', 'file names', 'name by date', 'computer name', 'forget', 'unpair', 'remove phone', 'shared computer', 'two accounts', 'two people', 'switch account', 'family computer', 'another account'],
     sections: [
       {
         text: [
@@ -393,7 +393,20 @@ export const GUIDE: GuideTopic[] = [
           'It shows a QR code, and under **Or enter this code on the phone**, a six-digit code. Both change every 5 minutes.',
           'On the phone, choose **Connect your computer**, then **Scan the code** and point the phone at the QR code: the two are paired at once.',
           'Or, on the phone, choose **Enter the code instead** and type the six digits. Both then show the same number: check that they match before pairing on each.',
+          'If the phone is signed in to a Trovolve account and this computer is not, pairing signs this computer in to the same account, with nothing typed, and the window says so. This computer then has the plan of that account.',
           'Once paired, **Done** closes the window. The two know each other from then on, and do not ask again.',
+        ],
+      },
+      {
+        heading: 'When the phone is on another account',
+        text: [
+          'If the phone and this computer are signed in to different Trovolve accounts, nothing is paired until you say which this computer is to use. The window names both.',
+        ],
+        tips: [
+          '**Switch to the phone’s account** signs this computer out of its account and in to the phone’s, then pairs them. If that would end Pro on this computer, the window says so.',
+          '**Pair, and keep this computer’s account** pairs the phone for its backups only.',
+          '**No, do not pair** changes nothing on either.',
+          'Two people can share this computer: each pairs their own phone, and each phone backs up to a folder of its own, though this computer is on one account at a time. Two phones with the same name have a folder each too, such as **iPhone** and **iPhone 2**. Anyone using this computer can see both, so for photos you want private from each other, use a Windows or Mac user account each.',
         ],
       },
       {
@@ -413,9 +426,9 @@ export const GUIDE: GuideTopic[] = [
           '**On this computer** says how many of its photos and videos are here; **Checked** that each matched its SHA-256 checksum; **Safe to delete on the phone** how many the phone could remove, and how much space that frees there.',
           '**Files from this phone** names the folder its backups go to. **Change…** sends them to another folder from then on; what is there already stays. **Trip folders** says where they are made and how many were made when the phone asked; its **Change…** makes them in another folder from then on.',
           'A phone’s hidden vault arrives encrypted, in a **Hidden** folder inside its folder. This computer cannot open those files: only the phone, or a new phone given its recovery key, can. Leave them where they are, so that a backup never sends them twice.',
-          '**File names** says how the phone’s copies are named here: **As on the phone** (IMG_4821.HEIC) to start with. **Rename by date…** opens **Rename files by date**: choose **Date and time** (2026-03-02 14.31.07.HEIC) or **Date, time and place** (2026-03-02 14.31.07 Big Sky.HEIC), see the first few names now and after, and **Rename** them. Copies backed up from then on are named the same way. A Live Photo’s video takes its picture’s name; files with the same date and time get -2, -3 at the end; a file that does not say when it was taken keeps its name. Only the copies on this computer change, as one move listed in **Recently moved**, where **Undo** puts the names back. Renaming is part of Pro, which a phone’s Pro covers. Once named by date, **Change names…** also offers **As on the phone** for what arrives from then on.',
+          '**File names** says how the phone’s copies are named here: **As on the phone** (IMG_4821.HEIC) to start with. **Rename by date…** opens **Rename files by date**: choose **Date and time** (2026-03-02 14.31.07.HEIC) or **Date, time and place** (2026-03-02 14.31.07 Big Sky.HEIC), see the first few names now and after, and **Rename** them. Copies backed up from then on are named the same way. A Live Photo’s video takes its picture’s name; files with the same date and time get -2, -3 at the end; a file that does not say when it was taken keeps its name. Only the copies on this computer change, as one move listed in **Recently moved**, where **Undo** puts the names back. Renaming is part of Pro. Once named by date, **Change names…** also offers **As on the phone** for what arrives from then on.',
           '**Pause backups** turns the phone away until **Resume backups**. **Activity** lists what happened.',
-          '**Forget this phone…** (or tablet), at the foot, asks first, then forgets it: it leaves the list and must be paired again to back up here. Its backups stay in its folder, and nothing is deleted here or on the phone. On the phone, photos backed up only here stop counting as safe to delete. If Pro on this computer came from that phone, this computer goes back to the free plan until another paired phone with Pro backs up. The phone learns of it the next time it connects, and asks to be paired again.',
+          '**Forget this phone…** (or tablet), at the foot, asks first, then forgets it: it leaves the list and must be paired again to back up here. Its backups stay in its folder, and nothing is deleted here or on the phone. On the phone, photos backed up only here stop counting as safe to delete. If that phone signed this computer in to your Trovolve account, this computer is signed out, so Pro stops here at once. Another paired phone on the same account signs it in again at its next backup. The phone learns of it the next time it connects, and asks to be paired again.',
           'Paired again, a phone carries on in the same folder: what is there already counts again, and nothing is sent twice.',
         ],
       },
@@ -464,7 +477,7 @@ export const GUIDE: GuideTopic[] = [
     only: COMPUTER,
     title: 'The free plan and Pro',
     summary: 'How many files the free plan removes each day on this computer, and how Pro reaches it.',
-    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'premium', 'trial', 'monthly', 'yearly', 'renew', 'cancel', 'unsubscribe', 'refund', 'money back'],
+    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'premium', 'trial', 'monthly', 'yearly', 'renew', 'cancel', 'unsubscribe', 'refund', 'money back', 'pro on computer', 'pro on this computer'],
     sections: [
       {
         text: [
@@ -483,7 +496,7 @@ export const GUIDE: GuideTopic[] = [
         heading: 'Trovolve Pro',
         tips: [
           'Pro has no daily limit. It is bought in Trovolve on an iPhone, iPad or Android phone, not on a computer.',
-          'One purchase covers Trovolve on your phone, tablet and computer. This computer has it once you sign in here, in **Settings**, to the Trovolve account the plan was bought for, or, without signing in, once a phone or tablet on Pro next backs up here. The plan beside the menu then says **Trovolve Pro**.',
+          'One purchase covers Trovolve on your phone, tablet and computer. This computer has it once it is signed in to the Trovolve account the plan was bought for: pair a phone or tablet that is signed in, which signs this computer in too, or sign in here yourself, in **Settings**. It asks for the plan itself from then on, about once an hour and when you come back to Trovolve. The plan beside the menu then says **Trovolve Pro**.',
           'A plan is cancelled in the store it was bought in. If this computer is signed in to your account, a message here says once that it is cancelled and until when you keep it. Trovolve gives no refunds; the store may, by its own rules.',
           'Moving Organize’s suggested folders, by place or by date, is part of Pro. On the free plan you can still see every suggestion and preview it; **Move** says it is part of Pro. Folders of your own, from files you choose, move on any plan.',
         ],
@@ -518,13 +531,14 @@ export const GUIDE: GuideTopic[] = [
     title: 'Your Trovolve account',
     summary: 'Signing in with an emailed code, a password, Google or Apple, connecting those two, the devices signed in, signing out, and deleting the account.',
     go: { label: 'Open Settings', place: 'settings' },
-    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'delete account', 'register', 'sign up', 'email', 'no email', 'junk', 'spam', 'close account', 'remove device', 'lost phone'],
+    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'delete account', 'register', 'sign up', 'email', 'no email', 'junk', 'spam', 'close account', 'remove device', 'lost phone', 'shared computer', 'switch account', 'family computer', 'pro on computer'],
     sections: [
       {
         text: [
-          'The free plan needs no account, and a computer paired with a phone or tablet that has Pro does not need to sign in either. Every other plan belongs to an account, and is on wherever you sign in to it. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Account**, your version of Trovolve has none yet.',
+          'The free plan needs no account. Every other plan belongs to an account, and is on wherever you sign in to it. Your photos never go to the account: it holds your email address, how you sign in, your devices and your plan. If Settings shows no **Account**, your version of Trovolve has none yet.',
         ],
         tips: [
+          '**With a phone or tablet**, there is nothing to type: pair one that is signed in, in **Phones**, and this computer is signed in to the same account. If you sign in on a paired phone later, this computer is signed in then, or at its next backup. To see the devices, or to delete the account, this computer then asks you to sign in once. A computer you sign out is not signed in again by a backup.',
           '**To sign in**, open **Settings**, type your email address under **Account** and press **Email me a code**. Type the code from the email and press **Sign in**. The code works once, for 5 minutes; **Email another code** sends a new one, and only the newest works. If no email has come after a minute, look in your junk mail, then ask for another. If your account has a password, the email says so in place of a code: choose **Use a password**. If you have no account, this makes one. You must be at least 13.',
           '**To sign in with a password**, press **Use a password**, type your email address and password, and press **Sign in**. **Create an account** and **Forgot password** both email you a code, with which you set a password of at least 10 characters, with a capital letter, a number and a special character such as ! or ?. Type both, then choose **Set password**, which signs you in too. From then on this device starts with your password when you sign in again; **Use an emailed code** goes back to codes.',
           '**To sign in with Google or Apple**, press **Continue with Google** or **Continue with Apple**. Their page opens in a new tab: sign in there, then come back to Trovolve. We never see your Google or Apple password. If no tab opens, or you closed it, press the link to their page that Trovolve shows. If you already have an account with the same email address, this opens that one.',
@@ -545,7 +559,7 @@ export const GUIDE: GuideTopic[] = [
     only: COMPUTER,
     title: 'If something looks wrong',
     summary: 'What the commonest puzzles mean, and what to do about them.',
-    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'heic', 'iphone photos', 'extension', 'microsoft store', 'unreadable', 'waiting', 'hevc', 'matched by details', 'media feature pack', 'windows n', 'read them now', 'hif', 'heif', 'camera', 'canon', 'sony', 'fujifilm', 'nikon', 'hdr'],
+    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'heic', 'iphone photos', 'extension', 'microsoft store', 'unreadable', 'waiting', 'hevc', 'matched by details', 'media feature pack', 'windows n', 'read them now', 'hif', 'heif', 'camera', 'canon', 'sony', 'fujifilm', 'nikon', 'hdr', 'pro on computer', 'pro stopped'],
     sections: [
       {
         heading: 'Photos from an iPhone cannot be read on Windows',
@@ -608,6 +622,13 @@ export const GUIDE: GuideTopic[] = [
         heading: 'A phone cannot find this computer',
         text: [
           'Trovolve must be open on this computer, and both must be on the same Wi-Fi. A phone not yet paired is turned away until **Pair a phone** is open in **Phones**. If scanning the QR code does not find it, try **Enter the code instead** on the phone.',
+        ],
+      },
+      {
+        heading: 'Pro is not on this computer',
+        text: [
+          'This computer has Pro while it is signed in to the account the plan belongs to. Open **Settings** and look under **Account**. Not signed in: pair a phone or tablet that is, or sign in there. Signed in to another account: sign out, then sign in to yours. Signed in, with no plan: look at **Subscription** in Settings on your phone.',
+          'Pro also stops here when the phone that signed this computer in is taken off **Phones**, when the password is changed, and when this computer is removed from the account on another device.',
         ],
       },
       {
@@ -1166,7 +1187,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'Backing up to your computer',
     summary: 'Pairing with your computer, backing up over Wi-Fi with each file checked, and then freeing space here.',
-    keywords: ['back up', 'transfer', 'sync', 'copy to computer', 'pc', 'mac', 'windows', 'pair', 'connect', 'qr code', 'wifi', 'wi-fi', 'send', 'automatic', 'safe to delete', 'free space', 'storage', 'forget', 'unpair', 'disconnect computer'],
+    keywords: ['back up', 'transfer', 'sync', 'copy to computer', 'pc', 'mac', 'windows', 'pair', 'connect', 'qr code', 'wifi', 'wi-fi', 'send', 'automatic', 'safe to delete', 'free space', 'storage', 'forget', 'unpair', 'disconnect computer', 'shared computer', 'family computer', 'switch account'],
     sections: [
       {
         text: [
@@ -1181,6 +1202,9 @@ export const GUIDE: GuideTopic[] = [
           '**Scan the code** and point the camera at the QR code: the two are paired at once.',
           'Or choose **Enter the code instead**, type the six digits and tap **Pair**. Both then show a number: tap **It’s the same number** only if the computer shows the same one.',
           'Once paired, Trovolve says where on the computer your backups go: **Pictures/Trovolve**, in a folder named after this device. The folder is changed on the computer, in **Phones**.',
+          'If this device is signed in to a Trovolve account, pairing signs the computer in to it too, so that it has your plan, and Trovolve says so. If you sign in later, the computer is signed in then, or at the next backup.',
+          'If the computer is signed in to another account, it asks there which one to use, and this device waits for the answer. Nothing is paired until somebody answers.',
+          'Pair only with a computer you trust. You can remove it from your account at any time: in **Settings**, **Trovolve account**, under **Signed in on**.',
         ],
       },
       {
@@ -1188,7 +1212,7 @@ export const GUIDE: GuideTopic[] = [
         tips: [
           'In **Settings**, under **Locations**, tap the computer, then **Forget this computer**. After the question, this device stops backing up to it until you pair them again.',
           'The backups on the computer stay there; nothing is deleted on either. Photos backed up only on the computer stop counting as safe to delete.',
-          'Trovolve tells the computer, so that it forgets this device too. If the computer is not found on this Wi-Fi, it still lists this device: forget it there too, in **Phones**.',
+          'Trovolve tells the computer, so that it forgets this device too. If this device signed the computer in to your Trovolve account, the computer is signed out, and Pro stops there. If the computer is not found on this Wi-Fi, it still lists this device and stays signed in: forget it there too, in **Phones**.',
           'If the computer forgot this device first, **Backup** says so, and offers **Connect your computer** to pair them again. Paired again, backups carry on in the same folder, and nothing is sent twice.',
         ],
       },
@@ -1311,7 +1335,7 @@ export const GUIDE: GuideTopic[] = [
         tips: [
           'Tap a location in **Settings** for its page: how it stands, its storage where the service says, its folder, how many copies are checked, the last backup and the last check.',
           'A server you connected shows its type and how it is reached, its keys masked. **Rename** changes its name at any time; **Edit** changes how it is reached, and is checked again before it is saved.',
-          '**Turn off** stops backing up there. **Disconnect** signs out of a cloud service; **Remove location** removes a server; **Forget this computer** forgets the computer until you pair them again. None of them deletes anything there, but photos backed up only there stop counting as safe to delete.',
+          '**Turn off** stops backing up there. **Disconnect** signs out of a cloud service; **Remove location** removes a server; **Forget this computer** forgets the computer until you pair them again, and signs it out of your Trovolve account if this device signed it in. None of them deletes anything there, but photos backed up only there stop counting as safe to delete.',
         ],
       },
       {
@@ -1406,7 +1430,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'The free plan and Pro',
     summary: 'How many photos the free plan removes and backs up each day, what Pro adds, and buying, restoring or cancelling it.',
-    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'backups a day', 'trial', 'cancel', 'refund', 'money back', 'restore', 'family', 'monthly', 'yearly', 'premium', 'reminder', 'ends', 'expire', 'renew', 'unsubscribe', 'billing', 'charged'],
+    keywords: ['price', 'cost', 'pay', 'buy', 'purchase', 'subscription', 'upgrade', 'limit', 'daily', '10', 'backups a day', 'trial', 'cancel', 'refund', 'money back', 'restore', 'family', 'monthly', 'yearly', 'premium', 'reminder', 'ends', 'expire', 'renew', 'unsubscribe', 'billing', 'charged', 'pro on computer'],
     sections: [
       {
         text: [
@@ -1417,7 +1441,7 @@ export const GUIDE: GuideTopic[] = [
       {
         heading: 'Trovolve Pro',
         tips: [
-          'Pro removes and backs up as many as you like each day, backs up to cloud storage and your own servers as well as your computer, backs up automatically, and organizes by place and date, with trip folders on your computer. It also searches for what is in photos, fixes dates and places, compresses large videos, and has **Hidden**, which keeps photos locked away. One purchase covers every phone, tablet and computer signed in to your Trovolve account, and the computers you pair with them; a paired computer learns of it the next time this device backs up to it.',
+          'Pro removes and backs up as many as you like each day, backs up to cloud storage and your own servers as well as your computer, backs up automatically, and organizes by place and date, with trip folders on your computer. It also searches for what is in photos, fixes dates and places, compresses large videos, and has **Hidden**, which keeps photos locked away. One purchase covers every phone, tablet and computer signed in to your Trovolve account. Pairing a computer signs it in.',
           'A plan belongs to your Trovolve account. If you are not signed in when you choose one, Trovolve asks you to sign in first, then carries on. If your account has a plan already, it is on as soon as you sign in, and nothing is bought. **Sign in**, under the plans in Subscription, turns on a plan you have already. Where your version of Trovolve has no accounts, a plan belongs to your store account instead.',
           'A plan bought in the other store, on an iPhone for an Android phone or the other way round, is on here too. Subscription says where it was bought, and it is changed or cancelled there.',
           'If Subscription says you have bought a plan and it is not on, it says why: this device is not signed in (tap **Sign in**), the plan belongs to another Trovolve account (sign out in Settings, then sign in to that one), or Trovolve could not reach your account, which it tries again by itself.',
@@ -1483,7 +1507,7 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'Your Trovolve account',
     summary: 'Signing in with an emailed code, a password, Google or Apple, the devices signed in, signing out, and deleting the account.',
-    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'too many devices', 'three devices', 'delete account', 'register', 'sign up', 'email', 'no email', 'junk', 'spam', 'close account', 'remove device', 'lost phone', 'new phone'],
+    keywords: ['account', 'sign in', 'log in', 'login', 'sign out', 'log out', 'signed out', 'code', 'password', 'forgot password', 'change password', 'google', 'gmail', 'apple', 'apple id', 'connect', 'connect google', 'connect apple', 'two accounts', 'merge accounts', 'devices', 'too many devices', 'three devices', 'delete account', 'register', 'sign up', 'email', 'no email', 'junk', 'spam', 'close account', 'remove device', 'lost phone', 'new phone', 'shared computer', 'switch account', 'family computer', 'pro on computer'],
     sections: [
       {
         text: [
@@ -1509,6 +1533,7 @@ export const GUIDE: GuideTopic[] = [
       {
         tips: [
           '**Choose what to sign out** shows when your account is already signed in on as many phones and tablets as it can be. Tap **Sign out** beside one of them, and this device is signed in in its place. Nothing on the other device is deleted. Computers do not count.',
+          '**Your computer** is signed in to this account when you pair this device with it, with nothing to type there. To sign it out, tap **Remove** beside it under **Signed in on**, or forget it in **Locations**.',
           '**Google and Apple**, once you are signed in, shows whether each opens your account. **Connect Google** and **Connect Apple** let yours open it even when its email address is another. If you signed in more than 10 minutes ago, Trovolve asks for a new code, or your password, first. If that Google or Apple sign-in already opens a Trovolve account of its own, that one becomes part of this one, and the devices signed in to it are signed out. What is connected stays connected until the account is deleted.',
           '**Add a password…** and **Change password…** set a password with a code we email you. Setting one signs every other device out. Once your account has a password it is sent no more sign-in codes, and the password can be changed but not taken off again. Google and Apple still work.',
           '**Signed in on** lists the computers, phones and tablets signed in to your account, and when each was last used. **Remove** signs one of them out; nothing on it is deleted. A device signed out this way says so when you come back to Trovolve on it, as it does when the password was changed or the account deleted.',
@@ -1526,8 +1551,14 @@ export const GUIDE: GuideTopic[] = [
     only: PHONES,
     title: 'If something looks wrong',
     summary: 'What the commonest puzzles mean, and what to do about them.',
-    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'permission', 'cannot find', 'unreadable', 'hdr', 'hif', 'heif', 'tiff', 'tif', '10-bit', 'camera', 'can’t be read'],
+    keywords: ['problem', 'error', 'not working', 'stuck', 'help', 'fix', 'broken', 'missing', 'permission', 'cannot find', 'unreadable', 'hdr', 'hif', 'heif', 'tiff', 'tif', '10-bit', 'camera', 'can’t be read', 'pro on computer', 'pro stopped'],
     sections: [
+      {
+        heading: 'Pro is not on my computer',
+        text: [
+          'The computer has Pro while it is signed in to your Trovolve account. Look in **Settings**, **Trovolve account**, under **Signed in on**: if the computer is not there, pair this device with it again, or sign in on the computer, in its **Settings**. If this device is not signed in either, sign in here first.',
+        ],
+      },
       {
         heading: 'Trovolve cannot see my photos',
         text: [

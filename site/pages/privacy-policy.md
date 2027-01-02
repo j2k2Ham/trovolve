@@ -60,6 +60,10 @@ If you make an account, we keep:
 - your plan: which one, which store it was bought from, the store's identifier for the purchase, whether it is a trial, when it renews or ends, and the store's notices that it was renewed, cancelled or refunded;
 - the day you accepted the terms of use.
 
+When you pair a phone or tablet that is signed in with a computer, {{name}} signs that computer in to your account too, so that it can ask us for your plan. To do this our server makes a pass that works once and for a few minutes. We keep it in a scrambled form only, and delete it once it is used or, if it never is, when one of your devices next asks for your plan. The computer is then listed with your devices, and your email address can be seen in {{name}} on it. If it is not your own computer, you can remove it in Settings, under Account.
+
+If the computer is already signed in to another account, {{name}} shows both email addresses on it, so that you can choose which it uses. If you keep the computer's account, it does not keep yours.
+
 We use this only to sign you in, to give your devices the plan you have, to keep to the number of phones and tablets an account may be signed in on, to keep accounts safe, to answer you, and to meet our legal duties. We never use it for advertising.
 
 We email you only about your account, such as a code to sign in or to choose a new password.

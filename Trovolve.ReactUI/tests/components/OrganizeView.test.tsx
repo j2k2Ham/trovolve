@@ -11,7 +11,7 @@ import { organizeFile as file, organizePlace as place, plan } from '../fixtures'
 
 const api = vi.hoisted(() => ({
   useOrganizeFiles: vi.fn(), useOrganizeBatches: vi.fn(), useAbout: vi.fn(), planOrganize: vi.fn(), applyOrganize: vi.fn(), removeOrganize: vi.fn(), undoChange: vi.fn(), openOrganizeFile: vi.fn(), browseFolders: vi.fn(),
-  usePlan: vi.fn((): { data?: PlanDto } => ({ data: undefined })),
+  usePlan: vi.fn((): { data?: PlanDto } => ({ data: undefined })), useAccount: vi.fn(() => ({ data: { available: true, email: null } })),
 }));
 vi.mock('../../lib/apiClient', async importOriginal => ({ ...(await importOriginal<typeof import('../../lib/apiClient')>()), ...api }));
 // What has been read so far of a folder that is still being read.
@@ -1107,10 +1107,10 @@ describe('moving, copying and undoing', () => {
     api.applyOrganize.mockRejectedValueOnce('refused');
     await userEvent.click(moveButton());
     await waitFor(() => expect(said()[1]).toEqual(['refused', 'error']));
-    // On the free plan a suggestion is refused as part of Pro, which comes from a paired phone (Jamie, 2026-11-20).
+    // On the free plan a suggestion is refused as part of Pro, which comes with the account (#236).
     api.applyOrganize.mockRejectedValueOnce(Object.assign(new Error('Organizing by place and date is part of Pro.'), { status: 402 }));
     await userEvent.click(moveButton());
-    await waitFor(() => expect(said()[2]).toEqual(['Organizing by place and date is part of Pro. Pro bought on your phone covers this computer too.', 'error']));
+    await waitFor(() => expect(said()[2]).toEqual(['Organizing by place and date is part of Pro. To use Pro here, sign in under Settings, Account, or pair a phone or tablet that is signed in.', 'error']));
     await userEvent.click(within(preview()).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

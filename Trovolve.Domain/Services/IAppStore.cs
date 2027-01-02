@@ -35,7 +35,7 @@ public enum StoreAnswer
 
 /// <summary>
 /// The phone's own store: the App Store through StoreKit 2 on an iPhone, Google Play Billing on Android. A computer has
-/// none: it learns the plan from a paired phone.
+/// none: it has the plan of the account it is signed in to.
 /// </summary>
 public interface IAppStore
 {

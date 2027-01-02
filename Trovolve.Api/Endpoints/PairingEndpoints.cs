@@ -83,6 +83,22 @@ internal sealed class PairingEndpoints
         return await StateAsync(req, Current(), ct);
     }
 
+    /// <summary>POST /api/pairing/account: on a computer, the person's answer to which account it is to use, when the phone's is another.</summary>
+    public async Task<ApiResponse> AccountAsync(ApiRequest req, CancellationToken ct)
+    {
+        if (Refused(req, _computer, OnlyAComputer, ct) is { } refused) return await refused;
+        PairingAccount? choice = (await req.ReadJsonAsync<PairingAccountRequest>(Json, ct))?.Choice switch
+        {
+            "switch" => PairingAccount.Switch,
+            "keep" => PairingAccount.Keep,
+            "no" => PairingAccount.No,
+            _ => null,
+        };
+        if (choice is not { } chosen) return await RefuseAsync(req, HttpStatusCode.BadRequest, "Choose which account this computer uses.", ct);
+        _computer!.Choose(chosen);
+        return await StateAsync(req, Current(), ct);
+    }
+
     /// <summary>POST /api/pairing/stop: on a phone, stops pairing.</summary>
     public async Task<ApiResponse> StopAsync(ApiRequest req, CancellationToken ct)
     {
@@ -97,12 +113,13 @@ internal sealed class PairingEndpoints
     private static PairingStateDto Dto(ComputerPairingState s) => new()
     {
         Stage = s.Stage.ToString().ToLowerInvariant(), Link = s.Link, Code = s.Code, Expires = s.Expires?.ToString("O", CultureInfo.InvariantCulture),
-        Check = s.Check, Other = s.Phone, Problem = s.Problem, Name = s.Name,
+        Check = s.Check, Other = s.Phone, Problem = s.Problem, Name = s.Name, SignedInAs = s.SignedInAs,
+        Question = s.Question is { } q ? new AccountQuestionDto { Computer = q.Computer, Phone = q.Phone, LosesPro = q.LosesPro } : null,
     };
 
     private static PairingStateDto Dto(PhonePairingState s) => new()
     {
-        Stage = s.Stage.ToString().ToLowerInvariant(), Check = s.Check, Other = s.Computer, Folder = s.Folder, Problem = s.Problem,
+        Stage = s.Stage.ToString().ToLowerInvariant(), Check = s.Check, Other = s.Computer, Folder = s.Folder, Problem = s.Problem, SignedInAs = s.SignedInAs,
     };
 
     private static Task<ApiResponse>? Refused(ApiRequest req, object? service, string why, CancellationToken ct)

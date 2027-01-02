@@ -389,7 +389,7 @@ public sealed class SwipeTests : IDisposable
         var services = computer.Services;
         var onDisk = new SwipeToClean(new MemorySwipeStore(), services.GetRequiredService<OrganizeLibrary>(), TestFiles.Disk,
             new PhoneBackup(new MemoryBackupLedger(), new FakeComputerFinder(), new MemoryPairs("pc"), services.GetRequiredService<OrganizeLibrary>(), TestFiles.Disk,
-                TestPlans.Subscription(), TestPlans.Removals(), TestPlans.Backups(), new FakeDevice(), new FakeFavorites(), "PC", In("Pictures"), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(), TestPlans.Terms(), NullLogger<PhoneBackup>.Instance),
+                TestPlans.Subscription(), TestPlans.Removals(), TestPlans.Backups(), new FakeDevice(), new FakeFavorites(), "PC", In("Pictures"), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(), TestPlans.Terms(), NullLogger<PhoneBackup>.Instance, TestBackups.Accounts()),
             TestPlans.Removals(), new FixedProductSettings(ProductLimits.Bundled), In("Pictures"), new TestClock());
         var onComputer = new TestApi(s => s.AddSingleton(onDisk));
         var asked = await onComputer.SendAsync(Http.Post("swipe/delete").FromClient(), ct, "swipe/delete");

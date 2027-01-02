@@ -395,7 +395,7 @@ public sealed class ComputerBackupTests : IDisposable
         var (count, first) = await _backup.RenamingAsync(_phone.Id, FileNaming.Date, 2, ct);
         await Assert.That((count, first.Count)).IsEqualTo((3, 2));
         var free = await Assert.ThrowsAsync<InvalidOperationException>(() => _backup.RenameAsync(_phone.Id, FileNaming.Date, ct));
-        await Assert.That(free!.Message).IsEqualTo("Renaming copies by date is part of Pro. Pro bought on the phone covers this computer too.");
+        await Assert.That(free!.Message).IsEqualTo("Renaming copies by date is part of Pro.");
 
         var pro = ProComputer();
         var renamed = await new BackupApi(new TestApi(s => s.AddSingleton(pro))).RenameAsync(Http.Post("backup/phones/x/names", "{\"kind\":\"date\"}").FromClient(), _phone.Id, ct);
@@ -435,6 +435,22 @@ public sealed class ComputerBackupTests : IDisposable
     }
 
     [Test]
+    public async Task A_Rename_The_Phone_Asks_For_That_Cannot_Be_Made_Is_Said_To_It(CancellationToken ct)
+    {
+        await HeldToRenameAsync(ct);
+        var (serving, phone, _) = await ConnectedAsync(ct, ProComputer(new FailingDisk().Fail("move", _ => true, "The disk is full.")));
+        await phone.SendAsync(new JsonObject { ["t"] = "backup" }, ct);
+        await HeldAsync(phone);
+        await phone.SendAsync(new JsonObject { ["t"] = "offer" }, ct);
+        await phone.ReceiveAsync(ct, "done");
+        await phone.SendAsync(new JsonObject { ["t"] = "names", ["style"] = "Date" }, ct);
+        await Assert.That(Wire.Text(await phone.ReceiveAsync(ct, "named"), "problem")).StartsWith("The copies could not be renamed. ");
+        await phone.SendAsync(new JsonObject { ["t"] = "bye" }, ct);
+        await serving;
+        await Assert.That(System.IO.File.Exists(Path.Combine(Backups, "IMG_A.JPG"))).IsTrue();
+    }
+
+    [Test]
     public async Task Copies_Arrive_Named_By_Date_Once_Chosen_And_A_Phone_Can_Ask_For_It_After_Its_Backup(CancellationToken ct)
     {
         await _store.SavePhoneAsync(new BackupPhone(_phone.Id, "Jamie's iPhone", "iPhone", Backups, false, TestClock.Day, null, null, Names: FileNaming.Date), ct);
@@ -454,7 +470,7 @@ public sealed class ComputerBackupTests : IDisposable
         await Assert.That(Directory.GetFiles(Backups).Select(f => Path.GetFileName(f)).Order()).IsEquivalentTo(
             ["2024-04-07 17.35.59.JPG", "2024-04-07 17.35.59.MOV", "NODATE.PNG"], CollectionOrdering.Matching);
 
-        // Asked after the backup: back to the phone's names, then by date again; a plan without Pro is said; a way of naming Trovolve does not know ends it.
+        // Asked after the backup: back to the phone's names, then by date again, whatever this computer's own plan, as the phone has looked at its own; a way of naming Trovolve does not know ends it.
         await phone.SendAsync(new JsonObject { ["t"] = "names", ["style"] = "AsOnPhone" }, ct);
         await Assert.That((int)(await phone.ReceiveAsync(ct, "named"))["renamed"]!).IsEqualTo(0);
         await phone.SendAsync(new JsonObject { ["t"] = "names", ["style"] = "Date" }, ct);
@@ -469,7 +485,7 @@ public sealed class ComputerBackupTests : IDisposable
         await freePhone.SendAsync(new JsonObject { ["t"] = "offer" }, ct);
         await freePhone.ReceiveAsync(ct, "done");
         await freePhone.SendAsync(new JsonObject { ["t"] = "names", ["style"] = "DatePlace" }, ct);
-        await Assert.That(Wire.Text(await freePhone.ReceiveAsync(ct, "named"), "problem")).StartsWith("Renaming copies by date is part of Pro.");
+        await Assert.That((await freePhone.ReceiveAsync(ct, "named")).ContainsKey("problem")).IsFalse();
         await freePhone.SendAsync(new JsonObject { ["t"] = "names", ["style"] = "sideways" }, ct);
         var stopped = await Assert.ThrowsAsync<TransferException>(() => freeServing);
         await Assert.That(stopped!.Message).IsEqualTo("The phone sent something Trovolve does not understand.");

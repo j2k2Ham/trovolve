@@ -1,4 +1,5 @@
 import { expect, message, test } from '../fixtures/app';
+import { accessible } from '../fixtures/screens';
 
 test.describe('phones and pairing', () => {
   test('Phones, on a computer, says no phone is paired yet, and Pair a phone shows a QR code and a code to type, and closes', async ({ page }) => {
@@ -55,7 +56,7 @@ test.describe('phones and pairing', () => {
     let phones = [{
       id: 'p', name: "Jamie's iPhone", kind: 'iPhone', folder: "Pictures/Trovolve/Jamie's iPhone", path: '/Pictures/Trovolve/Jamie', paused: false,
       paired: '2026-11-10T09:00:00Z', lastBackup: null, lastChecked: null, held: 2, heldBytes: 2, safe: 0, safeBytes: 0, tripFolders: 0,
-      tripsFolder: 'Pictures/Trovolve', tripsPath: '/Pictures/Trovolve', names: 'asOnPhone', arriving: null, events: [],
+      tripsFolder: 'Pictures/Trovolve', tripsPath: '/Pictures/Trovolve', names: 'asOnPhone', arriving: null, events: [], signedIn: true,
     }];
     const forgot: string[] = [];
     // A paired phone, which only a phone could make, stood in for; forgetting it answered as the program would.
@@ -70,10 +71,39 @@ test.describe('phones and pairing', () => {
     await page.getByRole('button', { name: 'Forget this phone…' }).click();
     const asked = page.getByRole('alertdialog', { name: "Forget Jamie's iPhone?" });
     await expect(asked).toContainText("Its backups stay in Pictures/Trovolve/Jamie's iPhone. Nothing is deleted, here or on the phone.");
+    await expect(asked).toContainText("Jamie's iPhone signed this computer in to your Trovolve account. Forgetting it signs this computer out, and your plan stops here at once.");
     await asked.getByRole('button', { name: "Forget Jamie's iPhone" }).click();
     await expect(message(page, "Forgot Jamie's iPhone. Its backups stay in Pictures/Trovolve/Jamie's iPhone.")).toBeVisible();
     expect(forgot).toEqual(['POST']);
     await expect(page.getByRole('region', { name: 'No phones yet' })).toBeVisible();
+  });
+
+  test('A phone on another account has this computer ask which account to use, naming both, before the two are paired', async ({ page }) => {
+    // The phone and the two accounts, which only real ones could bring, stood in for.
+    let pairing: Record<string, unknown> = {
+      stage: 'choosing', link: null, code: null, expires: null, check: null, other: "Sam's iPhone", folder: null, problem: null, name: 'Studio iMac',
+      question: { computer: 'jo@example.com', phone: 'sam@example.com', losesPro: true }, signedInAs: null,
+    };
+    const answered: string[] = [];
+    await page.route(url => /\/api\/pairing\/(state|open)$/.test(url.pathname), route => route.fulfill({ json: pairing }));
+    await page.route(url => url.pathname.endsWith('/api/pairing/account'), route => {
+      answered.push(route.request().postData()!);
+      pairing = { ...pairing, stage: 'paired', question: null, signedInAs: 'sam@example.com' };
+      return route.fulfill({ json: pairing });
+    });
+    await page.goto('/');
+    await page.getByRole('group', { name: 'Area' }).getByRole('button', { name: /^Phones/ }).click();
+    await page.getByRole('region', { name: 'No phones yet' }).getByRole('button', { name: 'Pair a phone' }).click();
+    const window = page.getByRole('dialog', { name: 'Pair a phone' });
+    await expect(window.getByRole('heading', { name: 'Which account should this computer use?' })).toBeVisible();
+    await expect(window).toContainText('jo@example.com');
+    await expect(window).toContainText('sam@example.com has no Pro plan, so Pro stops on this computer if you switch.');
+    await expect(window.getByRole('button', { name: "Pair, and keep this computer's account" })).toBeVisible();
+    await expect(window.getByRole('button', { name: 'No, do not pair' })).toBeVisible();
+    await accessible(page, 'Which account this computer uses');
+    await window.getByRole('button', { name: "Switch to the phone's account" }).click();
+    await expect(window.getByRole('status')).toHaveText("Sam's iPhone is paired with this computer. It signed this computer in to your Trovolve account, sam@example.com.");
+    expect(answered).toEqual(['{"choice":"switch"}']);
   });
 
   test('Pair a phone says what phones will call this computer, and Rename names it, kept for the next time it opens', async ({ page }) => {

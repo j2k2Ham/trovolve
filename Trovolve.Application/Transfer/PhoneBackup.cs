@@ -152,6 +152,7 @@ public sealed class PhoneBackup
     private readonly IVaultFiles _vault;
     private readonly ILocationStore _locations;
     private readonly TermsAcceptance _terms;
+    private readonly AccountHandover _accounts;
     private Run? _run;
     private CancellationTokenSource? _stop;
     // Why the phone forgot its computer by itself, the computer having forgotten it: said until it is paired again.
@@ -185,7 +186,7 @@ public sealed class PhoneBackup
     /// <param name="pairs">The pairing with the computer, proved on each connection.</param>
     /// <param name="library">The library's pictures and videos, with their ids.</param>
     /// <param name="files">Where they are kept.</param>
-    /// <param name="plan">Automatic backup is part of Pro; the computer is told of the plan.</param>
+    /// <param name="plan">Automatic backup is part of Pro.</param>
     /// <param name="removals">What Safe to delete deletes counts toward the day's free removals.</param>
     /// <param name="backups">The free plan backs up so many photos and videos a day.</param>
     /// <param name="device">What sort the phone is, whether it is charging, its storage, and whether iCloud keeps its photos.</param>
@@ -197,10 +198,13 @@ public sealed class PhoneBackup
     /// <param name="locations">The other places the phone backs up to, whose checked copies count toward Safe to delete too, and whether the computer is on.</param>
     /// <param name="terms">Whether the person accepted the note asking for a backup, which the phone and the computer tell each other.</param>
     /// <param name="log">The program's log, told how each backup ended.</param>
+    /// <param name="accounts">Signs the computer in to this phone's account, at once when the person signs in here, and otherwise at a backup.</param>
     public PhoneBackup(IBackupLedger ledger, IComputerFinder finder, IPairingStore pairs, OrganizeLibrary library, IPhotoFileSystem files, Subscription plan, DailyRemovals removals,
         DailyBackups backups, IDeviceStatus device, IFavoritePhotos favorites, string name, string root, TimeProvider clock, IVaultFiles vault, ILocationStore locations,
-        TermsAcceptance terms, ILogger<PhoneBackup> log)
+        TermsAcceptance terms, ILogger<PhoneBackup> log, AccountHandover accounts)
     {
+        _accounts = accounts;
+        accounts.WhenSignedIn(TellSignedIn);
         _backups = backups;
         _log = log;
         _terms = terms;
@@ -539,9 +543,9 @@ public sealed class PhoneBackup
             computer = computer with { Name = linked.Other.Name };
             await channel.SendAsync(new JsonObject
             {
-                ["t"] = "backup", ["kind"] = _device.Kind, ["plan"] = PlanMessage.Write(await _plan.CurrentAsync(stop)), ["accepted"] = TermsAcceptance.Write(await _terms.AcceptedAsync(stop)),
+                ["t"] = "backup", ["kind"] = _device.Kind, ["account"] = await channel.MeanwhileAsync(_accounts.MineAsync, _clock, stop), ["accepted"] = TermsAcceptance.Write(await _terms.AcceptedAsync(stop)),
             }, stop);
-            var first = await channel.ReceiveAsync(stop, "held", "paused");
+            var first = await _accounts.AnswerAsync(channel, null, stop, "held", "paused");
             if (Wire.Text(first, "t") == "paused") throw new TransferException(Wire.Text(first, "why"));
             var folder = computer.Folder;
             var trips = computer.Trips;
@@ -679,15 +683,21 @@ public sealed class PhoneBackup
     public void TellAccepted()
     {
         // The page has its answer already, and nothing it does later stops the telling: it ends by itself, within the minute's limit.
-        Telling = Task.Run(() => TellAsync(CancellationToken.None), CancellationToken.None);
+        Telling = Task.Run(() => TellAsync(SayAcceptedAsync, CancellationToken.None), CancellationToken.None);
     }
 
-    private async Task<bool> TellAsync(CancellationToken ct)
+    /// <summary>The telling started as the person signed in on this phone, for whoever waits for it: true when the computer heard.</summary>
+    public Task<bool> TellingSignIn { get; private set; } = Task.FromResult(false);
+
+    // The computer is signed in too, if it can be reached; otherwise at the next backup. Like the telling above, nothing waits for it.
+    private void TellSignedIn() => TellingSignIn = Task.Run(() => TellAsync(SaySignedInAsync, CancellationToken.None), CancellationToken.None);
+
+    private async Task<bool> TellAsync(Func<BackupComputer, CancellationToken, Task> say, CancellationToken ct)
     {
         if (await _ledger.ComputerAsync(ct) is not { } computer) return false;
         try
         {
-            await SayAcceptedAsync(computer, ct);
+            await say(computer, ct);
             return true;
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or UnauthorizedAccessException)
@@ -704,6 +714,15 @@ public sealed class PhoneBackup
         await using var connected = connection;
         using var channel = linked.Channel;
         await channel.SendAsync(new JsonObject { ["t"] = "bye", ["accepted"] = TermsAcceptance.Write(await _terms.AcceptedAsync(ct)) }, ct);
+    }
+
+    // Connects to the computer only to say which account this phone is on, and to give it a pass if it asks for one.
+    private async Task SaySignedInAsync(BackupComputer computer, CancellationToken ct)
+    {
+        var (connection, linked) = await LinkAsync(computer, ct);
+        await using var connected = connection;
+        using var channel = linked.Channel;
+        await _accounts.TellAsync(channel, null, ct, "met");
     }
 
     // Finds the computer on the Wi-Fi and proves the pairing; the connection is the caller's to close once it has it.

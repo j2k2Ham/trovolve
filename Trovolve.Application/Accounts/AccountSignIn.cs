@@ -129,6 +129,93 @@ public sealed class AccountSignIn
     /// </summary>
     internal string? Mark => Current()?.Mark;
 
+    /// <summary>That mark and the email together, so that they are of one sign-in; null when signed out.</summary>
+    internal (string Mark, string Email)? Signed => Current() is { } kept ? (kept.Mark, kept.Email) : null;
+
+    /// <summary>The paired phone that signed this computer in, by its id; null when the person did, or it is signed out.</summary>
+    public string? SignedInBy => Current()?.By;
+
+    /// <summary>The person signed this device in. Whoever listens must not wait there for anything of the account.</summary>
+    public event Action? SignedIn;
+
+    /// <summary>A pass with which a computer paired with this phone signs in to the account; null when this phone is signed in to none.</summary>
+    /// <exception cref="AccountException">The server could not be reached.</exception>
+    public async Task<string?> ComputerPassAsync(CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try { return Current() is { } kept ? await _server.ComputerPassAsync(kept.Key, ct) : null; }
+        finally { _turn.Release(); }
+    }
+
+    /// <summary>
+    /// Signs this computer in with a paired phone's pass, and out of the account it was in, if any. Should it fail, this
+    /// computer stays as it was.
+    /// </summary>
+    /// <param name="pass">The pass, which works once.</param>
+    /// <param name="phone">The phone's id, as it is paired.</param>
+    /// <param name="account">The account the phone is on, when known: the paired phones known to share it still do.</param>
+    /// <param name="from">The mark of the sign-in this is to take the place of; null for none. With another by now, the person has signed in or out here meanwhile, and that stands.</param>
+    /// <param name="ct">Stops it before the pass is used.</param>
+    /// <returns>The email signed in with; null when the pass opened nothing, or the person was quicker.</returns>
+    /// <exception cref="AccountException">The server could not be reached, or this computer would not keep the sign-in.</exception>
+    public async Task<string?> SignInByPhoneAsync(string pass, string phone, string? account, string? from, CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try
+        {
+            var before = Current();
+            if (before?.Mark != from) return null;
+            var id = await SelfAsync(ct);
+            var (name, accepted) = (await NameAsync(ct), await _terms.AcceptedAsync(ct));
+            // The pass works once, so what follows is finished whoever has stopped waiting.
+            if (await _server.AddComputerAsync(pass, id, name, accepted, CancellationToken.None) is not { } added) return null;
+            Keep(new Kept(added.Email, added.Key, null, id, phone));
+            await _self.SignedInAsync(account, CancellationToken.None);
+            TrovolveLog.AccountSignedIn(_log);
+            if (before is not null) await LeaveAsync(before);
+            return added.Email;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new AccountException("This computer would not keep the sign-in.", ex); }
+        finally { _turn.Release(); }
+    }
+
+    /// <summary>Signs this computer out if <paramref name="phone"/> signed it in; whether it was signed out. The server is told when it can be.</summary>
+    /// <exception cref="AccountException">This computer would not forget its sign-in.</exception>
+    public async Task<bool> SignOutFromAsync(string phone, CancellationToken ct)
+    {
+        await _turn.WaitAsync(ct);
+        try
+        {
+            if (Current() is not { } kept || kept.By != phone) return false;
+            await LeaveAsync(kept);
+            Forget();
+            TrovolveLog.AccountSignedOut(_log);
+            return true;
+        }
+        finally { _turn.Release(); }
+    }
+
+    /// <summary>Ends a sign-in on the server; false when it could not be told.</summary>
+    private async Task<bool> LeaveAsync(Kept kept)
+    {
+        try
+        {
+            await Task.WhenAll(_server.SignOutAsync(kept.Key, CancellationToken.None), kept.Session is { } session ? _server.EndSessionAsync(session, CancellationToken.None) : Task.CompletedTask);
+            return true;
+        }
+        catch (AccountException ex)
+        {
+            TrovolveLog.AccountFailed(_log, ex, "Signing out on the server");
+            return false;
+        }
+    }
+
+    /// <summary>What this device is called in the account.</summary>
+    private async Task<string> NameAsync(CancellationToken ct) => await _self.SelfNameAsync(ct) ?? _device.Name;
+
+    /// <summary>A pass for the person signed in here; null when they must sign in first, as on a computer that a phone signed in.</summary>
+    private Task<string?> PassAsync(Kept kept, CancellationToken ct) => kept.Session is { } session ? _server.PassAsync(session, ct) : Task.FromResult<string?>(null);
+
     /// <summary>
     /// This device was signed out elsewhere, as learned while asking for the plan or the devices, and the person has not been
     /// told of it yet: it was removed on another device, the password was changed, or the account was deleted.
@@ -311,7 +398,7 @@ public sealed class AccountSignIn
         try
         {
             if (Current() is not { } kept) throw new AccountException($"Sign in here first, then connect {provider}.");
-            if (await _server.PassAsync(kept.Session, ct) is not { } pass || !await _server.IsFreshAsync(pass, ct)) return new(BrowserStage.SignInAgain);
+            if (await PassAsync(kept, ct) is not { } pass || !await _server.IsFreshAsync(pass, ct)) return new(BrowserStage.SignInAgain);
             return await BeginAsync(provider, port, kept.Email, ct);
         }
         finally { _turn.Release(); }
@@ -391,7 +478,7 @@ public sealed class AccountSignIn
         {
             // Signed out here meanwhile, or in to another: not the account the person was connecting to.
             if (Current() is not { } kept || kept.Email != trip.Connects) throw new AccountException(Over);
-            if (await _server.PassAsync(person.Session, ct) is not { } theirs || await _server.PassAsync(kept.Session, ct) is not { } mine || !await _server.ConnectAsync(mine, theirs, ct))
+            if (await _server.PassAsync(person.Session, ct) is not { } theirs || await PassAsync(kept, ct) is not { } mine || !await _server.ConnectAsync(mine, theirs, ct))
                 throw new AccountException($"It is too long since you signed in here, so nothing was connected. Press Connect {trip.Provider} again.");
             TrovolveLog.AccountConnected(_log, trip.Provider);
         }
@@ -436,7 +523,7 @@ public sealed class AccountSignIn
         try
         {
             // The listing says so itself when the person must sign in again, or this device is signed out.
-            if (Current() is { } kept && await _server.PassAsync(kept.Session, ct) is { } pass) await _server.RemoveDeviceAsync(pass, id, ct);
+            if (Current() is { } kept && await PassAsync(kept, ct) is { } pass) await _server.RemoveDeviceAsync(pass, id, ct);
             return await ListAsync(ct);
         }
         finally { _turn.Release(); }
@@ -453,17 +540,8 @@ public sealed class AccountSignIn
         try
         {
             if (Current() is not { } kept) return true;
-            var told = true;
-            try
-            {
-                // Signed out on the server and here, or here at least: not stopped between the two.
-                await Task.WhenAll(_server.SignOutAsync(kept.Key, CancellationToken.None), _server.EndSessionAsync(kept.Session, CancellationToken.None));
-            }
-            catch (AccountException ex)
-            {
-                TrovolveLog.AccountFailed(_log, ex, "Signing out on the server");
-                told = false;
-            }
+            // Signed out on the server and here, or here at least: not stopped between the two.
+            var told = await LeaveAsync(kept);
             Forget();
             TrovolveLog.AccountSignedOut(_log);
             return told;
@@ -480,7 +558,7 @@ public sealed class AccountSignIn
         {
             if (Current() is not { } kept) return new(AccountAnswer.SignedOut);
             // Asked for before the account goes, as the session Apple's token is given for goes with it.
-            var (passing, apple) = (_server.PassAsync(kept.Session, ct), AppleTokenAsync(kept.Session, ct));
+            var (passing, apple) = (PassAsync(kept, ct), AppleTokenAsync(kept.Session, ct));
             await Task.WhenAll(passing, apple);
             // Deleted there and forgotten here: not stopped between the two.
             var deleted = await passing is { } pass ? await _server.DeleteAccountAsync(pass, await apple, CancellationToken.None) : AccountDeletion.SignInAgain;
@@ -493,8 +571,10 @@ public sealed class AccountSignIn
     }
 
     /// <summary>Apple's token for this person, or null: an account is deleted whether or not Apple can be told.</summary>
-    private async Task<string?> AppleTokenAsync(string session, CancellationToken ct)
+    private async Task<string?> AppleTokenAsync(string? session, CancellationToken ct)
     {
+        // Without a session the account cannot be deleted either: the person signs in first.
+        if (session is null) return null;
         try { return await _server.AppleTokenAsync(session, ct); }
         catch (AccountException ex)
         {
@@ -526,7 +606,7 @@ public sealed class AccountSignIn
         {
             var pass = await _server.PassAsync(person.Session, ct) ?? throw new AccountException("The new session gave no pass.");
             var id = await SelfAsync(ct);
-            var added = await _server.AddDeviceAsync(pass, id, _device.Kind, await _self.SelfNameAsync(ct) ?? _device.Name, await _terms.AcceptedAsync(ct), ct);
+            var added = await _server.AddDeviceAsync(pass, id, _device.Kind, await NameAsync(ct), await _terms.AcceptedAsync(ct), ct);
             if (added.Key is not { } key)
             {
                 // Not among the account's devices, so whatever sign-in this one had is over too.
@@ -537,7 +617,9 @@ public sealed class AccountSignIn
             }
             Keep(new Kept(person.Email, key, person.Session, id));
             _crowded = null;
+            await _self.SignedInAsync(null, CancellationToken.None);
             TrovolveLog.AccountSignedIn(_log);
+            SignedIn?.Invoke();
         }
         catch (Exception ex) when (ex is AccountException or IOException or UnauthorizedAccessException)
         {
@@ -554,7 +636,7 @@ public sealed class AccountSignIn
         var self = await SelfAsync(ct);
         if (Current() is not { } kept) return new(AccountAnswer.SignedOut, [], self, null);
         // Two servers, and neither needs what the other says.
-        var (opening, passing) = (OpenedAsync(kept, ct), _server.PassAsync(kept.Session, ct));
+        var (opening, passing) = (OpenedAsync(kept, ct), PassAsync(kept, ct));
         await Task.WhenAll(opening, passing);
         if (await opening is not { } account) return new(AccountAnswer.SignedOut, [], self, null);
         var devices = await passing is { } pass ? await _server.DevicesAsync(pass, ct) : null;
@@ -645,9 +727,10 @@ public sealed class AccountSignIn
     /// <summary>What keeps this device signed in.</summary>
     /// <param name="Email">The account's email.</param>
     /// <param name="Key">The device's own key.</param>
-    /// <param name="Session">The person's session, which outlives its use by some days.</param>
+    /// <param name="Session">The person's session, which outlives its use by some days; null on a computer that a phone signed in.</param>
     /// <param name="Device">The id it signed in with; null in one kept before it was written down.</param>
-    internal sealed record Kept(string Email, string Key, string Session, string? Device = null)
+    /// <param name="By">The paired phone that signed this computer in; null when the person did.</param>
+    internal sealed record Kept(string Email, string Key, string? Session, string? Device = null, string? By = null)
     {
         /// <summary>A mark of this sign-in, worked out once, as the plan is asked for at every turn.</summary>
         [JsonIgnore] public string Mark { get; } = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Key)));

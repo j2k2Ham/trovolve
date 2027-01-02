@@ -152,7 +152,6 @@ internal sealed class PlanEndpoints
             Until = plan.Until?.ToString("O", CultureInfo.InvariantCulture),
             Renews = plan.Renews,
             TellCancelled = await _subscription.CancelledAsync(plan, ct),
-            SharedBy = plan.SharedBy,
             Store = _subscription.StoreName,
             BoughtIn = boughtIn,
             Waits = waits == PlanWaits.No ? null : JsonNamingPolicy.CamelCase.ConvertName(waits.ToString()),

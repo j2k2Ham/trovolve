@@ -15,7 +15,7 @@ public sealed class HttpAccountServerTests
 
     private readonly FakeNetwork _network = new();
 
-    private HttpAccountServer Accounts() => new(new HttpClient(_network), new AccountOptions { AuthUrl = Auth, ServerUrl = Server + "/" });
+    private HttpAccountServer Accounts(FakeNetwork? network = null) => new(new HttpClient(network ?? _network), new AccountOptions { AuthUrl = Auth, ServerUrl = Server + "/" });
 
     /// <summary>A network that never answers, until the request is given up.</summary>
     private sealed class SilentNetwork : HttpMessageHandler
@@ -150,6 +150,31 @@ public sealed class HttpAccountServerTests
         await Assert.That(_network.Asked.Select(a => $"{a.Method} {a.Url[Server.Length..]} {a.Headers["Authorization"]}")).IsEquivalentTo(
             ["POST /devices Bearer pass", "GET /devices Bearer pass", "DELETE /devices/a%2Fb Bearer pass", "DELETE /account Bearer pass", "GET /account Bearer key", "DELETE /device Bearer key"], CollectionOrdering.Matching);
         await Assert.That(_network.Asked[0].Body).IsEqualTo("""{"id":"id","kind":"computer","name":"PC","accepted":"2026-11-23"}""");
+    }
+
+    [Test]
+    public async Task A_Phone_Asks_For_A_Pass_With_Its_Own_Key_And_A_Computer_Signs_In_With_It(CancellationToken ct)
+    {
+        _network.On(HttpMethod.Post, $"{Server}/computers", _ => FakeNetwork.Json("""{"key":"k","email":"jo@example.com"}""", HttpStatusCode.Created))
+            .On(HttpMethod.Post, $"{Server}/computers/pass", _ => FakeNetwork.Json("""{"pass":"once"}""", HttpStatusCode.Created));
+        var accounts = Accounts();
+        await Assert.That(await accounts.ComputerPassAsync("phone's key", ct)).IsEqualTo("once");
+        await Assert.That(await accounts.AddComputerAsync("once", "id", "Studio iMac", new DateOnly(2026, 11, 23), ct)).IsEqualTo(new ComputerAdded("jo@example.com", "k"));
+        await Assert.That(_network.Asked.Select(a => $"{a.Method} {a.Url[Server.Length..]} {a.Headers["Authorization"]}")).IsEquivalentTo(
+            ["POST /computers/pass Bearer phone's key", "POST /computers Bearer once"], CollectionOrdering.Matching);
+        await Assert.That(_network.Asked[1].Body).IsEqualTo("""{"id":"id","kind":"computer","name":"Studio iMac","accepted":"2026-11-23"}""");
+
+        foreach (var (status, says) in new[] { (HttpStatusCode.Unauthorized, false), (HttpStatusCode.Forbidden, true), (HttpStatusCode.ServiceUnavailable, true) })
+        {
+            var refusing = Accounts(new FakeNetwork().On("https://", """{"error":"signed_out"}""", status));
+            if (says)
+            {
+                await Assert.ThrowsAsync<AccountException>(() => refusing.ComputerPassAsync("k", ct));
+                await Assert.ThrowsAsync<AccountException>(() => refusing.AddComputerAsync("p", "id", "PC", null, ct));
+            }
+            else await Assert.That((await refusing.ComputerPassAsync("k", ct), await refusing.AddComputerAsync("p", "id", "PC", null, ct))).IsEqualTo((null, null));
+        }
+        await Assert.ThrowsAsync<AccountException>(() => Accounts(new FakeNetwork().On("https://", "{}")).AddComputerAsync("p", "id", "PC", null, ct));
     }
 
     [Test]

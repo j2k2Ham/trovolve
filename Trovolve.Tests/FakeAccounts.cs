@@ -12,6 +12,12 @@ internal sealed class FakeAccountServer : IAccountServer
     public bool Available { get; set; } = true;
     /// <summary>What each request was, in order.</summary>
     public List<string> Asked { get; } = [];
+    /// <summary>The email the account was made with, and what stores know it by.</summary>
+    public (string Email, string StoreId) Who { get; set; } = ("jo@example.com", "store-id");
+    /// <summary>Another account on the same servers, whose keys and passes are good here too; null when there is none.</summary>
+    public FakeAccountServer? Another { get; set; }
+    /// <summary>The passes for a computer not used yet, each with the email of the phone it was made for.</summary>
+    public Dictionary<string, string> ComputerPasses { get; } = [];
     /// <summary>The devices signed in, each by its key.</summary>
     public Dictionary<string, AccountDevice> Devices { get; } = [];
     /// <summary>The day the last device to sign in said the terms of use were accepted.</summary>
@@ -193,7 +199,8 @@ internal sealed class FakeAccountServer : IAccountServer
     public Task<AccountRead?> AccountAsync(string key, CancellationToken ct)
     {
         Ask("opens", ct);
-        return Task.FromResult(Devices.ContainsKey(key) ? new AccountRead(Password is not null, [new("jo@example.com", Password is not null, false, false), .. Connected.Select(e => new AccountWay(e, false, true, false))], "store-id", Plan) : null);
+        if (!Devices.ContainsKey(key) && Another is not null) return Another.AccountAsync(key, ct);
+        return Task.FromResult(Devices.ContainsKey(key) ? new AccountRead(Password is not null, [new(Who.Email, Password is not null, false, false), .. Connected.Select(e => new AccountWay(e, false, true, false))], Who.StoreId, Plan) : null);
     }
 
     /// <summary>The account's plan; null while it has none.</summary>
@@ -214,8 +221,28 @@ internal sealed class FakeAccountServer : IAccountServer
     public Task SignOutAsync(string key, CancellationToken ct)
     {
         Ask("sign out", ct);
-        Devices.Remove(key);
-        return Task.CompletedTask;
+        return Devices.Remove(key) || Another is null ? Task.CompletedTask : Another.SignOutAsync(key, ct);
+    }
+
+    /// <inheritdoc />
+    public Task<string?> ComputerPassAsync(string key, CancellationToken ct)
+    {
+        Ask("computer pass", ct);
+        if (!Devices.ContainsKey(key)) return Task.FromResult<string?>(null);
+        var pass = $"computer-pass-{++_made}-{Who.StoreId}";
+        ComputerPasses[pass] = Who.Email;
+        return Task.FromResult<string?>(pass);
+    }
+
+    /// <inheritdoc />
+    public Task<ComputerAdded?> AddComputerAsync(string pass, string id, string name, DateOnly? accepted, CancellationToken ct)
+    {
+        Ask("add computer", ct);
+        if (!ComputerPasses.Remove(pass, out var email)) return Another is null ? Task.FromResult<ComputerAdded?>(null) : Another.AddComputerAsync(pass, id, name, accepted, ct);
+        TermsAccepted = accepted;
+        var key = $"key-{++_made}-{Who.StoreId}";
+        Devices[key] = new AccountDevice(id, "computer", name, TestClock.Day);
+        return Task.FromResult<ComputerAdded?>(new ComputerAdded(email, key));
     }
 }
 

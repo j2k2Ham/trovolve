@@ -1,6 +1,6 @@
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { applyOrganize, openOrganizeFile, removeOrganize, undoChange, useAbout, useOrganizeBatches, useOrganizeFiles, usePlan } from '../../lib/apiClient';
-import { largest, limitLine, overLimit } from '../../lib/plan';
+import { applyOrganize, openOrganizeFile, removeOrganize, undoChange, useAbout, useAccount, useOrganizeBatches, useOrganizeFiles, usePlan } from '../../lib/apiClient';
+import { largest, limitLine, overLimit, refusal } from '../../lib/plan';
 import { binName, formatBytes, leaf, sameFolder } from '../../lib/format';
 import type { DistanceUnit } from '../../lib/distance';
 import {
@@ -48,8 +48,6 @@ const REMOVED_FOLDER = '_Trovolve_Removed';
 const PHONES = new Set(['iphone', 'android']);
 
 const messageOf = (e: unknown) => (e instanceof TypeError ? 'Cannot reach the Trovolve server.' : e instanceof Error ? e.message : String(e));
-// The computer sells no plan: Pro comes from a paired phone that bought it.
-const proFromPhone = (e: unknown) => ((e as { status?: number }).status === 402 ? `${messageOf(e)} Pro bought on your phone covers this computer too.` : messageOf(e));
 const without = <T,>(map: Readonly<Record<string, T>>, keys: readonly string[]) => {
   const gone = new Set(keys);
   return Object.fromEntries(Object.entries(map).filter(([k]) => !gone.has(k)));
@@ -103,6 +101,7 @@ export function OrganizeView({ startRoot, unit, onShowing, fresh, onRead, notify
   const [deleting, setDeleting] = useState<{ files: FileRef[]; stays?: FileRef }>();
   // A deletion asks the plan first: more than the free plan has left today waits on its own question, where the largest can go.
   const plan = usePlan().data;
+  const account = useAccount().data;
   const [limited, setLimited] = useState<{ files: FileRef[]; stays?: FileRef }>();
   const askDelete = (going: { files: FileRef[]; stays?: FileRef }) => (overLimit(plan, going.files.length) ? setLimited(going) : setDeleting(going));
   const undoable = useRef(new Map<string, Undoable>());
@@ -283,7 +282,7 @@ export function OrganizeView({ startRoot, unit, onShowing, fresh, onRead, notify
       }
       if (result.skipped > 0) notify(`${result.skipped.toLocaleString()} left where ${result.skipped === 1 ? 'it is' : 'they are'}. ${result.problems[0] ?? ''}`.trim(), 'error');
     } catch (e) {
-      notify(proFromPhone(e), 'error');
+      notify(refusal(e, messageOf(e), account), 'error');
     } finally {
       setBusy(false);
     }
