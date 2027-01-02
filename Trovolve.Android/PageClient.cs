@@ -63,13 +63,26 @@ public sealed class PageClient(Context context) : WebViewClient
 
     private static InProcessAnswer Ask(IWebResourceRequest request, Uri url)
     {
-        var headers = request.RequestHeaders?.Select(h => new KeyValuePair<string, string>(h.Key, h.Value)).ToList() ?? [];
+        var headers = Headers(request);
         var body = BodyBridge.Take(headers.FirstOrDefault(h => h.Key.Equals(BodyBridge.Header, StringComparison.OrdinalIgnoreCase)).Value);
         // Android asks for the answer on a thread of its own and waits for it there, with no way of saying it has given up:
         // the request is answered in full, and its waiting is Android's own. Blocking here is an exception Jamie accepted
         // (CLAUDE.md rule 10): the thread is WebView's, never the main one, so nothing it waits for needs it.
         PhoneApp.Ready.GetAwaiter().GetResult();
         return PhoneApp.Router.AnswerAsync(request.Method ?? "GET", url, headers, body, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    // KeepAlive is needed: .NET for Android 37.2.65 lets a garbage collection take the headers, or the list of their names,
+    // while Java is still reading them, and the app ends (issue 244). It can go once a release has dotnet/android#13763.
+    private static List<KeyValuePair<string, string>> Headers(IWebResourceRequest request)
+    {
+        if (request.RequestHeaders is not { } sent) return [];
+        var names = sent.Keys;
+        var headers = new List<KeyValuePair<string, string>>();
+        foreach (var name in names) headers.Add(new(name, sent[name]));
+        GC.KeepAlive(names);
+        GC.KeepAlive(sent);
+        return headers;
     }
 
     private InProcessAnswer PageFile(Uri url)
