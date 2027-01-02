@@ -13,7 +13,8 @@ namespace Trovolve.AndroidApp;
 /// does where Trovolve does not know them. Asked for standard colours outright, as it once was, Android 17 leaves an iPhone's
 /// as they are, and Android 16 fails on its HDR photos (docs/adr/0003).
 /// </summary>
-public sealed class AndroidPictureDecoder : IPictureDecoder
+/// <param name="toMeasure">Whether its pictures are only to be measured, and so large JPEGs given at half their size.</param>
+public sealed class AndroidPictureDecoder(bool toMeasure = false) : IPictureDecoder
 {
     // Android's own, one of each for the whole app, which every picture being decoded shares: never let go of.
     private static readonly ColorSpace DisplayP3 = ColorSpace.Get(ColorSpace.Named.DisplayP3!)!;
@@ -36,6 +37,9 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
     public IReadOnlyList<string> Names { get; } = ["Android's own"];
 
     /// <inheritdoc />
+    public IPictureDecoder ForMeasuring => new AndroidPictureDecoder(toMeasure: true);
+
+    /// <inheritdoc />
     public (int Width, int Height)? SizeOf(byte[] picture, PictureFormat format)
     {
         using var asked = new BitmapFactory.Options { InJustDecodeBounds = true };
@@ -52,7 +56,7 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
         // takes several times as long to, and Android 11 makes them a little darker.
         ColourConversion? own = null;
         if (format == PictureFormat.Jpeg) picture = JpegProfile.TakenOut(picture, out own) ?? picture;
-        using var asked = new AsItIs();
+        using var asked = new AsItIs(toMeasure, format);
         Bitmap? image = null;
         try
         {
@@ -69,7 +73,7 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
             if (asTheyAre && isDisplayP3) ColourConversion.DisplayP3.TryConvert(rgb, ct);
             own?.TryConvert(rgb, ct);
             if (format == PictureFormat.Heic) ColourConversion.LeftBySystem(picture, asked.TakenForStandard)?.TryConvert(rgb, ct);
-            return new DecodedPicture(image.Width, image.Height, rgb);
+            return new DecodedPicture(image.Width, image.Height, rgb) { Whole = asked.Whole };
         }
         // Android's own word for a picture it cannot decode, for any reason; the rest of Trovolve knows it by one of its own.
         catch (Java.IO.IOException e) { throw new UnreadableImageException(e.Message ?? "The picture could not be decoded.", e); }
@@ -150,13 +154,18 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
     }
 
     /// <summary>Asks for a picture as it is, with its pixels in memory, and notes the colours Android takes it to be in.</summary>
-    private sealed class AsItIs : Java.Lang.Object, ImageDecoder.IOnHeaderDecodedListener
+    /// <param name="toMeasure">Whether it is only to be measured, and may come at half its size.</param>
+    /// <param name="format">What its first bytes say it is.</param>
+    private sealed class AsItIs(bool toMeasure, PictureFormat format) : Java.Lang.Object, ImageDecoder.IOnHeaderDecodedListener
     {
         /// <summary>Whether Android takes the picture's colours for standard ones.</summary>
         public bool TakenForStandard { get; private set; }
 
         /// <summary>The picture's size when it is too large to be decoded whole; null when it is not.</summary>
         public (int Width, int Height)? TooLarge { get; private set; }
+
+        /// <summary>The picture's full size when it comes at half of it; null when it comes whole.</summary>
+        public (int Width, int Height)? Whole { get; private set; }
 
         /// <inheritdoc />
         public void OnHeaderDecoded(ImageDecoder decoder, ImageDecoder.ImageInfo info, ImageDecoder.Source source)
@@ -167,6 +176,12 @@ public sealed class AndroidPictureDecoder : IPictureDecoder
                 TooLarge = (info.Size.Width, info.Size.Height);
                 // It cannot be stopped from here, so as little as can be is decoded.
                 decoder.SetTargetSize(1, 1);
+            }
+            else if (toMeasure && AndroidPictures.IsHalved(format, info.Size.Width, info.Size.Height))
+            {
+                Whole = (info.Size.Width, info.Size.Height);
+                // Done as the JPEG is decoded, which is what saves the time.
+                decoder.SetTargetSampleSize(2);
             }
             TakenForStandard = info.ColorSpace?.IsSrgb == true;
             decoder.Allocator = ImageDecoderAllocator.Software;

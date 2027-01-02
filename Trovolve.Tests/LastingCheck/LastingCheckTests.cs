@@ -198,7 +198,7 @@ public class LastingCheckTests
 
         // One name for a HEIC and the JPEG made from it. What Android reads of HEIC itself is never compared by its pixels, as it
         // draws the three samples left to it alike, a turned one and a cropped one among them.
-        await Assert.That(readings.Values.Select(r => r.ReadBy!).Distinct()).IsEquivalentTo(["Android, Trovolve's HEIC and colours"]);
+        await Assert.That(readings.Values.Select(r => r.ReadBy!).Distinct()).IsEquivalentTo(["Android, Trovolve's HEIC and colours, large JPEGs halved"]);
         await Assert.That(LeftToTheSystem.Where(readings.ContainsKey)).IsEmpty();
 
         // Colours a HEIC only names as Display P3's are converted once: it reads as its original, which has a profile.
@@ -257,7 +257,7 @@ public class LastingCheckTests
             await Assert.That(unread.Where(u => StandInSet.IsHdr(u.Key) && !notRead.ContainsKey(u.Key)).Select(u => $"{u.Key}: {u.Value}")).IsEmpty();
             await Assert.That(pictures.Where(p => notRead.ContainsKey(p.File)).Select(p => (p.File, Why: notRead[p.File], Should: p.Format == PictureFormat.Tiff ? WaitingReason.Tiff : StandInSet.IsHdr(p.File) ? WaitingReason.Hdr : WaitingReason.Camera))
                 .Where(p => p.Why != p.Should).Select(p => $"{p.File}: {p.Why?.ToString() ?? "unreadable"} ({unread[p.File]}), not {p.Should}")).IsEmpty();
-            await Assert.That(readings.Values.Select(r => r.ReadBy!).Distinct()).IsEquivalentTo(["Android, Trovolve's HEIC and colours"]);
+            await Assert.That(readings.Values.Select(r => r.ReadBy!).Distinct()).IsEquivalentTo(["Android, Trovolve's HEIC and colours, large JPEGs halved"]);
         }
     }
 

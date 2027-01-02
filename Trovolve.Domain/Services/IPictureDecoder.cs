@@ -3,7 +3,7 @@ using Trovolve.Domain.ValueObjects;
 namespace Trovolve.Domain.Services;
 
 /// <summary>
-/// A picture as a decoder hands it back: at full size, the right way up, in standard colours (sRGB), three bytes a pixel
+/// A picture as a decoder hands it back: at full size (but for <see cref="Whole"/>), the right way up, in standard colours (sRGB), three bytes a pixel
 /// (red, green, blue), row by row from the top.
 /// </summary>
 /// <param name="Width">Its width, the right way up, in pixels.</param>
@@ -22,6 +22,9 @@ public sealed record DecodedPicture(int Width, int Height, byte[] Rgb)
     /// apart even from its own copies: such a picture is only ever matched as an identical file.
     /// </summary>
     public bool MatchesByPixels { get; init; } = true;
+
+    /// <summary>Its full size, the right way up, where the decoder gave it at half of that to be measured; null where it gave it whole.</summary>
+    public (int Width, int Height)? Whole { get; init; }
 
     /// <summary>The widest or tallest picture decoded, in pixels: wider than any phone's panorama. A larger one is unreadable.</summary>
     public const int MaxEdge = 32_768;
@@ -46,7 +49,8 @@ public sealed record DecodedPicture(int Width, int Height, byte[] Rgb)
 /// Decodes pictures with what the system itself has: Windows Imaging Component on Windows, ImageIO on a Mac, an iPhone or
 /// an iPad. A decoder only turns a picture's bytes into pixels, at full size; reducing them, measuring them and writing
 /// previews is the same for every decoder (<c>PictureAnalyzer</c>), so that every device measures a picture alike. A decoder
-/// that reduced a picture itself would set it apart from the same picture decoded elsewhere.
+/// that reduced a picture itself would set it apart from the same picture decoded elsewhere. The one exception is measured
+/// and kept to what changes no verdict: <see cref="ForMeasuring"/>.
 /// </summary>
 public interface IPictureDecoder
 {
@@ -57,6 +61,12 @@ public interface IPictureDecoder
     /// comes to read a picture otherwise takes a new name, or the scan's version rises.
     /// </summary>
     IReadOnlyList<string> Names { get; }
+
+    /// <summary>
+    /// The decoder to ask for a picture that is only to be measured, and so reduced to a small one: this one, but on Android,
+    /// whose own gives a large JPEG at half its size in a fraction of the time (<see cref="DecodedPicture.Whole"/>).
+    /// </summary>
+    IPictureDecoder ForMeasuring => this;
 
     /// <summary>What the person has to add before HEIC can be read (<see cref="IHevcDecoder.Missing"/>); null while it can be.</summary>
     SystemPart? Missing => null;
