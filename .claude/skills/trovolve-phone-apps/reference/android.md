@@ -7,6 +7,7 @@
 - **The web view:**
   - It shows the page at `https://appassets.androidplatform.net/`, which no web site can have. `PageClient.ShouldInterceptRequest` answers on a worker thread.
   - Android's web view drops request bodies. The page hands each one to `BodyBridge.keep` (`[JavascriptInterface]`, `[Export]`), and the request carries the number in `x-trovolve-body`.
+  - A Java collection (`IDictionary`, `ICollection` or `IList` from a binding) is read with it, and its `Keys`, held by `GC.KeepAlive` until the last is read, never by LINQ over the collection itself: .NET for Android up to 37.2.65 lets go of it during the call, and the app ends (issue 244).
 - **`AndroidMediaStore`:**
   - A photo another app made is moved only after `MediaStore.CreateWriteRequest`, and put in the bin only after `CreateTrashRequest`. Both are asked once per batch through `MainActivity.Ask`, which waits for the answer.
   - A photo Trovolve made itself (`OWNER_PACKAGE_NAME`) is changed without asking. The self-check relies on this.
