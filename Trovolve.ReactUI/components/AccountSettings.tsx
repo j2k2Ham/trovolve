@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useEffectEvent, useId, useRef, useState }
 import { accountEndingTold, cancelBrowserSignIn, checkAccount, connectedByBrowser, connectInBrowser, deleteAccount, leaveFullAccount, makeAccountRoom, refreshAccount, removeAccountDevice, sendAccountCode, sendPasswordCode, setAccountPassword, signedInByBrowser, signInToAccount, signInWithPassword, signOutOfAccount, startBrowserSignIn, useAccount, useAccountDevices, useBrowserSignIn, usePlan } from '../lib/apiClient';
 import { PhoneContext, useDevice } from '../lib/phone';
 import { planLine, planTitle, theStore } from '../lib/plan';
+import { lastSignInWay, rememberSignInWay, type AddressWay } from '../lib/signInWay';
 import type { AccountBrowserDto, AccountDeviceDto, AccountDto, AccountProvider, AccountSignInDto } from '../types';
 import { AppleLogo, GoogleLogo } from './AccountLogos';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -134,7 +135,7 @@ function Ask({ title, confirmLabel, danger = false, busy, lines, note, onConfirm
 }
 
 /** How a person signs in: with an emailed code, with their password, or by setting a password with a code emailed for it. */
-type Way = 'code' | 'password' | 'set';
+type Way = AddressWay | 'set';
 
 interface PasswordFieldProps {
   readonly label: string;
@@ -238,6 +239,8 @@ function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify 
   const code = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
   const setting = way === 'set';
+  // The service never says whether an address has a password, or anybody could ask who has an account: only its email does.
+  const mayHavePassword = either && !setting;
 
   async function doing(work: () => Promise<void>) {
     setBusy(true);
@@ -248,6 +251,8 @@ function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify 
     const account = way === 'password' ? await signInWithPassword(email, password.current!.value)
       : setting ? await setAccountPassword(email, code.current!.value, password.current!.value)
         : await signInToAccount(email, code.current!.value);
+    // An account whose password was just set is sent no more codes.
+    rememberSignInWay(way === 'code' ? 'code' : 'password');
     await signedIn(account, setting);
   });
   const signedIn = async ({ email: now }: AccountDto, passwordSet: boolean) => { if (now) await onSignedIn(now, passwordSet); };
@@ -313,7 +318,7 @@ function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify 
   }
   return (
     <form noValidate className="flex flex-col gap-2.5" onSubmit={e => { e.preventDefault(); void signIn(); }}>
-      <p role="status" className={look.text}>Check {address} for an email from Trovolve. The code in it works once, for 5 minutes. If none has come after a minute, look in your junk mail, or ask for another code.</p>
+      <p role="status" className={look.text}>Check {address} for an email from Trovolve. The code in it works once, for 5 minutes. If none has come after a minute, look in your junk mail, or ask for another code.{mayHavePassword && ' If your account has a password, the email says so: sign in with that instead.'}</p>
       <label className={`flex flex-col gap-1 ${look.text}`}>
         Code
         {/* The person is on the way back from their email with the code, so the field takes the keyboard at once. */}
@@ -330,6 +335,7 @@ function SignInForm({ known, first, either, label, onSignedIn, onCancel, notify 
       <div className={look.actions}>
         <button type="submit" disabled={busy} className={main}>{setting && label === 'Sign in' ? 'Set password' : label}</button>
         <button type="button" disabled={busy} onClick={() => void send().then(() => { code.current!.value = ''; code.current!.focus(); })} className={other}>Email another code</button>
+        {mayHavePassword && <button type="button" disabled={busy} onClick={() => { setSent(false); setWay('password'); }} className={other}>Use a password</button>}
         {cancel || <button type="button" onClick={() => setSent(false)} className={other}>Use another address</button>}
       </div>
     </form>
@@ -524,7 +530,11 @@ export function AccountSettings({ notify, onAsking }: Props) {
   async function deleteIt() {
     const { state, appleLeft } = await deleteAccount();
     setDeleting(state === 'signInAgain');
-    if (state === 'done') notify(`Your Trovolve account was deleted.${appleLeft ? ' Apple still lists Trovolve among the apps you sign in to. To remove it, open Settings on your iPhone or iPad, tap your name, then Sign in with Apple.' : ''}`, 'ok');
+    if (state === 'done') {
+      // The password went with the account, and a new one starts with a code.
+      rememberSignInWay('code');
+      notify(`Your Trovolve account was deleted.${appleLeft ? ' Apple still lists Trovolve among the apps you sign in to. To remove it, open Settings on your iPhone or iPad, tap your name, then Sign in with Apple.' : ''}`, 'ok');
+    }
     if (state === 'signedOut') await refreshAccount();
   }
 
@@ -534,7 +544,7 @@ export function AccountSettings({ notify, onAsking }: Props) {
     body = (
       <>
         <p className={look.text}>The free plan needs no account. Every other plan does, so that it can follow you to your other devices. If you have no account, signing in makes one; you must be at least 13.</p>
-        <SignInForm first="code" either label="Sign in" notify={notify} onSignedIn={(now, passwordSet) => notify(`${passwordSet ? 'Password set. ' : ''}Signed in as ${now}.`, 'ok')} />
+        <SignInForm first={lastSignInWay()} either label="Sign in" notify={notify} onSignedIn={(now, passwordSet) => notify(`${passwordSet ? 'Password set. ' : ''}Signed in as ${now}.`, 'ok')} />
       </>
     );
   } else {
