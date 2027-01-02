@@ -1,4 +1,4 @@
-import type { PlanDto, PlanKind, PlanOfferDto } from '../types';
+import type { AccountDto, PlanDto, PlanKind, PlanOfferDto } from '../types';
 
 /** The plans, in the order they are offered. */
 export const PLAN_KINDS: readonly PlanKind[] = ['yearly', 'monthly', 'family', 'familyMonthly'];
@@ -204,16 +204,15 @@ export function planTitle(plan: PlanDto): string {
 /** The price of a plan as the store gives it, if it does. */
 export const priceOf = (plan: PlanDto, kind: PlanKind) => plan.offers.find(o => o.kind === kind)?.price;
 
-/** Whether a plan came with the account rather than from a store, or from a phone paired with this computer. */
-export const isGiven = (plan: PlanDto) => plan.tier !== 'free' && !plan.boughtIn && !plan.sharedBy;
+/** Whether a plan came with the account rather than from a store. */
+export const isGiven = (plan: PlanDto) => plan.tier !== 'free' && !plan.boughtIn;
 
 /** Whether a plan can be changed or cancelled here: it was bought in this phone's own store. */
 export const isOurs = (plan: PlanDto) => plan.boughtIn !== null && plan.boughtIn === plan.store;
 
 /**
  * The line under the plan's title in Settings: removals left on Free; days left and what follows on a trial; the plan
- * and when it renews on Pro or Family, or that it comes with the account when no store sold it; and, on a computer, the
- * phone it came from.
+ * and when it renews on Pro or Family, or that it comes with the account when no store sold it.
  */
 export function planLine(plan: PlanDto, now: Date): string {
   if (plan.waits === 'signIn') return 'Bought. Sign in to turn it on.';
@@ -231,9 +230,16 @@ export function planLine(plan: PlanDto, now: Date): string {
     parts.push(plan.tier === 'family' ? 'Up to 6 people' : isGiven(plan) ? 'With your Trovolve account' : `${planName(plan.kind ?? 'yearly')} plan`);
     if (plan.until) parts.push(`${plan.renews ? 'renews' : 'ends'} ${planDate(plan.until)}`);
   }
-  if (plan.sharedBy) parts.push(`from ${plan.sharedBy}`);
   return parts.join(' · ');
 }
+
+/** How a computer comes to have Pro, for where it says that something needs it; nothing in a build without accounts, whose computers cannot. */
+export const proHere = (account?: AccountDto) => (!account?.available ? ''
+  : account.email ? 'Get it in Trovolve on a phone or tablet signed in to the same account, and this computer has it too.'
+  : 'To use Pro here, sign in under Settings, Account, or pair a phone or tablet that is signed in.');
+
+/** What a computer says of a refusal: in the service's words, and, where it is for want of Pro (402), how to have it here. */
+export const refusal = (e: unknown, said: string, account?: AccountDto) => ((e as { status?: number }).status === 402 ? `${said} ${proHere(account)}`.trimEnd() : said);
 
 /** The `count` largest of `files`, in their own order; all of them when there are no more than that. */
 export function largest<T extends { readonly sizeBytes: number }>(files: readonly T[], count: number): T[] {

@@ -87,7 +87,8 @@ async function carried(request: Request, name: "pass" | "apple"): Promise<string
 /**
  * Answers a device about its account; null when the address is none of these. Signing in, the list of devices,
  * connecting another sign-in and deleting take Neon's pass; the device's own key reads the
- * account, gives it what was bought on the device, and signs the device out, and does nothing else.
+ * account, gives it what was bought on the device, and signs the device out; a phone's or tablet's also gets a pass with
+ * which one computer signs in. It does nothing else.
  */
 export async function answerDevice(request: Request, path: string, { accounts, readPass, apple, google, takeBack }: AccountRoutes): Promise<Response | null> {
   const asked = `${request.method} ${path}`;
@@ -110,6 +111,18 @@ export async function answerDevice(request: Request, path: string, { accounts, r
   if (asked === "DELETE /device") {
     await accounts.signOut(token);
     return done();
+  }
+
+  if (asked === "POST /computers/pass") {
+    const given = await accounts.passForComputer(token);
+    if (!given) return signedOut();
+    return given === "computer" ? refused(403, "not_a_phone") : json(given, 201);
+  }
+  if (asked === "POST /computers") {
+    const described = await describedDevice(request);
+    if (described?.device.kind !== "computer") return refused(400, "bad_device");
+    const signedIn = await accounts.signInComputer(token, described.device, described.accepted);
+    return signedIn ? json(signedIn, 201) : signedOut();
   }
 
   const removing = /^DELETE \/devices\/([^/]+)$/.exec(asked)?.[1];

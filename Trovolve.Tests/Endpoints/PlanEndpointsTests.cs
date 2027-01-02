@@ -69,17 +69,19 @@ public class PlanEndpointsTests
     }
 
     [Test]
-    public async Task A_Computer_Has_No_Store_Nor_Offers_And_Has_The_Plan_A_Phone_Shared_With_No_Limit(CancellationToken ct)
+    public async Task A_Computer_Has_No_Store_Nor_Offers_And_Has_The_Plan_Of_The_Account_With_No_Limit(CancellationToken ct)
     {
-        var shared = new Entitlement(PlanTier.Trial, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddDays(7), "Jamie's iPhone");
-        await _computerApi.Services.GetRequiredService<IPlanStore>().KeepSharedAsync(shared, ct);
+        var server = new FakeAccountServer { Plan = new(new(PlanTier.Trial, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddDays(7)), "App Store") };
+        var computer = new TestApi(s => s.AddSingleton<IAccountServer>(server).AddSingleton<IAccountSecrets>(new MemoryAccountSecrets()).AddSingleton<IPairingStore>(new MemoryPairs("0123456789abcdef0123456789abcdef"))
+            .AddSingleton(new Trovolve.Application.Accounts.AccountDeviceKind("computer", "DESKTOP-1")).AddSingleton<Trovolve.Application.Accounts.AccountSignIn>());
+        await computer.SendAsync(Http.Post("account/sign-in", "{\"email\":\"jo@example.com\",\"code\":\"123456\"}").FromClient(), ct);
 
-        var plan = (await _computer.GetAsync(Http.Get("plan"), ct)).Json();
+        var plan = (await new PlanApi(computer).GetAsync(Http.Get("plan"), ct)).Json();
 
         await Assert.That((plan.GetProperty("tier").GetString(), plan.GetProperty("kind").GetString())).IsEqualTo(("trial", "yearly"));
         await Assert.That(DateTimeOffset.Parse(plan.GetProperty("started").GetString()!, System.Globalization.CultureInfo.InvariantCulture)).IsEqualTo(TestClock.Day);
         await Assert.That(DateTimeOffset.Parse(plan.GetProperty("until").GetString()!, System.Globalization.CultureInfo.InvariantCulture)).IsEqualTo(TestClock.Day.AddDays(7));
-        await Assert.That(plan.GetProperty("sharedBy").GetString()).IsEqualTo("Jamie's iPhone");
+        await Assert.That(plan.GetProperty("boughtIn").GetString()).IsEqualTo("App Store");
         await Assert.That(plan.GetProperty("store").ValueKind).IsEqualTo(JsonValueKind.Null);
         await Assert.That(plan.GetProperty("leftToday").ValueKind).IsEqualTo(JsonValueKind.Null);
         await Assert.That(plan.GetProperty("offers").GetArrayLength()).IsEqualTo(0);
@@ -214,7 +216,7 @@ public class PlanEndpointsTests
         var services = new TestApi().Services;
         var backup = new PhoneBackup(new MemoryBackupLedger(), new FakeComputerFinder(), new MemoryPairs("phone"), services.GetRequiredService<OrganizeLibrary>(), TestFiles.Disk,
             TestPlans.Subscription(), TestPlans.Removals(), TestPlans.Backups(), new FakeDevice(), new FakeFavorites(), "Jamie's iPhone", Path.GetTempPath(), new TestClock(), new MemoryVaultFiles(), new MemoryLocationStore(),
-            TestPlans.Terms(), NullLogger<PhoneBackup>.Instance);
+            TestPlans.Terms(), NullLogger<PhoneBackup>.Instance, TestBackups.Accounts());
         var before = backup.Telling;
 
         var accepted = await new PlanApi(new TestApi(s => s.AddSingleton(backup))).AcceptAsync(Http.Post("terms/accept").FromClient(), ct);

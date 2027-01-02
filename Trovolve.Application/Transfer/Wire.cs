@@ -75,6 +75,9 @@ public static class Wire
     public static string Text(JsonObject message, string name)
         => TextOrNull(message, name) ?? throw new TransferException("The other device sent something Trovolve does not understand.");
 
+    /// <summary>Whether a message says yes under this name; no when it says nothing of it, or something else.</summary>
+    public static bool Is(JsonObject message, string name) => message[name] is JsonValue value && value.TryGetValue(out bool set) && set;
+
     private static string? TextOrNull(JsonObject message, string name) => message[name] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
 
     /// <summary>A field of a message that holds bytes, in base 64.</summary>

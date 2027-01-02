@@ -70,14 +70,14 @@ public class PhotoRankingTests
     }
 
     [Test]
-    public async Task Unless_Told_Otherwise_The_Jpeg_Is_Kept(CancellationToken ct)
+    public async Task Unless_Told_Otherwise_The_Heic_Is_Kept(CancellationToken ct)
     {
         var heic = Make("IMG_4198.HEIC", size: 3_046_000, taken: Shot);
         var jpeg = Make("IMG_4198.JPG", format: "JPEG", quality: 94, size: 6_093_000, taken: Shot);
         var unset = new PhotoRanking();
-        await Assert.That(Best(unset, heic, jpeg)).IsSameReferenceAs(jpeg);
-        await Assert.That(unset.WhyKept(jpeg, heic)).IsEqualTo("Opens everywhere: JPEG rather than HEIC");
-        await Assert.That(new PhotoStorageOptions().KeepFormat).IsEqualTo(FormatPreference.WidelyCompatible);
+        await Assert.That(Best(unset, jpeg, heic)).IsSameReferenceAs(heic);
+        await Assert.That(unset.WhyKept(heic, jpeg)).IsEqualTo("Camera original: HEIC rather than a JPEG conversion");
+        await Assert.That(new PhotoStorageOptions().KeepFormat).IsEqualTo(FormatPreference.CameraOriginal);
     }
 
     [Test]

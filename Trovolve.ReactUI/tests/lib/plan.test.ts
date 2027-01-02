@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
-  comparison, contextLine, daysBefore, daysLeft, forSale, hiddenEndsLine, largest, limitLine, NOT_FOR_SALE, offeredPlans, overLimit, planDate, planDay, planEnding, planLine, planName, planTitle, priceOf, theStore,
+  comparison, contextLine, daysBefore, daysLeft, forSale, hiddenEndsLine, largest, limitLine, NOT_FOR_SALE, offeredPlans, overLimit, planDate, planDay, planEnding, planLine, planName, planTitle, priceOf, proHere, refusal, theStore,
 } from '../../lib/plan';
+import type { AccountDto } from '../../types';
 import { OFFERS, plan } from '../fixtures';
+
+describe('Pro on a computer', () => {
+  it('comes with the account it is signed in to, so says how, by whether it is', () => {
+    const account = { available: true, email: null } as AccountDto;
+    expect(proHere(account)).toBe('To use Pro here, sign in under Settings, Account, or pair a phone or tablet that is signed in.');
+    expect(proHere({ ...account, email: 'jo@example.com' })).toBe('Get it in Trovolve on a phone or tablet signed in to the same account, and this computer has it too.');
+    expect(proHere({ ...account, available: false })).toBe('');
+    expect(proHere()).toBe('');
+    const pro = Object.assign(new Error('Part of Pro.'), { status: 402 });
+    expect(refusal(pro, 'Part of Pro.', account)).toBe('Part of Pro. To use Pro here, sign in under Settings, Account, or pair a phone or tablet that is signed in.');
+    expect(refusal(pro, 'Part of Pro.')).toBe('Part of Pro.');
+    expect(refusal(new Error('The disk is full.'), 'The disk is full.', account)).toBe('The disk is full.');
+  });
+});
 
 describe('the plans for sale', () => {
   it('are named, priced and worded as the design has them, every number from the store', () => {
@@ -120,7 +135,7 @@ describe('the plan in Settings', () => {
     expect(planLine(plan({ tier: 'trial', kind: 'yearly' }), now)).toBe('then $29.99 a year');
     expect(planLine(plan({ tier: 'pro', kind: 'yearly', until: '2027-11-17T12:00:00Z' }), now)).toBe('Yearly plan · renews Nov 17, 2027');
     expect(planLine(plan({ tier: 'pro', kind: null }), now)).toBe('Yearly plan');
-    expect(planLine(plan({ tier: 'family', kind: 'family', until: '2027-11-17T12:00:00Z', sharedBy: "Jamie's iPhone" }), now)).toBe("Up to 6 people · renews Nov 17, 2027 · from Jamie's iPhone");
+    expect(planLine(plan({ tier: 'family', kind: 'family', until: '2027-11-17T12:00:00Z' }), now)).toBe('Up to 6 people · renews Nov 17, 2027');
   });
 
   it('says a cancelled trial or plan ends, rather than what follows it', () => {

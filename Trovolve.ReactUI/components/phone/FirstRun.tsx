@@ -292,6 +292,7 @@ export function Pair({ notify, onNext, later }: { readonly notify: Notify; onNex
           <span className="grid h-16 w-16 place-items-center rounded-full bg-keep text-on-keep"><DoneIcon /></span>
           <Title>Paired with {state.other}</Title>
           <Lead>Backups go to {state.folder} on {state.other}. You can change the folder on the computer.</Lead>
+          {state.signedInAs && <Lead>{state.other} is now signed in to your Trovolve account, {state.signedInAs}. If it is not your own computer, you can remove it in Settings, under Trovolve account.</Lead>}
         </div>
       </Cover>
     );
@@ -306,6 +307,16 @@ export function Pair({ notify, onNext, later }: { readonly notify: Notify; onNex
           <Title>Check the number</Title>
           <Lead>{state.other} shows a number. Pair only if it is the same as this one.</Lead>
           <p aria-label="The number" className="font-code text-[44px] font-bold tabular-nums tracking-[.04em]">{state.check}</p>
+        </div>
+      </Cover>
+    );
+  }
+  if (state?.stage === 'choosing') {
+    return (
+      <Cover label="Answer on the computer" step={step} foot={<PhoneButton kind="text" disabled={busy} onClick={() => void act(stopPairing)}>Stop pairing</PhoneButton>}>
+        <div role="status" className="flex flex-1 flex-col justify-center gap-4">
+          <Title>Answer on {state.other}</Title>
+          <Lead>{state.other} is signed in to another Trovolve account. It asks which account to use, and this {device} is waiting for the answer there.</Lead>
         </div>
       </Cover>
     );

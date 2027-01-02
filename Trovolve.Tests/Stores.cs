@@ -32,7 +32,7 @@ internal static class Stores
     public static IOrganizeBatchStore Batches(this LiteDatabase db) => On(db).GetRequiredService<IOrganizeBatchStore>();
     /// <summary>The devices paired with this one, each stamped from <paramref name="time"/>.</summary>
     public static IPairingStore Pairings(this LiteDatabase db, TimeProvider time) => On(db, time).GetRequiredService<IPairingStore>();
-    /// <summary>Each day's count of removals, and the plan a paired phone shared.</summary>
+    /// <summary>Each day's count of removals.</summary>
     public static IPlanStore Plan(this LiteDatabase db) => On(db).GetRequiredService<IPlanStore>();
 
     /// <summary>The phones backing up to a computer, kept in <paramref name="db"/>.</summary>

@@ -18,6 +18,8 @@ public enum PhonePairingStage
     Connecting,
     /// <summary>The person compares the number on both.</summary>
     Comparing,
+    /// <summary>The computer is on another account: the person says there which it is to use.</summary>
+    Choosing,
     /// <summary>Paired with the computer.</summary>
     Paired,
     /// <summary>Pairing stopped; the problem says why.</summary>
@@ -30,7 +32,11 @@ public enum PhonePairingStage
 /// <param name="Check">The number to compare with the computer's while comparing.</param>
 /// <param name="Folder">Where the computer puts what this phone backs up, once paired.</param>
 /// <param name="Problem">Why pairing stopped.</param>
-public sealed record PhonePairingState(PhonePairingStage Stage, string? Computer, string? Check, string? Folder, string? Problem);
+public sealed record PhonePairingState(PhonePairingStage Stage, string? Computer, string? Check, string? Folder, string? Problem)
+{
+    /// <summary>Once paired: the email this phone signed the computer in with; null when it did not.</summary>
+    public string? SignedInAs { get; init; }
+}
 
 /// <summary>
 /// Pairing with a computer, on the phone. Scanning the computer's QR code connects to it and pairs at once, as the code
@@ -47,6 +53,7 @@ public sealed class PhonePairing
     private readonly string _name;
     private readonly TimeProvider _clock;
     private readonly TermsAcceptance _terms;
+    private readonly AccountHandover _accounts;
     private readonly object _lock = new();
     private PhonePairingState _state = new(PhonePairingStage.Idle, null, null, null, null);
     private CancellationTokenSource? _stop;
@@ -61,8 +68,11 @@ public sealed class PhonePairing
     /// <param name="name">What this phone is called, as the computer shows it.</param>
     /// <param name="clock">How long a computer may stay silent.</param>
     /// <param name="terms">Whether the person accepted the note asking for a backup: the phone and the computer tell each other as they pair.</param>
-    public PhonePairing(ICodeScanner scanner, IComputerFinder finder, IComputerConnector connector, IPairingStore pairs, IBackupLedger ledger, string name, TimeProvider clock, TermsAcceptance terms)
+    /// <param name="accounts">Signs the computer in to this phone's account as they pair.</param>
+    public PhonePairing(ICodeScanner scanner, IComputerFinder finder, IComputerConnector connector, IPairingStore pairs, IBackupLedger ledger, string name, TimeProvider clock, TermsAcceptance terms,
+        AccountHandover accounts)
     {
+        _accounts = accounts;
         _terms = terms;
         _ledger = ledger;
         _scanner = scanner;
@@ -175,14 +185,17 @@ public sealed class PhonePairing
         var stream = new TimedConnection(connection, _clock);
         var linked = await Pairing.PhoneAsync(stream, new Device(await _pairs.SelfIdAsync(ct), _name), _pairs, AskAsync, ticket, ct);
         using var channel = linked.Channel;
-        var paired = await channel.ReceiveAsync(ct, "paired");
+        var paired = await _accounts.TellAsync(channel, () => Set(new PhonePairingState(PhonePairingStage.Choosing, linked.Other.Name, null, null, null)), ct, "paired");
         var folder = Wire.Text(paired, "folder");
+        // Kept only now: until the computer says they are paired, a pairing there was before still stands.
+        await _pairs.SaveAsync(linked.New!, ct);
         await _ledger.SaveComputerAsync(new BackupComputer(linked.Other.Id, linked.Other.Name, folder, null, null), ct);
         // Accepted on either, the note is not asked on the other.
         await _terms.HeardAsync(TermsAcceptance.Read(paired["accepted"]), ct);
         // Paired only, for now: backing up comes after.
         await channel.SendAsync(new JsonObject { ["t"] = "bye", ["accepted"] = TermsAcceptance.Write(await _terms.AcceptedAsync(ct)) }, ct);
-        Set(new PhonePairingState(PhonePairingStage.Paired, linked.Other.Name, null, folder, null));
+        Set(new PhonePairingState(PhonePairingStage.Paired, linked.Other.Name, null, folder, null)
+            { SignedInAs = Wire.Is(paired, "signedIn") ? _accounts.Email : null });
     }
 
     // Shows the number, and waits for the person to say whether the computer shows the same.

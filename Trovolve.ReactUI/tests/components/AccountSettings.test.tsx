@@ -568,13 +568,8 @@ describe('Account in Settings', () => {
     expect(screen.getByText('Trovolve Pro').parentElement).toHaveTextContent(/^Trovolve ProWith your Trovolve account$/);
     given.unmount();
     api.usePlan.mockReturnValue({ data: plan() });
-    const free = settings();
-    expect(screen.getByText('Trovolve Free').parentElement).toHaveTextContent('This account has no plan. Plans are bought in Trovolve on a phone or tablet.');
-    free.unmount();
-    // A phone's plan, which this computer has by being paired with it, is not said to be the account's.
-    api.usePlan.mockReturnValue({ data: plan({ tier: 'pro', sharedBy: "Jo's iPhone" }) });
     settings();
-    expect(screen.queryByText('Trovolve Pro')).toBeNull();
+    expect(screen.getByText('Trovolve Free').parentElement).toHaveTextContent('This account has no plan. Plans are bought in Trovolve on a phone or tablet.');
   });
 
   it('says why when signing out fails, and stays signed in', async () => {

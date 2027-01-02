@@ -37,6 +37,28 @@ public class LiteDbPairingStoreTests
     }
 
     [Test]
+    public async Task What_A_Pairing_Says_Of_The_Account_Is_Kept_And_Changed_On_Its_Own(CancellationToken ct)
+    {
+        using var db = new LiteDatabase(new MemoryStream());
+        var pairs = db.Pairings(new TestClock());
+        async Task<(string?, bool, string)> Of(string id) => await db.Pairings(new TestClock()).GetAsync(id, ct) is { } p ? (p.Account, p.MaySignIn, Convert.ToHexString(p.Key)) : (null, false, "none");
+        await pairs.SaveAsync(new PairedDevice("a", "Jamie's iPhone", [1]), ct);
+        await pairs.SaveAsync(new PairedDevice("b", "Sam's iPhone", [2], null, MaySignIn: true), ct);
+        await pairs.SaveAsync(new PairedDevice("c", "iPad", [3], "account-2"), ct);
+        await Assert.That((await Of("a"), await Of("b"), await Of("c"))).IsEqualTo(((null, false, "01"), (null, true, "02"), ("account-2", false, "03")));
+
+        await pairs.KeepAccountAsync("a", "account-1", false, ct);
+        await pairs.KeepAccountAsync("nobody", "account-1", false, ct);
+        await pairs.LetSharersSignInAsync(ct);
+        await Assert.That((await Of("a"), await Of("b"), await Of("c"), await Of("nobody"))).IsEqualTo((("account-1", true, "01"), (null, true, "02"), ("account-2", true, "03"), (null, false, "none")));
+
+        await pairs.SignedInAsync("account-2", ct);
+        await Assert.That((await Of("a"), await Of("b"), await Of("c"))).IsEqualTo(((null, false, "01"), (null, false, "02"), ("account-2", false, "03")));
+        await pairs.SignedInAsync(null, ct);
+        await Assert.That((await Of("a"), await Of("b"), await Of("c"))).IsEqualTo(((null, false, "01"), (null, false, "02"), (null, false, "03")));
+    }
+
+    [Test]
     public async Task Nothing_Is_Answered_For_A_Caller_That_Has_Gone(CancellationToken ct)
     {
         using var db = new LiteDatabase(new MemoryStream());
@@ -47,5 +69,6 @@ public class LiteDbPairingStoreTests
         await Assert.ThrowsAsync<OperationCanceledException>(() => pairs.GetAsync("phone-1", gone));
         await Assert.ThrowsAsync<OperationCanceledException>(() => pairs.SaveAsync(new PairedDevice("phone-1", "x", []), gone));
         await Assert.ThrowsAsync<OperationCanceledException>(() => pairs.ForgetAsync("phone-1", gone));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => pairs.SignedInAsync(null, gone));
     }
 }

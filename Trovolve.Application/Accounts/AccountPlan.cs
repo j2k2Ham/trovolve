@@ -15,6 +15,12 @@ namespace Trovolve.Application.Accounts;
 /// </param>
 public sealed record AccountPlanNow(Entitlement Plan, string? BoughtIn, bool Known);
 
+/// <summary>The account this device is signed in to, as a phone and a computer being paired tell each other of it.</summary>
+/// <param name="Id">What tells it from any other, whichever of its addresses each is signed in with: the id stores know it by.</param>
+/// <param name="Email">The email this device is signed in with.</param>
+/// <param name="Pro">It has a plan.</param>
+public sealed record AccountHere(string Id, string Email, bool Pro);
+
 /// <summary>
 /// The plan of the person's Trovolve account on this device (#190): asked of the account's server about once an hour, or
 /// once a minute while the account has none, and kept here until its end for when that cannot be reached. A purchase that
@@ -67,6 +73,18 @@ public sealed class AccountPlan(AccountSignIn account, IPlanStore store, TimePro
         return Stands(kept) ? new(plan.Plan, plan.BoughtIn, Known: true) : Unknown with { Known = !plan.Plan.Renews };
     }
 
+    /// <summary>The account signed in to here, as its server last said; null when this device is signed in to none.</summary>
+    /// <exception cref="AccountException">Nothing is known of it yet, and the server could not be reached.</exception>
+    public async Task<AccountHere?> WhoAsync(CancellationToken ct)
+    {
+        // Asks the server when nothing is known of this sign-in.
+        var now = await CurrentAsync(ct);
+        if (account.Signed is not { } signed) return null;
+        return await KeptAsync(signed.Mark, ct) is { } kept ? new(kept.StoreId, signed.Email, now.Plan.Pro) : throw new AccountException(OutOfReach);
+    }
+
+    private const string OutOfReach = "Trovolve could not reach your account. Check the internet connection, then try again.";
+
     /// <summary>
     /// What a store is told the account is called, asked of the server now, so that nothing is sold to an account already on
     /// Pro; null when this device is signed in to none.
@@ -78,7 +96,7 @@ public sealed class AccountPlan(AccountSignIn account, IPlanStore store, TimePro
         if (account.Mark is not { } mark) return null;
         bool answered;
         lock (_gate) answered = _asked is { Answered: true } asked && asked.For == mark;
-        return answered ? (await KeptAsync(mark, ct))!.StoreId : throw new AccountException("Trovolve could not reach your account. Check the internet connection, then try again.");
+        return answered ? (await KeptAsync(mark, ct))!.StoreId : throw new AccountException(OutOfReach);
     }
 
     /// <summary>

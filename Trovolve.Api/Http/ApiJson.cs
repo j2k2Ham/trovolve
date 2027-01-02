@@ -240,6 +240,7 @@ internal sealed record RemovedAnswer(
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.PairingStateDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.ComputerNameRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Transfer.PairingCodeRequest))]
+[JsonSerializable(typeof(Trovolve.Contracts.Transfer.PairingAccountRequest))]
 [JsonSerializable(typeof(Trovolve.Contracts.Plans.PlanDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Plans.PlanOfferDto))]
 [JsonSerializable(typeof(Trovolve.Contracts.Plans.PlanTestRequest))]

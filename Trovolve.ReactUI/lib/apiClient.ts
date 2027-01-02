@@ -1,5 +1,5 @@
 import useSWR, { mutate } from 'swr';
-import type { AboutDocument, AboutDto, AccountAnswer, AccountBrowserDto, AccountDeletedDto, AccountDevicesDto, AccountDto, AccountProvider, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, ReadingWaitingDto, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
+import type { AboutDocument, AboutDto, AccountAnswer, AccountBrowserDto, AccountDeletedDto, AccountDevicesDto, AccountDto, AccountProvider, BackupPhoneDto, BackupSettingsDto, BackupStateDto, BulkRemovalResultDto, BurstDto, CategoryName, CategoryRemovalDto, CategoryReportDto, CompressibleVideoDto, CompressionQuality, CompressionStateDto, EraseRemovedDto, FileNaming, FindingsDto, FixResultDto, FixesDto, FolderListingDto, ForgottenComputerDto, GroupMode, GroupsPageDto, LibraryBackupDto, LocationDetailsDto, LocationsDto, NoticeChange, NoticeOpenedDto, NoticeStateDto, OrganizeApplyDto, OrganizeApplyRequest, OrganizeBatchDto, OrganizeDestination, OrganizeFilesDto, OrganizePlanDto, OrganizePlanFile, OrganizeProgressDto, OrganizeUndoDto, PairingAccount, PairingStateDto, PhotoAccessDto, PhotoDetailsDto, PhotoDto, PlanBuyResultDto, PlanDto, PlanKind, ReadingWaitingDto, RemovePhotoResultDto, RemovedFilesDto, RenamingDto, SafeRemovalDto, SafeReviewDto, ScanProgressSnapshotDto, ScanStatusDto, SearchResultDto, ServerConnectionDto, StartScanRequest, SwipeFreedDto, SwipeStateDto, TermsDto, TestPlan, TownDto, TripDetailDto, TripsDto, VaultDto, YearReviewDto } from '../types';
 
 import { API_BASE } from './apiBase';
 
@@ -571,7 +571,7 @@ export async function termsNow(): Promise<TermsDto> {
 
 const pairingUrl = `${API_BASE}/pairing/state`;
 // Pairing is waited on while it is shown, or while it is under way.
-const PAIRING_LIVE: ReadonlySet<PairingStateDto['stage']> = new Set(['waiting', 'scanning', 'finding', 'connecting', 'comparing']);
+const PAIRING_LIVE: ReadonlySet<PairingStateDto['stage']> = new Set(['waiting', 'scanning', 'finding', 'connecting', 'comparing', 'choosing']);
 
 /** Where pairing has got to, on whichever this program is: asked every second while it is shown, or under way; nothing is asked otherwise. */
 export function usePairing(watching: boolean) {
@@ -592,6 +592,8 @@ export const scanPairing = () => pairing('scan');
 export const enterPairingCode = (code: string) => pairing('code', { code });
 /** The person's answer to whether the numbers on the two match. */
 export const confirmPairing = (same: boolean) => pairing('confirm', { same });
+/** On a computer: the person's answer to which account it is to use, when the phone's is another. */
+export const choosePairingAccount = (choice: PairingAccount) => pairing('account', { choice });
 /** On a computer: names it as phones show it. */
 export const nameComputer = (name: string) => pairing('name', { name });
 
@@ -718,7 +720,8 @@ export const pausePhone = (id: string, paused: boolean) => phoneChange(id, 'paus
 export async function forgetPhone(id: string): Promise<BackupPhoneDto[]> {
   const phones = await json<BackupPhoneDto[]>(`${phonesUrl}/${encodeURIComponent(id)}/forget`, { method: 'POST' });
   await mutate(phonesUrl, phones, { revalidate: false });
-  await mutate(planUrl);
+  // The computer was signed out, if that phone signed it in.
+  await Promise.all([mutate(accountUrl), mutate(planUrl)]);
   return phones;
 }
 

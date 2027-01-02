@@ -9,6 +9,7 @@ using Trovolve.Application.Removal;
 using Trovolve.Application.Scanning;
 using Trovolve.Application.Scanning.Interfaces;
 using Trovolve.Application.Scanning.Services;
+using Trovolve.Application.Transfer;
 using Trovolve.Application.Usage;
 using Trovolve.Domain.Configuration;
 using Trovolve.Domain.Entities;
@@ -36,7 +37,7 @@ public static class TrovolveApplicationServices
         s.AddSingleton<IDuplicateRemovalService, DuplicateRemovalService>();
         s.AddSingleton<LibraryFindings>();
         // The settings only those who make Trovolve change; a configuration service can be registered before this.
-        // A phone registers its store; a computer has none, and learns the plan from a paired phone. A development build
+        // A phone registers its store; a computer has none, and learns the plan from the account. A development build
         // registers DevMode on, before or after this, to offer plans for testing; every other build has it off.
         s.TryAddSingleton(DevMode.Off);
         s.AddSingleton(sp => new Subscription(sp.GetRequiredService<IPlanStore>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IAppStore>(), sp.GetRequiredService<ILogger<Subscription>>(),
@@ -45,6 +46,9 @@ public static class TrovolveApplicationServices
             sp.GetService<AccountSignIn>() is { } account
                 ? new AccountPlan(account, sp.GetRequiredService<IPlanStore>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<AccountPlan>>(), sp.GetService<IAppStore>())
                 : null));
+        // A phone signs the computer it is paired with in to its account.
+        s.AddSingleton(sp => new AccountHandover(sp.GetRequiredService<Subscription>(), sp.GetRequiredService<IPairingStore>(), sp.GetService<AccountSignIn>(), sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<AccountHandover>>()));
         s.AddSingleton<DailyRemovals>();
         s.AddSingleton<DailyBackups>();
         // The note asking for a backup is accepted once per person; a phone and its computer tell each other.

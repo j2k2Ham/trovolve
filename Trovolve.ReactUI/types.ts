@@ -484,11 +484,9 @@ export interface PlanDto {
   renews: boolean;
   /** It was cancelled since this device saw it renew, and the person is still to be told. */
   tellCancelled: boolean;
-  /** The phone that told this computer of the plan. */
-  sharedBy: string | null;
   /** "App Store" or "Google Play"; null on a computer. */
   store: string | null;
-  /** The store this plan was bought in; null on the free plan, and when it was given or shared by a phone. */
+  /** The store this plan was bought in; null on the free plan, and when it was given. */
   boughtIn: string | null;
   /** Why a plan bought in this phone's store is not on: not signed in, it belongs to another Trovolve account, or the account could not be asked yet; null otherwise. */
   waits: 'signIn' | 'otherAccount' | 'account' | null;
@@ -526,8 +524,8 @@ export interface TermsDto {
 
 /** Where pairing a phone with a computer has got to (Trovolve.Contracts.Transfer.PairingStateDto). */
 export interface PairingStateDto {
-  /** A computer: idle, waiting, comparing, paired or failed. A phone: idle, scanning, finding, connecting, comparing, paired or failed. */
-  stage: 'idle' | 'waiting' | 'scanning' | 'finding' | 'connecting' | 'comparing' | 'paired' | 'failed';
+  /** A computer: idle, waiting, comparing, choosing, paired or failed. A phone: idle, scanning, finding, connecting, comparing, choosing, paired or failed. */
+  stage: 'idle' | 'waiting' | 'scanning' | 'finding' | 'connecting' | 'comparing' | 'choosing' | 'paired' | 'failed';
   /** On a computer while waiting: the QR code's text. */
   link: string | null;
   /** On a computer while waiting: the six digits to type on the phone. */
@@ -543,7 +541,25 @@ export interface PairingStateDto {
   problem: string | null;
   /** On a computer: what it is called, as phones show it. */
   name?: string | null;
+  /** On a computer while choosing: the phone is on another account, and the person says which this computer is to use. */
+  question?: AccountQuestionDto | null;
+  /** Once paired: the email the phone signed the computer in with just now; null when it did not. */
+  signedInAs?: string | null;
 }
+
+/** The accounts of a computer and the phone being paired with it, when they differ (Trovolve.Contracts.Transfer.AccountQuestionDto). */
+export interface AccountQuestionDto {
+  /** The email the computer is signed in with. */
+  computer: string;
+  /** The email the phone is signed in with. */
+  phone: string;
+  /** Switching to the phone's account would end Pro on the computer. */
+  losesPro: boolean;
+}
+
+/** Which account the computer is to use: the phone's, its own, or neither as nothing is to be paired. */
+export type PairingAccount = 'switch' | 'keep' | 'no';
+
 /** What the scans so far have found to free, by kind (Trovolve.Contracts.Duplicates.FindingsDto). */
 export interface FindingsDto {
   items: { kind: 'duplicates' | 'similar' | 'largeVideos'; count: number; bytes: number }[];
@@ -636,6 +652,8 @@ export interface BackupPhoneDto {
   folder: string;
   path: string;
   paused: boolean;
+  /** It signed this computer in to its Trovolve account, so forgetting it signs the computer out. */
+  signedIn?: boolean;
   paired: string;
   lastBackup: string | null;
   lastChecked: string | null;

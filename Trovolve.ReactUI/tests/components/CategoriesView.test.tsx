@@ -175,7 +175,7 @@ describe('Clean up\'s categories on a computer', () => {
     await userEvent.click(categories().getByRole('button', { name: /^Screenshots/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete 3 files' }));
     expect(question()).toHaveAccessibleName('2 free removals left today');
-    expect(question()).toHaveTextContent('one purchase covers this computer too, once you sign in here, in Settings, to the account it was bought for, or the phone next backs up here.');
+    expect(question()).toHaveTextContent('Trovolve Pro has no daily limit. To use Pro here, sign in under Settings, Account, or pair a phone or tablet that is signed in.');
     await userEvent.click(within(question()).getByRole('button', { name: 'Delete 2 now' }));
     expect(api.deleteChosen).toHaveBeenCalledWith(['IMG_1.PNG', 'IMG_2.PNG']);
     await userEvent.click(screen.getByRole('button', { name: 'Delete 3 files' }));

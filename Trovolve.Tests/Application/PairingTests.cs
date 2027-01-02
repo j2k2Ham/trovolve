@@ -44,7 +44,11 @@ public sealed class PairingTests
         var (near, far) = await Loopback.PairAsync(ct);
         var phone = Ending(near, Pairing.PhoneAsync(near, Phone, _phonePairs, phoneAsks, null, ct));
         var computer = Ending(far, Pairing.ComputerAsync(far, Computer, _computerPairs, computerAsks, null, true, ct));
-        return (await phone, await computer);
+        var (onPhone, onComputer) = (await phone, await computer);
+        // A new pairing is handed over, not kept: that is for whoever asked, once nothing more can stop it.
+        if (onPhone.New is { } kept) await _phonePairs.SaveAsync(kept, ct);
+        if (onComputer.New is { } keptThere) await _computerPairs.SaveAsync(keptThere, ct);
+        return (onPhone, onComputer);
     }
 
     private async Task PairedBeforeAsync(byte[] phoneKeeps, byte[] computerKeeps, CancellationToken ct)
@@ -60,7 +64,7 @@ public sealed class PairingTests
 
         await Assert.That(_shown.Select(s => s.Who).Order()).IsEquivalentTo(["computer", "phone"], CollectionOrdering.Matching);
         await Assert.That(_shown.Select(s => s.Code).Distinct().Single()).Matches(@"^\d{3} \d{3}$");
-        await Assert.That((phone.Other, phone.Paired, computer.Other, computer.Paired)).IsEqualTo((Computer, true, Phone, true));
+        await Assert.That((phone.Other, phone.New is not null, computer.Other, computer.New is not null)).IsEqualTo((Computer, true, Phone, true));
         await Assert.That(_phonePairs.Paired.Single().Key).IsEquivalentTo(_computerPairs.Paired.Single().Key, CollectionOrdering.Matching);
 
         await phone.Channel.SendAsync(new JsonObject { ["t"] = "hello again" }, CancellationToken.None);
@@ -79,7 +83,7 @@ public sealed class PairingTests
         var secret = RandomNumberGenerator.GetBytes(32);
         await PairedBeforeAsync(secret, secret, ct);
         var (phone, computer) = await PairAsync(NeverAsked, NeverAsked, ct);
-        await Assert.That((phone.Paired, computer.Paired, phone.Other.Name, computer.Other.Name)).IsEqualTo((false, false, "DESKTOP-1", "Jamie's iPhone"));
+        await Assert.That((phone.New is not null, computer.New is not null, phone.Other.Name, computer.Other.Name)).IsEqualTo((false, false, "DESKTOP-1", "Jamie's iPhone"));
     }
 
     [Test]
@@ -87,7 +91,7 @@ public sealed class PairingTests
     {
         await _phonePairs.SaveAsync(new PairedDevice(Computer.Id, Computer.Name, RandomNumberGenerator.GetBytes(32)), ct);
         var (phone, computer) = await PairAsync(Answering("phone"), Answering("computer"), ct);
-        await Assert.That((_shown.Count, _shown[0].Code == _shown[1].Code, phone.Paired, computer.Paired)).IsEqualTo((2, true, true, true));
+        await Assert.That((_shown.Count, _shown[0].Code == _shown[1].Code, phone.New is not null, computer.New is not null)).IsEqualTo((2, true, true, true));
         await Assert.That(_phonePairs.Paired.Single().Key).IsEquivalentTo(_computerPairs.Paired.Single().Key, CollectionOrdering.Matching);
     }
 
@@ -96,7 +100,7 @@ public sealed class PairingTests
     {
         await _computerPairs.SaveAsync(new PairedDevice(Phone.Id, Phone.Name, RandomNumberGenerator.GetBytes(32)), ct);
         var (phone, computer) = await PairAsync(Answering("phone"), Answering("computer"), ct);
-        await Assert.That((_shown.Count, phone.Paired, computer.Paired)).IsEqualTo((2, true, true));
+        await Assert.That((_shown.Count, phone.New is not null, computer.New is not null)).IsEqualTo((2, true, true));
         await Assert.That(_phonePairs.Paired.Single().Key).IsEquivalentTo(_computerPairs.Paired.Single().Key, CollectionOrdering.Matching);
     }
 
@@ -184,7 +188,7 @@ public sealed class PairingTests
         await _computerPairs.SaveAsync(new PairedDevice("someone", "Someone's phone", RandomNumberGenerator.GetBytes(32)), ct);
         var (phone, computer) = await WithPhoneAsync(s => PlayPhoneAsync(s, known is null ? null : JsonValue.Create(known)), ct);
         await phone;
-        await Assert.That(((await computer).Paired, _shown.Count)).IsEqualTo((true, 1));
+        await Assert.That(((await computer).New is not null, _shown.Count)).IsEqualTo((true, 1));
     }
 
     [Test]

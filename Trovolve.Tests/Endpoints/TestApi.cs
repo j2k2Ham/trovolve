@@ -220,6 +220,8 @@ internal sealed class PairingApi(TestApi api)
     public Task<ApiResponse> StateAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "pairing/state");
     /// <summary>POST /pairing/confirm.</summary>
     public Task<ApiResponse> ConfirmAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "pairing/confirm");
+    /// <summary>POST /pairing/account.</summary>
+    public Task<ApiResponse> AccountAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "pairing/account");
     /// <summary>POST /pairing/stop.</summary>
     public Task<ApiResponse> StopAsync(ApiRequest r, CancellationToken ct) => api.SendAsync(r, ct, "pairing/stop");
     /// <summary>GET /scan/found.</summary>

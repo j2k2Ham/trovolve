@@ -6,7 +6,7 @@ using Trovolve.Domain.ValueObjects;
 
 namespace Trovolve.Tests.Application;
 
-/// <summary>The plan, bought through a phone's store or shared by a paired phone, and the free plan's removals each day.</summary>
+/// <summary>The plan, bought through a phone's store or none on a computer without an account, and the free plan's removals each day.</summary>
 public class SubscriptionTests
 {
     private readonly FakeAppStore _app = new();
@@ -75,15 +75,13 @@ public class SubscriptionTests
     }
 
     [Test]
-    public async Task A_Development_Build_Of_The_Computer_Tests_As_The_Plan_Chosen_Over_One_A_Phone_Shared(CancellationToken ct)
+    public async Task A_Development_Build_Of_The_Computer_Tests_As_The_Plan_Chosen(CancellationToken ct)
     {
         var subscription = TestPlans.Subscription(new PlanParts { Clock = _clock, Dev = new DevMode(true) });
-        await subscription.ShareFromAsync("Jamie's iPhone", Pro(TestClock.Day.AddDays(1)), ct);
-
-        await subscription.ChooseTestPlanAsync(TestPlan.Free, ct);
-        await Assert.That(await subscription.CurrentAsync(ct)).IsEqualTo(Entitlement.Free);
+        await subscription.ChooseTestPlanAsync(TestPlan.Yearly, ct);
+        await Assert.That((await subscription.CurrentAsync(ct)).Pro).IsTrue();
         await subscription.ChooseTestPlanAsync(TestPlan.AsBought, ct);
-        await Assert.That((await subscription.CurrentAsync(ct)).SharedBy).IsEqualTo("Jamie's iPhone");
+        await Assert.That(await subscription.CurrentAsync(ct)).IsEqualTo(Entitlement.Free);
     }
 
     // ---- cancelled (#200)
@@ -118,21 +116,19 @@ public class SubscriptionTests
     }
 
     [Test]
-    public async Task No_Cancellation_Is_Told_Of_A_Plan_First_Seen_Cancelled_Shared_By_A_Phone_Given_Or_Free(CancellationToken ct)
+    public async Task No_Cancellation_Is_Told_Of_A_Plan_First_Seen_Cancelled_Given_Or_Free(CancellationToken ct)
     {
         var subscription = TestPlans.Subscription(_computer);
         var yearly = Pro(TestClock.Day.AddYears(1));
         await Assert.That(await subscription.CancelledAsync(Cancelled(yearly), ct)).IsFalse();
 
-        // Neither is a shared plan, nor one given with the account, taken for one that renews.
-        var shared = yearly with { SharedBy = "Jamie's iPhone" };
+        // One given with the account is not taken for one that renews.
         var given = yearly with { Kind = PlanKind.None };
-        foreach (var plan in new[] { shared, given, Entitlement.Free }) await Assert.That(await subscription.CancelledAsync(plan, ct)).IsFalse();
+        foreach (var plan in new[] { given, Entitlement.Free }) await Assert.That(await subscription.CancelledAsync(plan, ct)).IsFalse();
         await Assert.That(await subscription.CancelledAsync(Cancelled(yearly), ct)).IsFalse();
 
         // A sign-out between the two takes nothing away.
         await subscription.CancelledAsync(yearly, ct);
-        await Assert.That(await subscription.CancelledAsync(Cancelled(shared), ct)).IsFalse();
         await Assert.That(await subscription.CancelledAsync(Entitlement.Free, ct)).IsFalse();
         await Assert.That(await subscription.CancelledAsync(Cancelled(yearly), ct)).IsTrue();
     }
@@ -152,24 +148,14 @@ public class SubscriptionTests
     }
 
     [Test]
-    public async Task A_Computer_Has_No_Store_And_Has_The_Plan_A_Phone_Shared_Until_It_Ends(CancellationToken ct)
+    public async Task A_Computer_Has_No_Store_And_Without_An_Account_Is_On_The_Free_Plan(CancellationToken ct)
     {
         var subscription = TestPlans.Subscription(_computer);
-        await subscription.ShareFromAsync("Jamie's iPhone", Pro(TestClock.Day.AddDays(1)), ct);
 
         await Assert.That(subscription.StoreName).IsNull();
-        await Assert.That(await subscription.CurrentAsync(ct)).IsEqualTo(Pro(TestClock.Day.AddDays(1)) with { SharedBy = "Jamie's iPhone" });
-
-        _clock.Now = TestClock.Day.AddDays(1);
         await Assert.That(await subscription.CurrentAsync(ct)).IsEqualTo(Entitlement.Free);
-    }
-
-    [Test]
-    public async Task A_Phone_With_Nothing_Bought_Still_Has_A_Plan_Another_Phone_Shared(CancellationToken ct)
-    {
-        await _phone.Store.KeepSharedAsync(Pro(null) with { SharedBy = "Sam's Pixel" }, ct);
-
-        await Assert.That((await TestPlans.Subscription(_phone).CurrentAsync(ct)).SharedBy).IsEqualTo("Sam's Pixel");
+        await Assert.That(await subscription.AccountAsync(ct)).IsNull();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => subscription.AccountAsync(new CancellationToken(canceled: true)));
     }
 
     [Test]
@@ -186,37 +172,6 @@ public class SubscriptionTests
         _app.Unreachable = true;
         await Assert.That((await subscription.CurrentAsync(ct)).Tier).IsEqualTo(PlanTier.Trial);
         _clock.Now = TestClock.Day.AddDays(3);
-        await Assert.That(await subscription.CurrentAsync(ct)).IsEqualTo(Entitlement.Free);
-    }
-
-    // ---- sharing with a computer
-
-    [Test]
-    public async Task A_Phone_On_The_Free_Plan_Takes_Back_Only_The_Plan_It_Shared(CancellationToken ct)
-    {
-        var subscription = TestPlans.Subscription(_computer);
-        await subscription.ShareFromAsync("Sam's Pixel", Entitlement.Free, ct);
-        await Assert.That(await _computer.Store.SharedAsync(ct)).IsNull();
-
-        await subscription.ShareFromAsync("Jamie's iPhone", Pro(null), ct);
-        await subscription.ShareFromAsync("Sam's Pixel", Entitlement.Free, ct);
-        await Assert.That((await _computer.Store.SharedAsync(ct))!.SharedBy).IsEqualTo("Jamie's iPhone");
-
-        await subscription.ShareFromAsync("Jamie's iPhone", Entitlement.Free, ct);
-        await Assert.That(await _computer.Store.SharedAsync(ct)).IsNull();
-    }
-
-    [Test]
-    public async Task Forgetting_A_Phone_Takes_Back_The_Plan_Only_When_That_Phone_Shared_It(CancellationToken ct)
-    {
-        var subscription = TestPlans.Subscription(_computer);
-        await subscription.ForgetPhoneAsync("Jamie's iPhone", ct);
-        await subscription.ShareFromAsync("Jamie's iPhone", Pro(null), ct);
-
-        await subscription.ForgetPhoneAsync("Sam's Pixel", ct);
-        await Assert.That((await subscription.CurrentAsync(ct)).Pro).IsTrue();
-
-        await subscription.ForgetPhoneAsync("Jamie's iPhone", ct);
         await Assert.That(await subscription.CurrentAsync(ct)).IsEqualTo(Entitlement.Free);
     }
 

@@ -1,8 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { renameCopies, useRenaming } from '../lib/apiClient';
+import { renameCopies, useAccount, useRenaming } from '../lib/apiClient';
 import { NAMING } from '../lib/fixes';
 import type { BackupPhoneDto, FileNaming } from '../types';
 import { files } from '../lib/phoneOrganize';
+import { refusal } from '../lib/plan';
 import { Segmented } from './ModeSwitch';
 import { Scrim } from './Scrim';
 import type { ToastKind } from './Toaster';
@@ -25,6 +26,7 @@ export function RenameWindow({ phone, notify, onClose }: Props) {
   const [style, setStyle] = useState<FileNaming>(phone.names === 'asOnPhone' ? 'date' : phone.names);
   const asked = useRenaming(style === 'asOnPhone' ? undefined : phone.id, style), preview = asked.data;
   const [busy, setBusy] = useState(false);
+  const account = useAccount().data;
   const close = useRef(onClose);
   useLayoutEffect(() => { close.current = onClose; });
   useEffect(() => {
@@ -49,7 +51,7 @@ export function RenameWindow({ phone, notify, onClose }: Props) {
           : `New backups from ${phone.name} are named by date.`, 'ok');
       close.current();
     } catch (e) {
-      notify(said(e), 'error');
+      notify(refusal(e, said(e), account), 'error');
       setBusy(false);
     }
   }

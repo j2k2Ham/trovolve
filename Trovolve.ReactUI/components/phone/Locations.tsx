@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   backUpToLocations, checkLocations, connectServer, forgetComputer, deleteSent, disconnectLocation, pauseLocations, removeLocation, renameLocation, setCountAt,
-  turnOffLocation, turnOnLocation, useLocationDetails, useLocations,
+  turnOffLocation, turnOnLocation, useAccount, useLocationDetails, useLocations,
 } from '../../lib/apiClient';
 import { checkedAt } from '../../lib/backup';
 import { formatBytes } from '../../lib/format';
@@ -173,6 +173,7 @@ export function LocationScreen({ location, actions, notify, onEdit, onClose }: S
   const { platform, tablet, ios } = usePhone();
   const details = useLocationDetails(location.id).data;
   const [asking, setAsking] = useState<'remove' | 'disconnect' | 'forget'>();
+  const signedIn = Boolean(useAccount().data?.email);
   const [naming, setNaming] = useState(false);
   const now = new Date();
   const device = deviceWord(platform, tablet);
@@ -194,7 +195,7 @@ export function LocationScreen({ location, actions, notify, onEdit, onClose }: S
     try {
       const { told } = await forgetComputer();
       notify(told ? `Forgot ${location.name}. It no longer lists this ${device}.`
-        : `Forgot ${location.name}. It was not found on this Wi-Fi, so it still lists this ${device}: forget it in Phones there too.`, 'ok');
+        : `Forgot ${location.name}. It was not found on this Wi-Fi, so it still lists this ${device}: forget it in Phones there too.${signedIn ? ` If this ${device} signed it in to your Trovolve account, it stays signed in until then.` : ''}`, 'ok');
       onClose();
     } catch (e) {
       notify(said(e), 'error');
@@ -254,7 +255,8 @@ export function LocationScreen({ location, actions, notify, onEdit, onClose }: S
       {asking === 'forget' && (
         <ConfirmSheet title={`Forget ${location.name}?`} confirmLabel={`Forget ${location.name}`}
           lines={[`This ${device} stops backing up to ${location.name}, until you pair them again. The backups on ${location.name} stay there; nothing is deleted.`,
-            'Photos backed up only there stop counting as safe to delete.']}
+            'Photos backed up only there stop counting as safe to delete.',
+            ...(signedIn ? [`If this ${device} signed ${location.name} in to your Trovolve account, ${location.name} is signed out, and your plan stops there.`] : [])]}
           onCancel={() => setAsking(undefined)}
           onConfirm={() => void forget()} />
       )}

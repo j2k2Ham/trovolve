@@ -3,7 +3,7 @@ using Trovolve.Domain.Entities;
 
 namespace Trovolve.Tests.Infrastructure;
 
-/// <summary>Each day's count of removals and the plan a paired phone shared, kept in the database.</summary>
+/// <summary>Each day's count of removals and the plan as it was last said, kept in the database.</summary>
 public class LiteDbPlanStoreTests
 {
     private static readonly DateOnly Day = new(2026, 11, 13);
@@ -28,24 +28,6 @@ public class LiteDbPlanStoreTests
         await Assert.That(await plan.RemovedOnAsync(Day, ct)).IsEqualTo(8);
         await plan.AddRemovedAsync(Day, -30, ct);
         await Assert.That(await plan.RemovedOnAsync(Day, ct)).IsEqualTo(0);
-    }
-
-    [Test]
-    public async Task A_Shared_Plan_Is_Kept_In_Place_Of_The_One_Before_And_Can_Be_Forgotten(CancellationToken ct)
-    {
-        using var db = new LiteDatabase(new MemoryStream());
-        var plan = db.Plan();
-        var trial = new Entitlement(PlanTier.Trial, PlanKind.Yearly, TestClock.Day, TestClock.Day.AddDays(7), "Jamie's iPhone");
-        var monthly = new Entitlement(PlanTier.Pro, PlanKind.Monthly, SharedBy: "Sam's Pixel");
-        await Assert.That(await plan.SharedAsync(ct)).IsNull();
-
-        await plan.KeepSharedAsync(trial, ct);
-        await Assert.That(await db.Plan().SharedAsync(ct)).IsEqualTo(trial);
-        await plan.KeepSharedAsync(monthly, ct);
-        await Assert.That(await db.Plan().SharedAsync(ct)).IsEqualTo(monthly);
-
-        await plan.KeepSharedAsync(null, ct);
-        await Assert.That(await plan.SharedAsync(ct)).IsNull();
     }
 
     [Test]
@@ -118,8 +100,6 @@ public class LiteDbPlanStoreTests
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => plan.RemovedOnAsync(Day, gone));
         await Assert.ThrowsAsync<OperationCanceledException>(() => plan.AddRemovedAsync(Day, 1, gone));
-        await Assert.ThrowsAsync<OperationCanceledException>(() => plan.SharedAsync(gone));
-        await Assert.ThrowsAsync<OperationCanceledException>(() => plan.KeepSharedAsync(null, gone));
         await Assert.ThrowsAsync<OperationCanceledException>(() => plan.TestPlanAsync(gone));
         await Assert.ThrowsAsync<OperationCanceledException>(() => plan.KeepTestPlanAsync(TestPlan.Free, gone));
         await Assert.That(await plan.RemovedOnAsync(Day, ct)).IsEqualTo(0);
@@ -152,9 +132,7 @@ public class LiteDbPlanStoreTests
         using var db = new LiteDatabase(new MemoryStream());
         // Pro paid once, kept by a build before 2026-12-22, when it stopped being sold.
         db.GetCollection("test_plan").Upsert(new BsonDocument { ["_id"] = "test", ["Plan"] = "Lifetime" });
-        db.GetCollection("shared_plan").Upsert(new BsonDocument { ["_id"] = "shared", ["Tier"] = "Pro", ["Kind"] = "Lifetime", ["SharedBy"] = "Sam's Pixel" });
 
         await Assert.That(await db.Plan().TestPlanAsync(ct)).IsEqualTo(TestPlan.AsBought);
-        await Assert.That(await db.Plan().SharedAsync(ct)).IsNull();
     }
 }

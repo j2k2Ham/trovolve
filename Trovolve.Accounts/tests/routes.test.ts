@@ -180,3 +180,23 @@ test("a sign-in with a plan of its own is not connected", async () => {
   const { status, said } = await ask("POST", "/sign-ins", { connect: async () => "plan" }, { pass: "other" });
   assert.deepEqual([status, said], [409, { error: "has_plan" }]);
 });
+
+test("a phone is given a pass for a computer, by its own key", async () => {
+  const given = await ask("POST", "/computers/pass", { passForComputer: async () => ({ pass: "once" }) }, undefined, "Bearer key");
+  assert.deepEqual([given.status, given.said, given.asked], [201, { pass: "once" }, [["passForComputer", "key"]]]);
+  const computer = await ask("POST", "/computers/pass", { passForComputer: async () => "computer" }, undefined, "Bearer key");
+  assert.deepEqual([computer.status, computer.said], [403, { error: "not_a_phone" }]);
+  assert.equal((await ask("POST", "/computers/pass", { passForComputer: async () => null }, undefined, "Bearer key")).status, 401);
+});
+
+test("a computer signs in with that pass, and nothing else does", async () => {
+  const mac = { id: ID, kind: "computer", name: "Studio iMac", accepted: "2026-11-23" };
+  const { status, said, asked } = await ask("POST", "/computers", { signInComputer: async () => ({ key: "k", email: "a@b.c" }) }, mac, "Bearer once");
+  assert.deepEqual([status, said], [201, { key: "k", email: "a@b.c" }]);
+  assert.deepEqual(asked, [["signInComputer", "once", { id: ID, kind: "computer", name: "Studio iMac" }, "2026-11-23"]]);
+  assert.equal((await ask("POST", "/computers", { signInComputer: async () => null }, mac, "Bearer used")).status, 401);
+  for (const body of ["{", { ...mac, kind: "phone" }, { ...mac, kind: "tablet" }]) {
+    const refused = await ask("POST", "/computers", {}, body, "Bearer once");
+    assert.deepEqual([refused.status, refused.said, refused.asked], [400, { error: "bad_device" }, []]);
+  }
+});
