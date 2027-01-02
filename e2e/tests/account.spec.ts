@@ -49,7 +49,7 @@ test.describe('the account, in Settings on a computer', () => {
     await accessible(page, 'Settings, signed out');
     await window.getByLabel('Email address').fill('jo@example.com');
     await window.getByLabel('Email address').press('Enter');
-    await expect(window.getByRole('status')).toHaveText('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes. If none has come after a minute, look in your junk mail, or ask for another code.');
+    await expect(window.getByRole('status')).toHaveText('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes. If none has come after a minute, look in your junk mail, or ask for another code. If your account has a password, the email says so: sign in with that instead.');
     await accessible(page, 'Settings, the code');
     await window.getByLabel('Code').fill('111111');
     await window.getByLabel('Code').press('Enter');
@@ -149,7 +149,10 @@ test.describe('the account, in Settings on a computer', () => {
 
     await window.getByRole('button', { name: 'Sign out…' }).click();
     await question(page).getByRole('button', { name: 'Sign out' }).click();
-    await window.getByRole('button', { name: 'Use a password' }).click();
+    // It starts with the password now, where a password manager can fill one in, after a reload too.
+    await expect(window.getByLabel('Password', { exact: true })).toBeVisible();
+    await page.reload();
+    await settings(page);
     await window.getByLabel('Email address').fill('jo@example.com');
     await window.getByLabel('Password', { exact: true }).fill('not that one');
     await window.getByLabel('Password', { exact: true }).press('Enter');

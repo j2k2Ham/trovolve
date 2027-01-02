@@ -75,7 +75,7 @@ describe('Account in Settings', () => {
     await userEvent.type(screen.getByLabelText('Email address'), 'jo@example.com');
     await press('Email me a code');
     expect(api.sendAccountCode).toHaveBeenCalledWith('jo@example.com');
-    expect(screen.getByRole('status')).toHaveTextContent('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes. If none has come after a minute, look in your junk mail, or ask for another code.');
+    expect(screen.getByRole('status')).toHaveTextContent('Check jo@example.com for an email from Trovolve. The code in it works once, for 5 minutes. If none has come after a minute, look in your junk mail, or ask for another code. If your account has a password, the email says so: sign in with that instead.');
     expect(screen.getByLabelText('Code')).toHaveFocus();
     await userEvent.type(screen.getByLabelText('Code'), '123456{Enter}');
     expect(api.signInToAccount).toHaveBeenCalledWith('jo@example.com', '123456');
@@ -115,6 +115,72 @@ describe('Account in Settings', () => {
     await press('Sign in');
     expect(api.signInWithPassword).toHaveBeenCalledWith('jo@example.com', 'long enough');
     await waitFor(() => expect(notify).toHaveBeenCalledWith('Signed in as jo@example.com.', 'ok'));
+  });
+
+  const startsWithPassword = () => screen.queryByLabelText('Password') !== null;
+  /** As if the person had signed out: the form is drawn afresh. */
+  const signedOut = () => act(() => accountIs(null));
+
+  it('starts with the password where one was last used, for a password manager to fill in, and with a code where that was', async () => {
+    settings();
+    expect(startsWithPassword()).toBe(false);
+    await press('Use a password');
+    await userEvent.type(screen.getByLabelText('Email address'), 'jo@example.com');
+    api.signInWithPassword.mockRejectedValueOnce(new Error('That password does not go with that email address.'));
+    await press('Sign in');
+    // One that did not work is not remembered.
+    expect(localStorage.getItem('trovolve-sign-in-way')).toBeNull();
+    await userEvent.type(screen.getByLabelText('Password'), 'long enough');
+    await press('Sign in');
+    await screen.findByText('Signed in as', { exact: false });
+    signedOut();
+    expect(startsWithPassword()).toBe(true);
+    expect(screen.getByLabelText('Email address')).toHaveValue('');
+    expect(localStorage.getItem('trovolve-sign-in-way')).toBe('password');
+
+    await press('Use an emailed code');
+    await userEvent.type(screen.getByLabelText('Email address'), 'sam@example.com');
+    await press('Email me a code');
+    await userEvent.type(screen.getByLabelText('Code'), '123456{Enter}');
+    await screen.findByText('Signed in as', { exact: false });
+    signedOut();
+    expect(startsWithPassword()).toBe(false);
+  });
+
+  it('starts with the password once one was set, and with a code again once the account was deleted', async () => {
+    api.deleteAccount.mockResolvedValue(deletion('done'));
+    settings();
+    await press('Use a password');
+    await press('Create an account');
+    await userEvent.type(screen.getByLabelText('Email address'), 'jo@example.com');
+    await press('Email me a code');
+    // The code is for the password being set, so there is none to sign in with yet.
+    expect(screen.getByRole('status')).not.toHaveTextContent('has a password');
+    expect(screen.queryByRole('button', { name: 'Use a password' })).toBeNull();
+    await userEvent.type(screen.getByLabelText('Code'), '123456');
+    await userEvent.type(screen.getByLabelText('New password'), 'long enough');
+    await press('Set password');
+    await screen.findByText('Signed in as', { exact: false });
+    signedOut();
+    expect(startsWithPassword()).toBe(true);
+
+    act(() => accountIs('jo@example.com'));
+    await press('Delete account…');
+    await press('Delete account');
+    await waitFor(() => expect(notify).toHaveBeenLastCalledWith('Your Trovolve account was deleted.', 'ok'));
+    signedOut();
+    expect(startsWithPassword()).toBe(false);
+  });
+
+  it('goes from waiting for a code to the password, keeping the address, and back', async () => {
+    settings();
+    await userEvent.type(screen.getByLabelText('Email address'), 'jo@example.com');
+    await press('Email me a code');
+    await press('Use a password');
+    expect(screen.getByLabelText('Email address')).toHaveValue('jo@example.com');
+    expect(startsWithPassword()).toBe(true);
+    await press('Use an emailed code');
+    expect(button('Email me a code')).toBeInTheDocument();
   });
 
   describe('with Google or Apple, in the browser', () => {
