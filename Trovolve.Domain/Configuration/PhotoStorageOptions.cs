@@ -28,8 +28,8 @@ public class PhotoStorageOptions
     public string ThumbnailPath { get; set; } = string.Empty;
     /// <summary>The folder each paired phone's backups get a folder in. Defaults to Trovolve in the person's Pictures.</summary>
     public string BackupPath { get; set; } = string.Empty;
-    /// <summary>Set to CameraOriginal (PhotoStorage__KeepFormat) to keep HEIC originals instead of their JPEG conversions.</summary>
-    public FormatPreference KeepFormat { get; set; } = FormatPreference.WidelyCompatible;
+    /// <summary>Set to WidelyCompatible (PhotoStorage__KeepFormat) to keep JPEG conversions instead of their HEIC originals.</summary>
+    public FormatPreference KeepFormat { get; set; } = FormatPreference.CameraOriginal;
     /// <summary>
     /// Whether Move to Recycle Bin uses the computer's Recycle Bin or Trash. On unless turned off, as the end-to-end tests
     /// do, so that their photos never land in the person's own bin; off, every folder is treated as one with no bin.

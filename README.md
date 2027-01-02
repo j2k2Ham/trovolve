@@ -329,9 +329,9 @@ Three kinds of picture the measures alone would wrongly call copies are only sim
 
 ### HEIC or JPEG
 
-When the same picture exists at the same resolution as both a HEIC and a JPEG, the JPEG is kept, because it opens on anything. A lossless file (PNG, TIFF, BMP) is kept ahead of either.
+When the same picture exists at the same resolution as both a HEIC and a JPEG, the HEIC is kept (Jamie, 2027-01-02; it was the JPEG before): it is the file the phone wrote, the JPEG a conversion made from it, and it is usually about half the size. So the same file stays whether or not the HEIC had been read when the copies were deleted. A JPEG with more pixels is still kept before a smaller HEIC, and a lossless file (PNG, TIFF, BMP) is kept ahead of either.
 
-To keep the HEIC (or a camera's HEIF) instead, set `PhotoStorage__KeepFormat` to `CameraOriginal` (as an environment variable, or under `PhotoStorage` in `Trovolve.Server/appsettings.json`) and restart the service. The HEIC is the file the phone wrote, the JPEG a conversion made from it, and the HEIC is usually about half the size. The default is `WidelyCompatible`. Nothing needs scanning again; the choice is applied when groups are worked out.
+To keep the JPEG instead, which opens on anything, set `PhotoStorage__KeepFormat` to `WidelyCompatible` (as an environment variable, or under `PhotoStorage` in `Trovolve.Server/appsettings.json`) and restart the service. The default is `CameraOriginal`. Nothing needs scanning again; the choice is applied when groups are worked out.
 
 Trovolve shows HEIC pictures itself, whatever the computer can open. Outside it, Windows opens HEIC files only once the "HEIF Image Extensions" (free) and the "HEVC Video Extensions" (preinstalled on many PCs, otherwise $0.99) are installed from the Microsoft Store; without both, Photos and Explorer previews show nothing. macOS and iOS open them as they are.
 

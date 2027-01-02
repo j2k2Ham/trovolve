@@ -72,7 +72,7 @@ public sealed class StorageSettingsTests
     }
 
     [Test]
-    [Arguments(null, FormatPreference.WidelyCompatible)]               // nothing set: the JPEG is kept
+    [Arguments(null, FormatPreference.CameraOriginal)]                 // nothing set: the HEIC is kept
     [Arguments("CameraOriginal", FormatPreference.CameraOriginal)]
     [Arguments("WidelyCompatible", FormatPreference.WidelyCompatible)]
     [Arguments("cameraoriginal", FormatPreference.CameraOriginal)]
