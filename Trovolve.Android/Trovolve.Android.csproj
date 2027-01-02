@@ -18,6 +18,8 @@
          only the framework's own assemblies are trimmed, and reflection stays on. -->
     <TrimMode>partial</TrimMode>
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- For reading a decoded picture where Android keeps it, without a copy of it all first (MediaCodecs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <!-- Every package the app ships, those its packages bring among them, is listed in packages.lock.json, from which
          its third-party notices are written where the app cannot be restored (tools/notices.mjs). android.yml fails

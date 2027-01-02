@@ -1,5 +1,3 @@
-using System.Buffers;
-using System.Runtime.InteropServices;
 using Android.Graphics;
 using Android.Media;
 using Trovolve.Domain.Services;
@@ -157,27 +155,18 @@ public sealed class MediaCodecs : IHevcCodecs
             var planes = image.GetPlanes() ?? [];
             var shown = image.CropRect ?? new Rect(0, 0, image.Width, image.Height);
             if (planes.Length != 3) throw new Java.Lang.IllegalStateException("The picture came without its colours.");
-            var parts = new byte[3][];
-            try
-            {
-                for (var i = 0; i < 3; i++) parts[i] = Bytes(planes[i]);
-                return HevcPicture.FromParts(shown.Width(), shown.Height(), _samples, Plane(0), Plane(1), Plane(2), shown.Left, shown.Top);
-            }
-            finally
-            {
-                foreach (var part in parts) if (part is not null) ArrayPool<byte>.Shared.Return(part);
-            }
-
-            HevcPlane Plane(int i) => new(parts[i].AsSpan(0, planes[i].Buffer!.Remaining()), planes[i].RowStride, planes[i].PixelStride);
+            return HevcPicture.FromParts(shown.Width(), shown.Height(), _samples, Plane(planes[0]), Plane(planes[1]), Plane(planes[2]), shown.Left, shown.Top);
         }
 
-        // All of a plane, in memory lent for the while.
-        private static byte[] Bytes(Image.Plane plane)
+        // A plane where the codec has it: each row of it is taken out once, before the image is closed. A copy of the whole plane
+        // first, in memory lent by .NET, was 128 MB for a 24-megapixel photo in ten bits, and .NET kept so much of what it had
+        // lent that Android ended the app on a Galaxy S24 (issue #189).
+        private static HevcPlane Plane(Image.Plane plane)
         {
             var from = plane.Buffer ?? throw new Java.Lang.IllegalStateException("The picture came without its numbers.");
-            var bytes = ArrayPool<byte>.Shared.Rent(from.Remaining());
-            Marshal.Copy(from.GetDirectBufferAddress() + from.Position(), bytes, 0, from.Remaining());
-            return bytes;
+            return new(Memory(from.GetDirectBufferAddress() + from.Position(), from.Remaining()), plane.RowStride, plane.PixelStride);
         }
+
+        private static unsafe ReadOnlySpan<byte> Memory(IntPtr at, int bytes) => new((void*)at, bytes);
     }
 }

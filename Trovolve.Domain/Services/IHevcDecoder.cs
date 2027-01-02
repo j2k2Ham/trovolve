@@ -180,7 +180,13 @@ public sealed record HevcPicture(int Width, int Height, byte[] Luma, byte[] Cb, 
         void TakeAll(HevcPlane plane, byte[] to, int count, int rows)
         {
             var taken = (count - 1) * plane.Step + kind.Bytes;
-            for (var y = 0; y < rows; y++) picture.Take(plane.Bytes.Slice(y * plane.Row, taken), to, y * count, count, first: 0, plane.Step / kind.Bytes);
+            // A row at a time out of the codec's own memory, which may be slow to read number by number.
+            var row = new byte[taken];
+            for (var y = 0; y < rows; y++)
+            {
+                plane.Bytes.Slice(y * plane.Row, taken).CopyTo(row);
+                picture.Take(row, to, y * count, count, first: 0, plane.Step / kind.Bytes);
+            }
         }
     }
 
